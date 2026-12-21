@@ -3,6 +3,7 @@ import {
   ANCHOR_PACKING_ANCHOR_K,
   ANCHOR_PACKING_COMPACT_MIN_TOKENS,
   ANCHOR_PACKING_DUP_COSINE_THRESHOLD,
+  ANCHOR_PACKING_MIN_COMPACT_ROOM,
   ANCHOR_PACKING_MIN_KEEP,
   ANCHOR_PACKING_PER_UNIT_TOKEN_OVERHEAD,
   ANCHOR_PACKING_TAU_MIN,
@@ -949,6 +950,59 @@ describe("aspect winners and budget compaction (Wave 2 R5 q-c03)", () => {
       expect(result.selectedIds).toEqual(["hog"]);
       expect(result.droppedByBudgetIds).toEqual(["plain"]);
       expect(calls).toEqual([]);
+    });
+  });
+
+  describe("several aspect winners share what is left (Wave 2 R5 q-c03: revenue statement + PP&E balance sheet)", () => {
+    const table = (label: string, rows: number) =>
+      `${label} table\n| Item | 2019 |\n| --- | --- |\n${Array.from({ length: rows }, (_, i) => `| ${label}${i} | ${1000 + i} |`).join("\n")}`;
+    // A hook that, like the pipeline's, fills whatever room it is offered: the best text for a room is its first rows.
+    const fillingHook = (texts: Record<string, string>) => (id: string, fits: (text: string) => boolean): string | null => {
+      const lines = (texts[id] ?? "").split("\n");
+      for (let keep = lines.length - 1; keep >= 4; keep -= 1) {
+        const shorter = lines.slice(0, keep).join("\n");
+        if (fits(shorter)) return shorter;
+      }
+      return null;
+    };
+
+    it("does not let the first aspect winner take all the remaining room", () => {
+      const hog = candidate("hog", table("hog", 20), 0.9);
+      const first = candidate("first", table("first", 40), 0.3);
+      const second = candidate("second", table("second", 40), 0.3);
+      const hogCost = anchorPackingTokenCost(hog.text);
+      const room = 2 * ANCHOR_PACKING_MIN_COMPACT_ROOM + 20;
+      const result = selectAnchorPacked([hog, first, second], {
+        anchorIds: ["hog"], aspectIds: ["first", "second"], tokenBudget: hogCost + room, limit: 10,
+        compact: fillingHook({ first: first.text, second: second.text }),
+      });
+      expect(result.selectedIds).toEqual(["hog", "first", "second"]);
+      // The second winner keeps at least the minimum useful room instead of being left a header-only remainder.
+      expect(anchorPackingTokenCost(result.compactedTextById.second!)).toBeGreaterThanOrEqual(ANCHOR_PACKING_MIN_COMPACT_ROOM - 20);
+      expect(anchorPackingTokenCost(result.compactedTextById.first!)).toBeLessThan(room - ANCHOR_PACKING_MIN_COMPACT_ROOM + 40);
+      expect(result.usedTokens).toBeLessThanOrEqual(hogCost + room);
+    });
+
+    it("makes room when the remainder is below the useful minimum, even if a header-only text would still fit", () => {
+      const hog = candidate("hog", table("hog", 60), 0.9);
+      const winner = candidate("winner", table("winner", 60), 0.3);
+      const hogCost = anchorPackingTokenCost(hog.text);
+      const tiny = "winner table\n| Item | 2019 |\n| --- | --- |";
+      const calls: Array<{ id: string; room: number }> = [];
+      const result = selectAnchorPacked([hog, winner], {
+        anchorIds: ["hog"], aspectIds: ["winner"], tokenBudget: hogCost + anchorPackingTokenCost(tiny) + 4, limit: 10,
+        compact: (id, fits) => {
+          // Report the largest room (in tokens) the hook was offered, to see which call is made.
+          let room = 0;
+          while (fits("x ".repeat(room + 1))) room += 1;
+          calls.push({ id, room });
+          if (id === "hog") return fits(table("hog", 20)) ? table("hog", 20) : null;
+          return fits(table("winner", 4)) ? table("winner", 4) : fits(tiny) ? tiny : null;
+        },
+      });
+      expect(result.compactedTextById.hog).toBeDefined();
+      expect(result.selectedIds).toEqual(["hog", "winner"]);
+      expect(anchorPackingTokenCost(result.compactedTextById.winner!)).toBeGreaterThan(anchorPackingTokenCost(tiny));
     });
   });
 

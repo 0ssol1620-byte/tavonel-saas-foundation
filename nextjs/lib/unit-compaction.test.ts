@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { anchorPackingTokenCost } from "./anchor-packing";
 import { COMPACTION_ELISION, compactUnitForBudget } from "./unit-compaction";
 import { expandedTokens } from "./lexical-tokens";
+import { expandFinancialConcepts } from "./financial-concept-expansion";
 
 const fitsTokens = (limit: number) => (text: string) => anchorPackingTokenCost(text) <= limit;
 
@@ -71,5 +72,64 @@ describe("compactUnitForBudget", () => {
 
   it("is deterministic", () => {
     expect(compactUnitForBudget(BALANCE_SHEET, query, fitsTokens(120))).toEqual(compactUnitForBudget(BALANCE_SHEET, query, fitsTokens(120)));
+  });
+});
+
+// Activision Blizzard 2019 10-K, page 69 as the OCR path stores it (Wave 2 R5 q-c03: the PP&E input of the ratio).
+const ATVI_BALANCE_SHEET = [
+  "Table of Contents",
+  "",
+  "# **ACTIVISION BLIZZARD, INC. AND SUBSIDIARIES**  ",
+  " **CONSOLIDATED BALANCE SHEETS**  ",
+  " **(Amounts in millions, except share data)**",
+  "",
+  "|   | At December 31, 2019 | At December 31, 2018  |",
+  "| --- | --- | --- |",
+  "|  **Assets**  |   |   |",
+  "|  Current assets:  |   |   |",
+  "|  Cash and cash equivalents | $ 5,794 | $ 4,225  |",
+  "|  Accounts receivable, net of allowances of $132 and $190, at December 31, 2019 and December 31, 2018, respectively | 848 | 1,035  |",
+  "|  Inventories, net | 32 | 43  |",
+  "|  Software development | 322 | 264  |",
+  "|  Other current assets | 296 | 539  |",
+  "|  Total current assets | 7,292 | 6,106  |",
+  "|  Software development | 54 | 65  |",
+  "|  Property and equipment, net | 253 | 282  |",
+  "|  Deferred income taxes, net | 1,293 | 458  |",
+  "|  Other assets | 658 | 482  |",
+  "|  Intangible assets, net | 531 | 735  |",
+  "|  Goodwill | 9,764 | 9,762  |",
+  "|  Total assets | $ 19,845 | $ 17,890  |",
+  "|  Accounts payable | $ 292 | $ 253  |",
+  "|  Deferred revenues | 1,375 | 1,493  |",
+  "|  Total liabilities | 7,040 | 6,498  |",
+  "|  Retained earnings | 7,813 | 6,593  |",
+  "|  Total shareholders\u2019 equity | 12,805 | 11,392  |",
+  "|  Total liabilities and shareholders\u2019 equity | $ 19,845 | $ 17,890  |",
+  "",
+  "The accompanying notes are an integral part of these Consolidated Financial Statements.",
+  "",
+  "F-4",
+].join("\n");
+
+describe("compactUnitForBudget scoring (Wave 2 R5 q-c03 PP&E row)", () => {
+  const question = "What is the FY2019 fixed asset turnover ratio for Activision Blizzard? Fixed asset turnover ratio is defined as: FY2019 revenue / (average PP&E between FY2018 and FY2019). Round your answer to two decimal places. Base your judgments on the information provided primarily in the statement of income and the statement of financial position.";
+  // The pipeline's compaction terms: the question, each aspect, and the matched concept's aliases.
+  const terms = [...new Set([
+    ...expandedTokens(question),
+    ...expandedTokens("average PP&E between FY2018 and FY2019 Activision Blizzard"),
+    ...expandFinancialConcepts(question).lexicalTokens,
+  ])];
+
+  it.each([260, 150, 110, 90])("keeps the PP&E row at a room of %i tokens, not rows that only share question scaffolding", (room) => {
+    const result = compactUnitForBudget(ATVI_BALANCE_SHEET, terms, fitsTokens(room));
+    expect(result).not.toBeNull();
+    expect(result).toContain("Property and equipment, net | 253 | 282");
+    expect(anchorPackingTokenCost(result!)).toBeLessThanOrEqual(room);
+  });
+
+  it("does not prefer a closing sentence that only repeats the title words over the row the question names", () => {
+    const result = compactUnitForBudget(ATVI_BALANCE_SHEET, terms, fitsTokens(110))!;
+    expect(result).not.toContain("The accompanying notes");
   });
 });

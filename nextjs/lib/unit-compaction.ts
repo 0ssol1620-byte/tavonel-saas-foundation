@@ -1,4 +1,4 @@
-import { tokens } from "./lexical-tokens";
+import { BM25_STOP_WORDS, tokens } from "./lexical-tokens";
 
 /*
   Query-focused compaction of one retrieval unit, used by anchor packing when a unit that must
@@ -19,9 +19,17 @@ import { tokens } from "./lexical-tokens";
   sentence boundaries. Pure and deterministic: same inputs, same output. Nothing is added to the
   text except the elision marker.
 
-  Fail-closed. Returns null when no body line shares a term with the question (nothing relevant
-  to keep) or when the mandatory lines alone do not fit; the caller then drops the unit exactly
-  as before.
+  Which lines. Lines are chosen greedily by marginal gain: a line's gain is the sum, over the question
+  terms it contains that no kept line shows yet, of how rare the term is among this unit's lines
+  (log(1 + lines / lines containing it)). Function words (BM25 stop list) never count. Wave 2 R5
+  q-c03: an unweighted count of shared terms kept the long "Accounts receivable, net of allowances of
+  $132 and $190, at December 31 ..." row (it shares "of", "and", "at", "net" and two years with the
+  question) and a closing "Consolidated Financial Statements" sentence, and cut the one-line
+  "Property and equipment, net" row the unit had been shortened for.
+
+  Fail-closed. Returns null when no body line shares a content term with the question (nothing
+  relevant to keep) or when the mandatory lines alone do not fit; the caller then drops the unit
+  exactly as before.
 */
 
 /** Replaces a run of omitted lines. Counted against the budget like any other text. */
@@ -128,7 +136,7 @@ export function compactUnitForBudget(
   if (text.trim().length === 0 || queryTokens.length === 0) return null;
   const segments = toSegments(text).slice(0, MAX_SEGMENTS);
   if (segments.length < 2) return null;
-  const query = new Set(queryTokens.map(fold));
+  const query = new Set(queryTokens.map(fold).filter((term) => !BM25_STOP_WORDS.has(term)));
 
   const kept = new Set<number>();
   segments.forEach((segment, index) => {
@@ -136,21 +144,39 @@ export function compactUnitForBudget(
   });
   if (kept.size > 0 && !fits(render(segments, kept))) return null;
 
-  const scored = segments
-    .map((segment, index) => {
-      let score = 0;
-      for (const term of termSet(segment.text)) if (query.has(term)) score += 1;
-      return { index, score };
-    })
-    .filter(({ index, score }) => score > 0 && !kept.has(index))
-    .sort((left, right) => right.score - left.score || left.index - right.index);
-  if (scored.length === 0) return null;
+  const termsOf = segments.map((segment) => termSet(segment.text));
+  const lineCount = new Map<string, number>();
+  for (const terms of termsOf) for (const term of terms) lineCount.set(term, (lineCount.get(term) ?? 0) + 1);
+
+  const weightOf = (term: string): number => Math.log(1 + segments.length / lineCount.get(term)!);
+  // Greedy by marginal gain: once a line is kept, the terms it shows stop counting for the lines after it, so
+  // three rows that all say "total ... net" do not crowd out the one row that carries the question's rare term.
+  const covered = new Set<string>();
+  const open = new Set<number>();
+  termsOf.forEach((terms, index) => {
+    if (kept.has(index)) return;
+    for (const term of terms) if (query.has(term) && !covered.has(term)) { open.add(index); return; }
+  });
+  if (open.size === 0) return null;
 
   let added = 0;
-  for (const { index } of scored) {
-    kept.add(index);
-    if (fits(render(segments, kept))) added += 1;
-    else kept.delete(index);
+  while (open.size > 0) {
+    let best = -1;
+    let bestGain = 0;
+    for (const index of open) {
+      let gain = 0;
+      for (const term of termsOf[index]!) if (query.has(term) && !covered.has(term)) gain += weightOf(term);
+      if (gain > bestGain || (gain === bestGain && gain > 0 && index < best)) { best = index; bestGain = gain; }
+    }
+    if (best < 0) break;
+    open.delete(best);
+    kept.add(best);
+    if (fits(render(segments, kept))) {
+      added += 1;
+      for (const term of termsOf[best]!) covered.add(term);
+    } else {
+      kept.delete(best);
+    }
   }
   if (added === 0) return null;
   const result = render(segments, kept);
