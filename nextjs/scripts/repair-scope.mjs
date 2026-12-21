@@ -4561,10 +4561,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Source 1 shaping (2026-12-21): lexical-source-one source/test (opt-in sota.sourceOne; role-aware re-order and frame-phrase strip).
   // A1c (2026-12-21): query-hygiene source/test (opt-in sota.queryHygiene; query-side tokens for Source 1).
   // One unit per session (2026-12-21): session-unit-selection source/test (opt-in sota.oneUnitPerSession; final top-K selection rule).
+  // Reranker fusion (2026-12-22): reranker-fusion source/test (opt-in sota.rerankerFusion, policy rrf1; needs oneUnitPerSession).
   // Retrieval-only logic, no route/DB/browser lane needed. Never nativeReuse.
   affectedGroup('retrieval-sota',
-    /^nextjs\/lib\/(?:(?:local-ppr|link-expansion|sota-fusion|anchor-packing|lexical-source-one|query-hygiene|session-unit-selection)(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
-    { unitFiles: ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts', 'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/session-unit-selection.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
+    /^nextjs\/lib\/(?:(?:local-ppr|link-expansion|sota-fusion|anchor-packing|lexical-source-one|query-hygiene|session-unit-selection|reranker-fusion)(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
+    { unitFiles: ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts', 'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts', 'lib/reranker-fusion.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/session-unit-selection.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
   // R1 user-turn dense (2026-12-21, s55 real-dense design 3.1): the pure text projection, and the three suites that
   // drive the opt-in companion profile through the REAL compile orchestrator, the profile builder/compatibility check and
   // the pipeline's dense channel (retrieval-compile.ts, retrieval-profile.ts, retrieval-store.ts and retrieval-pipeline.ts keep

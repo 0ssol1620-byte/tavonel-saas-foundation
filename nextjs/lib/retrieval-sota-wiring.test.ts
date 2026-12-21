@@ -1295,3 +1295,96 @@ describe("one unit per session (sota.oneUnitPerSession, default OFF)", () => {
     expect(other.ok && "oneUnitPerSessionBackfilled" in other.diagnostics.sota!).toBe(false);
   });
 });
+
+describe("reranker fusion (sota.rerankerFusion, policy rrf1, default OFF)", () => {
+  const QUESTION = "what budget notes were discussed";
+  const note = (id: string, doc: string) => unit({ unit_id: id, document_id: doc, text: `Budget notes from ${doc}: the planning review covered vendor contracts and timing (${id}).` });
+  // First-pass (lexical) order a1 a2 a3 b1 c1 d1; the stub reranker reads it exactly backwards (d1 best, a1 worst).
+  const POOL = [note("retrieval-unit-a1", "doc-a"), note("retrieval-unit-a2", "doc-a"), note("retrieval-unit-a3", "doc-a"), note("retrieval-unit-b1", "doc-b"), note("retrieval-unit-c1", "doc-c"), note("retrieval-unit-d1", "doc-d")];
+  const ORDER = POOL.map((u) => u.unit_id);
+  const receipt = { provider: "fixture", model: "backwards", revision: "fixture", candidateCount: 0, inputDigest: "sha256:x", outputDigest: "sha256:y", durationMs: 1, timedOut: false };
+
+  /** Scores the candidates it is sent higher the later they arrive (so it reads the first-pass order backwards) and records which ids it was sent. */
+  function backwardsReranker(): RerankerAdapter & { sent: string[][] } {
+    const sent: string[][] = [];
+    return {
+      sent,
+      identity: () => ({ provider: "fixture", model: "backwards", revision: "fixture" }),
+      rerank: async (_query, candidates) => {
+        sent.push(candidates.map((candidate) => candidate.id));
+        return { status: "ok" as const, ranked: candidates.map((candidate, index) => ({ id: candidate.id, score: index })), receipt: { ...receipt, candidateCount: candidates.length } };
+      },
+    };
+  }
+  const failingReranker = (): RerankerAdapter => ({
+    identity: () => ({ provider: "fixture", model: "down", revision: "fixture" }),
+    rerank: async () => ({ status: "error" as const, reason: "provider down", receipt: { ...receipt, outputDigest: null } }),
+  });
+  const run = (sota: unknown, reranker: RerankerAdapter | null, contextLimit = 3) =>
+    runRetrievalPipeline({ ...lexicalOnly(), reranker, question: QUESTION, contextLimit, sota: sota as never });
+
+  beforeEach(() => world(POOL, ORDER));
+
+  it("oneUnitPerSession alone with a reranker keeps the reranker order (policy 'sess'): the strongest first-pass session is lost", async () => {
+    const result = await run({ oneUnitPerSession: true }, backwardsReranker());
+    expect(ids(result)).toEqual(["retrieval-unit-d1", "retrieval-unit-c1", "retrieval-unit-b1"]);
+    expect(result.ok && "rerankerFusionApplied" in result.diagnostics.sota!).toBe(false);
+  });
+
+  it("rrf1 on: the first-pass and reranker ranks vote equally, then one unit per session", async () => {
+    // a1 and d1 tie at the top (1/61+1/66 each; first-pass order breaks it), a2 ties c1, a3 ties b1.
+    // Fused order a1 d1 a2 c1 a3 b1 -> one per session -> a1 d1 c1.
+    const reranker = backwardsReranker();
+    const result = await run({ oneUnitPerSession: true, rerankerFusion: true }, reranker);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(ids(result)).toEqual(["retrieval-unit-a1", "retrieval-unit-d1", "retrieval-unit-c1"]);
+    expect(result.diagnostics.sota).toMatchObject({ rerankerFusionApplied: true, rerankerFusionDepth: 6, oneUnitPerSessionBackfilled: 0 });
+    expect(reranker.sent).toEqual([ORDER]);
+  });
+
+  it("rrf1 'false' and an absent key are the same as the flag not existing", async () => {
+    const plain = ids(await run({ oneUnitPerSession: true }, backwardsReranker()));
+    expect(ids(await run({ oneUnitPerSession: true, rerankerFusion: false }, backwardsReranker()))).toEqual(plain);
+  });
+
+  it("depth: only that many first-pass candidates reach the reranker; the rest follow in first-pass order", async () => {
+    const reranker = backwardsReranker();
+    const result = await run({ oneUnitPerSession: true, rerankerFusion: { depth: 4 } }, reranker);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // Head a1 a2 a3 b1 read backwards by the reranker: a1 ties b1, a2 ties a3 -> a1 b1 a2 a3, then the tail c1 d1.
+    expect(reranker.sent).toEqual([ORDER.slice(0, 4)]);
+    expect(ids(result)).toEqual(["retrieval-unit-a1", "retrieval-unit-b1", "retrieval-unit-c1"]);
+    expect(result.diagnostics.sota).toMatchObject({ rerankerFusionApplied: true, rerankerFusionDepth: 4 });
+  });
+
+  it("a failing reranker degrades to the plain first-pass order with the session cut, and says so", async () => {
+    const result = await run({ oneUnitPerSession: true, rerankerFusion: true }, failingReranker());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(ids(result)).toEqual(["retrieval-unit-a1", "retrieval-unit-b1", "retrieval-unit-c1"]);
+    expect(result.diagnostics.sota).toMatchObject({ rerankerFusionApplied: false });
+    expect(result.diagnostics.degradations).toContain("sota reranker fusion skipped: reranker not applied");
+  });
+
+  it("a failing reranker with a shallow depth still hands the whole candidate list on (no truncated pool)", async () => {
+    const result = await run({ oneUnitPerSession: true, rerankerFusion: { depth: 2 } }, failingReranker(), 4);
+    expect(ids(result)).toEqual(["retrieval-unit-a1", "retrieval-unit-b1", "retrieval-unit-c1", "retrieval-unit-d1"]);
+  });
+
+  it("no reranker configured: the same degraded path, nothing reordered", async () => {
+    const result = await run({ oneUnitPerSession: true, rerankerFusion: true }, null);
+    expect(ids(result)).toEqual(["retrieval-unit-a1", "retrieval-unit-b1", "retrieval-unit-c1"]);
+    expect(result.ok && result.diagnostics.sota).toMatchObject({ rerankerFusionApplied: false });
+    expect(result.ok && result.diagnostics.degradations).toContain("sota reranker fusion skipped: reranker not applied");
+  });
+
+  it("requires oneUnitPerSession and fails closed before any database read", async () => {
+    for (const sota of [{ rerankerFusion: true }, { rerankerFusion: { depth: 10 } }, { rerankerFusion: true, oneUnitPerSession: false }]) {
+      await expect(run(sota, backwardsReranker())).rejects.toThrow(/rerankerFusion requires oneUnitPerSession: true/);
+    }
+    await expect(run({ oneUnitPerSession: true, rerankerFusion: { depth: 1 } }, backwardsReranker())).rejects.toThrow(/depth must be an integer between 2 and 200/);
+    expect(lexicalCalls()).toHaveLength(0);
+  });
+});

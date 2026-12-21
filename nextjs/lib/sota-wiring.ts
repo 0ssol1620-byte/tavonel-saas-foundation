@@ -12,6 +12,7 @@ import {
   type DateRange,
 } from "./relative-date";
 import { expandTemporalWindows } from "./temporal-anchor";
+import { RERANKER_FUSION_DEFAULT_DEPTH } from "./reranker-fusion";
 import type { RankedList } from "./rank-fusion";
 import {
   ANCHOR_PACKING_ANCHOR_K,
@@ -165,6 +166,14 @@ export type SotaPackingConfig = {
   windowToBudget?: boolean;
 };
 
+/** Opt-in: fuse the first-pass order with the reranker order (policy `rrf1`) ahead of the one-unit-per-session cut. */
+export type SotaRerankerFusionConfig = {
+  /** First-pass candidates that are reranked and fused (integer 2..200). Default: 30 (the offline study's K). */
+  depth?: number;
+};
+
+export type ResolvedSotaRerankerFusionConfig = Required<SotaRerankerFusionConfig>;
+
 /** windowToBudget stays absent from the resolved config unless it was set, so resolved configs of existing callers are unchanged. */
 export type ResolvedSotaPackingConfig = Required<Omit<SotaPackingConfig, "windowToBudget">> & { windowToBudget?: boolean };
 
@@ -271,6 +280,17 @@ export type SotaWiringConfig = {
    * real BGE-M3): All@5 33 -> 37 of 50 (projection 88.5% -> 89.9%, see session-unit-selection.ts); small sample.
    */
   oneUnitPerSession?: boolean;
+  /**
+   * Opt-in (default OFF), conversational/memory retrieval only; REQUIRES `oneUnitPerSession: true` (the measured
+   * policy ends in that cut, and the reranker alone as the final order was worse than none). Policy `rrf1`: only
+   * the first `depth` first-pass candidates are sent to the reranker, then the first-pass rank and the reranker
+   * rank are reciprocal-rank-fused with equal weight (k = 60); candidates past `depth` follow in first-pass order.
+   * It replaces the post-rerank multi-channel RRF (reranker weight 1.5), which is a different, unmeasured policy.
+   * Without a working reranker nothing is reordered and a degradation is recorded. Offline LME-S 500 projection
+   * (K = 30, all 84 base misses + 100 seeded passes, no paid calls): 446 -> 462 (bge-reranker-base) / 467
+   * (MiniLM-L-12, English only) of 500, 453 for the session rule alone; see reranker-fusion.ts. `true` = defaults.
+   */
+  rerankerFusion?: boolean | SotaRerankerFusionConfig;
 };
 
 /** Resolve boolean shorthand or object sourceOne config into explicit switches (null when absent, false, or all switches off). */
@@ -314,6 +334,13 @@ export function resolvePackingConfig(raw: SotaWiringConfig["packing"]): Resolved
     anchorCount: raw.anchorCount ?? ANCHOR_PACKING_ANCHOR_K,
     ...(raw.windowToBudget !== undefined ? { windowToBudget: raw.windowToBudget } : {}),
   };
+}
+
+/** Resolve boolean shorthand or object reranker-fusion config with defaults applied (null when absent or false). */
+export function resolveRerankerFusionConfig(raw: SotaWiringConfig["rerankerFusion"]): ResolvedSotaRerankerFusionConfig | null {
+  if (raw === undefined || raw === false) return null;
+  const config: SotaRerankerFusionConfig = raw === true ? {} : raw;
+  return { depth: config.depth ?? RERANKER_FUSION_DEFAULT_DEPTH };
 }
 
 /** Resolve boolean shorthand or object distinct-source-anchor config (null when absent or false). */
@@ -393,12 +420,13 @@ export const SOTA_FUSION_WEIGHTS = Object.freeze({
 });
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-const KNOWN_KEYS = new Set(["bm25", "titleMention", "titleLink", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "distinctSourceAnchors", "channelLimit", "multihop", "ppr", "linkExpansion", "sourceOne", "queryHygiene", "oneUnitPerSession"]);
+const KNOWN_KEYS = new Set(["bm25", "titleMention", "titleLink", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "distinctSourceAnchors", "channelLimit", "multihop", "ppr", "linkExpansion", "sourceOne", "queryHygiene", "oneUnitPerSession", "rerankerFusion"]);
 const KNOWN_SOURCE_ONE_KEYS = new Set(["roleAware", "frameStrip"]);
 const KNOWN_QUERY_HYGIENE_KEYS = new Set(["stop", "frame", "temporal", "numbers", "risky", "variants"]);
 const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
 const KNOWN_PACKING_KEYS = new Set(["tokenBudget", "tauMin", "duplicateCosineThreshold", "anchorCount", "windowToBudget"]);
 const KNOWN_DISTINCT_SOURCE_ANCHOR_KEYS = new Set(["scanDepth"]);
+const KNOWN_RERANKER_FUSION_KEYS = new Set(["depth"]);
 const KNOWN_MULTIHOP_KEYS = new Set(["decompose", "bridgeHop", "graphDepth2", "maxExtraRounds", "perRoundUnitBudget"]);
 const KNOWN_PPR_KEYS = new Set(["damping", "passageWeight", "topK", "maxEntitySeeds", "synonymyThreshold", "cooccurrenceCap"]);
 const KNOWN_LINK_EXPANSION_KEYS = new Set(["maxHops", "hopDecay", "semanticThreshold", "semanticTopK", "temporalSigmaHours", "cooccurrenceCap", "maxLinksPerNode"]);
@@ -460,6 +488,20 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
     if (distinct.scanDepth !== undefined && (typeof distinct.scanDepth !== "number" || !Number.isInteger(distinct.scanDepth) || distinct.scanDepth < 1 || distinct.scanDepth > 200)) {
       throw new Error("SotaWiringConfig.distinctSourceAnchors.scanDepth must be an integer between 1 and 200");
     }
+  }
+  if (config.rerankerFusion !== undefined && typeof config.rerankerFusion !== "boolean") {
+    const fusion = config.rerankerFusion as Record<string, unknown> | null;
+    if (typeof fusion !== "object" || fusion === null || Array.isArray(fusion)) {
+      throw new Error("SotaWiringConfig.rerankerFusion must be a boolean or an object");
+    }
+    for (const key of Object.keys(fusion)) if (!KNOWN_RERANKER_FUSION_KEYS.has(key)) throw new Error(`SotaWiringConfig.rerankerFusion: unknown key ${key}`);
+    if (fusion.depth !== undefined && (typeof fusion.depth !== "number" || !Number.isInteger(fusion.depth) || fusion.depth < 2 || fusion.depth > 200)) {
+      throw new Error("SotaWiringConfig.rerankerFusion.depth must be an integer between 2 and 200");
+    }
+  }
+  // Fail closed: `rrf1` was only ever measured as "fuse, then one unit per session". Fusion without the cut is a different, unmeasured arm.
+  if (config.rerankerFusion !== undefined && config.rerankerFusion !== false && config.oneUnitPerSession !== true) {
+    throw new Error("SotaWiringConfig.rerankerFusion requires oneUnitPerSession: true");
   }
   if (config.dates !== undefined) {
     const anchor = (config.dates as { anchorDate?: unknown } | null)?.anchorDate;
@@ -796,6 +838,10 @@ export type SotaDiagnostics = {
   mmrDeferredCount: number;
   /* Present only when `oneUnitPerSession` was requested: same-session duplicates used only to fill slots (0 = pure one-per-session). */
   oneUnitPerSessionBackfilled?: number;
+  /* Present only when `rerankerFusion` was requested: true when the reranker ran and `rrf1` reordered the first-pass head, false when it was skipped (no or failed reranker). */
+  rerankerFusionApplied?: boolean;
+  /* Present only when `rerankerFusion` was requested: how many first-pass candidates were sent to the reranker and fused. */
+  rerankerFusionDepth?: number;
   expandedPoolCount: number;
   /* Source 1 shaping diagnostics; present only when `sourceOne` was requested (integers/booleans, never text). */
   sourceOneFrameStripped?: boolean;
