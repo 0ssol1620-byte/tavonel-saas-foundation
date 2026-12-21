@@ -4120,7 +4120,7 @@ test('affected retrieval-hosting admission: the hosted adapters, the trust label
 });
 
 test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 packing, local PPR/link expansion and their direct importer suites select the retrieval-sota owner', () => {
-  const unitFiles = ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-tokens.test.ts',
+  const unitFiles = ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts',
     'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts',
     'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts',
     'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'];
@@ -4129,6 +4129,7 @@ test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 
     'nextjs/lib/anchor-packing.ts', 'nextjs/lib/anchor-packing.test.ts',
     'nextjs/lib/local-ppr.ts', 'nextjs/lib/local-ppr.test.ts',
     'nextjs/lib/link-expansion.ts', 'nextjs/lib/link-expansion.test.ts',
+    'nextjs/lib/lexical-source-one.ts', 'nextjs/lib/lexical-source-one.test.ts',
     'nextjs/lib/query-hygiene.ts', 'nextjs/lib/query-hygiene.test.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-sota'], path);
   }
@@ -4139,6 +4140,7 @@ test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 
     'nextjs/lib/anchor-packing.ts.bak', 'nextjs/lib/anchor-packing.tsx', 'nextjs/lib/anchor-packing-extra.ts',
     'nextjs/lib/local-ppr.ts.bak', 'nextjs/lib/local-ppr.tsx', 'nextjs/lib/local-ppr-extra.ts',
     'nextjs/lib/link-expansion.ts.bak', 'nextjs/lib/link-expansion.tsx', 'nextjs/lib/link-expansion-extra.ts',
+    'nextjs/lib/lexical-source-one.ts.bak', 'nextjs/lib/lexical-source-one.tsx', 'nextjs/lib/lexical-source-one-extra.ts',
     'nextjs/lib/query-hygiene.ts.bak', 'nextjs/lib/query-hygiene.tsx', 'nextjs/lib/query-hygiene-extra.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
     const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);

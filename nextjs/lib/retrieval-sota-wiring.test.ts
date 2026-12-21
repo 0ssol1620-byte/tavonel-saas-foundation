@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { expandedTokens } from "./lexical-tokens";
 
 // These suites are about other gates; derived customer-data admission is pinned in derived-data-admission.test.ts.
 vi.mock("@/lib/derived-data-admission", () => ({
@@ -1017,6 +1018,97 @@ describe("SOTA-DIAG-EMPTY: empty-fusion abstention keeps the requested arm in di
     // JSON-clean integer/boolean diagnostics only, no request text echoed back.
     expect(JSON.parse(JSON.stringify(on.diagnostics.sota))).toEqual(on.diagnostics.sota);
     expect(JSON.stringify(on.diagnostics.sota)).not.toContain("budget");
+  });
+});
+
+describe("sourceOne: Source 1 shaping through the real pipeline (default OFF)", () => {
+  const CORGI = [
+    unit({ unit_id: "retrieval-unit-a", text: "user: any pet advice?\n\nassistant: A corgi needs exercise. Name your corgi something short; corgi names like Biscuit are popular." }),
+    unit({ unit_id: "retrieval-unit-b", text: "user: I adopted a corgi and named my corgi Biscuit\n\nassistant: Congrats!" }),
+    unit({ unit_id: "retrieval-unit-c", text: "user: what should I cook?\n\nassistant: Try pasta." }),
+  ];
+  const sourceOneQuestion = "What did I name my corgi?";
+  const sourceOneTokens = () => (lexicalCalls()[0]?.body as { p_query_tokens: string[] }).p_query_tokens;
+  const OFF_ORDER = ["retrieval-unit-a", "retrieval-unit-b", "retrieval-unit-c"];
+
+  beforeEach(() => world(CORGI, OFF_ORDER));
+
+  it("absent, false and all-switches-off are the same pipeline: same Source 1 tokens, same order, no sota block", async () => {
+    const absent = await runRetrievalPipeline({ ...lexicalOnly(), question: sourceOneQuestion });
+    const absentTokens = sourceOneTokens();
+    for (const sourceOne of [false, {}, { roleAware: false, frameStrip: false }]) {
+      harness.reset(CORGI);
+      harness.state.scenario.lexicalIds = OFF_ORDER;
+      harness.state.scenario.denseIds = [];
+      const result = await runRetrievalPipeline({ ...lexicalOnly(), question: sourceOneQuestion, sota: { sourceOne } });
+      expect(ids(result)).toEqual(ids(absent));
+      expect(sourceOneTokens()).toEqual(absentTokens);
+      expect(result.ok && result.diagnostics.sota).toBeFalsy();
+    }
+    expect(ids(absent)).toEqual(OFF_ORDER);
+  });
+
+  it("roleAware: a unit whose USER turn states the fact passes an assistant-heavy unit the database ranked first", async () => {
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: sourceOneQuestion, sota: { sourceOne: { roleAware: true } } });
+    expect(ids(result)).toEqual(["retrieval-unit-b", "retrieval-unit-a", "retrieval-unit-c"]);
+    expect(result.ok && result.diagnostics.sota).toMatchObject({ sourceOneRoleReordered: 2 });
+    expect(result.ok && result.diagnostics.sota).not.toHaveProperty("sourceOneFrameStripped");
+    // Re-order only: one Source 1 query, the same tokens as the OFF arm.
+    expect(lexicalCalls()).toHaveLength(1);
+    expect(sourceOneTokens()).toEqual(expandedTokens(sourceOneQuestion));
+  });
+
+  it("roleAware: a question about what the assistant said is left in database order", async () => {
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: "What did you recommend as a name for my corgi?", sota: { sourceOne: { roleAware: true } } });
+    expect(ids(result)).toEqual(OFF_ORDER);
+    expect(result.ok && result.diagnostics.sota).toMatchObject({ sourceOneRoleReordered: 0 });
+  });
+
+  it("roleAware: plain documents (no user:/assistant: labels) keep the database order", async () => {
+    world([
+      unit({ unit_id: "retrieval-unit-a", text: "Corgi corgi corgi handbook chapter." }),
+      unit({ unit_id: "retrieval-unit-b", text: "I named my corgi Biscuit." }),
+    ], ["retrieval-unit-a", "retrieval-unit-b"]);
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: sourceOneQuestion, sota: { sourceOne: { roleAware: true } } });
+    expect(ids(result)).toEqual(["retrieval-unit-a", "retrieval-unit-b"]);
+    expect(result.ok && result.diagnostics.sota).toMatchObject({ sourceOneRoleReordered: 0 });
+  });
+
+  it("frameStrip: the Source 1 query drops the frame phrase and its synonym cluster; ordering and the rest of the pipeline are untouched", async () => {
+    const question = "How many days passed between my corgi adoption and the vet visit?";
+    await runRetrievalPipeline({ ...lexicalOnly(), question });
+    const offTokens = sourceOneTokens();
+    expect(offTokens).toEqual(expect.arrayContaining(["days", "period", "corgi"]));
+    world(CORGI, OFF_ORDER);
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: { sourceOne: { frameStrip: true } } });
+    const onTokens = sourceOneTokens();
+    for (const frameToken of ["many", "days", "period", "term"]) expect(onTokens).not.toContain(frameToken);
+    expect(onTokens).toEqual(expect.arrayContaining(["corgi", "adoption", "vet", "visit"]));
+    expect(on.ok && on.diagnostics.sota).toMatchObject({ sourceOneFrameStripped: true });
+    expect(on.ok && on.diagnostics.sota).not.toHaveProperty("sourceOneRoleReordered");
+    expect(ids(on)).toEqual(OFF_ORDER);
+    expect(lexicalCalls()).toHaveLength(1);
+  });
+
+  it("frameStrip: a question without a frame phrase sends byte-identical tokens and reports frameStripped:false", async () => {
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: sourceOneQuestion, sota: { sourceOne: { frameStrip: true } } });
+    expect(sourceOneTokens()).toEqual(expandedTokens(sourceOneQuestion));
+    expect(on.ok && on.diagnostics.sota).toMatchObject({ sourceOneFrameStripped: false });
+  });
+
+  it("true enables both, and the diagnostics stay JSON-clean integers/booleans with no question text", async () => {
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: "How many days ago did I name my corgi?", sota: { sourceOne: true } });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.diagnostics.sota).toMatchObject({ sourceOneFrameStripped: true, sourceOneRoleReordered: 2 });
+    expect(JSON.parse(JSON.stringify(result.diagnostics.sota))).toEqual(result.diagnostics.sota);
+    expect(JSON.stringify(result.diagnostics.sota)).not.toContain("corgi");
+    expect(ids(result)[0]).toBe("retrieval-unit-b");
+  });
+
+  it("a malformed sourceOne fails closed before any database read", async () => {
+    await expect(runRetrievalPipeline({ ...lexicalOnly(), question: sourceOneQuestion, sota: { sourceOne: { roleaware: true } } as never })).rejects.toThrow(/sourceOne/);
+    expect(lexicalCalls()).toHaveLength(0);
   });
 });
 

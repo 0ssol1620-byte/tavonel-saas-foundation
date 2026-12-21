@@ -4558,11 +4558,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   // every suite that imports it directly). PR #474 adds Anchor-3 packing: its own
   // suite and the SOTA wiring integration suite that drives the real pipeline.
   // Patch 3 (2026-12-19): local-ppr and link-expansion source/test.
+  // Source 1 shaping (2026-12-21): lexical-source-one source/test (opt-in sota.sourceOne; role-aware re-order and frame-phrase strip).
   // A1c (2026-12-21): query-hygiene source/test (opt-in sota.queryHygiene; query-side tokens for Source 1).
   // Retrieval-only logic, no route/DB/browser lane needed. Never nativeReuse.
   affectedGroup('retrieval-sota',
-    /^nextjs\/lib\/(?:(?:local-ppr|link-expansion|sota-fusion|anchor-packing|query-hygiene)(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
-    { unitFiles: ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-tokens.test.ts', 'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
+    /^nextjs\/lib\/(?:(?:local-ppr|link-expansion|sota-fusion|anchor-packing|lexical-source-one|query-hygiene)(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
+    { unitFiles: ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts', 'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
   // C1 compile late-filtering (2026-12-19, Top 4 P1 of the deep research): pure compile-stage
   // contract for dual-role narrative preservation, retrieval key expansion and defensive JSON
   // unwrap. No route, DB, browser or worker lane; its own suite only. Never nativeReuse.
