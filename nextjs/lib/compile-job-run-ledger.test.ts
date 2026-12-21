@@ -405,10 +405,10 @@ describe("flag on: a ledger job is run as one unit, opened before the work and c
   it("a compile the compiler refuses: the unit is closed at zero, the job fails, the whole reservation is released", async () => {
     const w = await world();
     vi.stubEnv(FLAG, "enforce");
-    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_V2_TIMEOUT", payload: {} });
+    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_V2_REJECTED", payload: {} });
     const turn = await w.turn();
-    expect(turn).toMatchObject({ note: "failed", errorCode: "CORE_V2_TIMEOUT" });
-    expect(mini.jobs.get(w.jobId)).toMatchObject({ state: "failed", errorCode: "CORE_V2_TIMEOUT" });
+    expect(turn).toMatchObject({ note: "failed", errorCode: "CORE_V2_REJECTED" });
+    expect(mini.jobs.get(w.jobId)).toMatchObject({ state: "failed", errorCode: "CORE_V2_REJECTED" });
     expect((await intentOf(w)).units[runUnitId(w.jobId)]).toMatchObject({ outcome: "discarded_held", actualUnits: 0 });
     expect((await intentOf(w)).settlement).toMatchObject({ incurredUnits: 0, releasedUnits: 20 });
     expect(checkLedgerInvariants(await w.snapshot())).toEqual([]);
@@ -791,7 +791,7 @@ describe("W35-08c review D2: a refused compile is closed only AFTER the store ho
   it("compile refused, then the store's failed write refused: the unit stays open and uncharged, and the next tick's compile is charged in full (S6)", async () => {
     const w = await world();
     vi.stubEnv(FLAG, "enforce");
-    runCompile.mockResolvedValueOnce({ ok: false, status: 503, code: "CORE_V2_TIMEOUT", payload: {} });
+    runCompile.mockResolvedValueOnce({ ok: false, status: 503, code: "CORE_V2_REJECTED", payload: {} });
     advance.mockImplementation(async (input: unknown) => ((input as { state: string }).state === "failed" ? { ok: false, code: "COMPILE_JOB_STORE_WRITE_FAILED" } as never : mini.advance(input as never)));
     const complete = vi.spyOn(w.ctl, "completeUnit");
     expect(await w.turn()).toMatchObject({ note: "failed" });
@@ -813,10 +813,10 @@ describe("W35-08c review D2: a refused compile is closed only AFTER the store ho
   it("the process dies after the store holds the failure and before the unit is closed: nothing is accepted at zero, and the sweep closes the leftover as a discard", async () => {
     const w = await world();
     vi.stubEnv(FLAG, "enforce");
-    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_V2_TIMEOUT", payload: {} });
+    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_V2_REJECTED", payload: {} });
     vi.spyOn(w.ctl, "completeUnit").mockRejectedValueOnce(new Error("process died"));
-    expect(await w.turn()).toMatchObject({ note: "failed", errorCode: "CORE_V2_TIMEOUT" });
-    expect(mini.jobs.get(w.jobId)).toMatchObject({ state: "failed", errorCode: "CORE_V2_TIMEOUT" });
+    expect(await w.turn()).toMatchObject({ note: "failed", errorCode: "CORE_V2_REJECTED" });
+    expect(mini.jobs.get(w.jobId)).toMatchObject({ state: "failed", errorCode: "CORE_V2_REJECTED" });
     expect((await intentOf(w)).units[runUnitId(w.jobId)]).toMatchObject({ outcome: "open" });
     expect((await intentOf(w)).settlement).toBeNull();
     const intent = await intentOf(w);
@@ -934,11 +934,11 @@ describe("W35-08c review D3: a ledger that is down costs one job its turn, never
     const w = await world();
     vi.stubEnv(FLAG, "enforce");
     quiet();
-    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_V2_TIMEOUT", payload: {} });
+    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_V2_REJECTED", payload: {} });
     vi.spyOn(w.ctl, "completeUnit").mockRejectedValue(new Error("connection lost"));
     vi.spyOn(w.ctl, "jobPhase").mockResolvedValueOnce({ phase: "open", candidateDigest: null }).mockResolvedValueOnce({ phase: "open", candidateDigest: null }).mockRejectedValue(new Error("connection lost"));
-    expect(await w.turn()).toMatchObject({ note: "failed", errorCode: "CORE_V2_TIMEOUT" });
-    expect(mini.jobs.get(w.jobId)).toMatchObject({ state: "failed", errorCode: "CORE_V2_TIMEOUT" });
+    expect(await w.turn()).toMatchObject({ note: "failed", errorCode: "CORE_V2_REJECTED" });
+    expect(mini.jobs.get(w.jobId)).toMatchObject({ state: "failed", errorCode: "CORE_V2_REJECTED" });
   });
 
   it("a turn that throws for any other reason (the compiler, the store) is isolated in the ledger modes: that job waits, the others run", async () => {
