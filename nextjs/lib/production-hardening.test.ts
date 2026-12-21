@@ -151,6 +151,28 @@ describe("2026-09-05 production hardening", () => {
   });
 
   /*
+    E1 (s55 mobile check). On a phone the five header controls used to wrap inside one flex line, so
+    the arrow fell alone onto its own row at 412-430px and shared one with "Technical details" at
+    360-390px, by a pixel of label width. The phone header is two fixed rows instead: the site links
+    and the arrow, then MCP and Technical details in halves. The row a control sits in is a grid
+    placement, not a width race, and none of these placements may be dropped.
+  */
+  it("places the Explore phone header controls on a fixed two-row grid instead of a flex wrap", () => {
+    const css = read("components/explore/explore-stage.module.css").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+    const open = css.search(/@media \(max-width: 430px\) \{\s*\.headTools \{/);
+    expect(open, "a max-width: 430px block that starts with .headTools").toBeGreaterThanOrEqual(0);
+    const block = css.slice(open, css.indexOf("\n}\n", open));
+    expect(block).toMatch(/\.headTools \{[^}]*display:\s*grid/);
+    expect(block).toMatch(/\.headTools \{[^}]*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
+    expect(block).toMatch(/\.headTools \{[^}]*width:\s*100%/);
+    expect(block).toMatch(/\.siteLinks \{[^}]*grid-column:\s*1 \/ 4/);
+    expect(block).toMatch(/\.siteLinks \{[^}]*justify-content:\s*flex-start/);
+    expect(block).toMatch(/\.close \{[^}]*grid-column:\s*4;[^}]*grid-row:\s*1/);
+    expect(block).toMatch(/\.mcpButton \{[^}]*grid-column:\s*1 \/ 3/);
+    expect(block).toMatch(/\.technicalButton \{[^}]*grid-column:\s*3 \/ 5/);
+  });
+
+  /*
     The substrings moved with the 2026-09-11 IA redesign, and what they guard did not.
 
     The check was `PRIMARY_NAV.map` in the phone component, from when the panel was that flat
