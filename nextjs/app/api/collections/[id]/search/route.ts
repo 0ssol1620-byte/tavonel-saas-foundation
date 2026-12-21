@@ -14,6 +14,7 @@ import {
   decideMemberProjection, memberProjectionMode, projectionShadowFields, recordProjectionShadow,
 } from "@/lib/member-projection";
 import { runRetrievalPipeline } from "@/lib/retrieval-pipeline";
+import { resolveSotaRetrievalGate, sotaRetrievalLogFields } from "@/lib/sota-rollout";
 import { DERIVED_DATA_REFUSED } from "@/lib/derived-data-admission";
 import {
   resolveConfiguredProductionRetrievalRuntime,
@@ -182,6 +183,9 @@ async function search(request: Request, context: { params: Promise<{ id: string 
     return NextResponse.json({ code: "RETRIEVAL_RUNTIME_UNAVAILABLE" }, { status: 503, headers: NO_STORE });
   }
   const runtime = runtimeResolution.runtime;
+  // Default OFF, fail closed: no `sota` reaches the pipeline unless TAVONEL_SOTA_RETRIEVAL_PROFILE and
+  // TAVONEL_SOTA_RETRIEVAL_COLLECTIONS both name this collection. See sota-rollout.ts.
+  const sotaGate = resolveSotaRetrievalGate(process.env, id);
 
   const result = await runRetrievalPipeline({
     workspaceKey: auth.principal.workspaceKey,
@@ -200,6 +204,7 @@ async function search(request: Request, context: { params: Promise<{ id: string 
     reranker: runtime.reranker,
     contextLimit: requestedLimit,
     ...(projection ? { projection } : {}),
+    ...(sotaGate ? { sota: sotaGate.sota } : {}),
   });
 
   if (!result.ok) {
@@ -246,6 +251,8 @@ async function search(request: Request, context: { params: Promise<{ id: string 
     );
   }
 
+  // Internal-only (server log, never the response): integers and the profile name, never text.
+  if (sotaGate) console.info(JSON.stringify(sotaRetrievalLogFields(sotaGate, "search", id, result.diagnostics.sota)));
   const attemptedRoles = attemptedRetrievalModelRoles(runtime, result.diagnostics);
   const persisted = await persistRetrievalModelAttempt({
     endpoint: "search",

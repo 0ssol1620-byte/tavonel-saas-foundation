@@ -49,10 +49,9 @@
   width: 100%;
   padding: 12px 14px;
   text-align: left;
-  border-left: 2px solid transparent;
   color: var(--ci-muted);
 }
-.inbox button[data-current="true"] { border-left-color: var(--ci-ink); color: var(--ci-ink); }
+.inbox button[data-current="true"] { background: color-mix(in srgb, var(--ci-ink) 8%, transparent); box-shadow: inset 0 0 0 1px var(--ci-line-hi); color: var(--ci-ink); }
 .inbox code { color: var(--ci-faint); font: 12px var(--f-mono, monospace); overflow-wrap: anywhere; }
 .inbox small { color: var(--ci-faint); font: 12px var(--f-mono, monospace); }
 
@@ -100,10 +99,10 @@
 .impact h4 { margin: 0 0 8px; color: var(--ci-faint); font: 500 12px var(--f-sans, sans-serif); letter-spacing: .06em; }
 
 .lines { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.lines > li { display: grid; gap: 3px; padding-left: 10px; border-left: 1px solid var(--ci-line-hi); min-width: 0; }
-.lines > li[data-effect="added"] { border-left-color: var(--ci-verified); }
+.lines > li { display: grid; gap: 3px; padding: 8px 10px; border: 1px solid var(--ci-line); border-radius: 6px; min-width: 0; }
+.lines > li[data-effect="added"] { border-color: color-mix(in srgb, var(--ci-verified) 40%, var(--ci-line)); background: color-mix(in srgb, var(--ci-verified) 6%, transparent); }
 /* Removal has no state token, and the row says "removed" in words. */
-.lines > li[data-effect="changed"] { border-left-color: var(--ci-changed); }
+.lines > li[data-effect="changed"] { border-color: color-mix(in srgb, var(--ci-changed) 40%, var(--ci-line)); background: color-mix(in srgb, var(--ci-changed) 6%, transparent); }
 .lines b { color: var(--ci-ink); font: 400 12px/1.5 var(--f-sans, sans-serif); overflow-wrap: anywhere; }
 .lines small { color: var(--ci-faint); font: 500 12px var(--f-sans, sans-serif); letter-spacing: .06em; text-transform: uppercase; }
 .lines s { color: var(--ci-changed); font: 13px/1.6 var(--f-sans, sans-serif); text-decoration-thickness: 1px; overflow-wrap: anywhere; }
@@ -123,11 +122,10 @@
   align-items: baseline;
   padding: 10px 12px;
   background: var(--ground, #0b1012);
-  border-left: 2px solid transparent;
   font: 12px var(--f-mono, monospace);
 }
-.versions > li[data-status="active"] { border-left-color: var(--ci-verified); }
-.versions > li[data-status="candidate"] { border-left-color: var(--ci-changed); }
+.versions > li[data-status="active"] { background: color-mix(in srgb, var(--ci-verified) 8%, var(--ground, #0b1012)); }
+.versions > li[data-status="candidate"] { background: color-mix(in srgb, var(--ci-changed) 8%, var(--ground, #0b1012)); }
 .versions strong { color: var(--ci-ink); font-weight: 400; }
 .versions code { color: var(--ci-faint); font-size: 12px; overflow-wrap: anywhere; }
 .versions small { color: var(--ci-faint); font-size: 12px; }

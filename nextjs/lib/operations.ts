@@ -39,8 +39,14 @@ export const LEGAL_EFFECTIVE_DATE = "2026-08-30";
   OpenAI-compatible RunPod reader was not removed: it stays configured as the rollback reader.
   The notice now carries the retention Mistral's API applies by default and what its terms
   allow the account to opt out of, in the same words /subprocessors publishes.
+
+  2026-12-21: Zero Data Retention is active on the Mistral account, and the worker sends the
+  sanitized PDF inline to `/v1/ocr` (Base64, no `/v1/files` upload or delete; PR #555), so /privacy and
+  /subprocessors drop the "delete call carries no ZDR assurance" sentence and say so. The line about
+  what Mistral's terms allow the account to opt out of stays until the provider confirms in writing
+  that ZDR also excludes training use.
 */
-export const LEGAL_LAST_UPDATED = "2026-12-10";
+export const LEGAL_LAST_UPDATED = "2026-12-21";
 
 /*
   SD-07. One draft label, on every legal document, until counsel signs it off.
