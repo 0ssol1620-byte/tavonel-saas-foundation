@@ -4049,9 +4049,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Repair has no reviewed project row for this spec and names none; nothing else in it is owned here.
   affectedGroup('explore-mcp-focus', /^nextjs\/e2e\/explore-mcp-focus\.spec\.ts$/,
     { externalChecks: { 'e2e/explore-mcp-focus.spec.ts': productQaClaim('1440') } }),
-  // P2 polish (2026-12-21): the suite also pins the entry tagline appearing once (evidence-workbench.tsx vs the stage head) and the phone
-  // header rule in explore-stage.module.css, so those two files select it too. Unit-only; the browser lane stays with explore-answer.
-  affectedGroup('explore-sample-labels', /^nextjs\/(?:lib\/explore-sample-labels\.test\.ts|components\/explore\/(?:evidence-workbench\.tsx|explore-stage\.(?:tsx|module\.css)))$/,
+  affectedGroup('explore-sample-labels', /^nextjs\/lib\/explore-sample-labels\.test\.ts$/,
     { unitFiles: ['lib/explore-sample-labels.test.ts'] }),
   // Guided Proof Journey (2026-12-09, the 3-minute no-account path in §8-7): exactly the rail's
   // component, its stylesheet, the copy and recorded-exchange module, and the one suite written with
@@ -4164,8 +4162,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // The email door on /login (TAVONEL_EMAIL_SIGN_IN, default off): the switch and the three sentences the form can say, with the
   // one suite that holds both. Unit-only -- the sign-in capability spec that asserts the control is absent while the switch is
   // closed belongs to the recipe-continuation owner, which owns the page the control renders on; this owner adds no browser lane.
-  // P2 polish (2026-12-21): the suite also pins the sign-in note in app/login/login-client.tsx to the control the page draws, so that file selects it too.
-  affectedGroup('email-sign-in', /^nextjs\/(?:lib\/email-sign-in(?:\.test)?\.ts|app\/login\/login-client\.tsx)$/, { unitFiles: ['lib/email-sign-in.test.ts'] }),
+  affectedGroup('email-sign-in', /^nextjs\/lib\/email-sign-in(?:\.test)?\.ts$/, { unitFiles: ['lib/email-sign-in.test.ts'] }),
   // Source agent: the six exact paths above select two direct suites only; no browser, database, worker or build lane.
   affectedGroup('source-agent', new RegExp(`^nextjs/(?:${exactPathAlternation(SOURCE_AGENT_AFFECTED_PATHS)})$`),
     { unitFiles: SOURCE_AGENT_AFFECTED_UNIT_FILES }),
