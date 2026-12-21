@@ -37,23 +37,43 @@ test("the actual sample package remains readable and keyboard usable at narrow w
       await proofPage.evaluate(() => window.scrollTo(0, 0));
       const proof = proofPage.locator("#public-package-proof");
       await expect(proof.getByRole("heading", { name: "One World. Files you can inspect." })).toBeVisible();
-      // The surrounding document uses light heading ink; this pale sample panel must supply its own.
+      // The panel is a translucent glass layer on the deep page, so its own background-color is not the colour the heading
+      // sits on: composite it over every ancestor layer down to the first opaque one, then measure the contrast on that.
       const headingContrast = await proof.evaluate(element => {
         const heading = element.querySelector<HTMLElement>("#public-package-proof-title")!;
-        const foreground = getComputedStyle(heading).color;
-        const background = getComputedStyle(element).backgroundColor;
-        const luminance = (color: string) => {
-          const values = color.match(/^rgba?\((.+)\)$/)?.[1].split(",").map(Number);
-          if (!values || values.length < 3 || values.some(value => !Number.isFinite(value)) ||
-              (values.length === 4 && values[3] !== 1)) throw new Error("package_heading_color_not_opaque_rgb: " + color);
-          const linear = values.slice(0, 3).map(value => {
+        type Rgba = [number, number, number, number];
+        const parse = (color: string): Rgba => {
+          const values = color.match(/^rgba?\((.+)\)$/)?.[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+          if (!values || values.length < 3 || values.some(value => !Number.isFinite(value))) throw new Error("package_heading_color_not_rgb: " + color);
+          return [values[0], values[1], values[2], values.length === 4 ? values[3] : 1];
+        };
+        const over = (top: Rgba, below: Rgba): Rgba => {
+          const alpha = top[3] + below[3] * (1 - top[3]);
+          const mix = (index: number) => alpha === 0 ? 0 : (top[index] * top[3] + below[index] * below[3] * (1 - top[3])) / alpha;
+          return [mix(0), mix(1), mix(2), alpha];
+        };
+        const layers: Rgba[] = [];
+        for (let node: Element | null = element; node; node = node.parentElement) {
+          const layer = parse(getComputedStyle(node).backgroundColor);
+          if (layer[3] > 0) layers.push(layer);
+          if (layer[3] === 1) break;
+        }
+        // The canvas behind the root is white when no ancestor paints an opaque colour.
+        let background: Rgba = layers.length && layers[layers.length - 1][3] === 1 ? layers.pop()! : [255, 255, 255, 1];
+        while (layers.length) background = over(layers.pop()!, background);
+        const foregroundColor = getComputedStyle(heading).color;
+        const foreground = over(parse(foregroundColor), background);
+        if (foreground[3] !== 1 || background[3] !== 1) throw new Error("package_heading_color_not_opaque_rgb: " + foregroundColor);
+        const luminance = (color: Rgba) => {
+          const linear = color.slice(0, 3).map(value => {
             const channel = value / 255;
             return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
           });
           return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
         };
         const text = luminance(foreground), panel = luminance(background);
-        return { foreground, background, ratio: (Math.max(text, panel) + 0.05) / (Math.min(text, panel) + 0.05) };
+        const css = (color: Rgba) => "rgb(" + color.slice(0, 3).map(value => Math.round(value)).join(", ") + ")";
+        return { foreground: css(foreground), background: css(background), ratio: (Math.max(text, panel) + 0.05) / (Math.min(text, panel) + 0.05) };
       });
       expect(headingContrast.ratio, profile.name + ": " + headingContrast.foreground + " on " + headingContrast.background)
         .toBeGreaterThanOrEqual(4.5);

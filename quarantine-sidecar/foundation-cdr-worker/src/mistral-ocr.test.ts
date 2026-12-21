@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { sha256DigestHeader } from "./hmac";
 import {
+  base64Slices,
   createMistralOcrTransport,
   MistralOcrConfigError,
   mistralPageRangeBody,
@@ -84,41 +85,51 @@ function envFor(r2: FakeR2, overrides: Partial<OcrDispatchEnv> = {}): OcrDispatc
 }
 
 type MistralCalls = {
-  uploads: number;
+  /** Every request, as `METHOD url`: the regression below asserts that only `POST .../ocr` appears. */
+  requests: string[];
+  /** Requests whose URL touches the Files API (upload, delete or fetch). Must stay 0. */
+  files: number;
   ocr: number;
-  deletes: number;
   headers: Headers[];
   bodies: Array<Record<string, unknown>>;
 };
 
 /**
- * A stand-in for api.mistral.ai: `POST /files` names a file, `POST /ocr` answers `pageCount`
- * pages, `DELETE /files/{id}` forgets it. It records every header it was sent.
+ * A stand-in for api.mistral.ai that serves `POST /ocr` only, answering `pageCount` pages. It
+ * records every header and request, and counts (then 404s) any request that touches `/files`, so a
+ * regression to the Files API shows both in the count and as a failed read.
  */
 function mistralApi(pageCount: number, options: { emptyPages?: Set<number>; noBlocks?: boolean; status?: number; calls?: MistralCalls } = {}) {
-  const calls = options.calls ?? { uploads: 0, ocr: 0, deletes: 0, headers: [], bodies: [] };
+  const calls = options.calls ?? { requests: [], files: 0, ocr: 0, headers: [], bodies: [] };
   const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
     calls.headers.push(new Headers(init?.headers));
     const href = String(url);
-    if (href.endsWith("/files") && init?.method === "POST") {
-      calls.uploads += 1;
-      return Response.json({ id: "synthetic-file-1", purpose: "ocr", bytes: PDF_BYTES.byteLength });
+    calls.requests.push(`${init?.method ?? "GET"} ${href}`);
+    if (href.includes("/files")) {
+      calls.files += 1;
+      return new Response("the Files API is outside ZDR", { status: 404 });
     }
-    if (href.includes("/files/") && init?.method === "DELETE") {
-      calls.deletes += 1;
-      return Response.json({ id: "synthetic-file-1", deleted: true });
-    }
-    if (href.endsWith("/ocr")) {
+    if (href.endsWith("/ocr") && init?.method === "POST") {
       calls.ocr += 1;
       if (options.status && options.status !== 200) {
         return new Response(JSON.stringify({ detail: "synthetic refusal" }), { status: options.status });
       }
-      calls.bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      const body = init.body;
+      assert.ok(body instanceof Blob || typeof body === "string", "the OCR body is JSON text, never a multipart upload");
+      calls.bodies.push(JSON.parse(typeof body === "string" ? body : await body.text()) as Record<string, unknown>);
       return Response.json(answer(pageCount, options));
     }
     return new Response("not found", { status: 404 });
   }) as typeof fetch;
   return { fetcher, calls };
+}
+
+/** The document bytes a recorded OCR body carries inline, or null when it is not a PDF data URI. */
+function inlinePdf(body: Record<string, unknown> | undefined): Uint8Array | null {
+  const document = body?.document as { type?: string; document_url?: string } | undefined;
+  const prefix = "data:application/pdf;base64,";
+  if (document?.type !== "document_url" || !document.document_url?.startsWith(prefix)) return null;
+  return new Uint8Array(Buffer.from(document.document_url.slice(prefix.length), "base64"));
 }
 
 const decode = (bytes: Uint8Array | undefined) => JSON.parse(new TextDecoder().decode(bytes));
@@ -207,16 +218,17 @@ describe("Mistral OCR 4 answer qualification", () => {
 });
 
 describe("Mistral reader through the Foundation OCR dispatch", () => {
-  it("uploads once, reads once, and assembles the same ocr.json ranges produce", async () => {
+  it("reads once, inline, and assembles the same ocr.json ranges produce", async () => {
     const ranged = new FakeR2({ [IMMUTABLE]: PDF_BYTES });
     const reader = mistralApi(20);
     const assembled = await dispatchOcrAfterSanitize(envFor(ranged, { FOUNDATION_OCR_PAGE_RANGE_SIZE: "8" }), IMMUTABLE, reader.fetcher);
     assert.equal(assembled.status, "written");
-    assert.equal(reader.calls.uploads, 1);
     assert.equal(reader.calls.ocr, 1);
-    assert.equal(reader.calls.deletes, 1);
+    assert.equal(reader.calls.files, 0);
     assert.equal(reader.calls.bodies[0].model, "mistral-ocr-4");
     assert.equal(reader.calls.bodies[0].include_blocks, true);
+    assert.equal(reader.calls.bodies[0].confidence_scores_granularity, "block");
+    assert.equal(reader.calls.bodies[0].table_format, "markdown");
     assert.deepEqual(assembled.pageRanges?.map((range) => [range.start0, range.end0]),
       [[0, 8], [8, 16], [16, 20]]);
 
@@ -279,8 +291,71 @@ describe("Mistral reader through the Foundation OCR dispatch", () => {
       dispatchOcrAfterSanitize(envFor(r2, { TAVONEL_OCR_PROVIDER: "rapidocr" }), IMMUTABLE, reader.fetcher),
       MistralOcrConfigError,
     );
-    assert.equal(reader.calls.uploads, 0);
+    assert.equal(reader.calls.ocr, 0);
     assert.deepEqual(r2.puts, []);
+  });
+});
+
+describe("Mistral reader is Zero-Data-Retention shaped: /ocr only, no /files", () => {
+  it("sends the sanitized PDF as a Base64 data URI and makes exactly one request, to /ocr", async () => {
+    const r2 = new FakeR2({ [IMMUTABLE]: PDF_BYTES });
+    const reader = mistralApi(20);
+    const result = await dispatchOcrAfterSanitize(envFor(r2, { FOUNDATION_OCR_PAGE_RANGE_SIZE: "8" }), IMMUTABLE, reader.fetcher);
+    assert.equal(result.status, "written");
+    // Three ranges were served from one read: no upload, no delete, no second OCR call.
+    assert.deepEqual(reader.calls.requests, ["POST https://api.mistral.ai/v1/ocr"]);
+    assert.equal(reader.calls.files, 0);
+    const body = reader.calls.bodies[0];
+    assert.deepEqual(body.document && Object.keys(body.document), ["type", "document_url"]);
+    assert.equal(JSON.stringify(body).includes("file_id"), false);
+    assert.deepEqual(inlinePdf(body), PDF_BYTES);
+    const headers = reader.calls.headers[0];
+    assert.equal(headers.get("authorization"), `Bearer ${API_KEY}`);
+    assert.equal(headers.get("content-type"), "application/json");
+  });
+
+  it("makes no /files call on any path, including refusals and a custom API base", async () => {
+    for (const status of [400, 401, 429, 503]) {
+      const reader = mistralApi(2, { status });
+      await dispatchOcrAfterSanitize(envFor(new FakeR2({ [IMMUTABLE]: PDF_BYTES })), IMMUTABLE, reader.fetcher);
+      assert.equal(reader.calls.files, 0, `status ${status}`);
+      assert.deepEqual(reader.calls.requests, ["POST https://api.mistral.ai/v1/ocr"], `status ${status}`);
+    }
+    const custom = mistralApi(2);
+    const transport = createMistralOcrTransport(
+      { MISTRAL_API_KEY: API_KEY, MISTRAL_OCR_API_BASE: "https://mistral.example/v1///", MISTRAL_OCR_MODEL: "mistral-ocr-4-1" },
+      custom.fetcher,
+    );
+    const form = new FormData();
+    form.set("source", new Blob([PDF_BYTES], { type: "application/pdf" }), "sanitized.pdf");
+    const response = await transport("https://mistral.invalid/v1/ocr", {
+      method: "POST", headers: { "x-tavonel-input-sha256": await sha256DigestHeader(PDF_BYTES) }, body: form,
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(custom.calls.requests, ["POST https://mistral.example/v1/ocr"]);
+    assert.equal(custom.calls.bodies[0].model, "mistral-ocr-4-1");
+  });
+
+  it("carries a multi-slice binary document through Base64 byte for byte", async () => {
+    // 0x6000-byte slices: this document spans several, ends on a partial one, and holds every byte value.
+    const big = Uint8Array.from({ length: 0x6000 * 3 + 1234 }, (_unused, index) => (index * 31 + (index >> 8)) & 0xff);
+    const reader = mistralApi(1);
+    const transport = createMistralOcrTransport({ MISTRAL_API_KEY: API_KEY }, reader.fetcher);
+    const form = new FormData();
+    form.set("source", new Blob([big], { type: "application/pdf" }), "sanitized.pdf");
+    const response = await transport("https://mistral.invalid/v1/ocr", {
+      method: "POST", headers: { "x-tavonel-input-sha256": await sha256DigestHeader(big) }, body: form,
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(inlinePdf(reader.calls.bodies[0]), big);
+    assert.equal(reader.calls.files, 0);
+  });
+
+  it("base64Slices joins to the standard Base64 for every length around a slice boundary", () => {
+    for (const length of [0, 1, 2, 3, 0x5fff, 0x6000, 0x6001, 0x6000 * 2 + 2]) {
+      const bytes = Uint8Array.from({ length }, (_unused, index) => (index * 7 + 3) & 0xff);
+      assert.equal(base64Slices(bytes).join(""), Buffer.from(bytes).toString("base64"), String(length));
+    }
   });
 });
 
@@ -300,7 +375,7 @@ describe("Mistral transport contract", () => {
       body: await sourceForm(),
     });
     assert.equal(response.status, 422);
-    assert.equal(reader.calls.uploads, 0);
+    assert.equal(reader.calls.ocr, 0);
   });
 
   it("answers the whole-document contract when no range is asked", async () => {
@@ -328,8 +403,8 @@ describe("Mistral transport contract", () => {
     assert.equal(first.status, 200);
     assert.equal((await ask("8-16")).status, 200);
     assert.equal((await ask("8-16")).status, 200);
-    assert.equal(reader.calls.uploads, 1);
     assert.equal(reader.calls.ocr, 1);
+    assert.equal(reader.calls.files, 0);
     // A range past the last page is a refusal about this call, not a cached empty answer.
     assert.equal((await ask("16-24")).status, 422);
   });
