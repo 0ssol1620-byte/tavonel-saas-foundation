@@ -1,7 +1,9 @@
-// TEST FIXTURE, never imported by production code: the compile worker exactly as it was before W35-08c (git a50898c9, unchanged since the pin ef8e2ccc).
+// TEST FIXTURE, never imported by production code: the compile worker exactly as origin/main has it (4a485b4d), i.e. before W35-08c's ledger hooks.
 // compile-job-worker.differential.test.ts runs it side by side with the real worker to prove the mode-off behaviour is byte-compatible.
+// Refresh it from main whenever main changes nextjs/lib/compile-job-worker.ts: git show origin/main:nextjs/lib/compile-job-worker.ts
 import { globalCollectionCompileEnabled, GLOBAL_COLLECTION_KEY_PREFIX } from "./global-collection-compile";
 import { isCompileWaitingOnReading, runCollectionCompile } from "./collection-compile-run";
+import { COMPILE_CORE_RETRY_REASON, MAX_COMPILE_JOB_RETRIES, isTransientCoreCompileFailure } from "./compile-job-retry";
 import {
   advanceCompileJob,
   claimCompileJobLease,
@@ -13,6 +15,7 @@ import {
   isRestingCompileState,
   readExpiredBlockedCompileJobs,
   readOpenCompileJobs,
+  recordCompileJobCoreReason,
   recordCompileJobDeferral,
   recordCompileJobSizeLimit,
 } from "./compile-job-store";
@@ -218,6 +221,38 @@ export async function runCompileJobTurn(job: CompileJob, deadlineAt = Number.POS
   return turn;
 }
 
+/* The defect codes a compile may name per document. Anything else in a defects payload is
+   not a blocker: the turn falls through to the failure below rather than parking a job on
+   an answer it cannot act on. */
+const COMPILE_DOCUMENT_DEFECT_CODES = new Set([
+  "OCR_BINDING_INVALID", "OCR_REGIONS_REQUIRED", "JSON_TOO_LARGE", "COMPILE_INPUT_TOO_LARGE",
+]);
+
+/**
+ * A COMPILE_DOCUMENT_DEFECTS payload, validated: an array of per-document defects naming a
+ * document and a reason, a size detail only on the size defects. Malformed entries are
+ * dropped; an empty result means the run named nothing usable.
+ */
+function parseCompileDocumentDefects(payload: Record<string, unknown>): { documentId: string; code: string; sizeLimit?: Record<string, unknown> }[] {
+  if (!Array.isArray(payload.defects)) return [];
+  const seen = new Set<string>();
+  const defects: { documentId: string; code: string; sizeLimit?: Record<string, unknown> }[] = [];
+  for (const entry of payload.defects) {
+    if (!entry || typeof entry !== "object") continue;
+    const documentId = (entry as { documentId?: unknown }).documentId;
+    const code = (entry as { code?: unknown }).code;
+    if (typeof documentId !== "string" || documentId.length === 0) continue;
+    if (typeof code !== "string" || !COMPILE_DOCUMENT_DEFECT_CODES.has(code)) continue;
+    if (seen.has(documentId)) continue;
+    seen.add(documentId);
+    const sizeLimit = (entry as { sizeLimit?: unknown }).sizeLimit;
+    defects.push(sizeLimit && typeof sizeLimit === "object"
+      ? { documentId, code, sizeLimit: sizeLimit as Record<string, unknown> }
+      : { documentId, code });
+  }
+  return defects;
+}
+
 async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promise<CompileJobTurn> {
   let claimed = false;
   const rest = (
@@ -402,9 +437,9 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
 
   const run = job.compilationMode === "global_collection"
     ? await runCollectionCompile(job.workspaceKey, classified.ready, `${GLOBAL_COLLECTION_KEY_PREFIX}${job.corpusId}`, job.jobId,
-      { userId: job.createdByUserId, provenance: "durable_job", authorizationRevision: job.authorizationRevision }, tickDeadline)
+      { userId: job.createdByUserId, provenance: "durable_job", authorizationRevision: job.authorizationRevision }, tickDeadline, classified.blocked)
     : await runCollectionCompile(job.workspaceKey, classified.ready, undefined, job.jobId,
-      { userId: job.createdByUserId, provenance: "durable_job", authorizationRevision: job.authorizationRevision }, tickDeadline);
+      { userId: job.createdByUserId, provenance: "durable_job", authorizationRevision: job.authorizationRevision }, tickDeadline, classified.blocked);
   /*
     A run that was refused for a reason that may pass: write the deferral down, move the job to the
     back of the queue, and settle with `reason` once `max` deferrals have been spent. A count that
@@ -440,7 +475,86 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
     });
     return rest("waiting", "structuring", classified.ready.length, classified.blocked);
   };
+  /*
+    A Core timeout or a failed artifact write is not a verdict on the documents: the compile
+    never reached a state the customer could act on, so the worker tries again on its own.
+    The bound is shared across every transient code, not per code -- a job alternating
+    between a timeout and an unavailable runtime is one failing compile, not two fresh ones.
+    The ledger reason is the shared COMPILE_CORE_RETRY_REASON and the code that caused this
+    attempt rides in the deferral's detail, so an operator reading the stream sees why the
+    job waited. On the third deferral the job settles failed with the code that ended the
+    last attempt, and the dead letter pages as before.
+  */
+  const deferCoreRetry = async (code: string): Promise<CompileJobTurn> => {
+    const seen = await countCompileJobDeferrals(job.workspaceKey, job.jobId, COMPILE_CORE_RETRY_REASON, MAX_COMPILE_JOB_RETRIES + 1);
+    const attempt = (seen.ok ? seen.value : 0) + 1;
+    if (attempt > MAX_COMPILE_JOB_RETRIES) {
+      return settleFailed({
+        workspaceKey: job.workspaceKey,
+        jobId: job.jobId,
+        state: "failed",
+        documentsReady: classified.ready.length,
+        errorCode: code,
+        blocked: classified.blocked,
+      }, classified.ready.length, classified.blocked);
+    }
+    await recordCompileJobDeferral({
+      job,
+      state: "structuring",
+      documentsReady: classified.ready.length,
+      blocked: classified.blocked,
+      reason: COMPILE_CORE_RETRY_REASON,
+      attempt,
+      code,
+    });
+    await advanceCompileJob({
+      workspaceKey: job.workspaceKey,
+      jobId: job.jobId,
+      state: "structuring",
+      documentsReady: classified.ready.length,
+    });
+    return rest("waiting", "structuring", classified.ready.length, classified.blocked);
+  };
   if (!run.ok) {
+    if (run.code === "COMPILE_DOCUMENT_DEFECTS") {
+      /*
+        One document's defect is a blocker, not a batch failure. The compile names the
+        defective documents per file; the worker records them as input blockers and stops
+        in `structuring`, exactly as for a document the listing never read. The customer
+        chooses: continue with what read cleanly, remove the defective files, or retry
+        the ones that can be retried. The worker never chooses for them -- a compile
+        that quietly dropped the defective documents would leave a customer trusting a
+        World that is missing documents they were never told about.
+
+        A run that names no usable defect is not a blocker: it falls through to the
+        failure below, so a malformed answer cannot park a job for ever.
+      */
+      const defects = parseCompileDocumentDefects(run.payload);
+      if (defects.length > 0) {
+        const defectIds = new Set(defects.map((defect) => defect.documentId));
+        const readyCount = classified.ready.length - classified.ready.filter((id) => defectIds.has(id)).length;
+        const merged: CompileBlocker[] = [...classified.blocked];
+        for (const defect of defects) {
+          if (!merged.some((blocker) => blocker.documentId === defect.documentId)) {
+            merged.push({ documentId: defect.documentId, kind: "input", reason: defect.code });
+          }
+        }
+        for (const defect of defects) {
+          if (defect.sizeLimit) {
+            await recordCompileJobSizeLimit({ job, state: "structuring", documentsReady: readyCount,
+              blocked: merged, reason: defect.code, sizeLimit: defect.sizeLimit });
+          }
+        }
+        await advanceCompileJob({
+          workspaceKey: job.workspaceKey,
+          jobId: job.jobId,
+          state: "structuring",
+          documentsReady: readyCount,
+          blocked: merged,
+        });
+        return rest("blocked", "structuring", readyCount, merged);
+      }
+    }
     if (isCompileWaitingOnReading(run.code)) {
       /*
         The listing said ready and the compiler, listing again, said it was not.
@@ -458,6 +572,16 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
       return deferRun(READING_LISTING_DISAGREEMENT, MAX_READING_DEFERRALS);
     }
     if (RELEASE_GATE_NOT_READY.includes(run.code)) return deferRun(run.code, MAX_RELEASE_GATE_DEFERRALS);
+    if (isTransientCoreCompileFailure(run.code)) return deferCoreRetry(run.code);
+    if (run.coreReason) {
+      // Best effort, like the size row below: the failure is settled whether or not this lands. 422 stays non-retryable.
+      // Class, length, hash and (an enum) token only: a Vercel runtime log is retained outside the database and must not hold Core's text.
+      console.warn(JSON.stringify({ event: "core_compile_refused", jobId: job.jobId, code: run.code,
+        reasonClass: run.coreReason.class, reasonChars: run.coreReason.chars, reasonSha256: run.coreReason.sha256,
+        ...(run.coreReason.token ? { reasonToken: run.coreReason.token } : {}) }));
+      await recordCompileJobCoreReason({ job, state: "structuring", documentsReady: classified.ready.length,
+        blocked: classified.blocked, code: run.code, coreReason: run.coreReason });
+    }
     const sizeLimit = run.payload.sizeLimit;
     if (sizeLimit && typeof sizeLimit === "object") {
       // Best effort: the failure below is recorded whether or not this row lands. Not deduplicated:
