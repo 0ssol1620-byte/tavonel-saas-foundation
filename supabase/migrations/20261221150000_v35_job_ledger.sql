@@ -3,9 +3,9 @@
 -- DRAFT. Never applied by its author to any production or hosted database; proven against an in-process PostgreSQL
 -- (PGlite) and a throwaway local PostgreSQL 17 by nextjs/lib/compile-job-ledger-sql*.test.ts. Real Supabase behaviour (its
 -- role setup, its policies, PostgREST error mapping) is NOT ASSESSED.
--- Ordering: PROVISIONAL, 20261130100000, after 20261127110000 and after the large-intake draft
+-- Ordering: PROVISIONAL, 20261221150000, after 20261127110000 and after the large-intake draft
 -- 20261130013000; the lead renames it at merge together with
--- supabase/drafts/rollback-20261130100000-v35-job-ledger.sql.
+-- supabase/drafts/rollback-20261221150000-v35-job-ledger.sql.
 --
 -- ADDITIVE ONLY. It creates new objects and alters or drops no existing one. It holds no reference to
 -- foundation_compile_jobs and to nothing that names an active world: a ledger row cannot move an active

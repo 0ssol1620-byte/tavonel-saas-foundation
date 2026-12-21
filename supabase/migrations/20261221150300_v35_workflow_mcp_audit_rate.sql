@@ -3,8 +3,8 @@
 -- DRAFT. Never applied by its author to any production or hosted database; proven against an in-process PostgreSQL
 -- (PGlite) by nextjs/lib/workflow-mcp-audit-rate.migration.test.ts. Real Supabase behaviour (its role setup, PostgREST
 -- error mapping) is NOT ASSESSED.
--- Ordering: 20261201210000 (INTEGRATION-FND renumber from the lane 20261130110000 so that it sorts after ALL of W35-08b and 08d: ledger 20261130100000, operation approvals 20261201100000, policy epoch 20261201200000); apply the ledger first,
--- then this file. Its rollback is supabase/drafts/rollback-20261201210000-v35-workflow-mcp-audit-rate.sql.
+-- Ordering: 20261221150300 (INTEGRATION-FND renumber from the lane 20261130110000 so that it sorts after ALL of W35-08b and 08d: ledger 20261221150000, operation approvals 20261221150100, policy epoch 20261221150200); apply the ledger first,
+-- then this file. Its rollback is supabase/drafts/rollback-20261221150300-v35-workflow-mcp-audit-rate.sql.
 --
 -- ADDITIVE ONLY: two new tables and two new functions. It alters no existing object, points at no existing table, and
 -- no function here touches a table outside these two. Re-applicable: create-if-absent / create-or-replace / guarded.

@@ -2,8 +2,8 @@
 --
 -- DRAFT. Never applied by its author to any production or hosted database; proven against an in-process PostgreSQL (PGlite) and a throwaway
 -- local PostgreSQL 17 by nextjs/lib/compile-job-operation-approvals*.test.ts. Real Supabase behaviour is NOT ASSESSED.
--- Ordering: PROVISIONAL, 20261201100000, after 20261130100000_v35_job_ledger.sql; the lead renames it at merge together with
--- supabase/drafts/rollback-20261201100000-v35-operation-approvals.sql.
+-- Ordering: PROVISIONAL, 20261221150100, after 20261221150000_v35_job_ledger.sql; the lead renames it at merge together with
+-- supabase/drafts/rollback-20261221150100-v35-operation-approvals.sql.
 --
 -- Why a separate table (the independent reviewer's minimal design of W35-15, round 2): the compile path is money. Its approvals carry a quote and a
 -- cap, its ledger has a reserve / incur / release / overage balance, and V1..V10 of checkLedgerInvariants run over every row of it. An approval of an

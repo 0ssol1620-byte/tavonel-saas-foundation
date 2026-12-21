@@ -1,4 +1,4 @@
--- Rollback for migration 20261201100000_v35_operation_approvals (W35-08b). The timestamp is provisional, like the migration's.
+-- Rollback for migration 20261221150100_v35_operation_approvals (W35-08b). The timestamp is provisional, like the migration's.
 --
 -- Not a migration: run by hand, as one transaction, against the database where the migration was applied, after the site is on a build that no longer
 -- constructs the operation-approval port (compile-job-operation-approvals.ts).

@@ -1,4 +1,4 @@
--- Rollback for migration 20261130100000_v35_job_ledger (W35-08b). The timestamp is provisional, like the
+-- Rollback for migration 20261221150000_v35_job_ledger (W35-08b). The timestamp is provisional, like the
 -- migration's: the lead renames both at merge.
 --
 -- Not a migration: run by hand, as one transaction, against the database where the migration was applied,
