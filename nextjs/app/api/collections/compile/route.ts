@@ -7,6 +7,7 @@ import { readBoundedJson } from "@/lib/enterprise-http";
 import { recordServerFunnel } from "@/lib/funnel-events";
 import { DOCUMENT_ID_PATTERN } from "@/lib/immutable-keys";
 import { assertFoundationIntakeCompileSet } from "@/lib/compute-reservation";
+import { compileLedgerEnforced } from "@/lib/compile-job-run-ledger";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,6 +30,10 @@ export async function POST(request: Request) {
   if (!auth.ok) return NextResponse.json({ code: auth.code }, { status: auth.status, headers: { "Cache-Control": "no-store" } });
   if (auth.principal.accessSource === "trial") {
     return NextResponse.json({ code: "TRIAL_DURABLE_COMPILE_REQUIRED" }, { status: 402, headers: { "Cache-Control": "no-store" } });
+  }
+  // W35-08c: a compile without a job has no unit, no cap and no charge. With the job ledger enforced it is refused; use /api/compile-jobs.
+  if (compileLedgerEnforced()) {
+    return NextResponse.json({ code: "COMPILE_JOB_REQUIRED" }, { status: 409, headers: { "Cache-Control": "no-store" } });
   }
 
   const parsed = await readBoundedJson(request, 4_096);
