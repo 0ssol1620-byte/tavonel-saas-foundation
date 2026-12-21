@@ -121,6 +121,17 @@
   .railFooter button { padding: 6px 4px; font-size: 12px; text-align: center; }
   .commandButton { min-width: 0; }
 }
+/*
+  The More panel lives inside <nav>, so every `.nav button` rule below 1280px reaches its rows: the
+  icon-over-label stack of the icon rail (1024-1279) and of the bottom bar (below 1024). The panel's
+  own row rules sit in workspace-no1.css's `overrides` layer, and an unlayered rule beats a layered
+  one whatever its specificity, so they cannot win it back. Restore the row here, unlayered and one
+  class heavier: icon, label, badge on one line, left aligned -- the row the 240px rail draws at 1280+.
+*/
+@media (max-width: 1279px) {
+  .nav :global(.one-path-more-panel) button { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; justify-items: stretch; justify-content: normal; gap: 10px; min-height: 44px; padding: 8px 10px; font-size: 14px; text-align: left; }
+  .nav :global(.one-path-more-panel) button b { position: static; margin: 0; }
+}
 /* Below 1024: the rail becomes a fixed bottom bar and the top bar drops its identity column. */
 @media (max-width: 1023px) {
   .shell { --ultimate-rail: 0px; grid-template-columns: minmax(0, 1fr); padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
