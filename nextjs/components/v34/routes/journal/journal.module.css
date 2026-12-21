@@ -143,9 +143,11 @@
   }
 }
 
+/* The ring itself sits on the link (below), which is the focused element; the card only lifts its hairline. */
 .referenceItem:has(.referenceLink:focus-visible) {
-  outline: 3px solid var(--v34-fg-focus);
-  outline-offset: 4px;
+  border-color: var(--v34-mint-hair);
+  background: var(--v34-glass-hi);
+  color: var(--v34-fg);
 }
 
 .referenceTitle {
@@ -179,7 +181,8 @@
 }
 
 .referenceLink:focus-visible {
-  outline: none;
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 4px;
 }
 
 .referenceText {

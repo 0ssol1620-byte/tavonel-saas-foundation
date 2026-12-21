@@ -58,6 +58,14 @@ describe("/journal reference hub", () => {
     expect(link).not.toMatch(/--v34-fg-link/);
     expect(css).toMatch(/\.referenceLink::after\s*\{[^}]*inset:\s*0/);
   });
+
+  it("keeps the focus ring on the focused link itself, not only on the card around it", () => {
+    // The keyboard harness reads the focused element's own outline or box-shadow; a ring drawn on the
+    // card through :has() leaves the stretched link with none, and the stretched ::after hides the link's own.
+    const ring = css.match(/\.referenceLink:focus-visible\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(ring).toMatch(/outline:\s*3px solid var\(--v34-fg-focus\)/);
+    expect(ring).not.toMatch(/outline:\s*none/);
+  });
 });
 
 describe("/world public sample file tree", () => {
