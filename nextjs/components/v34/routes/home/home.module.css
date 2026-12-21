@@ -1060,16 +1060,6 @@
   }
 }
 
-@media (max-width: 480px) {
-  /* On a phone the secondary action is a text link again, so the pair stays on one row under the headline. */
-  .watch {
-    padding: 0 6px;
-    border-color: transparent;
-    background: transparent;
-    color: var(--v34-lime);
-  }
-}
-
 @media (forced-colors: active) {
   .window,
   .windowBar,
