@@ -235,6 +235,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const [renderer, setRenderer] = useState<WorldRenderer | null>(null);
   const [lost, setLost] = useState(false);
   const [mode, setMode] = useState<WorldMode>("layers");
+  const [claimOverlay, setClaimOverlay] = useState(false);
   const [focus, setFocus] = useState<{ id: string | null; user: boolean }>({ id: null, user: false });
   const [query, setQuery] = useState("");
   const [motion, setMotion] = useState(false);
@@ -404,6 +405,10 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       if (mounted) setHydrated(true);
     });
 
+    const wide = window.matchMedia("(min-width: 900px)");
+    const syncClaimOverlay = () => setClaimOverlay(wide.matches);
+    syncClaimOverlay();
+    wide.addEventListener("change", syncClaimOverlay);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
     const lean = connection?.saveData === true || /2g$/.test(connection?.effectiveType ?? "");
@@ -479,6 +484,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       mounted = false;
       dataset.v34WorldInstances = String(Math.max(0, Number(dataset.v34WorldInstances ?? "1") - 1));
       if (dataset.v34WorldInstances === "0") delete dataset.v34WorldInstances;
+      wide.removeEventListener("change", syncClaimOverlay);
       reduce.removeEventListener("change", onReduce);
       observer.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
@@ -817,8 +823,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const parts = focusNode && corpus ? describeParts(focusNode, corpus) : null;
   const source = focusNode && corpus ? recordSource(corpus, focusNode) : null;
   const live = renderer !== null && sceneReady;
-  // The page of a Claim opens while that Claim is the focus. The cycle never runs under reduced motion, so there it only ever follows a hover, a tap or a key.
-  const claim = live ? claims.find((c) => c.recordId === focusId) : undefined;
+  // Only the wide overlay can open automatically without moving the controls below the graph.
+  const claim = live && (focus.user || claimOverlay) ? claims.find((c) => c.recordId === focusId) : undefined;
 
   const reset = () => {
     who.current.cycle = null;
@@ -877,7 +883,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         ) : null}
       </div>
 
-      {/* The page a Claim was read from. The space is reserved (a fixed slot below the stage on a phone, an overlay on a wide one), so it appearing moves nothing. */}
+      {/* The page a Claim was read from. It sits below the stage on phones and overlays wide stages. */}
       <div
         className={styles.claimSlot}
         data-claim-slot=""
