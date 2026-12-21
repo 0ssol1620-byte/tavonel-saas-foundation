@@ -174,9 +174,16 @@ for (const width of [390, 1440, 1920]) {
 // runs select only the "choices and proofs" cases; they do not admit these journeys as passed.
 for (const width of [390, 1440, 1920]) {
   test(`Solutions keyboard and evidence journeys at ${width}`, async ({ page }, info) => {
+    // Five keyboard journeys, two package destinations and the missing-evidence recovery walk take
+    // ~19 s locally and crossed the 30 s default under four CI workers, timing out mid-assertion.
+    test.setTimeout(90_000);
     test.skip(test.info().project.name !== "1440", "This spec owns its three-width matrix and runs once in the 1440 project.");
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
+    // Each width walks five keyboard journeys, captures evidence, then checks history recovery.
+    // Under Repair-scope's 4-worker shard the same run measured ~33s on a loaded runner (vs ~16s
+    // alone), so give this multi-route journey the same 90s budget as the other long journeys.
+    test.setTimeout(90_000);
     const unavailableState = page.locator('[role="alert"], [role="status"]').filter({ hasText: /unavailable|not available|not found/i });
     const activeRegion = page.locator("[data-parsed-source-page] [data-active-region]:visible");
     let knowledgeGraphEvidence: string | null = null;

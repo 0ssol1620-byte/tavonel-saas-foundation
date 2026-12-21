@@ -3894,6 +3894,18 @@ test('affected Explore ambient motion: the guard, its hook, the unit suite and t
   const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
   assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]]);
 });
+test('affected Explore shared selection store: the contract, its suite, the store, view switch and parallel view select their own owner', () => {
+  const paths = ['nextjs/components/explore/parallel-view.tsx', 'nextjs/components/explore/selection-store.tsx', 'nextjs/components/explore/view-switch.tsx', 'nextjs/lib/explore-selection.test.ts', 'nextjs/lib/explore-selection.ts'];
+  const owners = AFFECTED_GROUPS.filter(owner => owner.group === 'explore-shared-store');
+  assert.equal(owners.length, 1);
+  for (const path of paths) assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), ['explore-shared-store'], path);
+  const map = affectedMap(paths.map(path => affectedRecord('M', [path])));
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles], [[], [], ['explore-shared-store'], [...AFFECTED_EXPLORE_SUITES, 'lib/explore-selection.test.ts'].sort(), [AFFECTED_EXPLORE_SPEC]]);
+  assert.deepEqual(planBrowserRuns(map.browserFiles, false), [{ kind: 'project', project: '1440', files: [AFFECTED_EXPLORE_SPEC] }]);
+  assert.deepEqual([map.nativeEvidence.disposition, map.nativeEvidence.invalidatingPaths, map.nativeEvidence.freshRunClaimed], ['fresh-seven-case-native-run-required', [...paths].sort(), false]);
+  const unknown = affectedMap([affectedRecord('A', ['nextjs/lib/explore-selection-extra.ts'], '000000')]);
+  assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: nextjs/lib/explore-selection-extra.ts'], ['nextjs/lib/explore-selection-extra.ts']]);
+});
 test('affected Explore touch-targets spec: the one changed spec is a Product QA claim at 390 and selects no Repair browser row', () => {
   const path='nextjs/e2e/explore-touch-targets.spec.ts';
   assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['explore-touch-targets']);
@@ -4234,6 +4246,10 @@ test('affected PR #526 retrieval owners: financial concepts, metric fallback, ta
       ['lib/retrieval-units.test.ts', 'lib/table-normalization.test.ts']],
     ['nextjs/lib/retrieval-model-registry.test.mjs', 'retrieval-model-registry-contract',
       ['lib/retrieval-registry-cutover.test.ts', 'lib/retrieval-runtime-config.test.ts']],
+    ['nextjs/lib/section-continuation.ts', 'retrieval-section-continuation',
+      ['lib/retrieval-pipeline.test.ts', 'lib/retrieval-store.test.ts', 'lib/section-continuation.test.ts']],
+    ['nextjs/lib/section-continuation.test.ts', 'retrieval-section-continuation',
+      ['lib/retrieval-pipeline.test.ts', 'lib/retrieval-store.test.ts', 'lib/section-continuation.test.ts']],
   ];
   for (const [path, group, unitFiles] of owners) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), [group], path);
@@ -4243,7 +4259,26 @@ test('affected PR #526 retrieval owners: financial concepts, metric fallback, ta
   }
   for (const sibling of ['nextjs/lib/financial-concept-expansion.ts.bak', 'nextjs/lib/financial-concept-expansion-extra.ts',
     'nextjs/lib/query-conditional-clause.ts.bak', 'nextjs/lib/table-normalization.ts.bak',
-    'nextjs/lib/retrieval-model-registry.test.ts', 'nextjs/lib/retrieval-model-registry.ts']) {
+    'nextjs/lib/retrieval-model-registry.test.ts', 'nextjs/lib/retrieval-model-registry.ts',
+    'nextjs/lib/section-continuation-extra.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
+test('affected Wave 2 R4 reader forensics owners: q-b08 fixture, LoCoMo context, stub filtering and abstain suite map exactly', () => {
+  const unitFiles = ['lib/financial-concept-expansion.test.ts', 'lib/locomo-chunk-context.test.ts', 'lib/reader-context-stubs.test.ts',
+    'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/table-normalization.test.ts'];
+  for (const path of ['nextjs/lib/__fixtures__/qb08-table-unit.ts', 'nextjs/lib/locomo-chunk-context.ts',
+    'nextjs/lib/locomo-chunk-context.test.ts', 'nextjs/lib/reader-context-stubs.ts', 'nextjs/lib/reader-context-stubs.test.ts',
+    'nextjs/lib/retrieval-r4-abstain.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-reader-forensics-r4'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['retrieval-reader-forensics-r4'], [...unitFiles].sort(), []], path);
+  }
+  for (const sibling of ['nextjs/lib/__fixtures__/qb08-table-unit.ts.bak', 'nextjs/lib/locomo-chunk-context-extra.ts',
+    'nextjs/lib/reader-context-stubs-extra.ts', 'nextjs/lib/retrieval-r4-abstain.ts']) {
     const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
   }

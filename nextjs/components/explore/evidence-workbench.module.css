@@ -15,7 +15,7 @@
 .tabs button[aria-pressed=true] { border-bottom-color:#6cf4c3; color:#6cf4c3; box-shadow:0 3px 16px #61ffc940; }
 .questionArea { padding:20px 0; }
 .questionArea label { display:block; font-size:14px; font-weight:600; margin-bottom:8px; }
-.questionArea input { width:100%; max-width:600px; background:#080c10; border:1px solid var(--v34-d-control-border, #6b7280); border-radius:10px; color:var(--ink, #f3f6f8); min-height:46px; font:15px var(--f-sans); padding:12px 14px; }
+.questionArea input { width:100%; max-width:600px; background:#080c10; border:1px solid var(--v34-d-control-border, #6b7280); border-radius:10px; color:var(--ink, #f3f6f8); min-height:46px; font:16px var(--f-sans); padding:12px 14px; }
 /* The browser's default placeholder grey measured 4.2:1 on the panel; the muted ink is the same step the helper line beneath uses. */
 .questionArea input::placeholder { color:var(--text-lo); opacity:1; }
 .questionArea > p { font-size:13px; color:var(--text-lo); margin:8px 0 12px; }
@@ -72,4 +72,29 @@
   .result [data-answer-segment][data-active="1"], .sourceExcerpt [data-quoted] { background:Mark; color:MarkText; }
 }
 .workbench :is(button,input,a):focus-visible { outline:3px solid var(--source); outline-offset:3px; }
-@media(max-width:760px) { .intro { display:block; } .scope { margin-top:16px; } .reading { grid-template-columns:1fr; } .mobileTabs { display:flex; gap:8px; margin-bottom:12px; } .reading[data-mobile-pane=result] .source, .reading[data-mobile-pane=source] .result { display:none; } .questions { display:grid; } .tabs button { padding-inline:8px; } }
+@media(max-width:760px) {
+  /* Keep the search filter above the 755px first screen at 390/320 without dropping the eyebrow
+     or the section heading: tighter rhythm carries the fold, while the heading stays at the Display 2
+     size (--tv-fs-h1) it shares with the closing H2, so the two sibling Section H2s never drift apart
+     (type-scale.spec). Every body, list, control and input stays at the X-06 14-16px floor. */
+  .intro { display:block; padding:12px 0; }
+  .eyebrow { margin-bottom:6px; }
+  .scope { margin-top:6px; font-size:14px; line-height:1.6; }
+  .reading { grid-template-columns:1fr; }
+  .mobileTabs { display:flex; gap:8px; margin-bottom:12px; }
+  .reading[data-mobile-pane=result] .source, .reading[data-mobile-pane=source] .result { display:none; }
+  .questions { display:grid; }
+  .tabs button { padding-inline:8px; }
+  /* X-06/X-07 mobile 390 floor: 16px input and quoted answers, 14px for everything read as body. */
+  .questionArea { padding-top:12px; }
+  .questionArea input { font-size:16px; }
+  .questionArea > p { font-size:14px; }
+  .result > blockquote { font-size:16px; line-height:1.65; }
+  .answerNote { font-size:14px; }
+  .citations button { font-size:14px; }
+  .version { font-size:14px; }
+  .version code { font-size:13px; }
+  .sourceExcerpt p { font-size:14px; }
+  .sourceExcerpt blockquote { font-size:16px; line-height:1.65; }
+  .documents p { font-size:14px; }
+}

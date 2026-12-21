@@ -1,5 +1,5 @@
 /*
-  Change Inbox — dark instrument, hairlines for depth, colour only where it reports a state.
+  Change Inbox — light instrument, hairlines for depth, colour only where it reports a state.
 
   The three state tokens keep their own meanings: verified for what the newer version says,
   changed for what the older one said, unresolved for something the product could not read.
@@ -9,14 +9,14 @@
 */
 
 .surface {
-  --ci-ink: var(--text-hi, #edeae4);
-  --ci-muted: var(--text-lo, #7d878d);
-  --ci-faint: var(--text-lo, #78828a);
-  --ci-line: var(--hairline, #23282d);
-  --ci-line-hi: var(--hairline-hi, #2e353b);
-  --ci-verified: var(--verified, #7be0be);
-  --ci-changed: var(--changed, #f2a65a);
-  --ci-unresolved: var(--unresolved, #6e93b8);
+  --ci-ink: var(--text-hi, #18241e);
+  --ci-muted: var(--text-lo, #465b4e);
+  --ci-faint: var(--text-lo, #465b4e);
+  --ci-line: var(--hairline, #d8ded5);
+  --ci-line-hi: var(--hairline-hi, #c6c3bc);
+  --ci-verified: var(--verified, #256b39);
+  --ci-changed: var(--changed, #8c5217);
+  --ci-unresolved: var(--unresolved, #952d2b);
   display: grid;
   gap: 22px;
   min-width: 0;
@@ -147,5 +147,5 @@
    control wearing that face until something else is tapped. Focus and current faces stay above. */
 @media (hover: hover) and (pointer: fine) {
   .inbox button:hover { color: var(--ci-ink); }
-  .inspect:hover { background: var(--g2, #14171a); }
+  .inspect:hover { background: var(--g2, #ebf0e7); }
 }

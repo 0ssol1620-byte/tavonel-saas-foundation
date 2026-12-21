@@ -12,14 +12,23 @@
   the selected-field spotlight card sits on the right, in a dark-glass composition matching the
   approved mockup. Every value in the card is read off the model: the label, kind, page locator,
   excerpt, relations and evidence count are the compiled object's own.
+
+  Shared selection (audit X-01..X-05, X-12): Globe, Graph and Table are three readings of the
+  same composition and subscribe to the stage's one selection store. Selecting an object in any
+  of them selects it in all three; the segmented control above the atlas switches between them;
+  and the preview the spotlight shows before a selection is the same object the canvas's roving
+  tab target and rest-focus use.
 */
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, FileText, Focus } from "lucide-react";
 import WorldCanvas from "@/components/world-visual/world-canvas";
 import WorldGlobeLayer from "./world-globe-layer";
-import { useAmbientMotion } from "./use-ambient-motion";
+import ExploreViewSwitch from "./view-switch";
 import ParallelView from "./parallel-view";
+import { useExploreSelection } from "./selection-store";
+import { previewObjectId } from "@/lib/explore-selection";
+import { useAmbientMotion } from "./use-ambient-motion";
 import styles from "./explore-stage.module.css";
 import { EXPLORE_COPY } from "@/lib/explore-story";
 import { chooseExploreEntryProof } from "@/lib/explore-entry-proof";
@@ -37,9 +46,6 @@ export default function WorldAct({
   model,
   layout,
   states,
-  selectedId,
-  onSelect,
-  onOpen,
   reduced,
   settled,
   obscured = false,
@@ -47,33 +53,33 @@ export default function WorldAct({
   model: VisualWorldModel;
   layout: VisualLayout;
   states: Record<string, VisualState>;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-  onOpen: (id: string) => void;
   reduced: boolean;
   settled: boolean;
   /* A modal covers the stage (Ask, the technical drawer, the MCP packet), so the loops rest. */
   obscured?: boolean;
 }) {
+  const { selectedId, view, selectObject, openEvidence, setView } = useExploreSelection();
   const [paused, setPaused] = useState(false);
   const actRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const ambient = useAmbientMotion(actRef, stageRef, obscured);
   const resting = paused || ambient === "rest";
-  const nodeById = new Map(model.nodes.map((node) => [node.id, node] as const));
+  const nodeById = useMemo(() => new Map(model.nodes.map((node) => [node.id, node] as const)), [model.nodes]);
   const drawn = layout.placements
     .map((placement) => nodeById.get(placement.id))
     .filter((node): node is (typeof model.nodes)[number] => Boolean(node));
   const selected = selectedId ? nodeById.get(selectedId) ?? null : null;
   /*
-    The spotlight always has a subject. Until the reader picks one, it previews the first field
-    (a non-document object) the composition carries, and says so with the stage's own hint.
+    The spotlight always has a subject. Until the reader picks one, it previews the same object
+    the canvas's roving tab target starts on (`previewObjectId`), and says so with the stage's
+    own hint: one id for the card, the graph and the list, never two guesses at "first".
   */
-  const fields = [...drawn].sort((left, right) => {
+  const previewId = useMemo(() => previewObjectId(model, layout), [model, layout]);
+  const fields = useMemo(() => {
     const rank = (kind: string) => (kind === "Document" ? 1 : 0);
-    return rank(left.kind) - rank(right.kind);
-  });
-  const spotlight = selected ?? fields[0] ?? drawn[0] ?? null;
+    return [...drawn].sort((left, right) => rank(left.kind) - rank(right.kind));
+  }, [drawn]);
+  const spotlight = selected ?? (previewId ? nodeById.get(previewId) ?? null : null) ?? fields[0] ?? drawn[0] ?? null;
   const spotIndex = spotlight ? fields.findIndex((node) => node.id === spotlight.id) : -1;
   const spotRegions = spotlight
     ? model.evidence.filter((item) => spotlight.evidenceRefs.includes(item.id))
@@ -106,59 +112,78 @@ export default function WorldAct({
     if (fields.length === 0) return;
     const nextIndex = (Math.max(spotIndex, 0) + delta + fields.length) % fields.length;
     if (fields[nextIndex].id !== selectedId) pendingPager.current = button;
-    onSelect(fields[nextIndex].id);
+    selectObject(fields[nextIndex].id);
   };
   const excerpt = region?.excerpt.replace(/\s+/g, " ").trim() ?? "";
   const cropText = excerpt.length > 260 ? `${excerpt.slice(0, 260).trimEnd()}…` : excerpt;
 
   return (
-    <div ref={actRef} className={styles.worldAct} data-paused={paused ? "1" : "0"} data-ambient={ambient}>
-      <div className={styles.atlas}>
-        <div ref={stageRef} className={styles.worldGlobeStage} data-world-globe-stage="1">
-          <WorldGlobeLayer layout={layout} selectedId={selectedId} reduced={reduced || paused} />
-          <div className={styles.atlasShine} aria-hidden="true" />
-          <WorldCanvas
-            model={model}
-            layout={layout}
-            states={states}
-            selectedId={selectedId}
-            onSelect={onSelect}
-            onOpen={onOpen}
-            /*
-              `Pause motion` stops every moving part of the World, including the edge packets in
-              WorldCanvas's SVG layer (`data-reduced="1"` turns off `edgePacketFlow`). The globe
-              layer already folds `paused` into `reduced`; the canvas must do the same or the
-              packets keep flowing while the control says the scene is paused (WCAG 2.2.2).
-            */
-            reduced={reduced || paused}
-            ambient={resting ? "rest" : "run"}
-            settled={settled}
-            transparentField
-            label="Compiled World, selected objects"
-          />
-        </div>
-        <div className={styles.atlasFoot}>
-          <div className={styles.legend} aria-hidden="true">
-            <span><i className={styles.dotSky} />Filing</span>
-            <span><i className={styles.dotMint} />Field</span>
-          </div>
-          <button
-            type="button"
-            className={styles.pauseButton}
-            aria-pressed={paused}
-            aria-label={paused ? "Resume motion" : "Pause motion"}
-            onClick={() => setPaused((value) => !value)}
-          >
-            {paused ? "▶" : "❚❚"}
-          </button>
-        </div>
+    <div
+      ref={actRef}
+      className={styles.worldAct}
+      data-view={view}
+      data-paused={paused ? "1" : "0"}
+      data-ambient={ambient}
+    >
+      <div className={styles.viewRow}>
+        <ExploreViewSwitch value={view} onChange={setView} />
       </div>
 
-      <aside className={styles.spotlight} aria-label="Selected field">
+      {view === "table" ? null : (
+        <div className={styles.atlas} data-atlas-view={view}>
+          <div ref={stageRef} className={styles.worldGlobeStage} data-world-globe-stage="1" data-view={view}>
+            {view === "globe" ? (
+              <WorldGlobeLayer layout={layout} selectedId={selectedId} reduced={reduced || paused} />
+            ) : null}
+            <div className={styles.atlasShine} aria-hidden="true" />
+            <WorldCanvas
+              model={model}
+              layout={layout}
+              states={states}
+              selectedId={selectedId}
+              onSelect={selectObject}
+              onOpen={openEvidence}
+              /*
+                One preview id across views (X-03): the rest-focus in the graph is the object the
+                spotlight is previewing, and the roving tab target uses the same fallback.
+              */
+              restFocusId={selectedId ? null : previewId}
+              /*
+                `Pause motion` stops every moving part of the World, including the edge packets in
+                WorldCanvas's SVG layer (`data-reduced="1"` turns off `edgePacketFlow`). The globe
+                layer already folds `paused` into `reduced`; the canvas must do the same or the
+                packets keep flowing while the control says the scene is paused (WCAG 2.2.2).
+              */
+              reduced={reduced || paused}
+              ambient={resting ? "rest" : "run"}
+              settled={settled}
+              transparentField
+              label="Compiled World, selected objects"
+            />
+          </div>
+          <div className={styles.atlasFoot}>
+            <div className={styles.legend} aria-hidden="true">
+              <span><i className={styles.dotSky} />Filing</span>
+              <span><i className={styles.dotMint} />Field</span>
+            </div>
+            <button
+              type="button"
+              className={styles.pauseButton}
+              aria-pressed={paused}
+              aria-label={paused ? "Resume motion" : "Pause motion"}
+              onClick={() => setPaused((value) => !value)}
+            >
+              {paused ? "▶" : "❚❚"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <aside className={styles.spotlight} aria-label="Selected object">
         <div className={styles.spotlightHead}>
           <span className={styles.spotlightLabel}>
             <Focus size={15} aria-hidden="true" />
-            {selected ? (selected.kind === "Document" ? "Selected object" : "Selected field") : "Field preview"}
+            {selected ? "Selected object" : "Object preview"}
           </span>
           <div className={styles.pager}>
             <button type="button" className={styles.pagerButton} aria-label="Previous field" onClick={(event) => step(-1, event.currentTarget)}>
@@ -214,7 +239,7 @@ export default function WorldAct({
             ) : null}
 
             {spotlight.evidenceCount > 0 ? (
-              <button type="button" className={styles.openEvidence} onClick={() => onOpen(spotlight.id)}>
+              <button type="button" className={styles.openEvidence} onClick={() => openEvidence(spotlight.id)}>
                 Open source evidence
                 <ArrowRight size={15} aria-hidden="true" />
               </button>
@@ -232,9 +257,10 @@ export default function WorldAct({
         model={model}
         layout={layout}
         states={states}
-        onSelect={onSelect}
-        onOpen={onOpen}
-        open={reduced}
+        selectedId={selectedId}
+        onSelect={selectObject}
+        onOpen={openEvidence}
+        open={reduced || view === "table"}
       />
     </div>
   );

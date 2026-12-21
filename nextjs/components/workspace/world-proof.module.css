@@ -1,17 +1,19 @@
 .inspector,
 .conflictCard {
-  --proof-canvas: var(--v34-ws-canvas, #0b0d10);
-  --proof-panel: var(--v34-ws-panel, #151a21);
-  --proof-surface: var(--v34-ws-surface, #181e26);
-  --proof-border: var(--v34-ws-border, #303844);
-  --proof-control: var(--v34-ws-control, #68788d);
-  --proof-text: var(--v34-ws-text-1, #f2f5f8);
-  --proof-text-2: var(--v34-ws-text-2, #b8c3cf);
-  --proof-text-3: var(--v34-ws-text-3, #8e9aaa);
-  --proof-accent: var(--v34-ws-accent, #8fb5ff);
-  --proof-focus: var(--v34-ws-focus, #a9c7ff);
-  --proof-success: var(--v34-ws-success, #74d8af);
-  --proof-conflict: var(--v34-ws-conflict, #ff9ead);
+  /* D-16: these read the V34 workspace tokens that actually exist; --v34-ws-* was never declared,
+     so the dark fallbacks painted a dark instrument on the light workspace ground. */
+  --proof-canvas: var(--v34-paper, #f7f8f4);
+  --proof-panel: var(--v34-white, #ffffff);
+  --proof-surface: var(--v34-paper, #f7f8f4);
+  --proof-border: var(--v34-line, #d8ded5);
+  --proof-control: var(--v34-control-border, #6b8374);
+  --proof-text: var(--v34-ink, #18241e);
+  --proof-text-2: var(--v34-body, #3e5145);
+  --proof-text-3: var(--v34-muted, #465b4e);
+  --proof-accent: var(--v34-link, #205135);
+  --proof-focus: var(--v34-focus, #4880ba);
+  --proof-success: var(--v34-ok, #256b39);
+  --proof-conflict: var(--v34-error, #952d2b);
   box-sizing: border-box;
   color: var(--proof-text);
 }

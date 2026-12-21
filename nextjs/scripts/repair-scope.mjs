@@ -4039,6 +4039,14 @@ export const AFFECTED_GROUPS = Object.freeze([
     /^nextjs\/(?:lib\/ambient-motion(?:\.test)?\.ts|components\/explore\/use-ambient-motion\.ts|e2e\/world-ambient-motion\.spec\.ts)$/,
     { unitFiles: ['lib/ambient-motion.test.ts', 'lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'],
       browserFiles: ['e2e/world-ambient-motion.spec.ts'] }),
+  // Explore shared selection store (2026-12-21): the pure selection contract (query parsing, URL writing,
+  // preview id), its suite, the client store and view switch that share one selection across Globe, Graph
+  // and Table, and the parallel view that reads it. Same five ordinary Explore suites and the one 1440
+  // browser spec; product UI, so never nativeReuse.
+  affectedGroup('explore-shared-store',
+    /^nextjs\/(?:lib\/explore-selection(?:\.test)?\.ts|components\/explore\/(?:parallel-view|selection-store|view-switch)\.tsx)$/,
+    { unitFiles: ['lib/explore-selection.test.ts', 'lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'],
+      browserFiles: ['e2e/explore.spec.ts'] }),
   // Explore touch-targets spec (2026-12-20): the 44px mobile touch floor and the World field pager staying focused
   // and clear of the sticky header. Product QA's product-qa-shard step runs every width project with no file filter,
   // so the spec is that job's claim at 390, where both cases run; Repair has no reviewed project row for it.
@@ -4234,6 +4242,17 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Workspace membership: the two exact paths above select the one direct suite only; no browser, database, worker or build lane.
   affectedGroup('workspace-membership', new RegExp(`^nextjs/(?:${exactPathAlternation(WORKSPACE_MEMBERSHIP_AFFECTED_PATHS)})$`),
     { unitFiles: WORKSPACE_MEMBERSHIP_AFFECTED_UNIT_FILES }),
+  // P1 Workspace/IDE polish (2026-12-21, PR #529): the enterprise admin console's component and
+  // stylesheet (V34 token scope and light semantic tokens), the Change Inbox component, and the
+  // Operations instrument stylesheet. Four exact paths, no glob; they select the four direct suites
+  // that import or read them (brand-copy reads the Change Inbox copy list, change-inbox reads its
+  // component, workspace-mobile-layout reads the stylesheets, and preflight-report renders
+  // OperationsUltimate). components/change-inbox.module.css is deliberately absent: PR #527's
+  // p0-dark-unify owns it, and a second owner would make the path ambiguous. No browser, database,
+  // worker or build lane. Product UI, so never nativeReuse.
+  affectedGroup('p1-workspace-ide',
+    /^nextjs\/(?:app\/enterprise\/(?:enterprise-console\.tsx|enterprise\.css)|components\/(?:change-inbox\.tsx|operations-ultimate\.module\.css))$/,
+    { unitFiles: ['lib/brand-copy.test.ts', 'lib/change-inbox.test.ts', 'lib/preflight-report.test.ts', 'lib/workspace-mobile-layout.test.ts'] }),
   // Workspace IA contract baseline (WSR PR1): the four exact paths above select the two direct suites only;
   // no browser, database, worker or build lane.
   affectedGroup('workspace-ia', new RegExp(`^nextjs/(?:${exactPathAlternation(WORKSPACE_IA_AFFECTED_PATHS)})$`),
@@ -4594,6 +4613,18 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('routes-meta-404-cleanup',
     /^nextjs\/(?:app\/(?:customers|film-[234]|research\/experiments)\/page\.tsx|components\/policy-jump-index\.tsx|lib\/(?:not-found-metadata(?:\.test)?|trust-jump-index\.test)\.ts)$/,
     { unitFiles: ['lib/not-found-metadata.test.ts', 'lib/trust-jump-index.test.ts'] }),
+  // Section list-continuation stitching (2026-12-21, Wave 2 R4 q-d02): query-time stitch of a
+  // colon-terminated list lead-in fragment to its same-page reading-order continuation, wired
+  // into the retrieval pipeline and store. Its own suite plus the pipeline/store suites that
+  // drive it. Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-section-continuation', /^nextjs\/lib\/section-continuation(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/retrieval-pipeline.test.ts', 'lib/retrieval-store.test.ts', 'lib/section-continuation.test.ts'] }),
+  // Wave 2 R4 reader/forensics bundle (2026-12-21): the q-b08 stale-table fixture, LoCoMo chunk
+  // provenance recovery, reader-context stub filtering and their pipeline-level forensic suite.
+  // Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-reader-forensics-r4',
+    /^nextjs\/lib\/(?:__fixtures__\/qb08-table-unit\.ts|locomo-chunk-context(?:\.test)?\.ts|reader-context-stubs(?:\.test)?\.ts|retrieval-r4-abstain\.test\.ts)$/,
+    { unitFiles: ['lib/financial-concept-expansion.test.ts', 'lib/locomo-chunk-context.test.ts', 'lib/reader-context-stubs.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/table-normalization.test.ts'] }),
   // P0 dark unification (2026-12-21, PR #527): the two endpoints that move onto the one dark ground
   // (#0b1012) and had no owner. app/auth/callback/layout.tsx declares the callback's viewport themeColor
   // and is read by the page-metadata suite; components/change-inbox.module.css is the inbox panel's

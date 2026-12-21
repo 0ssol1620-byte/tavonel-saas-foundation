@@ -63,6 +63,7 @@ export default function WorldVersionDiffPanel({ model, onRollback, rollbackBusy 
     state: "idle" | "loading" | "unavailable";
   } | null>(null);
   const [decisions, setDecisions] = useState<ReviewDecision[] | null>(null);
+  const [decisionsState, setDecisionsState] = useState<"loading" | "ready" | "unavailable">("loading");
   /*
     Changed only, on by default (audit U03).
 
@@ -110,19 +111,25 @@ export default function WorldVersionDiffPanel({ model, onRollback, rollbackBusy 
   }, [model, leftDigest]);
 
   useEffect(() => {
-    if (!model) { setDecisions(null); return; }
+    if (!model) { setDecisions(null); setDecisionsState("unavailable"); return; }
     let cancelled = false;
     setDecisions(null);
+    setDecisionsState("loading");
     void (async () => {
       const token = await authToken();
-      if (!token) return;
+      // R-03: a missing session or a non-OK response is a ledger that could not be read, never a
+      // forever-"Reading…" state and never "no decision was recorded".
+      if (!token) { if (!cancelled) { setDecisions([]); setDecisionsState("unavailable"); } return; }
       const response = await fetch(`/api/v1/reviews?collectionId=${encodeURIComponent(model.world.id)}`, {
         headers: { authorization: `Bearer ${token}` },
         cache: "no-store",
       });
       const body = await response.json().catch(() => ({})) as { decisions?: ReviewDecision[] };
-      if (!cancelled && response.ok) setDecisions(body.decisions ?? []);
-    })().catch(() => { if (!cancelled) setDecisions([]); });
+      if (cancelled) return;
+      if (!response.ok) { setDecisions([]); setDecisionsState("unavailable"); return; }
+      setDecisions(body.decisions ?? []);
+      setDecisionsState("ready");
+    })().catch(() => { if (!cancelled) { setDecisions([]); setDecisionsState("unavailable"); } });
     return () => { cancelled = true; };
   }, [model]);
 
@@ -179,7 +186,7 @@ export default function WorldVersionDiffPanel({ model, onRollback, rollbackBusy 
         ))}
       </ol>
 
-      {state === "loading" ? <p className={styles.note}>Reading the other version…</p> : null}
+      {state === "loading" ? <p className={styles.note} role="status">Reading the other version…</p> : null}
       {state === "unavailable" ? (
         <p className={styles.note} role="status">
           That version&rsquo;s artifact could not be read, so there is nothing to compare against. Nothing was changed.
@@ -236,7 +243,11 @@ export default function WorldVersionDiffPanel({ model, onRollback, rollbackBusy 
             <h4>Review decisions</h4>
             {relevantDecisions.length === 0 ? (
               <p className={styles.note}>
-                {decisions === null ? "Reading the decision ledger…" : "No decision has been recorded against either version."}
+                {decisions === null || decisionsState === "loading"
+                  ? "Reading the decision ledger…"
+                  : decisionsState === "unavailable"
+                    ? "The decision ledger could not be read."
+                    : "No decision has been recorded against either version."}
               </p>
             ) : (
               <ul className={styles.decisions}>

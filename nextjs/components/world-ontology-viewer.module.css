@@ -1,9 +1,9 @@
 .viewer {
-  --ont-ink: var(--text-hi, #e8e7e2);
-  --ont-muted: var(--text-lo, #a5a49d);
-  --ont-faint: var(--text-lo, #74736d);
-  --ont-line: var(--hairline, rgb(255 255 255 / 0.12));
-  --ont-accent: var(--verified, #9bb8a4);
+  --ont-ink: var(--text-hi, #18241e);
+  --ont-muted: var(--text-lo, #465b4e);
+  --ont-faint: var(--text-lo, #465b4e);
+  --ont-line: var(--hairline, #d8ded5);
+  --ont-accent: var(--verified, #256b39);
   display: grid;
   /* One explicit track with a zero minimum. The implicit `auto` track took the min-content width
      of each section, so a wide table widened every row, the proposal form included, past the
@@ -46,7 +46,7 @@
 .note { max-width: 640px; margin: 8px 0 0; color: var(--ont-faint); font-size: 12px; line-height: 1.6; }
 
 .exports { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--ont-line); }
-.exports li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px; background: var(--ground, #11120f); }
+.exports li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px; background: var(--ground, #f7f8f4); }
 .exports strong { color: var(--ont-ink); font: 400 12px var(--f-mono, monospace); overflow-wrap: anywhere; }
 .exports span { color: var(--ont-faint); font: 12px var(--f-mono, monospace); }
 .exports code { grid-column: 1 / -1; color: var(--ont-faint); font-size: 12px; overflow-wrap: anywhere; }
@@ -73,7 +73,7 @@
   color: var(--ont-ink);
   font: 13px var(--f-sans, sans-serif);
 }
-.renameField option { background: var(--ground, #11120f); color: var(--ont-ink); }
+.renameField option { background: var(--ground, #f7f8f4); color: var(--ont-ink); }
 .renameField input[aria-invalid="true"] { border-color: var(--ont-ink); }
 
 .renameActions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -91,7 +91,7 @@
 .renameButton { border-color: var(--ont-accent); }
 .renameSecondary { color: var(--ont-muted); }
 .rename select:focus-visible,
-.rename input:focus-visible,
+.rename input:focus-visible { border-color: var(--ont-accent); }
 
 .renameHint { grid-column: 1 / -1; margin: 0; color: var(--ont-faint); font-size: 12px; line-height: 1.6; }
 /* Kept in the layout even when empty: a live region that appears with its text is often not announced. */
@@ -106,10 +106,10 @@
 .renameFacts code { font: 12px var(--f-mono, monospace); }
 .renameNotes { display: grid; gap: 4px; max-width: 640px; margin: 0; padding-left: 1.1em; color: var(--ont-faint); font-size: 12px; line-height: 1.6; }
 
-.empty { display: grid; gap: 8px; padding: 20px; border: 1px solid var(--hairline, rgb(255 255 255 / 0.12)); }
-.empty span { color: var(--text-lo, #74736d); font: 12px var(--f-mono, monospace); letter-spacing: .12em; }
+.empty { display: grid; gap: 8px; padding: 20px; border: 1px solid var(--hairline, #d8ded5); }
+.empty span { color: var(--text-lo, #465b4e); font: 12px var(--f-mono, monospace); letter-spacing: .12em; }
 .empty h3 { margin: 0; font: 400 18px var(--f-sans, sans-serif); }
-.empty p { margin: 0; color: var(--text-lo, #a5a49d); font-size: 12px; }
+.empty p { margin: 0; color: var(--text-lo, #465b4e); font-size: 12px; }
 
 @media (max-width: 720px) {
   .table { display: block; overflow-x: auto; }

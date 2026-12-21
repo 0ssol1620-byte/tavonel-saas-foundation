@@ -21,14 +21,10 @@
   three optional link targets.
 */
 
-// Route-owned, not layout-owned: see the note in app/layout.tsx. First, so the modules below still follow it.
-// Dark-theme stage 2.4: the stage no longer carries `.paper-product` (it is on the deep ground, see explore-stage.module.css), so
-// none of that sheet's rules match here; the import stays only because the repair scope pins this file as an importer of it.
-import "@/app/paper-product.css";
 import Link from "next/link";
 import type { Route } from "next";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Search } from "lucide-react";
 import { trackFunnel, trackFunnelOnce } from "@/lib/funnel-events";
 
@@ -38,6 +34,8 @@ import EvidenceWorkbench from "./evidence-workbench";
 import EvidenceAct from "./evidence-act";
 import ChangeAct from "./change-act";
 import AskOverlay from "./ask-overlay";
+import { ExploreSelectionContext, createExploreSelectionStore, type ExploreSelectionActions } from "./selection-store";
+import { applySelectionToUrl, exploreViewFromQuery, objectIdFromQuery, type ExploreView } from "@/lib/explore-selection";
 import { useDialogFocus } from "@/components/world-visual/use-dialog-focus";
 import type { ExploreProofExchange } from "@/lib/explore-proof-journey";
 import McpPacketViewer from "./mcp-packet-viewer";
@@ -142,16 +140,24 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   const [act, setAct] = useState<ExploreAct>("entry");
   const [settled, setSettled] = useState(false);
   /*
+    X-02/X-05. Globe, Graph and Table subscribe to one selection store, and the stage is its
+    owner. `selectedId`, `evidenceId` and `view` live there rather than in local state so
+    selecting an object in any view is the same change everywhere, and the actions below keep it
+    in step with the URL query (`?act=…&object=…&evidence=…&view=…`).
+
     The graph enters unselected. The opening id only seeds the evidence fallback so a direct
     Evidence deep-link has a real region to show; it must not pre-activate a World node before
     the reader clicks one. Otherwise the stage says DIRECTLY CONNECTED on first entry and the
     intended click-to-focus interaction has already happened invisibly.
   */
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [evidenceId, setEvidenceId] = useState(() => {
+  const seedEvidence = useMemo(() => {
     const node = model.nodes.find((item) => item.id === opening);
     return node?.evidenceRefs[0] ?? model.evidence[0]?.id ?? "";
-  });
+  }, [model, opening]);
+  const [store] = useState(() =>
+    createExploreSelectionStore({ selectedId: null, evidenceId: seedEvidence, view: "globe" }),
+  );
+  const { selectedId, evidenceId, view } = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   /*
     An `evidence` link that names a region this model cannot open. That is not the same as no
     `evidence` parameter: an absent one lets `act` decide, but an explicit ID that does not resolve
@@ -210,8 +216,12 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     if (next === "change_compare") trackFunnel("explore_change_opened");
     trackExploreProgress("act", next);
     const url = new URL(window.location.href);
-    if (next === "entry") url.searchParams.delete("act");
-    else url.searchParams.set("act", next);
+    if (next === "entry") {
+      url.searchParams.delete("act");
+      url.searchParams.delete("object");
+    } else {
+      url.searchParams.set("act", next);
+    }
     url.searchParams.delete("evidence");
     if (url.href !== window.location.href) window.history.pushState(null, "", url);
     setEvidenceUnavailable(false);
@@ -223,16 +233,20 @@ export default function ExploreStage({ access, model, layout, change, answers, t
 
   const selectNode = useCallback(
     (id: string) => {
-      setSelectedId(id);
+      const node = model.nodes.find((item) => item.id === id);
+      const first = node?.evidenceRefs[0];
+      store.setState(first ? { selectedId: id, evidenceId: first } : { selectedId: id });
       setCited(null);
       trackExploreProgress("object");
-      const node = model.nodes.find((item) => item.id === id);
       // The kind, never the id. Which object a reader opened is the reader's business.
       if (node) trackFunnel("explore_object_selected", { kind: node.kind });
-      const first = node?.evidenceRefs[0];
-      if (first) setEvidenceId(first);
+      // X-05: the selection is durable in the link -- `?object=<id>` -- so a reload or a shared
+      // URL lands on the same object. A new object clears the previous object's region.
+      const url = new URL(window.location.href);
+      applySelectionToUrl(url, { objectId: id, evidenceId: null });
+      if (url.href !== window.location.href) window.history.replaceState(null, "", url);
     },
-    [model.nodes],
+    [model.nodes, store],
   );
 
   const openNode = useCallback(
@@ -240,8 +254,12 @@ export default function ExploreStage({ access, model, layout, change, answers, t
       selectNode(id);
       trackFunnel("explore_evidence_opened", { from: "object" });
       enter(narrow ? "object_focus" : "evidence");
+      const first = model.nodes.find((item) => item.id === id)?.evidenceRefs[0] ?? null;
+      const url = new URL(window.location.href);
+      applySelectionToUrl(url, { objectId: id, evidenceId: first });
+      if (url.href !== window.location.href) window.history.replaceState(null, "", url);
     },
-    [enter, narrow, selectNode],
+    [enter, model.nodes, narrow, selectNode],
   );
 
   // The object a region is opened under: a Claim that holds it if one shipped, else any holder.
@@ -255,16 +273,35 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   const openRegion = useCallback(
     (regionId: string, citedIds?: string[]) => {
       const owner = ownerOf(regionId);
-      if (owner) setSelectedId(owner.id);
-      setEvidenceId(regionId);
+      store.setState(owner ? { selectedId: owner.id, evidenceId: regionId } : { evidenceId: regionId });
       trackFunnel("explore_evidence_opened", { from: "region" });
       enter("evidence");
       setCited(citedIds ?? null);
       const url = new URL(window.location.href);
-      url.searchParams.set("evidence", regionId);
+      applySelectionToUrl(url, { objectId: owner?.id ?? null, evidenceId: regionId });
       window.history.replaceState(null, "", url);
     },
-    [enter, ownerOf],
+    [enter, ownerOf, store],
+  );
+
+  const selectRegion = useCallback(
+    (regionId: string) => {
+      store.setState({ evidenceId: regionId });
+      const url = new URL(window.location.href);
+      applySelectionToUrl(url, { evidenceId: regionId });
+      if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+    },
+    [store],
+  );
+
+  const changeView = useCallback(
+    (next: ExploreView) => {
+      store.setState({ view: next });
+      const url = new URL(window.location.href);
+      applySelectionToUrl(url, { view: next });
+      if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+    },
+    [store],
   );
 
   /*
@@ -326,18 +363,35 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     */
     const owner = asked !== null && found === asked ? ownerOf(found) : undefined;
     const region = owner ? found ?? undefined : undefined;
-    const requested: ExploreAct = asked !== null ? "evidence" : actFromQuery(query.get("act") ?? undefined);
+    /*
+      X-05. `?evidence=` and `?object=` may both be present; the region wins (it names the exact
+      passage, and its owner is the object shown beside it). `?object=` alone selects an object --
+      on the World act when no act is named -- and `?view=` picks Globe, Graph or Table.
+    */
+    const askedObject = asked === null ? objectIdFromQuery(query.get("object"), model.nodes) : null;
+    const actParam = query.get("act");
+    const requested: ExploreAct =
+      asked !== null ? "evidence" : actParam === null && askedObject ? "world" : actFromQuery(actParam ?? undefined);
+    const restoredView = exploreViewFromQuery(query.get("view"));
     if (region && owner) {
-      setSelectedId(owner.id);
-      setEvidenceId(region);
+      store.setState({ selectedId: owner.id, evidenceId: region, view: restoredView });
     } else if (asked !== null) {
-      setSelectedId(null);
+      store.setState({ selectedId: null, view: restoredView });
+    } else if (askedObject) {
+      const node = model.nodes.find((item) => item.id === askedObject);
+      store.setState({
+        selectedId: askedObject,
+        evidenceId: node?.evidenceRefs[0] ?? store.getState().evidenceId,
+        view: restoredView,
+      });
+    } else {
+      store.setState({ selectedId: null, view: restoredView });
     }
     setEvidenceUnavailable(asked !== null && !region);
     setAct(requested);
     setSettled(true);
     return { requested, region };
-  }, [model.evidence, ownerOf]);
+  }, [model.evidence, model.nodes, ownerOf, store]);
 
   useEffect(() => {
     const { requested, region } = restoreFromUrl();
@@ -512,6 +566,12 @@ export default function ExploreStage({ access, model, layout, change, answers, t
           ? "A result is only the beginning. Follow it to the source."
           : "Select an object to trace it back to the source.";
 
+  const actions = useMemo<ExploreSelectionActions>(
+    () => ({ selectObject: selectNode, openEvidence: openNode, selectRegion, setView: changeView }),
+    [changeView, openNode, selectNode, selectRegion],
+  );
+  const selectionContext = useMemo(() => ({ store, actions }), [store, actions]);
+
   const selection: TechnicalSelection = {
     objectId: selectedNode.id,
     objectKind: selectedNode.kind,
@@ -524,6 +584,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   };
 
   return (
+    <ExploreSelectionContext.Provider value={selectionContext}>
     <main id="main" className={styles.page} data-template="T4">
       <header className={styles.head}>
         <div className={styles.headCopy}>
@@ -569,8 +630,9 @@ export default function ExploreStage({ access, model, layout, change, answers, t
           >
             {EXPLORE_COPY.technical}
           </button>
-          <Link href="/" className={styles.close}>
-            <span aria-hidden="true">←</span> {EXPLORE_COPY.closeLabel}
+          <Link href="/" className={styles.close} aria-label={EXPLORE_COPY.closeLabel}>
+            <span aria-hidden="true">←</span>
+            <span className={styles.closeLabel}>{EXPLORE_COPY.closeLabel}</span>
           </Link>
         </div>
       </header>
@@ -580,6 +642,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
         className={styles.stage}
         data-visual-world="explore"
         data-world-act={act}
+        data-view={view}
         data-narrow={narrow ? "1" : "0"}
         style={{ viewTransitionName: "world-canvas" }}
         aria-label="Compiled World sample"
@@ -637,9 +700,6 @@ export default function ExploreStage({ access, model, layout, change, answers, t
               model={model}
               layout={layout}
               states={worldStates}
-              selectedId={selectedId}
-              onSelect={selectNode}
-              onOpen={openNode}
               reduced={reduced}
               settled={settled}
               obscured={act === "ask" || mcpOpen || drawerOpen}
@@ -668,7 +728,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
               model={model}
               selectedId={selectedNode.id}
               evidenceId={evidenceId}
-              onSelectRegion={setEvidenceId}
+              onSelectRegion={selectRegion}
               onSelectObject={selectNode}
               onOpenSource={() => enter("evidence")}
               onBack={() => enter(scene === "evidence" && narrow ? "object_focus" : "world")}
@@ -684,9 +744,6 @@ export default function ExploreStage({ access, model, layout, change, answers, t
               layout={layout}
               states={changeStates}
               change={change}
-              selectedId={selectedId}
-              onSelect={selectNode}
-              onOpen={selectNode}
               reduced={reduced}
               settled={settled}
             />
@@ -823,6 +880,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
         <McpDialog exchange={mcpExchange} onClose={() => setMcpOpen(false)} />
       ) : null}
     </main>
+    </ExploreSelectionContext.Provider>
   );
 }
 
