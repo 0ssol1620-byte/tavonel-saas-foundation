@@ -93,6 +93,22 @@ export type AnchorPackingOptions = {
    * candidates not listed keep rank order and remain subject to tau_min.
    */
   backfillIds?: readonly string[];
+  /**
+   * Best candidate of each decomposed aspect (sub-question / formula operand), in aspect order. A multi-part
+   * question needs one unit per part; a rank-ordered pack lets the first part's units spend the whole budget
+   * (Wave 2 R5 q-c03: three revenue/segment tables took 1228 of 1250 tokens, the unit holding the second input
+   * of the ratio was dropped by budget). Aspect winners are packed right after the anchors, ahead of the caller's
+   * preferred order and of tau_min. Ids that are absent, repeated or already anchors are ignored.
+   */
+  aspectIds?: readonly string[];
+  /**
+   * Query-focused compaction hook. When an anchor or aspect winner does not fit the remaining budget, the packer
+   * asks for a shorter form of that unit instead of dropping it: `fits(text)` says whether a candidate text fits
+   * the remaining budget; return null to decline. When an aspect winner cannot fit even compacted, already-packed
+   * units larger than ANCHOR_PACKING_COMPACT_MIN_TOKENS are compacted (largest first) to make room. Never called
+   * for units that fit, so a pack with no budget pressure is identical to one without the hook.
+   */
+  compact?: (id: string, fits: (text: string) => boolean) => string | null;
   tokenBudget?: number;
   tauMin?: number;
   duplicateCosineThreshold?: number;
@@ -111,7 +127,19 @@ export type AnchorPackingResult = {
   droppedByTauMinIds: string[];
   droppedByDuplicateIds: string[];
   droppedByBudgetIds: string[];
+  /** Compacted reader text by unit id, for units packed in a shortened form. Empty when nothing was compacted. */
+  compactedTextById: Record<string, string>;
 };
+
+/** A packed unit must exceed this many tokens before it is compacted to make room for an aspect winner. */
+export const ANCHOR_PACKING_COMPACT_MIN_TOKENS = 150;
+/**
+ * Room an aspect winner needs to be useful in compacted form (title, table header and a few matching rows). Making
+ * room stops as soon as this much is free, so already-packed units are cut no more than necessary.
+ */
+export const ANCHOR_PACKING_MIN_COMPACT_ROOM = 80;
+/** A unit compacted to make room is cut to at most this fraction of its original cost. */
+const MAKE_ROOM_COST_FRACTION = 0.6;
 
 /** Shortest text that may be promoted into a vacated anchor slot (same floor as the pipeline's anchors). */
 const SUBSTITUTE_ANCHOR_MIN_CHARS = 20;
@@ -282,7 +310,7 @@ function introducesListItem(candidate: AnchorPackingCandidate, picked: AnchorPac
   return items.some((item) => !pickedText.includes(item));
 }
 
-function assertOptions(options: AnchorPackingOptions): Required<Omit<AnchorPackingOptions, "limit">> & { limit?: number } {
+function assertOptions(options: AnchorPackingOptions): Required<Omit<AnchorPackingOptions, "limit" | "compact">> & { limit?: number; compact?: AnchorPackingOptions["compact"] } {
   const tokenBudget = options.tokenBudget ?? ANCHOR_PACKING_TOKEN_BUDGET;
   if (!Number.isInteger(tokenBudget) || tokenBudget < 1) {
     throw new Error("anchor packing tokenBudget must be a positive integer");
@@ -301,6 +329,8 @@ function assertOptions(options: AnchorPackingOptions): Required<Omit<AnchorPacki
   return {
     anchorIds: options.anchorIds ?? [],
     backfillIds: options.backfillIds ?? [],
+    aspectIds: options.aspectIds ?? [],
+    ...(options.compact !== undefined ? { compact: options.compact } : {}),
     tokenBudget,
     tauMin,
     duplicateCosineThreshold,
@@ -312,7 +342,7 @@ export function selectAnchorPacked(
   candidates: readonly AnchorPackingCandidate[],
   options: AnchorPackingOptions = {},
 ): AnchorPackingResult {
-  const { anchorIds, backfillIds, tokenBudget, tauMin, duplicateCosineThreshold, limit } = assertOptions(options);
+  const { anchorIds, backfillIds, aspectIds, compact, tokenBudget, tauMin, duplicateCosineThreshold, limit } = assertOptions(options);
   const byId = new Map<string, AnchorPackingCandidate>();
   for (const candidate of candidates) {
     if (!byId.has(candidate.id)) byId.set(candidate.id, candidate);
@@ -334,20 +364,26 @@ export function selectAnchorPacked(
   const nonAnchors = [...byId.values()].filter((candidate) => !anchorSet.has(candidate));
   // The caller's preferred order is packed ahead of the tau floor. Ignore ids
   // that are absent, repeated, or already handled as anchors.
+  const aspects = [...new Set(aspectIds)]
+    .map((id) => byId.get(id))
+    .filter((candidate): candidate is AnchorPackingCandidate => candidate !== undefined && !anchorSet.has(candidate)
+      && candidate.text.trim().length >= SUBSTITUTE_ANCHOR_MIN_CHARS);
+  const aspectSet = new Set(aspects);
   const preferred = [...new Set(backfillIds)]
     .map((id) => byId.get(id))
-    .filter((candidate): candidate is AnchorPackingCandidate => candidate !== undefined && !anchorSet.has(candidate));
+    .filter((candidate): candidate is AnchorPackingCandidate => candidate !== undefined && !anchorSet.has(candidate) && !aspectSet.has(candidate));
   const preferredSet = new Set(preferred);
 
-  const ordered: Array<{ candidate: AnchorPackingCandidate; isAnchor: boolean; isPreferred: boolean }> = [
-    ...anchors.map((candidate) => ({ candidate, isAnchor: true, isPreferred: false })),
-    ...preferred.map((candidate) => ({ candidate, isAnchor: false, isPreferred: true })),
+  const ordered: Array<{ candidate: AnchorPackingCandidate; isAnchor: boolean; isPreferred: boolean; isAspect: boolean }> = [
+    ...anchors.map((candidate) => ({ candidate, isAnchor: true, isPreferred: false, isAspect: false })),
+    ...aspects.map((candidate) => ({ candidate, isAnchor: false, isPreferred: true, isAspect: true })),
+    ...preferred.map((candidate) => ({ candidate, isAnchor: false, isPreferred: true, isAspect: false })),
     ...nonAnchors
-      .filter((candidate) => !preferredSet.has(candidate))
-      .map((candidate) => ({ candidate, isAnchor: false, isPreferred: false })),
+      .filter((candidate) => !preferredSet.has(candidate) && !aspectSet.has(candidate))
+      .map((candidate) => ({ candidate, isAnchor: false, isPreferred: false, isAspect: false })),
     // Demoted boilerplate anchors are exempt from tau_min but come last, so
     // they cannot preempt the preferred order or substantive units' budget.
-    ...demoted.map((candidate) => ({ candidate, isAnchor: true, isPreferred: false })),
+    ...demoted.map((candidate) => ({ candidate, isAnchor: true, isPreferred: false, isAspect: false })),
   ];
 
   const useEmbeddings = ordered.length > 0 && ordered.every(({ candidate }) => isFiniteVector(candidate.embedding));
@@ -387,7 +423,37 @@ export function selectAnchorPacked(
   const deferred: AnchorPackingCandidate[] = [];
   let usedTokens = 0;
 
-  const tryAdd = (candidate: AnchorPackingCandidate): boolean => {
+  // Packed text per id: absent = the original text, present = the compacted form. Cost is charged on the packed text.
+  const packedText = new Map<string, string>();
+  const costOf = (candidate: AnchorPackingCandidate): number => anchorPackingTokenCost(packedText.get(candidate.id) ?? candidate.text);
+  const compactedTextById: Record<string, string> = {};
+
+  /** A shorter form of `candidate` that fits `room` tokens, or null (no hook, declined, or does not fit). */
+  const compactToFit = (candidate: AnchorPackingCandidate, room: number): string | null => {
+    if (compact === undefined) return null;
+    const fits = (text: string): boolean => anchorPackingTokenCost(text) <= room;
+    const shorter = compact(candidate.id, fits);
+    return shorter !== null && shorter.length > 0 && shorter.length < candidate.text.length && fits(shorter) ? shorter : null;
+  };
+
+  /** Compact already-packed large units, largest first, until `needed` more tokens are free. */
+  const makeRoom = (needed: number): void => {
+    const bySize = selected
+      .map((picked) => ({ picked, cost: costOf(picked) }))
+      .filter(({ cost }) => cost > ANCHOR_PACKING_COMPACT_MIN_TOKENS)
+      .sort((left, right) => right.cost - left.cost);
+    for (const { picked, cost } of bySize) {
+      if (tokenBudget - usedTokens >= needed) return;
+      if (packedText.has(picked.id)) continue;
+      const shorter = compactToFit(picked, Math.floor(cost * MAKE_ROOM_COST_FRACTION));
+      if (shorter === null) continue;
+      usedTokens -= cost - anchorPackingTokenCost(shorter);
+      packedText.set(picked.id, shorter);
+      compactedTextById[picked.id] = shorter;
+    }
+  };
+
+  const tryAdd = (candidate: AnchorPackingCandidate, mustHave = false): boolean => {
     if (selected.some((picked) =>
       similarity(candidate, picked) >= duplicateCosineThreshold
       && !introducesReference(candidate, picked)
@@ -397,15 +463,24 @@ export function selectAnchorPacked(
     }
     const cost = anchorPackingTokenCost(candidate.text);
     if (usedTokens + cost > tokenBudget) {
-      droppedByBudgetIds.push(candidate.id);
-      return false;
+      // Anchors and aspect winners are the units the answer needs: shorten rather than drop.
+      const shorter = mustHave ? compactToFit(candidate, tokenBudget - usedTokens) : null;
+      if (shorter === null) {
+        droppedByBudgetIds.push(candidate.id);
+        return false;
+      }
+      packedText.set(candidate.id, shorter);
+      compactedTextById[candidate.id] = shorter;
+      selected.push(candidate);
+      usedTokens += anchorPackingTokenCost(shorter);
+      return true;
     }
     selected.push(candidate);
     usedTokens += cost;
     return true;
   };
 
-  for (const { candidate, isAnchor, isPreferred } of ordered) {
+  for (const { candidate, isAnchor, isPreferred, isAspect } of ordered) {
     if (limit !== undefined && selected.length >= limit) break;
 
     if (!isAnchor && !isPreferred && rerankProbability(candidate.rerankScore) < tauMin) {
@@ -413,7 +488,12 @@ export function selectAnchorPacked(
       continue;
     }
 
-    if (tryAdd(candidate) && isAnchor) anchorsSelected.push(candidate.id);
+    if (isAspect && usedTokens + anchorPackingTokenCost(candidate.text) > tokenBudget && compact !== undefined) {
+      // An aspect winner that does not fit even compacted into what is left frees room from larger packed units.
+      const wanted = Math.min(anchorPackingTokenCost(candidate.text), ANCHOR_PACKING_MIN_COMPACT_ROOM);
+      if (compactToFit(candidate, tokenBudget - usedTokens) === null) makeRoom(wanted);
+    }
+    if (tryAdd(candidate, isAnchor || isAspect) && isAnchor) anchorsSelected.push(candidate.id);
   }
 
   const backfillTarget = limit ?? ANCHOR_PACKING_MIN_KEEP;
@@ -430,5 +510,6 @@ export function selectAnchorPacked(
     droppedByTauMinIds,
     droppedByDuplicateIds,
     droppedByBudgetIds,
+    compactedTextById,
   };
 }

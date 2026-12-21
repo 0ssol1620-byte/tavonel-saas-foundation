@@ -398,3 +398,68 @@ describe("IRCoT loop state", () => {
     expect(state.seenQueries.size).toBe(1);
   });
 });
+
+describe("decomposeQuestion: compound names and stated formulas (Wave 2 R5 q-c03, q-b08)", () => {
+  const QC03 =
+    "What is the FY2019 fixed asset turnover ratio for Activision Blizzard? Fixed asset turnover ratio is defined as: FY2019 revenue / (average PP&E between FY2018 and FY2019). Round your answer to two decimal places. Base your judgments on the information provided primarily in the statement of income and the statement of financial position.";
+
+  it("splits a stated formula into one anchored aspect per operand", () => {
+    const result = decomposeQuestion(QC03);
+    expect(result.kind).toBe("formula");
+    expect(result.subQuestions).toEqual([
+      "FY2019 revenue Activision Blizzard",
+      "average PP&E between FY2018 and FY2019 Activision Blizzard",
+    ]);
+    expect(result.truncated).toBe(false);
+  });
+
+  it("never cuts an abbreviation like PP&E in half (it used to become 'average PP' and 'average E')", () => {
+    for (const sub of decomposeQuestion(QC03).subQuestions) expect(sub).not.toMatch(/\baverage (?:PP|E) /u);
+    expect(decomposeQuestion(QC03).subQuestions.join(" ")).toContain("PP&E");
+  });
+
+  it("only adds words the question already contained", () => {
+    const allowed = words(QC03);
+    for (const sub of decomposeQuestion(QC03).subQuestions) for (const word of words(sub)) expect(allowed.has(word)).toBe(true);
+  });
+
+  it("handles worded operators, parentheses and a leading definition clause", () => {
+    const result = decomposeQuestion("What is the current ratio of Acme Corp in FY2021? The current ratio is calculated as total current assets divided by total current liabilities.");
+    expect(result.kind).toBe("formula");
+    expect(result.subQuestions).toEqual([
+      "total current assets Acme Corp FY2021",
+      "total current liabilities Acme Corp FY2021",
+    ]);
+    const grouped = decomposeQuestion("Compute the margin for Acme Corp. Margin is defined as (revenue - cost of sales) / revenue.");
+    expect(grouped.kind).toBe("formula");
+    expect(grouped.subQuestions[0]).toContain("revenue - cost of sales");
+  });
+
+  it("does not treat a single-operand definition, a bare constant, or unspaced slashes as a formula", () => {
+    expect(decomposeQuestion("What is churn at Acme Corp? Churn is defined as the share of customers lost in the year.").kind).not.toBe("formula");
+    expect(decomposeQuestion("What is the margin at Acme Corp? Margin is defined as profit x 100.").kind).not.toBe("formula");
+    expect(decomposeQuestion("What is the A/R balance of Acme Corp? A/R is defined as accounts receivable net of allowances.").kind).not.toBe("formula");
+  });
+
+  it("does not split compound identifiers joined by an unspaced slash (LiCl/NaCl/I2 sensor)", () => {
+    const question = "In Table 1 (Characteristics of Ammonia Sensors), what are the baseline (ppm NH3 equiv) and NH3 response (nA ppm-1) for Sensor 2, the LiCl/NaCl/I2 sensor?";
+    const result = decomposeQuestion(question);
+    expect(result.kind).toBe("single");
+    expect(result.subQuestions).toEqual([question]);
+  });
+
+  it("does not split a name on an ampersand (Procter & Gamble, AT&T, S&P 500)", () => {
+    expect(decomposeQuestion("What was the gross margin of Procter & Gamble in 2022?").kind).toBe("single");
+    expect(decomposeQuestion("How much did AT&T spend on capex in 2021?").kind).toBe("single");
+    const comparison = decomposeQuestion("Compare revenue of Procter & Gamble and Colgate in 2022");
+    expect(comparison.kind).toBe("comparison");
+    expect(comparison.subQuestions).toEqual(["Compare revenue of Procter & Gamble in 2022", "Compare revenue of Colgate in 2022"]);
+  });
+
+  it("still coordinates on a spaced slash and on a comma list", () => {
+    expect(decomposeQuestion("Compare Apple / Microsoft revenue in 2022").subQuestions).toEqual([
+      "Compare Apple revenue in 2022",
+      "Compare Microsoft revenue in 2022",
+    ]);
+  });
+});

@@ -4559,10 +4559,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // suite and the SOTA wiring integration suite that drives the real pipeline.
   // Patch 3 (2026-12-19): local-ppr and link-expansion source/test.
   // Source 1 shaping (2026-12-21): lexical-source-one source/test (opt-in sota.sourceOne; role-aware re-order and frame-phrase strip).
+  // A1c (2026-12-21): query-hygiene source/test (opt-in sota.queryHygiene; query-side tokens for Source 1).
   // Retrieval-only logic, no route/DB/browser lane needed. Never nativeReuse.
   affectedGroup('retrieval-sota',
-    /^nextjs\/lib\/(?:(?:local-ppr|link-expansion|sota-fusion|anchor-packing|lexical-source-one)(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
-    { unitFiles: ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts', 'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
+    /^nextjs\/lib\/(?:(?:local-ppr|link-expansion|sota-fusion|anchor-packing|lexical-source-one|query-hygiene)(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
+    { unitFiles: ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts', 'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
   // C1 compile late-filtering (2026-12-19, Top 4 P1 of the deep research): pure compile-stage
   // contract for dual-role narrative preservation, retrieval key expansion and defensive JSON
   // unwrap. No route, DB, browser or worker lane; its own suite only. Never nativeReuse.
@@ -4627,6 +4628,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-reader-forensics-r4',
     /^nextjs\/lib\/(?:__fixtures__\/qb08-table-unit\.ts|locomo-chunk-context(?:\.test)?\.ts|reader-context-stubs(?:\.test)?\.ts|retrieval-r4-abstain\.test\.ts)$/,
     { unitFiles: ['lib/financial-concept-expansion.test.ts', 'lib/locomo-chunk-context.test.ts', 'lib/reader-context-stubs.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/table-normalization.test.ts'] }),
+  // Wave 2 R5 abstain forensics (2026-12-21): per-aspect winner selection and query-focused unit compaction
+  // used by anchor packing, with the decomposition (PP&E / compound-name / stated-formula) and packing suites
+  // they compose with. Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-aspect-packing-r5',
+    /^nextjs\/lib\/(?:aspect-winners|unit-compaction)(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/anchor-packing.test.ts', 'lib/aspect-winners.test.ts', 'lib/multihop-planning.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/unit-compaction.test.ts'] }),
   // P0 dark unification (2026-12-21, PR #527): the two endpoints that move onto the one dark ground
   // (#0b1012) and had no owner. app/auth/callback/layout.tsx declares the callback's viewport themeColor
   // and is read by the page-metadata suite; components/change-inbox.module.css is the inbox panel's

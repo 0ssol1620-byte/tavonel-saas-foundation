@@ -2,7 +2,8 @@ import { buildContextPacket, type ContextPacket, type RankedRetrievalUnit } from
 import type { EmbedderAdapter } from "./embedder-adapter";
 import { stripMetricFallback } from "./query-conditional-clause";
 import { expandedTokens, tokens } from "./lexical-tokens";
-import { frameStrippedQueryTokens, roleAwareReorder } from "./lexical-source-one";
+import { frameStrippedQueryTokens, roleAwareReorder, stripTemporalQuantityFrames } from "./lexical-source-one";
+import { lexicalQueryTokens } from "./query-hygiene";
 import { entityTerms, entityTier, questionTerms } from "./ask-evidence-window";
 import { reciprocalRankFusion, toRankedList, type FusionInput } from "./rank-fusion";
 import {
@@ -24,11 +25,13 @@ import {
 import {
   assertSotaWiringConfig, bm25List, chunkChannel, claimChannel, dateChannel, entityChannel, exactList,
   expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, resolveLinkExpansionConfig,
-  resolveMultihopConfig, resolvePackingConfig, resolvePprConfig, resolveSourceOneConfig, selectDiverseMmr,
+  resolveMultihopConfig, resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveSourceOneConfig, selectDiverseMmr,
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
 import { selectAnchorPacked } from "./anchor-packing";
+import { pickAspectWinners } from "./aspect-winners";
+import { compactUnitForBudget } from "./unit-compaction";
 import { normalizeMarkdownTablesForReader } from "./table-normalization";
 import { collectListContinuationText, isListLeadInFragment } from "./section-continuation";
 import { preferSubstantiveReaderCandidates } from "./reader-context-stubs";
@@ -424,12 +427,19 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const queryTokens = expandedTokens(question);
   const searchQuestion = stripMetricFallback(question);
   const searchTokens = searchQuestion === question ? queryTokens : expandedTokens(searchQuestion);
-  // Source 1 shaping (sota.sourceOne, default OFF): frameStrip changes ONLY the Source 1 query tokens below;
-  // searchTokens stays the baseline for every other consumer (SOTA bm25 pool channel, facets, sub-questions).
+  // Source 1 shaping, both default OFF. sota.sourceOne.frameStrip drops temporal/quantity frame phrases; sota.queryHygiene (A1c)
+  // drops stop/frame words and adds morphology variants. They compose (frame strip first, then hygiene). Either changes ONLY the
+  // Source 1 (and, for hygiene, sub-question) query tokens; searchTokens stays the baseline for every other consumer
+  // (diagnostics, SOTA bm25 pool channel, facets).
   const sotaConfig = input.sota ? assertSotaWiringConfig(input.sota) : null;
   const sota = sotaConfig && sotaActive(sotaConfig) ? sotaConfig : null;
   const sourceOne = sota ? resolveSourceOneConfig(sota.sourceOne) : null;
-  const lexicalSearchTokens = sourceOne?.frameStrip ? frameStrippedQueryTokens(searchQuestion) : searchTokens;
+  const hygieneTiers = sota ? resolveQueryHygieneConfig(sota.queryHygiene) : null;
+  const frameStrippedQuestion = sourceOne?.frameStrip ? stripTemporalQuantityFrames(searchQuestion) : searchQuestion;
+  const lexicalQuestion = frameStrippedQuestion !== searchQuestion && expandedTokens(frameStrippedQuestion).length > 0 ? frameStrippedQuestion : searchQuestion;
+  const lexicalSearchTokens = hygieneTiers
+    ? lexicalQueryTokens(lexicalQuestion, hygieneTiers)
+    : sourceOne?.frameStrip ? frameStrippedQueryTokens(searchQuestion) : searchTokens;
 
   /*
     Phrase-triggered financial concept expansion (financial-concept-expansion.ts): when the
@@ -551,7 +561,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       lexical: await runLexicalSearch({
         workspaceKey: input.workspaceKey,
         compileRunId,
-        queryTokens: expandedTokens(subSearch),
+        queryTokens: hygieneTiers ? lexicalQueryTokens(subSearch, hygieneTiers) : expandedTokens(subSearch),
         limit: fetchLimit,
       }),
       dense: input.embedder ? await denseFor(subConcept.retrievalQuery) : [],
@@ -1257,6 +1267,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const mmrResult = runSotaMmr ? selectSotaMmr() : null;
   if (mmrResult) sotaDiagnostics!.mmrDeferredCount = mmrResult.deferredDuplicateIds.length;
   let picked: typeof eligible;
+  // Units packed in a shortened form (anchor packing, budget pressure only); replaces the unit text in the packet.
+  const compactedTextByUnitId = new Map<string, string>();
   if (selection) {
     picked = selection.unitIds.map((unitId) => eligibleById.get(unitId)!);
   } else if (activePacking) {
@@ -1271,6 +1283,19 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       if (loaded.ok) embeddings = loaded.value;
       else degradations.push(`sota anchor packing embeddings skipped: ${loaded.code}`);
     }
+    // One winner per decomposed aspect (sub-question / formula operand): the best eligible unit of that aspect's own
+    // lexical + dense lists. Packed right after the anchors so a multi-part question keeps a unit per part.
+    const aspectIds = pickAspectWinners(
+      subResults.map((result) => [result.lexical.ok ? result.lexical.value : [], result.dense]),
+      new Set(eligible.map((candidate) => candidate.unitId)),
+      { exclude: new Set(semanticAnchorIds) },
+    );
+    // Terms a compacted unit is trimmed toward: the question, every aspect and the matched concept's aliases.
+    const compactionTerms = [...new Set([
+      ...searchTokens,
+      ...subQuestions.flatMap((sub) => expandedTokens(sub)),
+      ...concept.lexicalTokens,
+    ])];
     const packed = selectAnchorPacked(
       eligible.map((candidate) => {
         const unit = unitById.get(candidate.unitId);
@@ -1283,6 +1308,15 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       }),
       {
         anchorIds: semanticAnchorIds.filter((id) => eligibleById.has(id)),
+        aspectIds,
+        compact: (id, fits) => {
+          const unit = unitById.get(id);
+          if (!unit) return null;
+          // Dated conversation turns carry query-time date annotation applied to their full text; never shorten them.
+          if (hasUnannotatedRelativeDateExpression(unit.text) || locomoTurnLabels(unit.text).length > 0) return null;
+          // Shortened from the reader's presentation of the unit (table labels already filled per row).
+          return compactUnitForBudget(normalizeMarkdownTablesForReader(unit.text), compactionTerms, fits);
+        },
         tokenBudget: activePacking.tokenBudget,
         tauMin: activePacking.tauMin,
         duplicateCosineThreshold: activePacking.duplicateCosineThreshold,
@@ -1300,6 +1334,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     sotaDiagnostics!.packingDroppedByDuplicate = packed.droppedByDuplicateIds.length;
     sotaDiagnostics!.packingDroppedByBudget = packed.droppedByBudgetIds.length;
     picked = packed.selectedIds.map((unitId) => eligibleById.get(unitId)!);
+    for (const [unitId, text] of Object.entries(packed.compactedTextById)) compactedTextByUnitId.set(unitId, text);
   } else if (mmrResult) {
     picked = mmrResult.selectedIds.map((unitId) => eligibleById.get(unitId)!);
   } else {
@@ -1503,7 +1538,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     const unit = unitById.get(candidate.unitId);
     return {
       unitId: candidate.unitId,
-      text: readerTextOf(continuationTextByUnitId.get(candidate.unitId) ?? annotatedTextByUnitId.get(candidate.unitId) ?? unit?.text ?? ""),
+      text: readerTextOf(compactedTextByUnitId.get(candidate.unitId) ?? continuationTextByUnitId.get(candidate.unitId) ?? annotatedTextByUnitId.get(candidate.unitId) ?? unit?.text ?? ""),
       claimIds: unit?.claimIds ?? [],
       entityIds: unit?.entityIds ?? [],
       sourceVersionId: unit?.documentVersionKey ?? "",

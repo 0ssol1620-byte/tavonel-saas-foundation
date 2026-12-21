@@ -9,9 +9,10 @@
   background: var(--v34-d-panel);
   color: var(--v34-fg);
   color-scheme: dark;
-  border: 1px solid var(--v34-fg-rule);
-  border-radius: 13px;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: 16px;
   min-width: 0;
+  box-shadow: 0 0 0 1px var(--v34-mint-wash), 0 30px 80px var(--v34-shadow-deep), 0 0 60px var(--v34-glow-mint);
 }
 .bar {
   display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; align-items: center;
@@ -19,7 +20,7 @@
   background: var(--v34-d-ground);
   color: var(--v34-fg-muted);
   border-bottom: 1px solid var(--v34-fg-rule);
-  border-radius: 12px 12px 0 0;
+  border-radius: 15px 15px 0 0;
   font-size: 0.875rem;
 }
 .barTitle { color: var(--v34-fg); font-weight: 600; }
@@ -47,11 +48,11 @@
   .tab:hover .tabNo { color: var(--v34-fg); }
 }
 /* The selected step: the lighter hairline fill and a 2px ink underline, so the state is not carried by the fill alone. */
-.tab[aria-selected="true"] { background: var(--v34-d-hair-08); color: var(--v34-fg); box-shadow: inset 0 -2px 0 var(--v34-fg); }
-.tab[aria-selected="true"] .tabNo { color: var(--v34-d-ink-2); }
+.tab[aria-selected="true"] { background: var(--v34-mint-wash); color: var(--v34-fg); box-shadow: inset 0 -2px 0 var(--v34-lime); }
+.tab[aria-selected="true"] .tabNo { color: var(--v34-lime); }
 /* The selected step answers the pointer too: one hairline step lighter, the same ink. */
 @media (hover: hover) and (pointer: fine) {
-  .tab[aria-selected="true"]:hover { background: var(--v34-d-hair-16); color: var(--v34-fg); }
+  .tab[aria-selected="true"]:hover { background: var(--v34-glow-mint); color: var(--v34-fg); }
   .tab[aria-selected="true"]:hover .tabNo { color: var(--v34-fg); }
 }
 
@@ -72,11 +73,11 @@
 
 .next {
   min-height: 44px; padding: 12px 0; font: inherit; font-weight: 600; cursor: pointer;
-  background: var(--v34-d-panel); color: var(--v34-fg-link);
-  border: 0; border-bottom: 1px solid var(--v34-fg-link); border-radius: 0;
+  background: var(--v34-d-panel); color: var(--v34-lime);
+  border: 0; border-bottom: 1px solid var(--v34-lime); border-radius: 0;
 }
 @media (hover: hover) and (pointer: fine) {
-  .next:hover { color: var(--v34-fg); border-bottom-color: var(--v34-fg); }
+  .next:hover { color: var(--v34-lime-hover); border-bottom-color: var(--v34-lime-hover); }
 }
 
 /* The source record: a recessed cell on the panel (the ground, one step darker), restating its own pair. The original record sits in the proof trace's evidence row (home.module.css .evidenceRow). */
@@ -84,7 +85,8 @@
   display: flex; flex-direction: column;
   min-height: 230px; padding: 25px;
   background: var(--v34-d-ground); color: var(--v34-fg);
-  border: 1px solid var(--v34-fg-rule); border-radius: 8px;
+  border: 1px solid var(--v34-glass-edge); border-radius: 12px;
+  box-shadow: inset 0 1px 0 var(--v34-glass-hi), 0 0 38px var(--v34-mint-wash);
 }
 .kind { margin: 0 0 8px; padding-bottom: 12px; border-bottom: 1px solid var(--v34-fg-rule); font-size: 0.75rem; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--v34-fg-muted); }
 .title { margin: 18px 0 6px; font-size: clamp(1.7rem, 3.2vw, 2.75rem); font-weight: 500; line-height: 1.12; letter-spacing: -0.03em; overflow-wrap: normal; word-break: normal; hyphens: none; text-wrap: balance; }
@@ -93,9 +95,9 @@
    inside the record's 196px at a 320px viewport. */
 .id { display: inline-block; white-space: nowrap; }
 .meta { margin: 0 0 16px; color: var(--v34-d-ink-2); line-height: 1.45; }
-.link { display: inline-flex; align-items: center; align-self: flex-start; margin-top: auto; min-height: 44px; color: var(--v34-fg-link); font-weight: 600; text-underline-offset: 4px; }
+.link { display: inline-flex; align-items: center; align-self: flex-start; margin-top: auto; min-height: 44px; color: var(--v34-lime); font-weight: 650; text-underline-offset: 4px; }
 @media (hover: hover) and (pointer: fine) {
-  .link:hover { color: var(--v34-fg); text-decoration-thickness: 2px; }
+  .link:hover { color: var(--v34-lime-hover); text-decoration-thickness: 2px; }
 }
 
 .tab:focus-visible, .next:focus-visible, .link:focus-visible { outline: 3px solid var(--v34-fg-focus); outline-offset: -3px; }

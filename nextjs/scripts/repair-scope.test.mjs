@@ -4121,7 +4121,7 @@ test('affected retrieval-hosting admission: the hosted adapters, the trust label
 
 test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 packing, local PPR/link expansion and their direct importer suites select the retrieval-sota owner', () => {
   const unitFiles = ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts',
-    'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts',
+    'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts',
     'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts',
     'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'];
   for (const path of ['nextjs/lib/lexical-tokens.ts', 'nextjs/lib/lexical-tokens.test.ts', 'nextjs/lib/sota-fusion.ts',
@@ -4129,7 +4129,8 @@ test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 
     'nextjs/lib/anchor-packing.ts', 'nextjs/lib/anchor-packing.test.ts',
     'nextjs/lib/local-ppr.ts', 'nextjs/lib/local-ppr.test.ts',
     'nextjs/lib/link-expansion.ts', 'nextjs/lib/link-expansion.test.ts',
-    'nextjs/lib/lexical-source-one.ts', 'nextjs/lib/lexical-source-one.test.ts']) {
+    'nextjs/lib/lexical-source-one.ts', 'nextjs/lib/lexical-source-one.test.ts',
+    'nextjs/lib/query-hygiene.ts', 'nextjs/lib/query-hygiene.test.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-sota'], path);
   }
   const map = affectedMap([affectedRecord('M', ['nextjs/lib/lexical-tokens.ts'])]);
@@ -4139,7 +4140,8 @@ test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 
     'nextjs/lib/anchor-packing.ts.bak', 'nextjs/lib/anchor-packing.tsx', 'nextjs/lib/anchor-packing-extra.ts',
     'nextjs/lib/local-ppr.ts.bak', 'nextjs/lib/local-ppr.tsx', 'nextjs/lib/local-ppr-extra.ts',
     'nextjs/lib/link-expansion.ts.bak', 'nextjs/lib/link-expansion.tsx', 'nextjs/lib/link-expansion-extra.ts',
-    'nextjs/lib/lexical-source-one.ts.bak', 'nextjs/lib/lexical-source-one.tsx', 'nextjs/lib/lexical-source-one-extra.ts']) {
+    'nextjs/lib/lexical-source-one.ts.bak', 'nextjs/lib/lexical-source-one.tsx', 'nextjs/lib/lexical-source-one-extra.ts',
+    'nextjs/lib/query-hygiene.ts.bak', 'nextjs/lib/query-hygiene.tsx', 'nextjs/lib/query-hygiene-extra.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
     const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
     assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
@@ -4285,6 +4287,23 @@ test('affected Wave 2 R4 reader forensics owners: q-b08 fixture, LoCoMo context,
   }
   for (const sibling of ['nextjs/lib/__fixtures__/qb08-table-unit.ts.bak', 'nextjs/lib/locomo-chunk-context-extra.ts',
     'nextjs/lib/reader-context-stubs-extra.ts', 'nextjs/lib/retrieval-r4-abstain.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
+test('affected Wave 2 R5 aspect packing owners: aspect winners and unit compaction map exactly', () => {
+  const unitFiles = ['lib/anchor-packing.test.ts', 'lib/aspect-winners.test.ts', 'lib/multihop-planning.test.ts',
+    'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/unit-compaction.test.ts'];
+  for (const path of ['nextjs/lib/aspect-winners.ts', 'nextjs/lib/aspect-winners.test.ts',
+    'nextjs/lib/unit-compaction.ts', 'nextjs/lib/unit-compaction.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-aspect-packing-r5'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['retrieval-aspect-packing-r5'], [...unitFiles].sort(), []], path);
+  }
+  for (const sibling of ['nextjs/lib/aspect-winners.ts.bak', 'nextjs/lib/aspect-winners-extra.ts',
+    'nextjs/lib/unit-compaction.tsx', 'nextjs/lib/unit-compaction-extra.ts']) {
     const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
   }

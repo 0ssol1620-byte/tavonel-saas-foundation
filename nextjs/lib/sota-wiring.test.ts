@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { expandedTokens } from "./lexical-tokens";
 import {
   assertSotaWiringConfig, bm25List, boostTitleMentions, dateChannel, exactList, extractExactTerms, resolveLinkExpansionConfig, resolveMultihopConfig,
-  resolvePackingConfig, resolvePprConfig, resolveSourceOneConfig, sotaActive, sotaNeedsPool,
+  resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveSourceOneConfig, sotaActive, sotaNeedsPool,
 } from "./sota-wiring";
+import { QUERY_HYGIENE_DEFAULT } from "./query-hygiene";
 
 describe("assertSotaWiringConfig fails closed", () => {
   it("accepts an empty object and every documented switch", () => {
@@ -23,6 +24,7 @@ describe("assertSotaWiringConfig fails closed", () => {
       multihop: { decompose: true, bridgeHop: true, graphDepth2: true, maxExtraRounds: 2, perRoundUnitBudget: 10 },
       ppr: { damping: 0.5, passageWeight: 0.05, topK: 50, maxEntitySeeds: 5, synonymyThreshold: 0.8, cooccurrenceCap: 50 },
       linkExpansion: { maxHops: 2, hopDecay: 0.5, semanticThreshold: 0.7, semanticTopK: 5, temporalSigmaHours: 168, cooccurrenceCap: 50, maxLinksPerNode: 50 },
+      queryHygiene: { stop: true, frame: true, temporal: false, numbers: false, risky: false, variants: true },
     };
     expect(assertSotaWiringConfig(full)).toEqual(full);
   });
@@ -65,6 +67,9 @@ describe("assertSotaWiringConfig fails closed", () => {
     ["an out-of-range ppr cooccurrenceCap", { ppr: { cooccurrenceCap: 201 } }],
     ["an invalid linkExpansion type", { linkExpansion: "on" }],
     ["an unknown linkExpansion key", { linkExpansion: { hops: 2 } }],
+    ["an invalid queryHygiene type", { queryHygiene: "on" }],
+    ["an unknown queryHygiene key", { queryHygiene: { stemming: true } }],
+    ["a non-boolean queryHygiene tier", { queryHygiene: { frame: 1 } }],
     ["an out-of-range linkExpansion maxHops", { linkExpansion: { maxHops: 5 } }],
     ["an out-of-range linkExpansion hopDecay", { linkExpansion: { hopDecay: 1.1 } }],
     ["an out-of-range linkExpansion semanticThreshold", { linkExpansion: { semanticThreshold: 1.5 } }],
@@ -385,5 +390,23 @@ describe("sourceOne (Source 1 shaping, default OFF)", () => {
     expect(sotaNeedsPool({ sourceOne: true })).toBe(true);
     expect(sotaNeedsPool({ sourceOne: { roleAware: true } })).toBe(true);
     expect(sotaNeedsPool({ sourceOne: { frameStrip: true } })).toBe(false);
+  });
+});
+
+describe("queryHygiene switch", () => {
+  it("is OFF by default and resolves true to the default tiers, objects as overrides on them", () => {
+    expect(resolveQueryHygieneConfig(undefined)).toBeNull();
+    expect(resolveQueryHygieneConfig(false)).toBeNull();
+    expect(resolveQueryHygieneConfig(true)).toEqual(QUERY_HYGIENE_DEFAULT);
+    expect(resolveQueryHygieneConfig({ temporal: true })).toEqual({ ...QUERY_HYGIENE_DEFAULT, temporal: true });
+    expect(sotaActive({})).toBe(false);
+    expect(sotaActive({ queryHygiene: false })).toBe(false);
+    expect(sotaActive({ queryHygiene: true })).toBe(true);
+    expect(sotaActive({ queryHygiene: { temporal: true } })).toBe(true);
+  });
+
+  it("needs no pool: it only rewrites the lexical query", () => {
+    expect(sotaNeedsPool({ queryHygiene: true })).toBe(false);
+    expect(assertSotaWiringConfig({ queryHygiene: { stop: true, variants: false } })).toEqual({ queryHygiene: { stop: true, variants: false } });
   });
 });

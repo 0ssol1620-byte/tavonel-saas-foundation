@@ -4,7 +4,9 @@ import { Eyebrow } from "./text";
 import s from "./bridge.module.css";
 
 /** A band that sends the reader from a product page to its field guide in the journal. */
-export function Bridge({ tone = "bridge", eyebrow = "Field guide", title, text, href, label }: {
+export function Bridge({ tone = "bridge", eyebrow = "Field guide", title, text, href, label, accent }: {
+  /** The landing's mint hairline across the top edge of the band. */
+  accent?: boolean;
   /** The pale-green band, or the band of a page on the deep ground. */
   tone?: "bridge" | "deep";
   eyebrow?: string;
@@ -14,7 +16,7 @@ export function Bridge({ tone = "bridge", eyebrow = "Field guide", title, text, 
   label: string;
 }) {
   return (
-    <section className={`${surfaceClass(tone)} ${s.band}`} aria-labelledby="v34-bridge-title">
+    <section className={`${surfaceClass(tone)} ${s.band}${accent ? ` ${s.accent}` : ""}`} aria-labelledby="v34-bridge-title">
       <div className={s.shell}>
         <div className={s.copy}>
           <Eyebrow>{eyebrow}</Eyebrow>
