@@ -46,7 +46,9 @@
   gap: 10px;
   min-height: 44px;
   padding: 0 20px;
-  border: 1px solid var(--v34-mint-hair);
+  /* A control's edge is its boundary, so it is the solid mint, not the translucent hairline: the hairline
+     over the film's frames measured 2.9:1 against the 3:1 a control boundary needs. */
+  border: 1px solid var(--v34-hero-lime);
   border-radius: var(--v34-radius-button);
   background: var(--v34-glass);
   color: var(--v34-d-ink);
