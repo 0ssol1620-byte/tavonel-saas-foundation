@@ -4565,6 +4565,14 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-sota',
     /^nextjs\/lib\/(?:(?:local-ppr|link-expansion|sota-fusion|anchor-packing|lexical-source-one|query-hygiene|session-channels)(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
     { unitFiles: ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts', 'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/session-channels.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
+  // R1 user-turn dense (2026-12-21, s55 real-dense design 3.1): the pure text projection, and the three suites that
+  // drive the opt-in companion profile through the REAL compile orchestrator, the profile builder/compatibility check and
+  // the pipeline's dense channel (retrieval-compile.ts, retrieval-profile.ts, retrieval-store.ts and retrieval-pipeline.ts keep
+  // their own owners). Retrieval-only logic with the network boundary stubbed; no route, DB or browser lane, and no migration:
+  // the companion is a profile row plus embedding rows under the existing schema. Never nativeReuse.
+  affectedGroup('retrieval-user-turn-dense',
+    /^nextjs\/lib\/retrieval-(?:text-projection|profile-user-turn|compile-user-turn|pipeline-user-turn)(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/retrieval-compile-user-turn.test.ts', 'lib/retrieval-pipeline-user-turn.test.ts', 'lib/retrieval-profile-user-turn.test.ts', 'lib/retrieval-text-projection.test.ts'] }),
   // C1 compile late-filtering (2026-12-19, Top 4 P1 of the deep research): pure compile-stage
   // contract for dual-role narrative preservation, retrieval key expansion and defensive JSON
   // unwrap. No route, DB, browser or worker lane; its own suite only. Never nativeReuse.

@@ -917,6 +917,79 @@ describe("Anchor-3 dynamic packing (cosine dedup + tau_min + token budget)", () 
     expect(url).toContain(`retrieval_profile_id=eq.${PROFILE.id}`);
   });
 
+  describe("packing.windowToBudget", () => {
+    const HOT_ROW = "Purchases of property, plant and equipment (1,577) (1,432) (1,205)";
+    const page = (label: string, hotLine: number, hot: string) =>
+      Array.from({ length: 60 }, (_, i) => (i === hotLine ? hot : `${label} line item ${i} amount ${1000 + i} ${1100 + i}`)).join("\n");
+    const longUnits = () => [
+      unit({ unit_id: "retrieval-unit-long-a", text: page("alpha", 5, "alpha filler row") }),
+      unit({ unit_id: "retrieval-unit-long-b", text: page("beta", 5, "beta filler row") }),
+      unit({ unit_id: "retrieval-unit-long-c", text: page("gamma", 40, HOT_ROW) }),
+    ];
+    const longScores = { "retrieval-unit-long-a": 0.9, "retrieval-unit-long-b": 0.8, "retrieval-unit-long-c": 0.7 };
+    const longEmbeddings = {
+      "retrieval-unit-long-a": [1, 0, 0],
+      "retrieval-unit-long-b": [0, 1, 0],
+      "retrieval-unit-long-c": [0, 0, 1],
+    };
+    const run = async (packing: NonNullable<Parameters<typeof runRetrievalPipeline>[0]["sota"]>["packing"]) => {
+      const units = longUnits();
+      harness.reset(units);
+      const allIds = units.map((entry) => entry.unit_id);
+      harness.state.scenario.lexicalIds = allIds;
+      harness.state.scenario.denseIds = allIds;
+      harness.state.scenario.embeddings = longEmbeddings;
+      return runRetrievalPipeline({
+        ...baseInput(),
+        question: "What were purchases of property plant and equipment in fiscal 2019?",
+        reranker: fixedScoreReranker(longScores),
+        contextLimit: 10,
+        sota: { packing },
+      });
+    };
+
+    it("off by default: units are admitted whole in rank order and the over-budget answer unit is compacted, not windowed", async () => {
+      const result = await run({ tokenBudget: 1250 });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      // Anchors that no longer fit are shortened by budget compaction rather than dropped, so the answer unit
+      // survives -- but only as the compacted form of itself, and no window is cut for the units ahead of it.
+      expect(ids(result)).toEqual(["retrieval-unit-long-a", "retrieval-unit-long-b", "retrieval-unit-long-c"]);
+      expect(result.diagnostics.sota).toMatchObject({ packingDroppedByBudget: 0 });
+      expect(result.diagnostics.sota!.packingWindowedCount).toBeUndefined();
+      const texts = new Map(result.packet.items.map((item) => [item.unitId, item.text]));
+      expect(texts.get("retrieval-unit-long-a")).toBe(longUnits()[0]!.text);
+      expect(texts.get("retrieval-unit-long-b")).toBe(longUnits()[1]!.text);
+      expect(texts.get("retrieval-unit-long-c")!.length).toBeLessThan(longUnits()[2]!.text.length);
+      expect(texts.get("retrieval-unit-long-c")).toContain(HOT_ROW);
+    });
+
+    it("on: every unit is packed, the answer unit as a window of itself, within the budget", async () => {
+      const result = await run({ tokenBudget: 1250, windowToBudget: true });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(ids(result)).toEqual(["retrieval-unit-long-a", "retrieval-unit-long-b", "retrieval-unit-long-c"]);
+      expect(result.diagnostics.sota).toMatchObject({ packingDroppedByBudget: 0, packingWindowedCount: 3 });
+      expect(result.diagnostics.sota!.packingUsedTokens).toBeLessThanOrEqual(1250);
+      const texts = new Map(result.packet.items.map((item) => [item.unitId, item.text]));
+      expect(texts.get("retrieval-unit-long-c")).toContain(HOT_ROW);
+      for (const [unitId, text] of texts) {
+        const whole = longUnits().find((entry) => entry.unit_id === unitId)!.text;
+        expect(text.length).toBeLessThan(whole.length);
+        expect(whole).toContain(text.replace(/^… /, "").replace(/ …$/, ""));
+      }
+    });
+
+    it("on, with a selection that already fits: the packet is byte-identical to the off arm", async () => {
+      const on = await run({ tokenBudget: 4096, windowToBudget: true });
+      const off = await run({ tokenBudget: 4096 });
+      expect(on.ok && off.ok).toBe(true);
+      if (!on.ok || !off.ok) return;
+      expect(on.packet.items.map((item) => [item.unitId, item.text])).toEqual(off.packet.items.map((item) => [item.unitId, item.text]));
+      expect(on.diagnostics.sota!.packingWindowedCount).toBe(0);
+    });
+  });
+
   it("falls back to text-frequency cosine when embeddings are absent and still suppresses duplicates", async () => {
     const units = [
       unit({ unit_id: "retrieval-unit-a", text: "Notice period is thirty days for termination of this agreement." }),

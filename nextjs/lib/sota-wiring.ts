@@ -164,9 +164,16 @@ export type SotaPackingConfig = {
   duplicateCosineThreshold?: number;
   /** Anchor slots pinned ahead of the greedy pack (integer 1..10). Default: 3. */
   anchorCount?: number;
+  /**
+   * Share the token budget across the packed units (each over the common cap becomes a verbatim,
+   * question-centred window) instead of skipping units that no longer fit. Default: off.
+   * See AnchorPackingOptions.windowToBudget.
+   */
+  windowToBudget?: boolean;
 };
 
-export type ResolvedSotaPackingConfig = Required<SotaPackingConfig>;
+/** windowToBudget stays absent from the resolved config unless it was set, so resolved configs of existing callers are unchanged. */
+export type ResolvedSotaPackingConfig = Required<Omit<SotaPackingConfig, "windowToBudget">> & { windowToBudget?: boolean };
 
 export type SotaMultihopConfig = {
   decompose?: boolean;
@@ -302,6 +309,7 @@ export function resolvePackingConfig(raw: SotaWiringConfig["packing"]): Resolved
     tauMin: raw.tauMin ?? ANCHOR_PACKING_TAU_MIN,
     duplicateCosineThreshold: raw.duplicateCosineThreshold ?? ANCHOR_PACKING_DUP_COSINE_THRESHOLD,
     anchorCount: raw.anchorCount ?? ANCHOR_PACKING_ANCHOR_K,
+    ...(raw.windowToBudget !== undefined ? { windowToBudget: raw.windowToBudget } : {}),
   };
 }
 
@@ -360,7 +368,7 @@ const SESSION_CHANNEL_BOOLEAN_KEYS: readonly string[] = ["aggregate", "hop", "ev
 const SESSION_CHANNEL_INTEGER_BOUNDS: Readonly<Record<string, readonly [number, number]>> = { sessionLimit: [1, 100], hopSeeds: [1, 10], windowSessions: [1, 20] };
 const SESSION_CHANNEL_HOP_BOOST_MAX = 1;
 const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
-const KNOWN_PACKING_KEYS = new Set(["tokenBudget", "tauMin", "duplicateCosineThreshold", "anchorCount"]);
+const KNOWN_PACKING_KEYS = new Set(["tokenBudget", "tauMin", "duplicateCosineThreshold", "anchorCount", "windowToBudget"]);
 const KNOWN_MULTIHOP_KEYS = new Set(["decompose", "bridgeHop", "graphDepth2", "maxExtraRounds", "perRoundUnitBudget"]);
 const KNOWN_PPR_KEYS = new Set(["damping", "passageWeight", "topK", "maxEntitySeeds", "synonymyThreshold", "cooccurrenceCap"]);
 const KNOWN_LINK_EXPANSION_KEYS = new Set(["maxHops", "hopDecay", "semanticThreshold", "semanticTopK", "temporalSigmaHours", "cooccurrenceCap", "maxLinksPerNode"]);
@@ -408,6 +416,9 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
     }
     if (packing.anchorCount !== undefined && (typeof packing.anchorCount !== "number" || !Number.isInteger(packing.anchorCount) || packing.anchorCount < 1 || packing.anchorCount > 10)) {
       throw new Error("SotaWiringConfig.packing.anchorCount must be an integer between 1 and 10");
+    }
+    if (packing.windowToBudget !== undefined && typeof packing.windowToBudget !== "boolean") {
+      throw new Error("SotaWiringConfig.packing.windowToBudget must be a boolean");
     }
   }
   if (config.dates !== undefined) {
@@ -782,6 +793,8 @@ export type SotaDiagnostics = {
   sessionHopSeedCount?: number;
   sessionEvidenceSwaps?: number;
   sessionWindowSessions?: number;
+  /** Units cut to a budget window (packing.windowToBudget); present only when that rule is on. */
+  packingWindowedCount?: number;
 };
 
 /** True when at least one switch is ON. A config with every switch off is the base pipeline: no diagnostics, no extra calls. */

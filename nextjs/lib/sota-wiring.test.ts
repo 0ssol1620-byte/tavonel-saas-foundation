@@ -51,6 +51,7 @@ describe("assertSotaWiringConfig fails closed", () => {
     ["an out-of-range packing tauMin", { packing: { tauMin: 0 } }],
     ["an out-of-range packing duplicateCosineThreshold", { packing: { duplicateCosineThreshold: 1.2 } }],
     ["an out-of-range packing anchorCount", { packing: { anchorCount: 0 } }],
+    ["a non-boolean packing windowToBudget", { packing: { windowToBudget: "yes" } }],
     ["a malformed anchor", { dates: { anchorDate: "2023-5-18" } }],
     ["an impossible calendar day", { dates: { anchorDate: "2023-02-30" } }],
     ["a missing anchor", { dates: {} }],
@@ -109,6 +110,15 @@ describe("assertSotaWiringConfig fails closed", () => {
     expect(resolvePackingConfig({ tokenBudget: 900 })).toEqual({
       tokenBudget: 900, tauMin: 0.25, duplicateCosineThreshold: 0.88, anchorCount: 3,
     });
+  });
+
+  it("resolvePackingConfig carries windowToBudget only when it was set", () => {
+    expect(resolvePackingConfig({ windowToBudget: true })).toEqual({
+      tokenBudget: 1250, tauMin: 0.25, duplicateCosineThreshold: 0.88, anchorCount: 3, windowToBudget: true,
+    });
+    expect(resolvePackingConfig({ windowToBudget: false })).toMatchObject({ windowToBudget: false });
+    expect(resolvePackingConfig({})).not.toHaveProperty("windowToBudget");
+    expect(resolvePackingConfig(true)).not.toHaveProperty("windowToBudget");
   });
 
   it("resolves ppr and linkExpansion defaults (d=0.5, w_p=0.05, wp=0.05; maxHops=2, hopDecay=0.5)", () => {

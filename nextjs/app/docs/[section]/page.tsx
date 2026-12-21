@@ -171,7 +171,7 @@ function Block({ block, endpoints, id }: { block: DocsBlock; endpoints: Map<stri
           {block.filterLabel ? <DocsTableFilter label={block.filterLabel} /> : null}
           <div className="table-scroll">
           <table className="docs-table">
-            <thead><tr>{block.head.map((cell) => <th key={cell}>{cell}</th>)}</tr></thead>
+            <thead><tr>{block.head.map((cell, index) => <th key={cell} data-nowrap={block.nowrapCols?.includes(index) ? "" : undefined}>{cell}</th>)}</tr></thead>
             <tbody>
               {block.rows.map((row, rowIndex) => (
                 /*
@@ -189,7 +189,7 @@ function Block({ block, endpoints, id }: { block: DocsBlock; endpoints: Map<stri
                   id={block.rowAnchors ? slugify(row[0] ?? "") || undefined : undefined}
                 >
                   {row.map((cell, index) => (
-                    <td key={index} data-label={block.head[index]}>{withMarks(cell)}</td>
+                    <td key={index} data-label={block.head[index]} data-nowrap={block.nowrapCols?.includes(index) ? "" : undefined}>{withMarks(cell)}</td>
                   ))}
                 </tr>
               ))}
