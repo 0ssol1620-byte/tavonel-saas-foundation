@@ -19,7 +19,7 @@
 .runGrid { display: grid; grid-template-columns: minmax(180px, .65fr) minmax(0, 1.6fr); min-height: 360px; }
 .runList { margin: 0; padding: 0; list-style: none; border-right: 1px solid var(--hairline); }
 .runList button { width: 100%; display: grid; gap: 5px; padding: 14px; color: var(--text-lo); text-align: left; border-bottom: 1px solid var(--hairline); }
-.runList button[aria-current="true"] { color: var(--text-hi); background: var(--g2); box-shadow: inset 2px 0 var(--verified); }
+.runList button[aria-current="true"] { color: var(--text-hi); background: var(--g2); box-shadow: inset 0 0 0 1px var(--hairline-hi); }
 .runList small, .eventMeta { color: var(--text-lo); font: 12px var(--f-mono); overflow-wrap: anywhere; }
 .receipt { color: var(--text-lo); font: 12px/1.6 var(--f-sans); overflow-wrap: anywhere; }
 .runDetail { padding: 18px; }

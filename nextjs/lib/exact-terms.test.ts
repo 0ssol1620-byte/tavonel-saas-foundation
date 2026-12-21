@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extractExactTerms, type ExactTermsPlan } from "./exact-terms";
+import { exactList } from "./sota-wiring";
 
 // Same SAFE_TOKEN rule as lexical-search.ts, and the tsquery syntax characters it exists to keep out.
 const SAFE_TOKEN = /^[\p{L}\p{N}]+$/u;
@@ -100,6 +101,67 @@ describe("extractExactTerms", () => {
     ];
     for (const question of questions) {
       const plan = extractExactTerms(question);
+      expect(extractExactTerms(question)).toEqual(plan);
+      expect(extractExactTerms(render(plan))).toEqual(plan);
+    }
+  });
+});
+
+describe("extractExactTerms: figure/claim labels with a letter (40Q audit F6)", () => {
+  it.each([
+    ["What does FIG. 6a show?", { terms: ["6a"], phrases: [] }],
+    ["What do FIGS. 8a, 8b, 8c and 8d show?", { terms: ["8a", "8b", "8c", "8d"], phrases: [] }],
+    ["What is step 3b of the process?", { terms: ["3b"], phrases: [] }],
+    ["Which model uses a 5G modem?", { terms: ["5g"], phrases: [] }],
+  ])("emits a one-letter-suffixed label as one term: %s", (question, expected) => {
+    expect(extractExactTerms(question)).toEqual(expected);
+  });
+
+  it("still skips ordinals and unit suffixes that index as different tokens", () => {
+    expect(extractExactTerms("Who finished 3rd at 10am with an mp3?")).toEqual({ terms: [], phrases: [] });
+  });
+
+  it("emits single-letter element labels the lexical tokenizer drops (q-a09 shape)", () => {
+    const plan = extractExactTerms("Claim 1 lists elements a through e. What are elements c and d?");
+    expect(plan.terms).toEqual(expect.arrayContaining(["1", "b", "c", "d", "e"]));
+    expect(plan.terms).not.toContain("a");
+  });
+
+  it("emits a lone parenthesised letter, and keeps plain numbers from label nouns", () => {
+    expect(extractExactTerms("What does paragraph (c) require?")).toEqual({ terms: ["c"], phrases: [] });
+    expect(extractExactTerms("What does equation (5) give for claim 5?").terms).toEqual(["5"]);
+  });
+
+  it("does not read a verb or article after a label noun as a label", () => {
+    expect(extractExactTerms("Which company claims a patent on this?")).toEqual({ terms: [], phrases: [] });
+    expect(extractExactTerms("What does claim 1 and a dependent claim say?").terms).toEqual(["1"]);
+    expect(extractExactTerms("For example a b c")).toEqual({ terms: [], phrases: [] });
+  });
+
+  it("never emits the article or pronoun as a term, even inside a list", () => {
+    const plan = extractExactTerms("What are items i, ii and a?");
+    expect(plan.terms).not.toContain("a");
+    expect(plan.terms).not.toContain("i");
+  });
+
+  it("makes the exact channel find the lettered label in a unit (6a, and c/d which tokens() drops)", () => {
+    const units = [
+      { id: "fig6", text: "FIG. 6 shows the whole assembly." },
+      { id: "fig6a", text: "FIG. 6a is a detail of the clamp band." },
+      { id: "elements", text: "(c) a clamp band; and (d) a latch." },
+      { id: "other", text: "Nothing relevant here." },
+    ];
+    expect(exactList(extractExactTerms("What does FIG. 6a show?"), units).map((e) => e.id)).toEqual(["fig6a"]);
+    expect(exactList(extractExactTerms("What are elements c and d?"), units).map((e) => e.id)).toEqual(["elements"]);
+  });
+
+  it("keeps every emitted token tsquery-safe and the plan idempotent", () => {
+    for (const question of ["What do FIGS. 8a, 8b, 8c and 8d show?", "Claim 1 lists elements a through e. What are elements c and d?"]) {
+      const plan = extractExactTerms(question);
+      for (const token of plan.terms) {
+        expect(token).toMatch(SAFE_TOKEN);
+        expect(token).not.toMatch(TSQUERY_SYNTAX);
+      }
       expect(extractExactTerms(question)).toEqual(plan);
       expect(extractExactTerms(render(plan))).toEqual(plan);
     }

@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { h1Text, typedCounts, withoutCompileBand } from "./route-test-support";
 import { CompilerBody } from "@/components/v34/routes/compiler/compiler";
-import { COMPILER_DESTINATIONS, COMPILER_FILES } from "@/components/v34/routes/compiler/compiler-content";
+import { COMPILER_DESTINATIONS, COMPILER_FILES, FORMATS, SOURCES } from "@/components/v34/routes/compiler/compiler-content";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { clause } from "@/lib/compiler-contract";
@@ -222,6 +222,38 @@ describe("the shared table on a phone", () => {
     expect(sheet).toMatch(/@media \(max-width: 650px\)[\s\S]*\.table \{[\s\S]*min-width: 0;/);
     expect(sheet).toMatch(/@media \(max-width: 650px\)[\s\S]*\.cell::before \{[\s\S]*content: attr\(data-label\)/);
     expect(sheet).toMatch(/@media \(max-width: 650px\)[\s\S]*font-size: 0\.95rem;/);
+  });
+});
+
+describe("the compiler page on a phone stays short", () => {
+  const sheet = readFileSync(join(root, "components/v34/ui/scroll-table.module.css"), "utf8").replace(/\r\n/g, "\n");
+  const phone = sheet.slice(sheet.indexOf("@media (max-width: 650px)"), sheet.indexOf("@media (forced-colors"));
+
+  it("keeps one real row per accepted format: the compact density is the sheet's, no cell is merged away", () => {
+    const accepted = CAPABILITY_MANIFEST.entries.filter((entry) => isAcceptedAtUpload(entry.status));
+    expect(withoutCompileBand(html).match(/<th scope="row"/g)).toHaveLength(accepted.length);
+    expect(withoutCompileBand(html).match(/<td /g)).toHaveLength(accepted.length * (FORMATS.columns.length - 1));
+  });
+
+  it("defines the compact rows only inside the phone media block, with the default stack untouched", () => {
+    expect(phone).toMatch(/\.compact \.row \{[^}]*display: flex;[^}]*flex-wrap: wrap;/);
+    expect(phone).toMatch(/\.compact \.cell::before \{[^}]*content: none;/);
+    expect(phone).toMatch(/\.compact \.cell:last-child \{[^}]*flex: 1 1 100%;/);
+    expect(sheet.slice(0, sheet.indexOf("@media (max-width: 650px)"))).not.toContain(".compact");
+  });
+
+  it("shows only the first few loaded source cards and folds the rest into a disclosure that still lists every one", () => {
+    const loaded = Object.values(readPublicCorpus().sources).filter((source) => source[1] !== "Source catalog");
+    expect(SOURCES.shown.length + SOURCES.folded.length).toBe(loaded.length);
+    expect(SOURCES.shown.length).toBeGreaterThan(0);
+    expect(SOURCES.folded.length).toBeGreaterThan(0);
+    const before = html.slice(0, html.indexOf("<details"));
+    for (const item of SOURCES.shown) expect(before).toContain(escapeHtml(item.href));
+    for (const item of SOURCES.folded) expect(before).not.toContain(escapeHtml(item.href));
+    const folded = html.match(new RegExp(`<details[^>]*><summary[^>]*>${SOURCES.folded.length} more source documents</summary>([\\s\\S]*?)</details>`));
+    expect(folded).not.toBeNull();
+    for (const item of SOURCES.folded) expect(folded![1]).toContain(escapeHtml(item.href));
+    expect(folded![1]!.match(/<article\b/g)).toHaveLength(SOURCES.folded.length);
   });
 });
 
