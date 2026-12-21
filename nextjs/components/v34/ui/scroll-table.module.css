@@ -133,6 +133,40 @@
     font-weight: 650;
     line-height: 1.45;
   }
+
+  /*
+    Compact density: one wrapping line of facts per row instead of a labelled block per cell. The
+    first cell is the row heading, the middle cells sit beside it, and the last cell takes the line
+    under them. The column names are not printed per row; they stay on the header cells.
+  */
+  .compact .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    padding: 9px 0;
+  }
+
+  .compact .rowHead,
+  .compact .cell {
+    display: block;
+    padding: 0;
+    line-height: 1.4;
+  }
+
+  .compact .cell {
+    color: var(--v34-fg-muted);
+    font-size: 0.88rem;
+  }
+
+  .compact .cell::before {
+    content: none;
+  }
+
+  .compact .cell:last-child {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
 }
 
 @media (forced-colors: active) {
