@@ -1,4 +1,4 @@
-import { tokens } from "./lexical-tokens";
+import { BM25_STOP_WORDS, tokens } from "./lexical-tokens";
 import type { RankedList } from "./rank-fusion";
 import type { StructureCandidate } from "./structure-search";
 
@@ -146,6 +146,29 @@ function splitSentences(text: string): string[] {
 
 const IMPERATIVE_TAIL = /^(?:please\s+)?(?:state|explain|say|answer|tell|describe|clarify)\b/i;
 
+/*
+  Words that make a conditional clause a judgement about the primary question's own topic ("If gross margin is not a
+  useful metric for a company like this ...") rather than a second thing to look up.
+*/
+const EVALUATIVE_WORDS: ReadonlySet<string> = new Set([
+  "useful", "useless", "meaningful", "relevant", "irrelevant", "appropriate", "applicable", "suitable", "valid",
+  "helpful", "informative", "reliable", "significant", "important", "material",
+  "metric", "metrics", "measure", "measures", "indicator", "indicators", "ratio", "ratios",
+  "company", "companies", "business", "businesses", "firm", "firms", "like", "type", "kind", "sort",
+]);
+
+/**
+ * True when the clause names nothing the primary question does not already name: every content word is shared with
+ * the primary question, a function word, or an evaluative word. Such a clause (Wave 2 R5 q-d02) is an instruction
+ * for the reader ("say so if this metric does not apply"), not an information need, and searching it only adds
+ * "useful metric company" noise that the primary query's own fallback stripping (query-conditional-clause) removed.
+ * Under aspect-reserved packing that noise would also be handed a reserved slot.
+ */
+function addsNoInformationNeed(clause: string, primary: string): boolean {
+  const known = new Set(termSet(primary));
+  return termSet(clause).every((term) => known.has(term) || BM25_STOP_WORDS.has(term) || EVALUATIVE_WORDS.has(term));
+}
+
 function secondaryAspectQuery(sentence: string, primary: string): string | null {
   let clause = sentence.trim();
   const interrogative = /[?？]$/.test(clause);
@@ -153,8 +176,10 @@ function secondaryAspectQuery(sentence: string, primary: string): string | null 
   if (!interrogative) {
     // "If <proposition>, then please state that and explain why" -> keep the proposition only.
     const conditional = /^(?:if|when)\s+(.+?)(?:,\s*(?:then\b)?\s*(?:please\s+)?(?:state|explain|say|answer|tell|describe|clarify)\b[\s\S]*)$/i.exec(clause);
-    if (conditional) clause = conditional[1]!.trim();
-    else if (IMPERATIVE_TAIL.test(clause)) return null;
+    if (conditional) {
+      clause = conditional[1]!.trim();
+      if (addsNoInformationNeed(clause, primary)) return null;
+    } else if (IMPERATIVE_TAIL.test(clause)) return null;
   }
   clause = clause.replace(/^(?:and|but|so|then)\s+/i, "").trim();
   if (clause.length === 0) return null;

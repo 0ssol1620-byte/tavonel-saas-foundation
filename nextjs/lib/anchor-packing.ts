@@ -135,9 +135,12 @@ export type AnchorPackingResult = {
 export const ANCHOR_PACKING_COMPACT_MIN_TOKENS = 150;
 /**
  * Room an aspect winner needs to be useful in compacted form (title, table header and a few matching rows). Making
- * room stops as soon as this much is free, so already-packed units are cut no more than necessary.
+ * room stops as soon as this much is free, so already-packed units are cut no more than necessary. Measured on the
+ * OCR text of the two Wave 2 R5 q-c03 statements (page title block + header rows + one row): the row the ratio needs
+ * survives from 79 (balance sheet) and 88 (income statement) tokens, so 100 leaves a margin; at the earlier 80 the
+ * income statement kept its header and no revenue row.
  */
-export const ANCHOR_PACKING_MIN_COMPACT_ROOM = 80;
+export const ANCHOR_PACKING_MIN_COMPACT_ROOM = 100;
 /** A unit compacted to make room is cut to at most this fraction of its original cost. */
 const MAKE_ROOM_COST_FRACTION = 0.6;
 
@@ -453,7 +456,7 @@ export function selectAnchorPacked(
     }
   };
 
-  const tryAdd = (candidate: AnchorPackingCandidate, mustHave = false): boolean => {
+  const tryAdd = (candidate: AnchorPackingCandidate, mustHave = false, compactRoomCap = Number.POSITIVE_INFINITY): boolean => {
     if (selected.some((picked) =>
       similarity(candidate, picked) >= duplicateCosineThreshold
       && !introducesReference(candidate, picked)
@@ -464,7 +467,7 @@ export function selectAnchorPacked(
     const cost = anchorPackingTokenCost(candidate.text);
     if (usedTokens + cost > tokenBudget) {
       // Anchors and aspect winners are the units the answer needs: shorten rather than drop.
-      const shorter = mustHave ? compactToFit(candidate, tokenBudget - usedTokens) : null;
+      const shorter = mustHave ? compactToFit(candidate, Math.min(tokenBudget - usedTokens, compactRoomCap)) : null;
       if (shorter === null) {
         droppedByBudgetIds.push(candidate.id);
         return false;
@@ -480,6 +483,7 @@ export function selectAnchorPacked(
     return true;
   };
 
+  let aspectsLeft = aspects.length;
   for (const { candidate, isAnchor, isPreferred, isAspect } of ordered) {
     if (limit !== undefined && selected.length >= limit) break;
 
@@ -491,9 +495,17 @@ export function selectAnchorPacked(
     if (isAspect && usedTokens + anchorPackingTokenCost(candidate.text) > tokenBudget && compact !== undefined) {
       // An aspect winner that does not fit even compacted into what is left frees room from larger packed units.
       const wanted = Math.min(anchorPackingTokenCost(candidate.text), ANCHOR_PACKING_MIN_COMPACT_ROOM);
-      if (compactToFit(candidate, tokenBudget - usedTokens) === null) makeRoom(wanted);
+      // Also when what is left is below the useful minimum: a header-only remainder "fits" but carries no row.
+      if (tokenBudget - usedTokens < wanted || compactToFit(candidate, tokenBudget - usedTokens) === null) makeRoom(wanted);
     }
-    if (tryAdd(candidate, isAnchor || isAspect) && isAnchor) anchorsSelected.push(candidate.id);
+    // A compacted aspect winner takes an equal share of what is left, not all of it: compaction fills whatever room
+    // it is offered with lower-scoring lines, and the first aspect of a ratio used to leave the second one (the other
+    // statement) a header-only remainder.
+    const compactRoomCap = isAspect
+      ? Math.max(ANCHOR_PACKING_MIN_COMPACT_ROOM, Math.floor((tokenBudget - usedTokens) / Math.max(1, aspectsLeft)))
+      : Number.POSITIVE_INFINITY;
+    if (isAspect) aspectsLeft -= 1;
+    if (tryAdd(candidate, isAnchor || isAspect, compactRoomCap) && isAnchor) anchorsSelected.push(candidate.id);
   }
 
   const backfillTarget = limit ?? ANCHOR_PACKING_MIN_KEEP;

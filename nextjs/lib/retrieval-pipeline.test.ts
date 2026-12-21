@@ -1200,7 +1200,7 @@ describe("q-d02 multi-aspect sub-query and list-continuation stitching", () => {
     return { queries, embedder, reranker };
   }
 
-  it("fires an aspect sub-query with concept-expanded dense text and stitches the gold bullet list onto the packed lead-in fragment", async () => {
+  it("stitches the gold bullet list onto the packed lead-in fragment without searching the metric fallback as an aspect", async () => {
     scenario.units = [
       ...UNITS,
       unit({
@@ -1227,23 +1227,22 @@ describe("q-d02 multi-aspect sub-query and list-continuation stitching", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    // 1. Multi-aspect sub-question: the conditional clause is searched as its own aspect query.
-    expect(result.diagnostics.sota?.subQuestionCount).toBe(1);
+    // 1. The metric-applicability fallback is a reader instruction, not a second lookup: no aspect sub-question, no
+    //    "useful metric" lexical or dense search (Wave 2 R5 q-d02: it displaced the page-34 lead-in that R4 had packed).
+    expect(result.diagnostics.sota?.subQuestionCount).toBe(0);
     const lexicalBodies = requests
       .filter((request) => request.url.includes("/rpc/search_foundation_retrieval_units_lexical"))
       .map((request) => (request.body as { p_query_tokens?: string[] }).p_query_tokens ?? []);
-    expect(lexicalBodies.some((tokens) => tokens.includes("useful") && tokens.includes("metric"))).toBe(true);
-    // The main lexical search still drops the fallback clause and keeps the concept aliases isolated.
+    // Only the original-question channel still carries the clause's words; no search is built from the clause alone.
+    expect(lexicalBodies.filter((tokens) => tokens.includes("useful") && tokens.includes("metric"))).toHaveLength(1);
+    expect(lexicalBodies.some((tokens) => tokens.join(" ").startsWith("gross margin is not"))).toBe(false);
     const mainLexical = lexicalBodies.find((tokens) => tokens.includes("gross") && tokens.includes("margin"));
     expect(mainLexical).toBeDefined();
-    expect(mainLexical).not.toContain("useful");
-    // The aspect dense query carries the aspect wording and the concept alias suffix.
-    const aspectDense = queries.dense.find((query) => query.includes("gross margin is not a useful metric"));
-    expect(aspectDense).toBeDefined();
-    expect(aspectDense).toContain("Related terms: ");
-    expect(aspectDense).toContain("cost of products sold");
-    expect(aspectDense).toContain("FY2022");
-    expect(aspectDense).toContain("JnJ");
+    // The primary dense query still carries the concept alias suffix.
+    expect(queries.dense.some((query) => query.startsWith("gross margin is not a useful metric"))).toBe(false);
+    const primaryDense = queries.dense.find((query) => query.includes("Related terms: "));
+    expect(primaryDense).toBeDefined();
+    expect(primaryDense).toContain("cost of products sold");
 
     // 2. The packed lead-in fragment carries its page-34 bullet list in the packet text.
     const lead = result.packet.items.find((item) => item.unitId === LEAD_ID);
