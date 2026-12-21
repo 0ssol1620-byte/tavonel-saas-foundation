@@ -56,6 +56,12 @@ const FINANCIAL_YEAR = /^fy(\d{4})$/u;
 // "PP&E" matches as "pp" + "e", the single-character "e" is dropped, and the abbreviation never
 // matches the statement line "Property and equipment". Normalize it to the statement's own words.
 const PP_AND_E = /\bpp\s*&\s*e\b/gu;
+// The same line is abbreviated "PPNE" (net PP&E), "PPE" and "capex" in questions, and none of those tokens occurs in the
+// statement ("Property, plant and equipment -- net", "Capital expenditures"). Unlike PP&E they are real words elsewhere
+// ("PPE" is also personal protective equipment), so the original token stays and the statement's words are added beside it.
+const PPNE = /\bppne\b/gu;
+const PPE = /\bppe\b/gu;
+const CAPEX = /\bcapex\b/gu;
 // Phrase aliases for financial statements: the question names one statement and the filing heads
 // it with another ("statement of income" vs "CONSOLIDATED STATEMENTS OF OPERATIONS"). Only extra
 // canonical tokens are added; the phrase's own tokens stay in the result.
@@ -133,7 +139,10 @@ export function tokens(value: string): string[] {
     value
       .normalize("NFKC")
       .toLocaleLowerCase("und")
-      .replace(PP_AND_E, " property equipment "),
+      .replace(PP_AND_E, " property equipment ")
+      .replace(PPNE, " ppne property plant equipment net ")
+      .replace(PPE, " ppe property plant equipment ")
+      .replace(CAPEX, " capex capital expenditures "),
   )
     .map(token => {
       if (!/^[가-힣]{3,}$/u.test(token)) return token;

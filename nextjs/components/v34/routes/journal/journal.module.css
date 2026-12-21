@@ -107,20 +107,47 @@
 
 /* ---- reference -------------------------------------------------------------------------- */
 
+/*
+  The hub's entries are dark glass cards on the deep ground, the landing's own panel (a glass fill, a
+  white hairline, a mint hairline and glow on hover), not a bare list under a rule with the deep
+  ground's blue link colour. The whole card is the target: the title link's ::after stretches over it,
+  so the card is one link and the 44px row floor still holds for the title. The link is the lime
+  itself, as every link on the landing is, and it needs no underline because the card is the affordance.
+*/
 .reference {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0 40px;
+  gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--v34-fg-rule);
 }
 
 .referenceItem {
+  position: relative;
   min-width: 0;
-  padding: 18px 0;
-  border-bottom: 1px solid var(--v34-fg-rule);
+  padding: 18px 18px 20px;
+  border: 1px solid var(--v34-glass-edge);
+  border-radius: 18px;
+  background: var(--v34-glass);
+  color: var(--v34-fg);
+  box-shadow: inset 0 1px 0 var(--v34-glass-hi), 0 16px 40px var(--v34-shadow-deep);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .referenceItem:hover {
+    border-color: var(--v34-mint-hair);
+    background: var(--v34-glass-hi);
+    color: var(--v34-fg);
+    box-shadow: inset 0 1px 0 var(--v34-glass-hi), 0 0 0 1px var(--v34-mint-wash), 0 18px 48px var(--v34-shadow-deep), 0 0 44px var(--v34-glow-mint);
+  }
+}
+
+/* The ring itself sits on the link (below), which is the focused element; the card only lifts its hairline. */
+.referenceItem:has(.referenceLink:focus-visible) {
+  border-color: var(--v34-mint-hair);
+  background: var(--v34-glass-hi);
+  color: var(--v34-fg);
 }
 
 .referenceTitle {
@@ -135,15 +162,21 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--v34-fg-link);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  color: var(--v34-lime);
+  text-decoration: none;
+}
+
+/* The card's whole face is the tap target. */
+.referenceLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .referenceLink:hover {
-    color: var(--v34-fg);
-    text-decoration-thickness: 2px;
+  .referenceItem:hover .referenceLink {
+    color: var(--v34-lime-hover);
   }
 }
 

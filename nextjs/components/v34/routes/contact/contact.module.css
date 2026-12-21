@@ -141,7 +141,7 @@
   --text-lo: var(--v34-d-ink-3);
   --text-max: var(--v34-d-ink-2);
   --verified: var(--v34-d-ok);
-  --verified-dim: var(--v34-d-link);
+  --verified-dim: var(--v34-d-info);
   --changed: var(--v34-d-error);
   min-width: 0;
   max-width: 44rem;

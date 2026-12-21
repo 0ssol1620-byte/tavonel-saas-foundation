@@ -15,9 +15,8 @@ import { sha256DigestHeader } from "./hmac";
  *
  * Why the whole document is read once and sliced, not once per range: Mistral answered an 18 MiB
  * / 80-page raster PDF in **6.1 s** (measured 2026-12-09, synthetic halftone, PC egress), while
- * the RunPod load balancer gave the same document a 502 at 34 s per range. One upload and one OCR
- * call per dispatch is both cheaper (one pass = $0.001/page at most) and shorter than ten range
- * calls. The answer is held only in this closure, which `dispatchOcrAfterSanitize` creates per
+ * the RunPod load balancer gave the same document a 502 at 34 s per range. One OCR call per
+ * dispatch is both cheaper (one pass = $0.001/page at most) and shorter than ten range calls. The answer is held only in this closure, which `dispatchOcrAfterSanitize` creates per
  * document, so no document text outlives its dispatch in the isolate.
  *
  * Page geometry: Mistral returns paragraph-level blocks (`include_blocks`) with pixel corners and
@@ -37,7 +36,7 @@ export type MistralOcrEnv = {
   MISTRAL_OCR_MODEL?: string;
   /** Defaults to `https://api.mistral.ai/v1`. */
   MISTRAL_OCR_API_BASE?: string;
-  /** One upload or OCR call. Defaults to the worker's 85 s reader budget. */
+  /** The one OCR call. Defaults to the worker's 85 s reader budget. */
   MISTRAL_OCR_TIMEOUT_MS?: string;
 };
 
@@ -314,8 +313,38 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
+/** Bytes per `btoa` slice. A multiple of 3, so the slices join into one valid Base64 string with no inner padding. */
+const BASE64_SLICE_BYTES = 0x6000;
+/** Bytes per `String.fromCharCode` call, kept well under the engine's argument limit. */
+const CHAR_CODE_CHUNK = 0x2000;
+
 /**
- * Uploads once and reads once; the caller gets the qualified document.
+ * The document as Base64 text slices, in order. Joined, they are the standard Base64 of `bytes`.
+ *
+ * Slices, not one string: the request body is assembled as a `Blob` of these parts, so the worker
+ * never holds the document as a Base64 string beside a second `JSON.stringify` copy of it.
+ */
+export function base64Slices(bytes: Uint8Array): string[] {
+  const slices: string[] = [];
+  for (let offset = 0; offset < bytes.byteLength; offset += BASE64_SLICE_BYTES) {
+    const part = bytes.subarray(offset, Math.min(offset + BASE64_SLICE_BYTES, bytes.byteLength));
+    let binary = "";
+    for (let index = 0; index < part.byteLength; index += CHAR_CODE_CHUNK) {
+      binary += String.fromCharCode(...part.subarray(index, index + CHAR_CODE_CHUNK));
+    }
+    slices.push(btoa(binary));
+  }
+  return slices;
+}
+
+/**
+ * Reads the document once, handing it to `/ocr` inline; the caller gets the qualified document.
+ *
+ * The document travels as a Base64 `data:` URI inside the OCR request itself. This worker never
+ * calls `/files` (neither upload nor delete): the provider's Zero Data Retention terms apply to
+ * `/ocr` with a URL or inline document and exclude the Files API, so a file id would put the
+ * sanitized PDF outside them. `mistral-ocr.test.ts` pins that no request leaves this module for
+ * any URL but `{base}/ocr`.
  *
  * A failure is classified the way the worker classifies a reader: a Mistral answer about the
  * document (4xx other than auth/throttle) is a refusal, while auth, throttling and 5xx are the
@@ -330,60 +359,32 @@ async function readWholeDocument(
   const model = (env.MISTRAL_OCR_MODEL ?? "").trim() || MISTRAL_OCR_MODEL_DEFAULT;
   const configured = Number((env.MISTRAL_OCR_TIMEOUT_MS ?? "").trim() || MISTRAL_OCR_TIMEOUT_MS_DEFAULT);
   const timeoutMs = Number.isFinite(configured) && configured >= 1 ? configured : MISTRAL_OCR_TIMEOUT_MS_DEFAULT;
-  /** One budget per call: a slow upload must not eat the OCR call's own ceiling. */
   const withTimeout = (ms: number) => signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
-  const headers = { Authorization: `Bearer ${key}` };
 
-  // The copy exists only for the digest: no name keeps it alive through the upload below (it was a third
-  // 44 MiB copy beside the caller's Blob and the request body).
-  const digest = await sha256DigestHeader(await source.arrayBuffer());
-  if (digest !== declaredDigest) return refusal(422, "OCR source digest does not match the uploaded body");
-
-  const upload = new FormData();
-  upload.set("purpose", "ocr");
-  // The request's own blob is uploaded, not a copy: an 18 MiB source is already held twice by the
-  // caller and the upload is where a third copy would cost the most memory.
-  upload.set("file", source, "sanitized.pdf");
-  let uploaded: Response;
-  try {
-    uploaded = await fetcher(`${base}/files`, { method: "POST", headers, body: upload, signal: withTimeout(timeoutMs) });
-  } catch {
-    return refusal(502, "Mistral file upload did not answer");
+  // One read of the source serves both the digest check and the Base64 body, and the raw copy is
+  // unreachable once this block ends: what stays alive through the call is the request Blob (about
+  // 4/3 of the source), not the raw bytes as well. The Blob's parts are the JSON text around the
+  // Base64 slices, so no `JSON.stringify` copy of the whole document is ever built.
+  let requestBody: Blob;
+  {
+    const bytes = new Uint8Array(await source.arrayBuffer());
+    const digest = await sha256DigestHeader(bytes);
+    if (digest !== declaredDigest) return refusal(422, "OCR source digest does not match the uploaded body");
+    const prefix = `{"model":${JSON.stringify(model)},"document":{"type":"document_url","document_url":"data:application/pdf;base64,`;
+    const suffix = '"},"include_blocks":true,"confidence_scores_granularity":"block","table_format":"markdown"}';
+    requestBody = new Blob([prefix, ...base64Slices(bytes), suffix], { type: "application/json" });
   }
-  const uploadBody = await readJson(uploaded);
-  if (!uploaded.ok) {
-    const retryable = uploaded.status === 401 || uploaded.status === 403 || uploaded.status === 429 || uploaded.status >= 500;
-    return refusal(retryable ? 502 : 422, `Mistral file upload returned HTTP ${uploaded.status}`);
-  }
-  const fileId = isRecord(uploadBody) && typeof uploadBody.id === "string" ? uploadBody.id : "";
-  if (!fileId) return refusal(502, "Mistral file upload did not name a file");
 
   let answer: Response;
   try {
     answer = await fetcher(`${base}/ocr`, {
       method: "POST",
-      headers: { ...headers, "content-type": "application/json" },
-      body: JSON.stringify({
-        model,
-        document: { type: "file", file_id: fileId },
-        include_blocks: true,
-        confidence_scores_granularity: "block",
-        table_format: "markdown",
-      }),
+      headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: requestBody,
       signal: withTimeout(timeoutMs),
     });
   } catch {
     return refusal(502, "Mistral OCR did not answer");
-  } finally {
-    // The file has been handed to the OCR call; the text is what this worker needs to keep. A
-    // hanging delete is bounded so it cannot hold the dispatch past the reader budget.
-    try {
-      await fetcher(`${base}/files/${encodeURIComponent(fileId)}`, {
-        method: "DELETE", headers, signal: AbortSignal.timeout(10_000),
-      });
-    } catch {
-      // A file left behind is a retention defect, not a reason to lose the read.
-    }
   }
   if (!answer.ok) {
     const retryable = answer.status === 401 || answer.status === 403 || answer.status === 429 || answer.status >= 500;
@@ -402,7 +403,7 @@ async function readWholeDocument(
  * A `fetcher` for `postToReader` that answers the Foundation OCR contract from Mistral.
  *
  * It is created per dispatch and keeps one qualified document for its lifetime, so the ten range
- * requests of an 80-page source cost one upload and one OCR call. The request's own headers are
+ * requests of an 80-page source cost one OCR call. The request's own headers are
  * never forwarded: `RUNPOD_API_KEY` and the RunPod HMAC are for the RunPod reader and must not
  * reach another provider.
  */
