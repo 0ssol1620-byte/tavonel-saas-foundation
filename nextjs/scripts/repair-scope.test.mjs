@@ -4122,7 +4122,7 @@ test('affected retrieval-hosting admission: the hosted adapters, the trust label
 test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 packing, local PPR/link expansion and their direct importer suites select the retrieval-sota owner', () => {
   const unitFiles = ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts',
     'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts',
-    'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts',
+    'lib/reranker-fusion.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts',
     'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/session-unit-selection.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'];
   for (const path of ['nextjs/lib/lexical-tokens.ts', 'nextjs/lib/lexical-tokens.test.ts', 'nextjs/lib/sota-fusion.ts',
     'nextjs/lib/sota-fusion.test.ts', 'nextjs/lib/retrieval-sota-ablation-dry.test.ts',
@@ -4131,7 +4131,8 @@ test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 
     'nextjs/lib/link-expansion.ts', 'nextjs/lib/link-expansion.test.ts',
     'nextjs/lib/lexical-source-one.ts', 'nextjs/lib/lexical-source-one.test.ts',
     'nextjs/lib/query-hygiene.ts', 'nextjs/lib/query-hygiene.test.ts',
-    'nextjs/lib/session-unit-selection.ts', 'nextjs/lib/session-unit-selection.test.ts']) {
+    'nextjs/lib/session-unit-selection.ts', 'nextjs/lib/session-unit-selection.test.ts',
+    'nextjs/lib/reranker-fusion.ts', 'nextjs/lib/reranker-fusion.test.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-sota'], path);
   }
   const map = affectedMap([affectedRecord('M', ['nextjs/lib/lexical-tokens.ts'])]);
