@@ -254,6 +254,34 @@ function referenceTokens(text: string): ReadonlySet<string> {
   return refs;
 }
 
+const LIST_ITEM_LINE = /^\s*(?:[-•*–—]|\d+[.)])\s+(.+?)\s*$/u;
+
+/** Normalized list-item lines (bullets/numbered items) long enough to carry a distinct fact. */
+function listItemTexts(text: string): string[] {
+  const items: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = LIST_ITEM_LINE.exec(line);
+    if (!match) continue;
+    const normalized = match[1]!.toLowerCase().replace(/\s+/g, " ").trim();
+    if (normalized.length >= 12) items.push(normalized);
+  }
+  return items;
+}
+
+/**
+ * True when `candidate` adds a bullet/numbered list item that no picked candidate's text
+ * contains. Two chunks that share a lead-in and boilerplate but carry different list entries
+ * are different aspects, not near-duplicates (Wave 2 R4 q-d02: pages 34 and 36 both list
+ * "One-time COVID-19 vaccine manufacturing exit related costs ... currency impacts ..." with
+ * different segment drivers). Without this, cosine dedup can drop the whole second list.
+ */
+function introducesListItem(candidate: AnchorPackingCandidate, picked: AnchorPackingCandidate): boolean {
+  const items = listItemTexts(candidate.text);
+  if (items.length === 0) return false;
+  const pickedText = picked.text.toLowerCase().replace(/\s+/g, " ");
+  return items.some((item) => !pickedText.includes(item));
+}
+
 function assertOptions(options: AnchorPackingOptions): Required<Omit<AnchorPackingOptions, "limit">> & { limit?: number } {
   const tokenBudget = options.tokenBudget ?? ANCHOR_PACKING_TOKEN_BUDGET;
   if (!Number.isInteger(tokenBudget) || tokenBudget < 1) {
@@ -361,7 +389,9 @@ export function selectAnchorPacked(
 
   const tryAdd = (candidate: AnchorPackingCandidate): boolean => {
     if (selected.some((picked) =>
-      similarity(candidate, picked) >= duplicateCosineThreshold && !introducesReference(candidate, picked))) {
+      similarity(candidate, picked) >= duplicateCosineThreshold
+      && !introducesReference(candidate, picked)
+      && !introducesListItem(candidate, picked))) {
       droppedByDuplicateIds.push(candidate.id);
       return false;
     }

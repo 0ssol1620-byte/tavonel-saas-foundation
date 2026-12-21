@@ -662,6 +662,86 @@ export async function loadSectionChunksForDocument(params: {
   return { ok: true as const, value: chunks.slice(0, limit) };
 }
 
+/** Upper bound on how many same-page section chunks a list-continuation lookup may return. */
+export const MAX_SECTION_PAGE_ROWS = 32;
+
+/**
+ * Section chunks of one document in the same compile run on exactly one page, bounded by `limit`
+ * and quarantine-filtered. Used only to stitch a selected list lead-in fragment ending with a
+ * colon ("Cost of products sold increased as a percent to sales driven by:") to the bullet chunk
+ * directly after it in reading order when the compiler stored them as separate units (Wave 2 R4
+ * q-d02). Scoped to workspace + compile run + document + page; every filter is re-checked locally.
+ */
+export async function loadSectionChunksOnPage(params: {
+  workspaceKey: string;
+  compileRunId: string;
+  documentId: string;
+  pageNumber1: number;
+  limit?: number;
+}): Promise<StoreResult<StoredSectionChunk[]>> {
+  const { workspaceKey, compileRunId, documentId, pageNumber1 } = params;
+  const limit = params.limit ?? MAX_SECTION_PAGE_ROWS;
+  if (
+    !validScope(workspaceKey)
+    || !RUN_ID.test(compileRunId)
+    || documentId.trim().length === 0
+    || documentId.length > 256
+    || !Number.isInteger(pageNumber1)
+    || pageNumber1 < 1
+    || !Number.isInteger(limit)
+    || limit < 1
+    || limit > MAX_SECTION_PAGE_ROWS
+  ) return fail("RETRIEVAL_SCOPE_INVALID");
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+  const quarantined = await loadQuarantinedUnitIds(workspaceKey);
+  if (!quarantined.ok) return quarantined;
+
+  const query = new URLSearchParams({
+    select: "unit_id,unit_type,document_id,text,page_number1,bbox1000",
+    workspace_key: `eq.${workspaceKey}`,
+    compile_run_id: `eq.${compileRunId}`,
+    document_id: `eq.${documentId}`,
+    unit_type: "eq.section",
+    page_number1: `eq.${pageNumber1}`,
+    order: "page_number1.asc",
+    limit: String(limit),
+  });
+
+  let response: Response;
+  try {
+    response = await supabaseAdminRequest(config, `/rest/v1/foundation_retrieval_units?${query}`);
+  } catch {
+    return fail("RETRIEVAL_STORE_READ_FAILED");
+  }
+  if (!response.ok) return fail("RETRIEVAL_STORE_READ_FAILED");
+  const rows = (await response.json().catch(() => null)) as Array<Record<string, unknown>> | null;
+  if (!Array.isArray(rows)) return fail("RETRIEVAL_STORE_READ_FAILED");
+
+  const chunks: StoredSectionChunk[] = [];
+  for (const row of rows) {
+    const unitId = typeof row.unit_id === "string" ? row.unit_id : "";
+    const rowDocumentId = typeof row.document_id === "string" ? row.document_id : "";
+    const text = typeof row.text === "string" ? row.text : "";
+    const page = row.page_number1 === null || row.page_number1 === undefined ? null : Number(row.page_number1);
+    if (
+      unitId.length === 0
+      || row.unit_type !== "section"
+      || rowDocumentId !== documentId
+      || text.length === 0
+      || page !== pageNumber1
+      || quarantined.value.has(unitId)
+    ) continue;
+    const rawBbox = Array.isArray(row.bbox1000) && row.bbox1000.length === 4 ? row.bbox1000.map(Number) : null;
+    const bbox1000 = rawBbox !== null && rawBbox.every((value) => Number.isFinite(value))
+      ? rawBbox as [number, number, number, number]
+      : null;
+    chunks.push({ unitId, documentId: rowDocumentId, text, pageNumber1: page, bbox1000 });
+  }
+  chunks.sort((left, right) => left.unitId.localeCompare(right.unitId));
+  return { ok: true as const, value: chunks.slice(0, limit) };
+}
+
 /**
  * WO-PROJ-K2: the document behind each unit id, and nothing else -- no text, so a unit the viewer
  * may not see is never read into this process to be filtered out. Batched so the `in.(...)`

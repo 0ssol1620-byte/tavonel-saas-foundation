@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { normalizeMarkdownTableGroupLabels } from "./table-normalization";
+import { normalizeMarkdownTableGroupLabels, normalizeMarkdownTablesForReader } from "./table-normalization";
+import { QB08_TABLE_UNIT_TEXT } from "./__fixtures__/qb08-table-unit";
 
 /*
   Offline guard for q-b08 ("In Table 1 (Characteristics of Ammonia Sensors), what are the
@@ -469,5 +470,84 @@ describe("normalizeMarkdownTableGroupLabels — ordinary and ambiguous tables", 
     // No lone LF was introduced: every newline is part of CRLF.
     expect(result.text.replace(/\r\n/g, "")).not.toContain("\n");
     expect(result.text.replace(/\r\n/g, "")).not.toContain("\r");
+  });
+});
+
+describe("normalizeMarkdownTablesForReader — pre-#526 q-b08 unit (stale compiled layout)", () => {
+  const DATA_LABELS = [
+    LABEL_1, LABEL_1, LABEL_1, LABEL_1, LABEL_1,
+    LABEL_2, LABEL_2, LABEL_2, LABEL_2, LABEL_2,
+    LABEL_3, LABEL_3, LABEL_3, LABEL_3, LABEL_3,
+  ];
+
+  it("fills every data row with its sensor label so 2.6/90 is explicitly Sensor 2", () => {
+    const result = normalizeMarkdownTablesForReader(QB08_TABLE_UNIT_TEXT);
+    const rows = firstTableDataRows(result);
+    expect(rows).toHaveLength(16); // embedded heading row + 15 sensor rows
+    expect(rows[0]![0]).toBe("SENSOR");
+
+    const data = rows.slice(1);
+    expect(data).toHaveLength(15);
+    expect(data.map((row) => row[0])).toEqual(DATA_LABELS);
+
+    const sensor2 = data.find((row) => row[2] === "2.6");
+    expect(sensor2).toEqual([LABEL_2, "41.3 ppm NH₃/air", "2.6", "90", ""]);
+    const sensor3 = data.find((row) => row[2] === "5.5");
+    expect(sensor3).toEqual([LABEL_3, "48.9 ppm NH₃/air", "5.5", "90", ""]);
+
+    // The Sensor 2 label no longer sits alone on the 207 ppm H₂ row: that row is
+    // explicitly Sensor 2 (its own content row), and the 2.6/90 row above it carries
+    // the label too instead of relying on the "empty cell continues label above" rule.
+    const h2Row = data.find((row) => row[1] === "207 ppm H₂/air");
+    expect(h2Row).toEqual([LABEL_2, "207 ppm H₂/air", "", "", "-0.1"]);
+
+    // Every non-first column is byte-for-byte unchanged.
+    const original = firstTableDataRows(QB08_TABLE_UNIT_TEXT).slice(1).map((row) => row.slice(1));
+    expect(data.map((row) => row.slice(1))).toEqual(original);
+  });
+
+  it("also fills the compiled (#526 move-only) layout and stays idempotent", () => {
+    const compiled = normalizeMarkdownTableGroupLabels(QB08_TABLE_UNIT_TEXT).text;
+    const movedOnly = firstTableDataRows(compiled).slice(1);
+    expect(movedOnly[5]![0]).toBe(LABEL_2);
+    expect(movedOnly[6]![0]).toBe("");
+
+    const filled = normalizeMarkdownTablesForReader(compiled);
+    const filledRows = firstTableDataRows(filled).slice(1);
+    expect(filledRows.map((row) => row[0])).toEqual(DATA_LABELS);
+    expect(filledRows.find((row) => row[2] === "2.6")).toEqual([LABEL_2, "41.3 ppm NH₃/air", "2.6", "90", ""]);
+    expect(normalizeMarkdownTablesForReader(filled)).toBe(filled);
+
+    // Direct normalization of the stale unit is idempotent too and yields the same cells.
+    const direct = normalizeMarkdownTablesForReader(QB08_TABLE_UNIT_TEXT);
+    expect(normalizeMarkdownTablesForReader(direct)).toBe(direct);
+    expect(firstTableDataRows(direct)).toEqual(firstTableDataRows(filled));
+  });
+
+  it("reports already-aligned fill as a change while keeping the alignment status", () => {
+    const aligned = normalizeMarkdownTableGroupLabels(QB08_TABLE_UNIT_TEXT).text;
+    const unchanged = normalizeMarkdownTableGroupLabels(aligned, { fillContinuation: true });
+    expect(unchanged.changed).toBe(true);
+    expect(unchanged.tables[0]).toMatchObject({ status: "unchanged_already_aligned", changed: true });
+    // Default options still leave an aligned table byte-for-byte unchanged.
+    expect(normalizeMarkdownTableGroupLabels(aligned)).toEqual({
+      text: aligned,
+      changed: false,
+      tables: [
+        expect.objectContaining({ status: "unchanged_already_aligned", changed: false }),
+      ],
+    });
+  });
+
+  it("leaves prose, ordinary tables and ambiguous tables byte-for-byte unchanged", () => {
+    const prose = "The steady baseline was 2.6 ppm NH₃ equivalent.";
+    expect(normalizeMarkdownTablesForReader(prose)).toBe(prose);
+
+    const ordinary = gfm(["Sensor", "Baseline"], [["Sensor 1", "7.6"], ["Sensor 2", "2.6"]]);
+    expect(normalizeMarkdownTablesForReader(ordinary)).toBe(ordinary);
+
+    const ambiguousRows = QB08_COMPILED_ROWS.slice(0, 14).map((row) => [...row]);
+    const ambiguous = compiledUnitMarkdown(ambiguousRows);
+    expect(normalizeMarkdownTablesForReader(ambiguous)).toBe(ambiguous);
   });
 });

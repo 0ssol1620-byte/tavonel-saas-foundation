@@ -825,3 +825,37 @@ describe("preferred order vs tau floor (Wave 2 R2 q-a10 regression)", () => {
     expect(result.selectedIds).toEqual(["anchor", "second", "first"]);
   });
 });
+
+describe("list-item novelty keeps distinct aspect lists through cosine dedup (q-d02)", () => {
+  const sameVector = [1, 0, 0, 0];
+  const listA = candidate(
+    "page-36-list",
+    "- One-time COVID-19 vaccine manufacturing exit related costs of $1.5 billion in 2022\n- Currency impacts in Cost of Products Sold\npartially offset by lower litigation expense",
+    0.9,
+    sameVector,
+  );
+  const listB = candidate(
+    "page-34-list",
+    "- One-time COVID-19 vaccine manufacturing exit related costs\n- Currency impacts in the Pharmaceutical segment\n- Commodity inflation in the MedTech and Consumer Health segments partially offset by\n- Supply chain benefits in the Consumer Health segment",
+    0.8,
+    sameVector,
+  );
+
+  it("keeps a near-duplicate chunk when it introduces bullet items the picked chunk lacks", () => {
+    const result = selectAnchorPacked([listA, listB], { anchorIds: ["page-36-list"], limit: 10 });
+    expect(result.selectedIds).toEqual(["page-36-list", "page-34-list"]);
+    expect(result.droppedByDuplicateIds).toEqual([]);
+  });
+
+  it("still drops a near-duplicate whose list items are all present in the picked chunk", () => {
+    const repeated = candidate(
+      "page-34-list-repeat",
+      "Summary: - One-time COVID-19 vaccine manufacturing exit related costs of $1.5 billion in 2022 - Currency impacts in Cost of Products Sold partially offset by lower litigation expense",
+      0.7,
+      sameVector,
+    );
+    const result = selectAnchorPacked([listA, repeated], { anchorIds: ["page-36-list"], limit: 10 });
+    expect(result.selectedIds).toEqual(["page-36-list"]);
+    expect(result.droppedByDuplicateIds).toEqual(["page-34-list-repeat"]);
+  });
+});

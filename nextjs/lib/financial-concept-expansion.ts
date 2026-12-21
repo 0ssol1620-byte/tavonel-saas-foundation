@@ -52,6 +52,13 @@ type FinancialConcept = {
 // v1: gross margin only. "gross profit" is deliberately NOT a trigger: it is a separate
 // income-statement line item, and whether the answer is cost drivers or a profit amount
 // depends on which one the question asked. Aliases stay in the cost-of-... line-item family.
+//
+// fixed_asset_turnover (Wave 2 R4 q-c03): the question defines the ratio as revenue / average
+// PP&E and points at the "statement of income" and "statement of financial position"; the
+// Activision Blizzard 2019 10-K heads them "CONSOLIDATED STATEMENTS OF OPERATIONS" (line item
+// "Total net revenues") and "CONSOLIDATED BALANCE SHEETS" (line item "Property and equipment,
+// net"). The aliases are those verified statement line items, not a company-specific string:
+// any filing's fixed-asset-turnover question needs the revenue and PP&E rows.
 const FINANCIAL_CONCEPTS: readonly FinancialConcept[] = [
   {
     conceptId: "gross_margin",
@@ -62,6 +69,20 @@ const FINANCIAL_CONCEPTS: readonly FinancialConcept[] = [
       "cost of goods sold",
       "cost of revenue",
       "cost of revenues",
+    ],
+  },
+  {
+    conceptId: "fixed_asset_turnover",
+    triggers: [
+      "fixed asset turnover ratio", "fixed asset turnover ratios", "fixed asset turnover",
+      "fixed assets turnover ratio", "fixed assets turnover",
+    ],
+    aliases: [
+      "total net revenues",
+      "property and equipment net",
+      "consolidated statements of operations",
+      "consolidated balance sheets",
+      "net revenues",
     ],
   },
 ];

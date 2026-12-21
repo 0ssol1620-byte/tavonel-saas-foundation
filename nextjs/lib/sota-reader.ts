@@ -53,7 +53,9 @@ Return ONLY valid JSON matching this schema:
 Rules:
 - Never fabricate facts outside Evidence.
 - Use "thin_evidence" (not "abstain") if a clue exists but a bridge fact or exact date is missing.
-- Use "abstain" ONLY if no evidence addresses the asked entity/event.`;
+- Use "abstain" ONLY if no evidence addresses the asked entity/event.
+- If the question asks for multiple causes, factors, segments or parts, cover every part the Evidence supports, not just the first; synthesize facts that are split across different E# units and cite each unit that supports a part.
+- If the question adds a conditional fallback ("if X is not a useful metric, then state that and explain why"), answer the main question from Evidence first; address the fallback only if Evidence supports it, and never let it replace an answer the Evidence supports.`;
 
 export const SOTA_READER_FINALIZER_SYSTEM_PROMPT = "Extract the final JSON answer from the draft analysis.";
 
