@@ -164,6 +164,13 @@ export type SotaWiringConfig = {
   bm25?: boolean;
   /** Optional cross-unit heading boost within BM25 only. */
   titleMention?: boolean;
+  /**
+   * Opt-in (default OFF), BM25 channel only: query-title boost plus title-link injection
+   * (`linkTitleMentions`). A unit whose leading heading is named in the question is boosted, and the
+   * units whose headings the top BM25 anchors mention are promoted. Replaces `titleMention` when both
+   * are set. Needs `bm25: true` to have any effect, like `titleMention`.
+   */
+  titleLink?: boolean;
   exact?: boolean;
   /** `anchorDate` is YYYY-MM-DD: the date the question was asked on (LongMemEval provides it). */
   dates?: {
@@ -275,7 +282,7 @@ export const SOTA_FUSION_WEIGHTS = Object.freeze({
 });
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-const KNOWN_KEYS = new Set(["bm25", "titleMention", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "channelLimit", "multihop", "ppr", "linkExpansion"]);
+const KNOWN_KEYS = new Set(["bm25", "titleMention", "titleLink", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "channelLimit", "multihop", "ppr", "linkExpansion"]);
 const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
 const KNOWN_PACKING_KEYS = new Set(["tokenBudget", "tauMin", "duplicateCosineThreshold", "anchorCount"]);
 const KNOWN_MULTIHOP_KEYS = new Set(["decompose", "bridgeHop", "graphDepth2", "maxExtraRounds", "perRoundUnitBudget"]);
@@ -287,7 +294,7 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Error("SotaWiringConfig must be an object");
   const config = raw as Record<string, unknown>;
   for (const key of Object.keys(config)) if (!KNOWN_KEYS.has(key)) throw new Error(`SotaWiringConfig: unknown key ${key}`);
-  for (const key of ["bm25", "titleMention", "exact", "chunk", "claim", "entity"]) {
+  for (const key of ["bm25", "titleMention", "titleLink", "exact", "chunk", "claim", "entity"]) {
     if (config[key] !== undefined && typeof config[key] !== "boolean") throw new Error(`SotaWiringConfig.${key} must be a boolean`);
   }
   if (config.channelLimit !== undefined) {
@@ -420,7 +427,12 @@ const BM25_B = 0.75;
  * index. Units scoring 0 are absent (RRF reads absent as "this source found nothing here"). Ties break
  * on id so the order is total.
  */
-export function bm25List(queryTokens: readonly string[], units: readonly PoolUnit[], titleMention = false): RankedList {
+export function bm25List(
+  queryTokens: readonly string[],
+  units: readonly PoolUnit[],
+  titleMention = false,
+  titleLink?: { question: string },
+): RankedList {
   const normalizedQuery = normalizeBm25Tokens(queryTokens);
   const fallbackMode = normalizedQuery.length === 0;
   const terms = [...new Set(fallbackMode ? queryTokens : normalizedQuery)];
@@ -449,7 +461,9 @@ export function bm25List(queryTokens: readonly string[], units: readonly PoolUni
     return { id: doc.id, score };
   }).filter((entry) => entry.score > 0);
   scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-  const ordered = titleMention ? boostTitleMentions(scored, units) : scored;
+  // titleLink supersedes titleMention: it is the same idea with additive promotion, so the two never stack.
+  const ordered = titleLink ? linkTitleMentions(scored, units, titleLink.question)
+    : titleMention ? boostTitleMentions(scored, units) : scored;
   return ordered.map((entry, index) => ({ id: entry.id, rank: index + 1 }));
 }
 
@@ -700,4 +714,131 @@ export function boostTitleMentions(
     );
     return mentioned ? { ...entry, score: entry.score * 1.5 } : entry;
   }).sort((a, b) => b.score - a.score).concat(ranked.slice(30));
+}
+
+// ---- Title-link injection (opt-in `titleLink`) -------------------------------------------------------
+// Offline replay on closed HotpotQA/2Wiki distractor pools (internal research, not an open-domain
+// number): a unit's leading heading is its title; a question that names a title pulls that unit up,
+// and the units the top anchors name are promoted additively so a low-ranked bridge document can
+// reach the top 5 (a multiplicative boost cannot).
+export const TITLE_LINK_ANCHOR_COUNT = 3;
+/** Promotion added to a linked unit, as a fraction of the best anchor score that names it. */
+export const TITLE_LINK_ADD_FRACTION = 0.75;
+export const TITLE_LINK_QUERY_MULTIPLIER = 2;
+export const TITLE_LINK_MIN_TITLE_CHARS = 4;
+const TITLE_LINK_MAX_TITLE_TOKENS = 16;
+/**
+ * One-word titles that occur in more than this share of the pool ("Revenue", "Overview") are generic
+ * section names, not entities, and never link. The floor keeps small pools from disabling every
+ * one-word title. (Not exercised by the replay corpora, where it was neutral: a real-corpus guard.)
+ */
+const TITLE_LINK_COMMON_TOKEN_SHARE = 0.02;
+const TITLE_LINK_COMMON_TOKEN_FLOOR = 5;
+
+function splitTitledUnit(text: string): { heading: string | null; body: string } {
+  const raw = text.trim();
+  const heading = /^#{1,6}[ \t]+(.+)/.exec(raw);
+  const body = raw.slice(heading?.[0].length ?? 0);
+  // A multi-section chunk has no unambiguous title and offers no links (same rule as boostTitleMentions).
+  if (/^#{1,6}[ \t]+/m.test(body)) return { heading: null, body: "" };
+  return { heading: heading?.[1] ?? null, body };
+}
+
+/** NFKC + lowercase + trailing "(film)"-style suffix dropped, then word tokens: "Polish-Russian War (film)" -> polish russian war. */
+function normalizedTitleTokens(heading: string): string[] {
+  return exactTokens(heading.normalize("NFKC").replace(/\s*\([^)]*\)\s*$/u, ""));
+}
+
+type TitleIndex = {
+  byKey: Map<string, string[]>;
+  keyById: Map<string, string>;
+  firstTokens: Set<string>;
+  maxTokens: number;
+};
+
+function buildTitleIndex(units: readonly PoolUnit[]): TitleIndex {
+  const titles: { id: string; tokens: string[] }[] = [];
+  for (const unit of units) {
+    const { heading } = splitTitledUnit(unit.text);
+    if (heading === null) continue;
+    const titleTokens = normalizedTitleTokens(heading);
+    if (titleTokens.length === 0 || titleTokens.length > TITLE_LINK_MAX_TITLE_TOKENS) continue;
+    if ([...titleTokens.join(" ")].length < TITLE_LINK_MIN_TITLE_CHARS) continue;
+    titles.push({ id: unit.id, tokens: titleTokens });
+  }
+  const oneWord = new Set(titles.filter((title) => title.tokens.length === 1).map((title) => title.tokens[0]!));
+  const documentFrequency = new Map<string, number>();
+  if (oneWord.size > 0) {
+    for (const unit of units) {
+      for (const token of new Set(exactTokens(unit.text))) {
+        if (oneWord.has(token)) documentFrequency.set(token, (documentFrequency.get(token) ?? 0) + 1);
+      }
+    }
+  }
+  const commonLimit = Math.max(TITLE_LINK_COMMON_TOKEN_FLOOR, Math.ceil(units.length * TITLE_LINK_COMMON_TOKEN_SHARE));
+  const index: TitleIndex = { byKey: new Map(), keyById: new Map(), firstTokens: new Set(), maxTokens: 0 };
+  for (const title of titles) {
+    if (title.tokens.length === 1 && (documentFrequency.get(title.tokens[0]!) ?? 0) > commonLimit) continue;
+    const key = title.tokens.join(" ");
+    const ids = index.byKey.get(key);
+    if (ids) ids.push(title.id); else index.byKey.set(key, [title.id]);
+    index.keyById.set(title.id, key);
+    index.firstTokens.add(title.tokens[0]!);
+    index.maxTokens = Math.max(index.maxTokens, title.tokens.length);
+  }
+  return index;
+}
+
+/** Ids of indexed units whose title occurs in `text` as a whole-word token run (never a substring). */
+function titlesMentioned(text: string, index: TitleIndex): Set<string> {
+  const found = new Set<string>();
+  if (index.byKey.size === 0) return found;
+  const words = exactTokens(text);
+  for (let start = 0; start < words.length; start += 1) {
+    if (!index.firstTokens.has(words[start]!)) continue;
+    const longest = Math.min(index.maxTokens, words.length - start);
+    for (let length = 1; length <= longest; length += 1) {
+      const ids = index.byKey.get(words.slice(start, start + length).join(" "));
+      if (ids) for (const id of ids) found.add(id);
+    }
+  }
+  return found;
+}
+
+/**
+ * Query-title boost + title-link injection over a BM25 ranking (score > 0 units only; a unit that
+ * scored 0 is never added). 1) a unit whose title the question names scores x2; 2) the top three
+ * after that are frozen as anchors; 3) every other unit an anchor's body names gets
+ * `+0.75 x` the best score among the anchors naming it. A unit never links itself or a unit with the
+ * same normalized title. Single hop on purpose (depth-2 re-anchoring measured no gain).
+ */
+export function linkTitleMentions(
+  ranked: readonly { id: string; score: number }[],
+  units: readonly PoolUnit[],
+  question: string,
+) {
+  const order = (a: { id: string; score: number }, b: { id: string; score: number }) =>
+    b.score - a.score || a.id.localeCompare(b.id);
+  if (ranked.length === 0) return [];
+  const index = buildTitleIndex(units);
+  if (index.byKey.size === 0) return ranked.map((entry) => ({ ...entry })).sort(order);
+  const rankedIds = new Set(ranked.map((entry) => entry.id));
+  const named = titlesMentioned(question.normalize("NFKC"), index);
+  const boosted = ranked
+    .map((entry) => (named.has(entry.id) ? { ...entry, score: entry.score * TITLE_LINK_QUERY_MULTIPLIER } : { ...entry }))
+    .sort(order);
+  const textById = new Map(units.map((unit) => [unit.id, unit.text]));
+  const linked = new Map<string, number>();
+  for (const anchor of boosted.slice(0, TITLE_LINK_ANCHOR_COUNT)) {
+    const body = splitTitledUnit(textById.get(anchor.id) ?? "").body;
+    const anchorKey = index.keyById.get(anchor.id);
+    for (const id of titlesMentioned(body, index)) {
+      if (id === anchor.id || !rankedIds.has(id)) continue;
+      if (anchorKey !== undefined && index.keyById.get(id) === anchorKey) continue;
+      linked.set(id, Math.max(linked.get(id) ?? 0, anchor.score));
+    }
+  }
+  return boosted
+    .map((entry) => (linked.has(entry.id) ? { ...entry, score: entry.score + TITLE_LINK_ADD_FRACTION * linked.get(entry.id)! } : entry))
+    .sort(order);
 }
