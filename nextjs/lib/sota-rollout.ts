@@ -102,11 +102,15 @@ export function resolveSotaRetrievalGate(
   env: Readonly<Record<string, string | undefined>>,
   collectionId: string,
 ): SotaRetrievalGate | null {
-  const rawProfile = (env[SOTA_RETRIEVAL_PROFILE_ENV] ?? "").trim();
+  const configured = (env[SOTA_RETRIEVAL_PROFILE_ENV] ?? "").trim();
+  // C1 default ON: an unset (or empty) profile is `auto` over every collection. `off` is the kill switch, and any
+  // other value (misspelled, wrongly cased) is still OFF.
+  const rawProfile = configured === "" ? "auto" : configured;
   if (collectionId === "") return null;
   if (rawProfile === "auto") {
     // docs-v1 unless the operator listed this id as conversational; the scope variable still has to admit it.
-    const autoScope = parseScope((env[SOTA_RETRIEVAL_COLLECTIONS_ENV] ?? "").trim());
+    const scopeRaw = (env[SOTA_RETRIEVAL_COLLECTIONS_ENV] ?? "").trim();
+    const autoScope = parseScope(configured === "" && scopeRaw === "" ? "all" : scopeRaw);
     if (autoScope === null || (autoScope !== "all" && !autoScope.includes(collectionId))) return null;
     const memoryScope = parseScope((env[SOTA_RETRIEVAL_MEMORY_COLLECTIONS_ENV] ?? "").trim());
     const memory = memoryScope !== null && memoryScope !== "all" && memoryScope.includes(collectionId);

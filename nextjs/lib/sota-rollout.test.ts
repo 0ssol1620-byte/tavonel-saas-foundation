@@ -17,13 +17,25 @@ const env = (profile: string | undefined, collections: string | undefined): Reco
 });
 
 describe("resolveSotaRetrievalGate: fail closed", () => {
-  it("is off when nothing is configured", () => {
-    expect(resolveSotaRetrievalGate({}, A)).toBeNull();
-    expect(resolveSotaRetrievalGate(env(undefined, undefined), A)).toBeNull();
+  it("C1 default ON: nothing configured serves docs-v1 to every collection; `off` is the kill switch", () => {
+    for (const e of [{}, env(undefined, undefined), env("", ""), env("   ", undefined)]) {
+      expect(resolveSotaRetrievalGate(e, A)?.profile).toBe("docs-v1");
+      expect(resolveSotaRetrievalGate(e, B)?.sota).toEqual(resolveSotaRetrievalGate(e, A)?.sota);
+    }
+    expect(resolveSotaRetrievalGate(env("off", undefined), A)).toBeNull();
+    expect(resolveSotaRetrievalGate(env("off", "all"), A)).toBeNull();
+    expect(resolveSotaRetrievalGate({}, "")).toBeNull();
+  });
+
+  it("with no profile, an explicit scope still narrows the default and memory-v1 needs the memory list", () => {
+    expect(resolveSotaRetrievalGate(env(undefined, `collections:${B}`), A)).toBeNull();
+    expect(resolveSotaRetrievalGate(env(undefined, `collections:${A}`), A)?.profile).toBe("docs-v1");
+    expect(resolveSotaRetrievalGate({ TAVONEL_SOTA_RETRIEVAL_MEMORY_COLLECTIONS: `collections:${A}` }, A)?.profile).toBe("memory-v1");
+    expect(resolveSotaRetrievalGate({ TAVONEL_SOTA_RETRIEVAL_MEMORY_COLLECTIONS: `collections:${A}` }, B)?.profile).toBe("docs-v1");
   });
 
   it("is off for an unset, `off`, unknown or wrongly written profile, whatever the scope says", () => {
-    for (const profile of [undefined, "", "   ", "off", "OFF", "docs", "docs-v2", "Docs-v1", "DOCS-V1", "docs_v1", "on", "true", "1", "all", "{\"bm25\":true}"]) {
+    for (const profile of ["off", "OFF", "docs", "docs-v2", "Docs-v1", "DOCS-V1", "docs_v1", "on", "true", "1", "all", "{\"bm25\":true}"]) {
       expect(resolveSotaRetrievalGate(env(profile, "all"), A), String(profile)).toBeNull();
       expect(resolveSotaRetrievalGate(env(profile, `collections:${A}`), A), String(profile)).toBeNull();
     }
@@ -56,9 +68,9 @@ describe("resolveSotaRetrievalGate: fail closed", () => {
   });
 
   it("never reads the legacy facet variable or a profile smuggled into the scope", () => {
-    expect(resolveSotaRetrievalGate({ TAVONEL_ASK_FACET_RETRIEVAL: "all" }, A)).toBeNull();
+    expect(resolveSotaRetrievalGate({ TAVONEL_ASK_FACET_RETRIEVAL: "all", TAVONEL_SOTA_RETRIEVAL_PROFILE: "off" }, A)).toBeNull();
+    expect(resolveSotaRetrievalGate({ TAVONEL_ASK_FACET_RETRIEVAL: "off" }, A)?.profile).toBe("docs-v1");
     expect(resolveSotaRetrievalGate({ TAVONEL_SOTA_RETRIEVAL_PROFILE: "docs-v1" }, A)).toBeNull();
-    expect(resolveSotaRetrievalGate({ TAVONEL_SOTA_RETRIEVAL_COLLECTIONS: "all" }, A)).toBeNull();
   });
 });
 
