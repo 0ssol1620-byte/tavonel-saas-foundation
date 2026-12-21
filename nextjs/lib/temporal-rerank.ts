@@ -25,6 +25,7 @@
 
 import { DAY_MS, formatIsoDay, isIsoDay, parseIsoDay } from "./iso-day";
 import { extractAbsoluteDates, resolveRelativeDates } from "./relative-date";
+import { normalizeAnchorDate } from "./temporal-anchor";
 
 export const TEMPORAL_RECENCY_ALPHA = 0.2;
 export const TEMPORAL_PROXIMITY_ALPHA = 0.2;
@@ -104,7 +105,8 @@ export function buildRerankText(input: {
  * leaves the superseded penalty in force.
  */
 export function parseQueryTimeRange(question: string, questionDate?: string | null): QueryTimeRange | null {
-  const anchor = isIsoDay(questionDate) ? questionDate : null;
+  // A raw benchmark date ("2023/03/25 (Sat) 17:18") is normalised; an unparseable one stays null.
+  const anchor = normalizeAnchorDate(questionDate);
   if (anchor !== null) {
     try {
       const ranges = resolveRelativeDates(question, anchor);
