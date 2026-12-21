@@ -69,7 +69,8 @@
   .sample-frame-excerpt {
     margin: 0;
     padding: 12px 14px;
-    border-left: 1px solid var(--verified-dim);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-inst, 6px);
     background: var(--ground);
     font-size: 13.5px;
     line-height: 1.66;
