@@ -136,6 +136,25 @@ const V34_REDIRECTS = [
   ["/resources", "/journal"],
 ];
 
+/*
+  Edge caching for the four public marketing pages (docs/marketing-page-caching.md).
+
+  They stay `force-dynamic`: the CTA and /pricing's offer are still rendered at runtime from this
+  deployment's environment, never baked at build time. Only Vercel's CDN keeps the rendered
+  response, for five minutes, and its cache is scoped to the deployment. `Vercel-CDN-Cache-Control`
+  is consumed by Vercel and not forwarded, so browsers keep Next's `private, no-store`.
+
+  Exact paths only. A route belongs here only while its HTML is the same for every visitor (no
+  cookie, request header or query read on the server); `lib/marketing-edge-cache.test.ts` guards it.
+  Requests carrying the `rsc` header ask for the flight payload at the same URL and are left out.
+*/
+const EDGE_CACHED_MARKETING_PATHS = ["/", "/pricing", "/research", "/solutions"];
+const marketingEdgeCacheHeaders = EDGE_CACHED_MARKETING_PATHS.map((source) => ({
+  source,
+  missing: [{ type: "header", key: "rsc" }],
+  headers: [{ key: "Vercel-CDN-Cache-Control", value: "public, s-maxage=300" }],
+}));
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   /*
@@ -260,6 +279,7 @@ const nextConfig = {
           { key: "Cache-Control", value: "no-store" },
         ],
       },
+      ...marketingEdgeCacheHeaders,
       { source: "/(.*)", headers: securityHeaders },
     ];
   },
