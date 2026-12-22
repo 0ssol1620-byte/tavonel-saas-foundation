@@ -35,7 +35,7 @@ export default function PricingPlanCompare({ rows, fromName = "Personal", toName
 
   return <section className={styles.compare} aria-labelledby="pricing-compare-title">
     <div className={styles.head}>
-      <h2 id="pricing-compare-title">Monthly price and knowledge queries, side by side</h2>
+      <h3 id="pricing-compare-title">Monthly price and knowledge queries, side by side</h3>
       <p className={styles.note}>
         <strong>PCU</strong> = one standard page you compile. <strong>KQU</strong> = one answered Ask or search request.
         Plans include a monthly amount of each.

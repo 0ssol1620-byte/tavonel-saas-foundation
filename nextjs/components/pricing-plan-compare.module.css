@@ -2,8 +2,8 @@
 @layer reset, tokens, base, components, utilities, overrides;
 
 @layer components {
-  .compare { margin-block: 20px 0; padding: 20px 24px; border-radius: var(--tv-r-card, 12px); background: var(--tv-sheet, #fff); box-shadow: var(--tv-shadow-1, none); color: var(--text-hi, #171c20); }
-  .head h2 { margin: 0 0 6px; font: 550 18px/1.35 var(--f-sans); }
+  .compare { margin-block: 20px 0; padding: 20px 24px; border-radius: var(--tv-r-card, 12px); background: var(--v34-d-panel, var(--tv-sheet, #fff)); box-shadow: var(--tv-shadow-1, none); color: var(--text-hi, #171c20); }
+  .head h3 { margin: 0 0 6px; font: 550 18px/1.35 var(--f-sans); }
   .note { margin: 0 0 16px; font: 400 14px/1.55 var(--f-sans); color: var(--text-mid, #46545e); max-width: 70ch; }
   .note strong { color: var(--text-hi, #171c20); font-weight: 600; }
   .body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; }

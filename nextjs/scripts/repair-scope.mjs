@@ -4021,6 +4021,10 @@ export const AFFECTED_GROUPS = Object.freeze([
       browserFiles: ['e2e/home-bands.spec.ts'] }),
   // Grounded Ask: exactly eight paths. Overlaps acl on ask-route-limits.test.ts and workspace-lifecycle on app/workspace/page.tsx;
   // both keep their own selections. Product Ask behavior, so never nativeReuse: any match requires the fresh native run.
+  // Pricing price/KQU comparison chart (PR #585): component, sheet and its suite. Product UI, so never nativeReuse.
+  affectedGroup('pricing-plan-compare',
+    /^nextjs\/(?:components\/pricing-plan-compare\.(?:module\.css|tsx)|lib\/pricing-plan-compare\.test\.ts)$/,
+    { unitFiles: ['lib/pricing-plan-compare.test.ts', 'lib/pricing-plan-overview.test.ts'] }),
   affectedGroup('grounded-ask', /^nextjs\/(?:app\/workspace\/page\.tsx|lib\/(?:grounded-ask(?:-packet)?\.test|grounded-ask|workspace-ask-copy(?:\.test)?|context-packet\.test|ask-route-limits\.test)\.ts)$/,
     { unitFiles: ['lib/grounded-ask.test.ts', 'lib/grounded-ask-packet.test.ts', 'lib/context-packet.test.ts', 'lib/ask-route-limits.test.ts', 'lib/workspace-ask-copy.test.ts'] }),
   // Ordinary Explore answer: exactly eleven paths (evidence-act and technical-details joined 2026-12-13 for E11/E8; explore-story/explore-sample already read both). Product UI, so never nativeReuse; its one browser suite runs only in project 1440
