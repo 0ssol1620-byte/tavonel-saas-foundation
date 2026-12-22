@@ -4108,6 +4108,16 @@ test('affected brand-mark admission: the 1024 directory logo raster selects bran
   }
 });
 
+test('affected billing-hub admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/components/v34/routes/billing/billing.module.css', 'nextjs/components/v34/routes/billing/billing.tsx', 'nextjs/lib/v34/billing-hub.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['billing-hub'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['billing-hub'], ['lib/v34/billing-hub.test.ts'], []], path);
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
+  }
+});
+
 test('affected retrieval-hosting admission: the hosted adapters, the trust label and the registry select one owner', () => {
   const unitFiles = ['lib/document-content-trust.test.ts', 'lib/embedder-adapter-cloudflare.test.ts',
     'lib/reranker-adapter-cloudflare.test.ts', 'lib/retrieval-registry-cutover.test.ts',
