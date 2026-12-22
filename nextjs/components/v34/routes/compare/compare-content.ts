@@ -105,6 +105,48 @@ export const TABLE = {
   ] satisfies readonly CompareRow[],
 } as const;
 
+export interface CompareStep {
+  readonly label: string;
+  /** `candidate` is not active yet, `gate` is a person's approval, `active` is what follows it. */
+  readonly kind?: "candidate" | "gate" | "active";
+}
+
+export interface CompareLane {
+  readonly column: CompareColumn;
+  /** Set on the two category lanes, so a path that varies by product never reads as a fact about one. */
+  readonly hedge?: string;
+  readonly steps: readonly CompareStep[];
+}
+
+/** The same three paths as the table's first two rows and approval row, drawn as steps. */
+export const LANES: { readonly label: string; readonly paths: readonly CompareLane[] } = {
+  label: "The three paths, step by step",
+  paths: [
+    {
+      column: "upload",
+      hedge: "typically",
+      steps: [{ label: "A file or a few" }, { label: "Prompt context" }, { label: "Written answer" }],
+    },
+    {
+      column: "rag",
+      hedge: "typically",
+      steps: [{ label: "Documents" }, { label: "Chunks or triples, indexed" }, { label: "Closest passages" }, { label: "Answer" }],
+    },
+    {
+      column: "tavonel",
+      steps: [
+        { label: "Sources" },
+        { label: "Compile" },
+        { label: "Candidate, inactive", kind: "candidate" },
+        { label: "A person approves", kind: "gate" },
+        { label: "Active World", kind: "active" },
+        { label: "Read-only MCP / HTTP API", kind: "active" },
+        { label: "Snippet · page · bbox", kind: "active" },
+      ],
+    },
+  ],
+};
+
 /** What the reader should not assume, from the limits the product already states elsewhere. */
 export const LIMITS = {
   eyebrow: "What we do not claim",
