@@ -59,7 +59,7 @@ export function regionSupportsObject(
   const label = node.label.replace(/\s+/g, " ").trim();
   if (!label || isFrontMatterExcerpt(region.excerpt)) return false;
   const text = region.excerpt.replace(/\s+/g, " ");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(label)}(?![\\p{L}\\p{N}])`, "iu").test(text);
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegExp(label)}(?![\\p{L}\\p{N}])`, "iu").test(text);
 }
 
 export type ObjectEvidence = {
