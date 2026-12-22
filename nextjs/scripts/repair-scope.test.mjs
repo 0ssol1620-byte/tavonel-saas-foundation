@@ -4013,7 +4013,7 @@ test('affected Explore admission: planBrowserRuns maps the Explore spec only to 
 });
 test('affected Explore admission: unknown siblings, bad spellings, bad modes and unknown rename endpoints refuse', () => {
   for (const path of ['nextjs/components/explore/ask-overlay.test.tsx','nextjs/components/explore/other.tsx','nextjs/components/explore/evidence-workbench.module.css','nextjs/components/explore/index.ts',
-    'nextjs/components/explore/evidence-workbench.test.ts','nextjs/components/Explore/ask-overlay.tsx','nextjs/lib/explore-sample.ts.bak','nextjs/lib/explore-samples.ts','nextjs/lib/explore-sample.tsx','nextjs/lib/explore-entry-proof.ts',
+    'nextjs/components/explore/evidence-workbench.test.ts','nextjs/components/Explore/ask-overlay.tsx','nextjs/lib/explore-sample.ts.bak','nextjs/lib/explore-samples.ts','nextjs/lib/explore-sample.tsx',
     'nextjs/lib/explore-story.spec.ts','nextjs/lib/explore.ts','nextjs/e2e/explore-extra.spec.ts','nextjs/e2e/explore.spec.tsx','nextjs/app/explore/page.tsx','lib/explore-sample.ts','nextjs/nextjs/lib/explore-story.ts']) {
     if (assertUxProgramEndpoint(path)) continue;
     const map=affectedMap([affectedRecord('M',[path])]);

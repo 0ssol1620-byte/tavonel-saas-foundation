@@ -4048,6 +4048,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // UI, so never nativeReuse. Kept separate from the exact eleven-path ordinary Explore owner pinned by the CI contracts.
   affectedGroup('explore-redesign-stage', /^nextjs\/components\/explore\/(?:change-diff-bar|mcp-packet-viewer|world-act|world-globe-layer)\.tsx$/,
     { unitFiles: ['lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'], browserFiles: ['e2e/explore.spec.ts'] }),
+  // Explore evidence restoration (PR #586, E01-E03): the region choice module and its restoration suite, run with
+  // the ordinary Explore suites and the browser lookbehind guard. Product UI, so never nativeReuse.
+  affectedGroup('explore-evidence-restoration',
+    /^nextjs\/lib\/(?:explore-entry-proof|explore-evidence-restoration\.test)\.ts$/,
+    { unitFiles: ['lib/explore-entry-proof.test.ts', 'lib/explore-evidence-restoration.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/solution-proof-sample.test.ts', 'lib/source-page-rasters.test.ts', 'lib/v34/walkthrough.test.ts'], browserFiles: ['e2e/explore.spec.ts'] }),
   // World act ambient motion (2026-12-20): the idle/tab/modal guard for the globe and edge-packet
   // loops, its hook, its suite and the one 1440 browser spec that counts the browser's running
   // animations. Product UI, so never nativeReuse.
