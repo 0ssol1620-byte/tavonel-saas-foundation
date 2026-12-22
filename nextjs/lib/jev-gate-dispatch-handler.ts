@@ -3,6 +3,7 @@ import {
   completeGateDispatch,
   gatewaySummaryEnabled,
   parseJevChunk,
+  postocrContextEnabled,
   prepareGateDispatch,
   releaseGateDispatch,
   type JevGateStore,
@@ -195,6 +196,7 @@ export async function handleJevGateDispatch(
     }
 
     const gatewayOn = gatewaySummaryEnabled(deps.env);
+    const postocrOn = postocrContextEnabled(deps.env);
     if (action === "complete") {
       const capReservationId = boundedString(body.capReservationId, 128);
       const reservedMicro = body.reservedMicro;
@@ -233,6 +235,7 @@ export async function handleJevGateDispatch(
             gatewayMode: body.gatewayMode,
           }
           : {}),
+        ...(postocrOn ? { postocrContextEnabled: true } : {}),
       });
       if (completion.gatewayCode) {
         // Summary refused after the reader was billed: the control plane booked the full reserve.
@@ -290,6 +293,7 @@ export async function handleJevGateDispatch(
       },
       now: now(),
       ...(gatewayOn ? { gatewaySummaryEnabled: true } : {}),
+      ...(postocrOn ? { postocrContextEnabled: true } : {}),
     });
     if (plan.kind === "champion") {
       return champion(plan.reasonCodes);
