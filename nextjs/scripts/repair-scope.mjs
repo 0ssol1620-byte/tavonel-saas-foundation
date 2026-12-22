@@ -3249,6 +3249,10 @@ export const CEILING_STAGE_1B_AFFECTED_UNIT_FILES = Object.freeze([
 // never nativeReuse. No browser, database or worker lane.
 export const LARGE_SOURCE_INTAKE_COPY_AFFECTED_PATHS = Object.freeze(['nextjs/lib/compile-limits.test.ts', 'nextjs/lib/compile-limits.ts', 'nextjs/lib/page-count.test.ts', 'nextjs/lib/page-count.ts']);
 export const LARGE_SOURCE_INTAKE_COPY_AFFECTED_UNIT_FILES = Object.freeze(['lib/compile-limits.test.ts', 'lib/intake-approval-rollout-off.test.ts', 'lib/page-count.test.ts', 'lib/workspace-existing-compile.test.ts']);
+// V35 W35-06 (INTEGRATION-FND step 01): partitioned resumable classification, duplicate review and the sealed gold-manifest evaluation harness.
+// Not wired into any route, job or flag; every module is a library plus its own suite. Product code, so never nativeReuse. No browser, database or worker lane.
+export const V35_LIBRARY_EVAL_AFFECTED_PATHS = Object.freeze(['nextjs/lib/library-eval-gate-core.ts', 'nextjs/lib/library-eval-gate.ts', 'nextjs/lib/library-eval-manifest.test.ts', 'nextjs/lib/library-eval-manifest.ts', 'nextjs/lib/library-eval-shipped.test.ts', 'nextjs/lib/library-eval-synthetic.test.ts', 'nextjs/lib/library-eval-synthetic.ts', 'nextjs/lib/library-eval-trusted-keys.ts', 'nextjs/lib/library-eval.test.ts', 'nextjs/lib/library-eval.ts', 'nextjs/lib/library-partition-cohort.test.ts', 'nextjs/lib/library-partition-review.test.ts', 'nextjs/lib/library-partition-review.ts', 'nextjs/lib/library-partition.test.ts', 'nextjs/lib/library-partition.ts']);
+export const V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES = Object.freeze(['lib/library-eval-manifest.test.ts', 'lib/library-eval-shipped.test.ts', 'lib/library-eval-synthetic.test.ts', 'lib/library-eval.test.ts', 'lib/library-partition-cohort.test.ts', 'lib/library-partition-review.test.ts', 'lib/library-partition.test.ts']);
 // Train 2026-11-26 (WO-TRAIN-5): the CDR's native office reader (WO-E-TBL-1), its geometry table reader (WO-E-TBL-P2) and the CJK font guard
 // (WO-KO-1), with the Core files vendored beside them (vendor/MANIFEST.json pins each to one Core commit; test_native_reader.py checks every
 // byte and refuses an unlisted module) and the shared contract the child reads (shared/nativeReadContract.ts, read by test_native_reader.py).
@@ -4747,6 +4751,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('p0-dark-unify',
     /^nextjs\/(?:app\/auth\/callback\/layout\.tsx|components\/change-inbox\.module\.css)$/,
     { unitFiles: ['lib/page-metadata.test.ts', 'lib/workspace-mobile-layout.test.ts', 'lib/change-inbox.test.ts', 'lib/v34/tokens.test.ts', 'lib/v34/route-metadata.test.ts'] }),
+  // v35-library-eval: the 15 exact paths above select 7 direct suites and no browser suite.
+  affectedGroup('v35-library-eval', new RegExp(`^(?:${exactPathAlternation(V35_LIBRARY_EVAL_AFFECTED_PATHS)})$`),
+    { unitFiles: V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES }),
   // No coloured left-accent bars (2026-12-21, PR #559): the four endpoints the sweep touched that had no owner.
   // lib/no-left-accent-bars.test.ts is the new guard that reads every stylesheet for a coloured single-edge
   // left border; components/compile-stage.module.css, landing-v2/compiler-specimen.module.css and

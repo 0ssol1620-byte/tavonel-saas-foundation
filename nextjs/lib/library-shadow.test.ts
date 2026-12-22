@@ -743,3 +743,42 @@ describe("the Library panel against the store (fuzzed)", () => {
     }
   });
 });
+
+describe("W35-06: proposals never change the compile (byte-identical inputs, feature off vs shadow vs on)", () => {
+  const compileInputs = () => [input(A, CONTRACT, "a"), input(B, "Invoice number 7. Subtotal and amount due.", "b")];
+  const deepFreeze = <T,>(value: T): T => {
+    if (value && typeof value === "object" && !Object.isFrozen(value)) {
+      Object.freeze(value);
+      for (const child of Object.values(value as object)) deepFreeze(child);
+    }
+    return value;
+  };
+
+  it("organizeLibraryAtIntake leaves the objects the compile dispatches byte-identical and returns nothing under off, shadow and on", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => recorded({ same_text: 0, near_duplicate: 0, revision_candidate: 0 }, 2)));
+    const bytes: string[] = [];
+    for (const env of [{}, { ...STORE }, SHADOW, ON]) {
+      const inputs = deepFreeze(compileInputs()); // a frozen graph: any write by the organizer would throw
+      const before = JSON.stringify(inputs);
+      expect(await organizeLibraryAtIntake(WS, inputs, env)).toBeUndefined();
+      expect(JSON.stringify(inputs)).toBe(before);
+      bytes.push(before);
+    }
+    expect(new Set(bytes).size).toBe(1);
+  });
+
+  it("a proposer that throws, a store that fails and a budget skip leave the same bytes", async () => {
+    const hostile: DocTypeProposer = { method: "x", methodVersion: "x", propose: () => { throw new Error("x"); } };
+    for (const fetchImpl of [vi.fn(async () => { throw new Error("down"); }), vi.fn(async () => new Response("{}", { status: 500 }))]) {
+      vi.stubGlobal("fetch", fetchImpl);
+      const inputs = deepFreeze(compileInputs());
+      const before = JSON.stringify(inputs);
+      await organizeLibraryAtIntake(WS, inputs, SHADOW, hostile);
+      expect(JSON.stringify(inputs)).toBe(before);
+    }
+    const big = deepFreeze([input(A, "word ".repeat(LIBRARY_ORGANIZE_MAX_TEXT_CHARS / 5 + 1))]);
+    const before = JSON.stringify(big);
+    await organizeLibraryAtIntake(WS, big, SHADOW);
+    expect(JSON.stringify(big)).toBe(before);
+  });
+});
