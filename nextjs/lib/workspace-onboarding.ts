@@ -31,6 +31,21 @@ export function lastAiRequest(body: unknown): AiLastRequest | null {
   return { lastUsedAt: used.length ? used.reduce((latest, value) => Date.parse(value) > Date.parse(latest) ? value : latest) : null };
 }
 
+/**
+ * W02. The receipt that completes "Connect to AI": a successful request from the customer's AI, read from
+ * the Developers listing (`lastUsedAt` set), while a World is active. A key that exists, a guide that was
+ * opened or a package that was downloaded is setup intent, not a connection -- `lastAiRequest` returns a
+ * read with `lastUsedAt: null` for those, and that read is not a receipt. Anything that is not a complete
+ * read (null, "unconfirmed", "checking") is not one either.
+ */
+export function isAiConnectionVerified(
+  read: AiLastRequest | "unconfirmed" | "checking" | null | undefined,
+  activeRevision: number | null,
+): boolean {
+  if (activeRevision === null) return false;
+  return !!read && typeof read === "object" && typeof read.lastUsedAt === "string" && Number.isFinite(Date.parse(read.lastUsedAt));
+}
+
 export function aiLastRequestSentence(read: AiLastRequest, format: (iso: string) => string): string {
   return read.lastUsedAt ? `Last request from your AI: ${format(read.lastUsedAt)}.` : "Your AI is connected and has not made a request yet.";
 }
@@ -105,9 +120,8 @@ export type WorkspaceStateInput = {
   /**
    * A successful external consumer request has been verified for the active knowledge.
    * Guide opening, key creation and package download are setup intent, not this receipt.
-   * The current workspace has no authenticated consumer receipt to read and therefore passes
-   * false. A future integration may set it only from evidence bound to the current workspace,
-   * active revision and consumer request, never from a locally remembered click.
+   * The page sets it from `isAiConnectionVerified`: a Developers-listing read that carries a
+   * `lastUsedAt`, while a World is active -- never from a locally remembered click.
    */
   hasAiConnection: boolean;
   /**
