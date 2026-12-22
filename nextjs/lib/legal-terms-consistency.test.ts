@@ -143,7 +143,8 @@ describe("the old drafts are archived everywhere they are reachable", () => {
     // WO-LF-0 changed /privacy's deletion paragraph (local-folder agent) on 2026-11-27, and the
     // 2026-12-10 change names Mistral's OCR API as the reader and dates the notice to it, and the
     // 2026-12-21 change states that Zero Data Retention is active and the PDF is sent inline to /v1/ocr.
-    expect(LEGAL_LAST_UPDATED).toBe("2026-12-21");
+    // The 2026-12-22 change adds the MCP and external AI host connectors section to /privacy.
+    expect(LEGAL_LAST_UPDATED).toBe("2026-12-22");
     expect(LEGAL_DRAFT_NOTICE).not.toContain("Draft v1");
     expect(LEGAL_DRAFT_NOTICE).toContain("versioned self-service terms and processing addendum");
   });
@@ -175,6 +176,21 @@ describe("/privacy, /trust and /refunds state the same terms", () => {
     expect(privacy).not.toContain("Our separate Vercel website analytics uses no analytics cookies.");
     expect(privacy).toContain('"Counts page views on public marketing pages unless you decline analytics, and selected clicks only after you allow it. Sets no cookie and stores nothing on your device",');
     expect(withoutComments(read("app/subprocessors/page.tsx"))).toContain('["Vercel", "Website and serverless application hosting, and cookieless website analytics", "Requests, operational logs, application metadata, public-page views unless a visitor declines analytics, and selected interactions with analytics consent (no workspace events)",');
+  });
+
+  it("/privacy states the MCP connector key, what is sent to the external AI host, and whose terms govern it", () => {
+    const privacy = withoutComments(read("app/privacy/page.tsx"));
+    expect(privacy).toContain("<h2>MCP and external AI host connectors</h2>");
+    // (1) a connection creates a revocable key, visible and revocable under Workspace › Developers
+    expect(privacy).toContain("creates an access key for that client, in the form tvnl_mcp_…");
+    expect(privacy).toContain("under Workspace › Developers, where you can revoke it at any time");
+    // (2) read-only tool results are transmitted to the host the user chose
+    expect(privacy).toContain("The connector can only read.");
+    expect(privacy).toContain("is transmitted to the external AI host you connected");
+    // (3) the host provider's terms and privacy policy govern its processing
+    expect(privacy).toContain("governed by its provider&apos;s terms and privacy policy, not by this notice");
+    // No claim the code does not back: a connector key is revoked or replaced, not rotated.
+    expect(privacy).not.toMatch(/rotat/i);
   });
 
   it("/privacy lists only session-storage keys the code writes and never sends", () => {
