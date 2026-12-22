@@ -19,4 +19,13 @@ describe("/demo public route contract", () => {
     expect(html).toContain("Open the source page");
     expect(html).toContain("Download the offline verifier");
   });
+
+  it("links every step from the rail, marks the review gate and draws the cited page", () => {
+    const html = renderToStaticMarkup(<DemoPage />);
+    const ids = [...html.matchAll(/href="#(step-[a-z]+)"/g)].map((match) => match[1]);
+    expect(ids).toHaveLength(6);
+    for (const id of ids) expect(html).toContain(`id="${id}"`);
+    expect(html).toContain("Person approves");
+    expect(html).toContain("Evidence region on page 1");
+  });
 });

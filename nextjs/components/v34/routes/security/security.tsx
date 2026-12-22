@@ -12,6 +12,7 @@ import { Section } from "@/components/v34/ui/section";
 import { Tag } from "@/components/v34/ui/tag";
 import { SampleFrame } from "../enterprise/sample-frame";
 import { Provisions, provisionSummary } from "./provisions";
+import { BoundaryMap, ProvisionBars, VerifyMap } from "./security-art";
 import {
   ASSURANCE_TITLE, BOUNDARY, CONTROLS, FINAL, HERO, JUMP, NEXT, PROVISIONS, RETAINED, VERIFY,
   registryPath, retained,
@@ -80,6 +81,7 @@ export function SecurityBody() {
             ))}
           </ul>
         </nav>
+        <BoundaryMap />
         <ol className={s.chain}>
           {BOUNDARY.steps.map(([name, text], index) => (
             <li key={name} className={s.step}>
@@ -103,6 +105,7 @@ export function SecurityBody() {
       </Section>
 
       <Section id="verify" surface="deep" title={VERIFY.title} lead={VERIFY.lead} aside={<SamplePackage />}>
+        <VerifyMap />
         {VERIFY.body.map((paragraph) => <p key={paragraph} className={s.verifyText}>{paragraph}</p>)}
         <ul className={s.links}>
           {VERIFY.links.map((link) => (
@@ -112,6 +115,7 @@ export function SecurityBody() {
       </Section>
 
       <Section id="provisions" surface="deep" title={PROVISIONS.title} lead={`${PROVISIONS.lead} ${provisionSummary()}`}>
+        <ProvisionBars />
         <Provisions />
       </Section>
 
