@@ -1,6 +1,7 @@
 import { normalizeBm25Tokens, tokens } from "./lexical-tokens";
 import type { ResolvedSourceOneConfig, SourceOneConfig } from "./lexical-source-one";
 import { QUERY_HYGIENE_DEFAULT, type QueryHygieneTiers } from "./query-hygiene";
+import { SESSION_CHANNELS_DEFAULT, SESSION_CHANNEL_WEIGHTS, type SessionChannelsTiers } from "./session-channels";
 import { extractExactTerms, type ExactTermsPlan } from "./exact-terms";
 import {
   dateRangesOverlap,
@@ -58,11 +59,13 @@ import {
   SOTAWIRE: the measurement-arm switchboard for the SOTA modules (SOTA1 memory, SOTA3 multihop).
 
   Everything here is OFF unless a caller passes an explicit SotaWiringConfig to runRetrievalPipeline
-  (`input.sota`). There is deliberately NO environment variable, no route wiring and no default: the
-  Ask/Search routes never set it, so production behaviour with the flags off is the pipeline that ran
-  before this file existed (pinned by retrieval-sota-wiring.test.ts against a golden captured at the
-  base commit). Turning anything ON in a deployed config is a separate, founder-gated decision and
-  needs a route change plus an env/flag file; this slice adds neither.
+  (`input.sota`). There is deliberately NO default and no env variable that carries a flag or JSON: the
+  only deployed way in is the fail-closed runtime gate in sota-rollout.ts (TAVONEL_SOTA_RETRIEVAL_PROFILE
+  plus TAVONEL_SOTA_RETRIEVAL_COLLECTIONS, both unset = OFF), which the Ask and Search routes call and which
+  hands over a named, constant profile. With the gate unset the routes never set `sota`, so production
+  behaviour is the pipeline that ran before this file existed (pinned by retrieval-sota-wiring.test.ts
+  against a golden captured at the base commit). Turning anything ON in a deployed environment is a
+  separate, founder-gated decision.
 
   What each switch does (composition points are in retrieval-pipeline.ts; spec sources:
   nextjs/docs/research/SOTA1_MEMORY_DESIGN_2026-12-13.md and the header of multihop-planning.ts):
@@ -102,6 +105,12 @@ import {
     queryHygiene A1c query hygiene (query-hygiene.ts): Source 1 and sub-question lexical tokens drop stop/frame words
                 BEFORE synonym expansion and gain morphology variants (the index is unstemmed). Query-side only, no
                 recompile; `true` = QUERY_HYGIENE_DEFAULT, an object overrides single tiers. No env variable.
+
+    sessionChannels Session-level channels (session-channels.ts), pool-local: aggregate = session aggregation RRF channel
+                (R2), hop = session-graph hop, an additive score boost on the fused ranking that never demotes a seed
+                session (R3), evidence = per-session evidence unit by user-turn idf coverage (R4), depth = session-first
+                reader window (R5). `true` = R2 + R3 + R4; an object overrides single tiers and limits (hopBoost 0..1).
+                No env variable. Offline replay numbers of the LSA/dense replay do NOT carry over.
 
   Not here: valid_from / valid_to (design C3/C4). There is no stored validity data, the knowledge-update
   policy is an OPEN decision (design section 7, item 4), and `valid_at` still answers 422.
@@ -204,6 +213,9 @@ export type SotaSourceOneConfig = SourceOneConfig;
 /** Per-tier overrides on top of QUERY_HYGIENE_DEFAULT (stop + frame + variants). */
 export type SotaQueryHygieneConfig = Partial<QueryHygieneTiers>;
 
+/** Per-tier overrides on top of SESSION_CHANNELS_DEFAULT (aggregate + hop + evidence; depth off). */
+export type SotaSessionChannelsConfig = Partial<SessionChannelsTiers>;
+
 export type SotaWiringConfig = {
   bm25?: boolean;
   /** Optional cross-unit heading boost within BM25 only. */
@@ -271,6 +283,11 @@ export type SotaWiringConfig = {
    */
   queryHygiene?: boolean | SotaQueryHygieneConfig;
   /**
+   * Opt-in session-level channels (R2 aggregation, R3 hop, R4 evidence unit, R5 session-first window), pool-local.
+   * `true` = SESSION_CHANNELS_DEFAULT (R2 + R3 + R4); an object overrides single tiers and limits.
+   */
+  sessionChannels?: boolean | SotaSessionChannelsConfig;
+  /**
    * Opt-in (default OFF) final-selection rule: keep only the best-ranked unit of each session (document) in
    * the top-K and fill the remaining slots with skipped same-session units only when fewer distinct sessions
    * exist than slots. It replaces the MMR / plain top-K tail (MMR is not run, as in the measured control); the
@@ -300,6 +317,16 @@ export function resolveSourceOneConfig(raw: SotaWiringConfig["sourceOne"]): Reso
     ? { roleAware: true, frameStrip: true }
     : { roleAware: raw.roleAware === true, frameStrip: raw.frameStrip === true };
   return resolved.roleAware || resolved.frameStrip ? resolved : null;
+}
+
+/**
+ * Resolve boolean shorthand or tier overrides into concrete session-channel tiers. Null when absent, false, or when
+ * every tier ends up off (an object that only switches tiers off is the base pipeline).
+ */
+export function resolveSessionChannelsConfig(raw: SotaWiringConfig["sessionChannels"]): SessionChannelsTiers | null {
+  if (raw === undefined || raw === false) return null;
+  const tiers: SessionChannelsTiers = raw === true ? { ...SESSION_CHANNELS_DEFAULT } : { ...SESSION_CHANNELS_DEFAULT, ...raw };
+  return tiers.aggregate || tiers.hop || tiers.evidence || tiers.depth ? tiers : null;
 }
 
 /** Resolve boolean shorthand or tier overrides into concrete query-hygiene tiers (null when absent or false). */
@@ -416,13 +443,17 @@ export const SOTA_FUSION_WEIGHTS = Object.freeze({
   bridgeHop: 0.5, // a hop is a partial restatement, not an independent source (mirrors FACET_FUSION_WEIGHT)
   ppr: 0.5,
   linkExpansion: 0.5,
+  session: SESSION_CHANNEL_WEIGHTS.session,
   reranker: 1.5,
 });
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-const KNOWN_KEYS = new Set(["bm25", "titleMention", "titleLink", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "distinctSourceAnchors", "channelLimit", "multihop", "ppr", "linkExpansion", "sourceOne", "queryHygiene", "oneUnitPerSession", "rerankerFusion"]);
+const KNOWN_KEYS = new Set(["bm25", "titleMention", "titleLink", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "distinctSourceAnchors", "channelLimit", "multihop", "ppr", "linkExpansion", "sourceOne", "queryHygiene", "sessionChannels", "oneUnitPerSession", "rerankerFusion"]);
 const KNOWN_SOURCE_ONE_KEYS = new Set(["roleAware", "frameStrip"]);
 const KNOWN_QUERY_HYGIENE_KEYS = new Set(["stop", "frame", "temporal", "numbers", "risky", "variants"]);
+const SESSION_CHANNEL_BOOLEAN_KEYS: readonly string[] = ["aggregate", "hop", "evidence", "depth"];
+const SESSION_CHANNEL_INTEGER_BOUNDS: Readonly<Record<string, readonly [number, number]>> = { sessionLimit: [1, 100], hopSeeds: [1, 10], windowSessions: [1, 20] };
+const SESSION_CHANNEL_HOP_BOOST_MAX = 1;
 const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
 const KNOWN_PACKING_KEYS = new Set(["tokenBudget", "tauMin", "duplicateCosineThreshold", "anchorCount", "windowToBudget"]);
 const KNOWN_DISTINCT_SOURCE_ANCHOR_KEYS = new Set(["scanDepth"]);
@@ -588,18 +619,38 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
       if (hygiene[key] !== undefined && typeof hygiene[key] !== "boolean") throw new Error(`SotaWiringConfig.queryHygiene.${key} must be a boolean`);
     }
   }
+  if (config.sessionChannels !== undefined && typeof config.sessionChannels !== "boolean") {
+    const session = config.sessionChannels as Record<string, unknown> | null;
+    if (typeof session !== "object" || session === null || Array.isArray(session)) throw new Error("SotaWiringConfig.sessionChannels must be a boolean or an object");
+    for (const key of Object.keys(session)) {
+      const bounds = SESSION_CHANNEL_INTEGER_BOUNDS[key];
+      const isBooleanKey = SESSION_CHANNEL_BOOLEAN_KEYS.includes(key);
+      if (!isBooleanKey && bounds === undefined && key !== "hopBoost") throw new Error(`SotaWiringConfig.sessionChannels: unknown key ${key}`);
+      const value = session[key];
+      if (value === undefined) continue;
+      if (isBooleanKey && typeof value !== "boolean") throw new Error(`SotaWiringConfig.sessionChannels.${key} must be a boolean`);
+      if (key === "hopBoost" && !(typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= SESSION_CHANNEL_HOP_BOOST_MAX)) {
+        throw new Error(`SotaWiringConfig.sessionChannels.hopBoost must be a number between 0 and ${SESSION_CHANNEL_HOP_BOOST_MAX}`);
+      }
+      if (bounds && !(typeof value === "number" && Number.isInteger(value) && value >= bounds[0] && value <= bounds[1])) {
+        throw new Error(`SotaWiringConfig.sessionChannels.${key} must be an integer between ${bounds[0]} and ${bounds[1]}`);
+      }
+    }
+  }
   return config as SotaWiringConfig;
 }
 
 /** True when any switch asks for a list that needs the hydrated pool text. */
 export function sotaNeedsPool(config: SotaWiringConfig): boolean {
   const m = resolveMultihopConfig(config.multihop);
+  const session = resolveSessionChannelsConfig(config.sessionChannels);
   return config.bm25 === true || config.exact === true || config.dates !== undefined
     || config.chunk === true || config.claim === true || config.entity === true
     || m?.bridgeHop === true
     || config.ppr === true || (typeof config.ppr === "object" && config.ppr !== null)
     || config.linkExpansion === true || (typeof config.linkExpansion === "object" && config.linkExpansion !== null)
-    || resolveSourceOneConfig(config.sourceOne)?.roleAware === true;
+    || resolveSourceOneConfig(config.sourceOne)?.roleAware === true
+    || session?.aggregate === true || session?.hop === true;
 }
 
 export type PoolUnit = { id: string; text: string; referenceDate?: string };
@@ -854,6 +905,13 @@ export type SotaDiagnostics = {
   packingDroppedByTauMin?: number;
   packingDroppedByDuplicate?: number;
   packingDroppedByBudget?: number;
+  /* Session-channel diagnostics (integers only); present only when `sessionChannels` was requested. */
+  sessionAggregateCount?: number;
+  sessionMatchedCount?: number;
+  sessionHopCount?: number;
+  sessionHopSeedCount?: number;
+  sessionEvidenceSwaps?: number;
+  sessionWindowSessions?: number;
   /** Units cut to a budget window (packing.windowToBudget); present only when that rule is on. */
   packingWindowedCount?: number;
 };
@@ -870,6 +928,7 @@ export function sotaActive(config: SotaWiringConfig): boolean {
     || config.oneUnitPerSession === true
     || resolveSourceOneConfig(config.sourceOne) !== null
     || resolveQueryHygieneConfig(config.queryHygiene) !== null
+    || resolveSessionChannelsConfig(config.sessionChannels) !== null
     || m?.decompose === true || m?.bridgeHop === true || m?.graphDepth2 === true;
 }
 

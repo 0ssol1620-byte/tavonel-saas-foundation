@@ -334,9 +334,10 @@ export default function WorkspaceUltimateShell({
         <header className={styles.topbar}>
           {/* BQ-094: the mark stays in the top bar at every width. Below 1024px the rail (and
               with it the rail's brand) becomes a bottom bar, and the workspace lost its only
-              sign of whose product it is. */}
+              sign of whose product it is. It is also the way out to the site, so below 1024px it is the
+              home link (44px target); from 1024px up the rail's brand is that link and this copy folds. */}
           <div className={styles.workspaceIdentity}>
-            <Logomark size={20} />
+            <Link href="/" className={styles.identityMark} aria-label="TAVONEL home"><Logomark size={20} /></Link>
             <strong>Knowledge workspace</strong>
           </div>
           {activeRevision !== null ? <button type="button" className={styles.topStatus} onClick={() => onNavigate("world")}><small>Published</small><b>v{activeRevision}</b></button> : null}

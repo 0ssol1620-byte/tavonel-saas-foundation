@@ -28,7 +28,7 @@
   background: var(--ground, #f7f8f4);
   font: 12px var(--f-mono, monospace);
 }
-.versions li[data-current="true"] { border-left: 2px solid var(--diff-added); }
+.versions li[data-current="true"] { background: color-mix(in srgb, var(--diff-added) 10%, transparent); }
 .versions strong { color: var(--diff-ink); font-weight: 400; }
 .versions code, .versions small { color: var(--diff-faint); font-size: 12px; }
 .versions em { margin-left: auto; color: var(--diff-added); font-style: normal; font-size: 12px; }

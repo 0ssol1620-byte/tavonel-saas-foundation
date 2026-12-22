@@ -7,11 +7,6 @@
 
 /* ---- formats ---------------------------------------------------------------------------- */
 
-.stats {
-  max-width: 34rem;
-  margin-bottom: 28px;
-}
-
 .after {
   margin: 14px 0 0;
   color: var(--v34-d-ink-2);
@@ -150,7 +145,7 @@
   min-width: 0;
 }
 
-/* The 16 reference catalogs fold into one disclosure so the loaded source cards lead the section. */
+/* The loaded source cards past the first few, and the reference catalogs, each fold into a disclosure so the section stays short. */
 .references {
   margin-top: 18px;
   padding-top: 6px;
@@ -175,6 +170,10 @@
 .referencesSummary:focus-visible {
   outline: 3px solid var(--v34-fg-focus);
   outline-offset: 3px;
+}
+
+.folded {
+  margin-top: 8px;
 }
 
 .referenceList {

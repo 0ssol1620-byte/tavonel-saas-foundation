@@ -3,7 +3,6 @@ import type { Route } from "next";
 import V34Page from "@/components/v34/shell/v34-page";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
-import { CorpusStats } from "@/components/v34/ui/corpus-stats";
 import { createWorldAction } from "@/components/v34/ui/create-world";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
@@ -19,7 +18,7 @@ import { PIPELINE_CTA, PIPELINE_SECTION, PIPELINE_STEPS } from "@/lib/v34/pipeli
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { WALKTHROUGH_QUOTE, WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
 import {
-  CASES, CONNECT, CORPUS_INDEX, FINAL, HERO, JOURNAL, PROOF_TRACE, TRUST, WALKTHROUGH, WALKTHROUGH_ANCHOR,
+  ARCHITECTURE, CASES, CONNECT, FINAL, HERO, JOURNAL, PROOF_TRACE, TRUST, WALKTHROUGH, WALKTHROUGH_ANCHOR,
 } from "./home-content";
 import { FilmSlot } from "./film-slot";
 import HomeAnalytics from "./home-analytics";
@@ -29,10 +28,6 @@ import s from "./home.module.css";
 
 /** "01", "02", ... counted from the list position. */
 const ordinal = (index: number) => String(index + 1).padStart(2, "0");
-
-/** The step number of a line of the proof trace, counted from the order the trace reads in (answer, its citation, its source). */
-const TRACE_ORDER = ["answer", "cite", "source"] as const;
-const traceStep = (line: (typeof TRACE_ORDER)[number]) => ordinal(TRACE_ORDER.indexOf(line));
 
 /**
  * The film (dark-theme stage 1: the hero's main picture is the product film, not a second World
@@ -78,50 +73,49 @@ const WINDOW_ANSWER = recordOf("Use with AI");
  *
  * Dots P1: the proof trace reads answer-first. The answer spans the full width at the top of the
  * window; the evidence row below it holds the source record (with its link to the original release)
- * and the five layer counts PUBLIC_CORPUS_STATS computed from the hash-verified corpus.
+ * and the locator a citation carries (page and bbox1000 region). It prints no corpus count: a tally of
+ * a small public corpus reads as a test fixture, so the architecture below names the layers instead.
  *
  * What it shows is real data and nothing else: the walkthrough's own source and answer
- * (lib/v34/walkthrough.ts) with the layer counts. It types no figure and states no behaviour the
- * product does not have. Server component, no script: the first screen gains proof without gaining
+ * (lib/v34/walkthrough.ts). It types no figure and states no behaviour the product does not have. Server component, no script: the first screen gains proof without gaining
  * client JavaScript.
  */
-function EvidenceBridge({ layers, records, relations }: {
-  layers: readonly { readonly kind: string; readonly count: number }[];
-  records: number;
-  relations: number;
-}) {
+function EvidenceBridge() {
   return (
     <section className={`${surfaceClass("deep")} ${s.bridgeBand}`} aria-label={PROOF_TRACE.regionLabel} data-proof-trace="">
       <figure className={s.window} data-hero-window="">
         <span className={s.windowAmbient} aria-hidden="true" />
         <div className={s.windowBar}>
           <span className={s.windowBarTitle}><span className={s.liveDot} aria-hidden="true" />{PROOF_TRACE.title}</span>
-          <span className={s.windowBarCount}>
-            {records.toLocaleString("en-US")} records, {relations.toLocaleString("en-US")} relationships
-          </span>
+          <span className={s.windowBarCount}>{PROOF_TRACE.scope}</span>
         </div>
         <div className={s.answerFirst}>
-          <p className={s.windowKicker}><span className={s.stepNo}>{traceStep("answer")}</span>{PROOF_TRACE.answerLabel}</p>
+          <p className={s.windowKicker}>{PROOF_TRACE.answerLabel}</p>
           <p className={s.windowAnswer}>{WINDOW_ANSWER.title}</p>
-          <p className={s.windowCite}><span className={s.stepNo}>{traceStep("cite")}</span>{PROOF_TRACE.citeLabel} <span className={s.citeTitle}>{WINDOW_RELATION.title}</span></p>
+          <p className={s.windowCite}>{PROOF_TRACE.citeLabel} <span className={s.citeTitle}>{WINDOW_RELATION.title}</span></p>
         </div>
         <div className={s.evidenceRow}>
           <div className={s.windowCell}>
-            <p className={s.windowKicker}><span className={s.stepNo}>{traceStep("source")}</span>{PROOF_TRACE.sourceLabel}</p>
+            <p className={s.windowKicker}>{PROOF_TRACE.sourceLabel}</p>
             <p className={s.windowSource}>{WINDOW_SOURCE.title}</p>
             <p className={s.windowMeta}>{WINDOW_SOURCE.meta}</p>
             <a className={s.sourceLink} href={WINDOW_SOURCE.url} target="_blank" rel="noopener noreferrer">
               {WINDOW_SOURCE.linkLabel} →
             </a>
           </div>
-          <dl className={s.windowRecords} aria-label={PROOF_TRACE.evidenceLabel}>
-            {layers.map((layer) => (
-              <div key={layer.kind} className={s.windowRow}>
-                <dt className={s.windowRowLabel}>{layer.kind}</dt>
-                <dd className={s.windowRowValue}>{layer.count.toLocaleString("en-US")}</dd>
-              </div>
-            ))}
-          </dl>
+          <div className={s.locator} data-locator="">
+            <div className={s.locatorPage} role="img" aria-label={PROOF_TRACE.locatorFigureLabel}>
+              <span className={s.locatorLine} />
+              <span className={s.locatorLine} />
+              <span className={s.locatorLine} />
+              <span className={s.locatorLine} />
+              <span className={s.locatorBox} />
+            </div>
+            <div className={s.locatorText}>
+              <p className={s.windowKicker}>{PROOF_TRACE.locatorLabel}</p>
+              <p className={s.windowMeta}>{PROOF_TRACE.locatorText}</p>
+            </div>
+          </div>
         </div>
       </figure>
     </section>
@@ -154,55 +148,58 @@ export function HomeBody() {
         foot={
           <ol className={s.layers} aria-label="Record layers, source to change">
             {stats.layers.map((l) => (
-              <li key={l.kind} className={s.layerChip}>{String(l.layer).padStart(2, "0")} / {l.kind}</li>
+              <li key={l.kind} className={s.layerChip}>{l.kind}</li>
             ))}
           </ol>
         }
       />
 
-      <EvidenceBridge layers={stats.layers} records={stats.records} relations={stats.relations} />
+      <EvidenceBridge />
 
       <Section id={WALKTHROUGH_ANCHOR} surface="deep" accent title={WALKTHROUGH.title} lead={WALKTHROUGH.lead}>
         <Walkthrough />
         <div className={s.proof} data-corpus-index="">
           <div className={s.proofHead}>
             <Tag kind="Public reference corpus" />
-            <h3 className={s.proofTitle}>{CORPUS_INDEX.title}</h3>
+            <h3 className={s.proofTitle}>{ARCHITECTURE.title}</h3>
           </div>
-          <CorpusStats
-            variant="bento"
-            stats={[
-              {
-                label: CORPUS_INDEX.sources,
-                value: stats.sources.total,
-                note: `${stats.sources.loaded.toLocaleString("en-US")} ${CORPUS_INDEX.compiledDocuments} · ${stats.sources.referenceOnly.toLocaleString("en-US")} ${CORPUS_INDEX.catalogReferences}`,
-              },
-              {
-                label: CORPUS_INDEX.records,
-                value: stats.records,
-                note: `${stats.layers.length.toLocaleString("en-US")} ${CORPUS_INDEX.layersLead}: ${stats.layers.map((layer) => layer.plural).join(", ")}`,
-              },
-              {
-                label: CORPUS_INDEX.relationships,
-                value: stats.relations,
-                note: `${stats.relationTypes.toLocaleString("en-US")} ${CORPUS_INDEX.relationTypesLead} · ${CORPUS_INDEX.edgesNote}`,
-              },
-            ]}
-          />
-          <p className={s.corpusNote}>{CORPUS_INDEX.explainer}</p>
+          <p className={s.corpusNote}>{ARCHITECTURE.lead}</p>
+          <ol className={s.archLayers} aria-label={ARCHITECTURE.layersLabel} data-corpus-layers="">
+            {stats.layers.map((layer) => {
+              const copy = ARCHITECTURE.layers.find((entry) => entry.kind === layer.kind);
+              if (!copy) throw new Error(`home: no architecture copy for the "${layer.kind}" layer`);
+              return (
+                <li key={layer.kind} className={s.archLayer}>
+                  <span className={s.stepNo}>{ordinal(layer.layer - 1)}</span>
+                  <h4 className={s.archName}>{copy.name}</h4>
+                  <p className={s.archText}>{copy.text}</p>
+                </li>
+              );
+            })}
+          </ol>
+          <div className={s.verify} data-bbox-verification="">
+            <div className={s.verifyHead}>
+              <h4 className={s.verifyTitle}>{ARCHITECTURE.verify.title}</h4>
+              <p className={s.verifyLead}>{ARCHITECTURE.verify.lead}</p>
+            </div>
+            <ol className={s.verifySteps} aria-label={ARCHITECTURE.verify.stepsLabel}>
+              {ARCHITECTURE.verify.steps.map((step, i) => (
+                <li key={step.label} className={s.verifyStep}>
+                  <p className={s.windowKicker}><span className={s.stepNo}>{ordinal(i)}</span>{step.label}</p>
+                  <p className={s.verifyText}>{step.text}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <p className={s.corpusNote}>
+            {ARCHITECTURE.explainer}{" "}
+            <Link className={s.textLink} href={ARCHITECTURE.link.href} prefetch={false}>{ARCHITECTURE.link.label}</Link>
+          </p>
           <details className={s.release} data-release-context="">
-            <summary className={s.releaseSummary}>{CORPUS_INDEX.releaseSummary}</summary>
+            <summary className={s.releaseSummary}>{ARCHITECTURE.releaseSummary}</summary>
             <div className={s.releaseBody}>
               <p className={s.releaseMeta}>{WINDOW_SOURCE.title} · {WINDOW_SOURCE.meta}</p>
               <p className={s.releaseMeta}>{WINDOW_RELATION.title} · {WINDOW_RELATION.meta}</p>
-              <dl className={s.releaseLayers} aria-label={PROOF_TRACE.evidenceLabel}>
-                {stats.layers.map((layer) => (
-                  <div key={layer.kind} className={s.releaseLayer}>
-                    <dt className={s.releaseLayerLabel}>{layer.kind}</dt>
-                    <dd className={s.releaseLayerValue}>{layer.count.toLocaleString("en-US")}</dd>
-                  </div>
-                ))}
-              </dl>
               <figure className={s.quote}>
                 <blockquote className={s.quoteText}>{WALKTHROUGH_QUOTE.text}</blockquote>
                 <figcaption className={s.quoteMeta}>
@@ -286,9 +283,9 @@ export function HomeBody() {
 
       <Section surface="deep" accent title={TRUST.title} lead={TRUST.lead}>
         <ul className={s.trust}>
-          {TRUST.items.map((t, i) => (
+          {TRUST.items.map((t) => (
             <li key={t.href} className={s.trustItem}>
-              <p className={s.trustKicker}>{ordinal(i)} / {t.kicker}</p>
+              <p className={s.trustKicker}>{t.kicker}</p>
               <h3 className={s.trustTitle}>{t.title}</h3>
               <p className={s.trustText}>{t.text}</p>
               <Link className={s.textLink} href={t.href} prefetch={false}>{t.label}</Link>

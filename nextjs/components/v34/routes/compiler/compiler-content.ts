@@ -62,12 +62,8 @@ export const FORMATS = {
   eyebrow: "What it reads",
   title: "Every accepted format, in one table.",
   lead: `Each accepted file is sanitized to PDF and read with OCR. What the compile receives is ${keptList}.`,
-  stats: [
-    { label: "Accepted formats", value: census.accepted },
-    { label: "Fields kept per region", value: census.preserved },
-  ],
   label: "Formats the compiler reads",
-  caption: `Limits every accepted format shares: ${sharedAcceptedLimitationLabels().join("; ")}.`,
+  caption: `${census.accepted.toLocaleString("en-US")} accepted formats. Limits every one of them shares: ${sharedAcceptedLimitationLabels().join("; ")}.`,
   columns: ["Format", "Source type", "Support", "How it is read"],
   rows: rows.map((row) => [
     row.extensions.map((extension) => extension.toUpperCase()).join(" / "),
@@ -125,12 +121,21 @@ const stats = PUBLIC_CORPUS_STATS();
 /** The Corpus Index phrase shared by the routes: 31 public sources = 15 loaded documents + 16 catalog references. */
 export const CORPUS_INDEX_LEAD = `${stats.sources.total.toLocaleString("en-US")} public sources: ${stats.sources.loaded.toLocaleString("en-US")} source documents and ${stats.sources.referenceOnly.toLocaleString("en-US")} catalog references.`;
 
+/** How many loaded source documents show as cards before the disclosure; the rest fold into it. */
+const SHOWN_SOURCES = 3;
+const loadedItems = loaded.map(([name, edition, href]) => ({ name, edition, href }));
+const foldedItems = loadedItems.slice(SHOWN_SOURCES);
+
 export const SOURCES = {
   eyebrow: "Public reference corpus",
   title: `${stats.sources.loaded.toLocaleString("en-US")} source documents and ${stats.sources.referenceOnly.toLocaleString("en-US")} catalog references.`,
   lead: `${CORPUS_INDEX_LEAD} ${stats.sources.loaded.toLocaleString("en-US")} sources are loaded into the reference World and cite records; ${stats.sources.referenceOnly.toLocaleString("en-US")} more public catalogs name a public data publisher as references. Each card opens the publisher's own page.`,
   index: { href: to("world"), label: "Inspect the World corpus index →" },
-  items: loaded.map(([name, edition, href]) => ({ name, edition, href })),
+  items: loadedItems,
+  /** The cards that lead the section, and the ones that fold into a disclosure under them. */
+  shown: loadedItems.slice(0, SHOWN_SOURCES),
+  folded: foldedItems,
+  foldedTitle: `${foldedItems.length.toLocaleString("en-US")} more source documents`,
   /** Reference-only sources: listed in the World with the publisher's link and kept out of the loaded corpus. */
   references: catalogs.map(([name, , href, about]) => ({ name, href, about })),
   referencesTitle: `${stats.sources.referenceOnly.toLocaleString("en-US")} reference catalogs`,
