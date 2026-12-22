@@ -143,6 +143,31 @@ describe("remote endpoint state", () => {
   });
 });
 
+describe("connection drawing", () => {
+  const drawing = (html: string) => html.match(/<figure\b[\s\S]*?<\/figure>/)![0];
+
+  it("replaces the shared sample frame and puts the approval between the candidate and the active World", () => {
+    expect(text).not.toContain("SampleFrame");
+    const shown = textOf(drawing(open));
+    const order = ["Import", "Compile", "Candidate", "person activates", "Active World", "read-only"].map((word) => shown.indexOf(word));
+    expect(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1]!)), order.join()).toBe(true);
+  });
+
+  it("follows the remote endpoint and the configured connectors", () => {
+    expect(drawing(open)).toContain("Remote endpoint (HTTP)");
+    expect(drawing(closed)).not.toContain("Remote endpoint (HTTP)");
+    expect(drawing(closed)).not.toContain("Read-only connectors");
+    const drive = drawing(plain(renderToStaticMarkup(createElement(ConnectBody, { remoteOpen: false, oauthProviders: ["google_drive"] }))));
+    expect(drive).toContain("Read-only connectors");
+    expect(drive).toContain("Google Drive");
+    expect(drive).not.toContain("Dropbox");
+  });
+
+  it("carries the access gate while the deployment's policy keeps it closed", () => {
+    expect(drawing(open).includes("Connecting your own sources is arranged with us.")).toBe(!activationPolicy.customerData.enabled);
+  });
+});
+
 describe("copy", () => {
   it("labels the client steps as configuration steps and names no listing or directory", () => {
     expect(open).toContain("Configuration steps");
