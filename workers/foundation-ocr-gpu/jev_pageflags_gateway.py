@@ -77,9 +77,11 @@ class GatedPost:
         inner: Callable[..., Any] | None = None,
         pin: Mapping[str, Any] | None = None,
         placement: str = PLACEMENT,
+        reserved_calls: int = 0,
     ) -> None:
         self.context, self.env, self.append, self.inner = context, env, append, inner
         self.placement = placement
+        self.reserved_calls = reserved_calls  # extra calls the signed context reserved; 0 = CORE-8 only
         self.pin = default_pin() if pin is None else pin
         self.by_sha = {
             hashlib.sha256(p["image_png"]).hexdigest(): p for p in pages if isinstance(p.get("image_png"), bytes)
@@ -180,7 +182,7 @@ class GatedPost:
             "schemaVersion": SUMMARY_SCHEMA,
             "placement": self.placement,
             "capReservationId": self.context.get("capReservationId"),
-            "capReservationCoversExtraCalls": False,  # the control plane reserves CORE-8 only
+            "capReservationCoversExtraCalls": 0 < self.reserved_calls >= sum(r["calls"] for r in self.rows),
             "extraCalls": sum(r["calls"] for r in self.rows),
             "extraInputTokens": sum(r["inputTokens"] for r in self.rows),
             "extraSpendMicroUsd": sum(s for s in spends if s >= 0),

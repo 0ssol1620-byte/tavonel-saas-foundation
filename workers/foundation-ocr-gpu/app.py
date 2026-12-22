@@ -613,6 +613,8 @@ def require_authentication(
 # ride along in the optional `gateReceipts` field. Canary routing is
 # not implemented here and a canary context is refused, fail-closed.
 GATE_CONTEXT_KEYS: Final = {"mode", "profile", "maxPages", "capReservationId", "expiresAt"}
+# Optional signed facts read only by the J03 post-OCR shadow. Absent means unknown, and J03 then sends nothing.
+GATE_CONTEXT_OPTIONAL_KEYS: Final = {"private", "sensitive", "postocrMaxCalls"}
 GATE_RESERVATION_ID: Final = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 GATE_CONTEXT_MAX_TTL_SECONDS: Final = 3600
 
@@ -657,7 +659,7 @@ def parse_gate_context(
         context = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
     except Exception:
         return None, "GATE_CONTEXT_INVALID"
-    if not isinstance(context, dict) or set(context) - GATE_CONTEXT_KEYS:
+    if not isinstance(context, dict) or set(context) - GATE_CONTEXT_KEYS - GATE_CONTEXT_OPTIONAL_KEYS:
         return None, "GATE_CONTEXT_INVALID"
     mode = context.get("mode")
     if mode == "off":
@@ -671,6 +673,11 @@ def parse_gate_context(
         return None, "GATE_CONTEXT_INVALID"
     reservation = context.get("capReservationId")
     if reservation is not None and not (isinstance(reservation, str) and GATE_RESERVATION_ID.fullmatch(reservation)):
+        return None, "GATE_CONTEXT_INVALID"
+    if any(key in context and not isinstance(context[key], bool) for key in ("private", "sensitive")):
+        return None, "GATE_CONTEXT_INVALID"
+    postocr_calls = context.get("postocrMaxCalls", 0)
+    if not isinstance(postocr_calls, int) or isinstance(postocr_calls, bool) or not 0 <= postocr_calls <= PAGES_LIMIT:
         return None, "GATE_CONTEXT_INVALID"
     expires_at = context.get("expiresAt")
     now = int(datetime.now(UTC).timestamp())
@@ -768,7 +775,9 @@ def gate_shadow_receipts(
     # PAGEFLAGS-12 shadow: default off, ledger-only, never raises (jev_pageflags_shadow.py); the receipts below are unchanged.
     # `gateway_out` is filled only when the Decision Gateway switch is on (mode + counters-only run summary), else untouched.
     jev_pageflags_shadow.schedule(pages, context, receipts, gateway_out=gateway_out)
-    jev_postocr_shadow.schedule(pages, regions, context, receipts)  # J03: default off, ledger-only
+    # J03: default off, ledger-only. Privacy comes from the signed context; a missing value stays None (refused there).
+    privacy = {"private": context.get("private"), "sensitive": context.get("sensitive")}
+    jev_postocr_shadow.schedule([{**page, **privacy} for page in pages], regions, context, receipts)
     return receipts
 
 

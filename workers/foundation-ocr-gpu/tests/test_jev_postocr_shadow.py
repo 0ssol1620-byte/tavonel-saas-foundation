@@ -12,12 +12,13 @@ import jev_postocr as p  # noqa: E402
 import jev_postocr_shadow as s  # noqa: E402
 from test_jev_postocr_failup import PNG  # noqa: E402
 
-PAGES = [{"page_index0": 0, "champion_route": "raster", "image_png": PNG, "image_sha256": "x"},
+PAGES = [{"page_index0": 0, "champion_route": "raster", "image_png": PNG, "image_sha256": "x",
+          "private": False, "sensitive": False},
          {"page_index0": 1, "champion_route": "none", "image_png": None, "image_sha256": None}]
 REGIONS = [{"pageIndex0": 0, "regionId": "ocr-p0001-l00001", "bbox1000": [0, 0, 1000, 500], "text": "SECRET-WORD",
             "confidence": 0.9}]
 CORE8 = [{"state": "SCORED"}, {"state": "HOLD_INADMISSIBLE"}]
-CONTEXT = {"mode": "shadow", "capReservationId": "res-1", "maxPages": 2}
+CONTEXT = {"mode": "shadow", "capReservationId": "res-1", "maxPages": 2, "postocrMaxCalls": 2}
 
 
 def _env(tmp_path, **over):
@@ -32,7 +33,7 @@ def _post(sent):
     def post(payload, **_kwargs):
         sent.append(payload)
         answers = {f"p0__{q}": {"probabilities": {"yes": 0.01}} for q in p.QUESTION_IDS}
-        return 200, {"model": payload["model"], "answers": answers, "usage": {"input_tokens": 100}}, 1
+        return 200, {"model": payload["model"], "answers": answers, "usage": {"input_tokens": 400}}, 1
 
     return post
 
@@ -78,3 +79,45 @@ def test_unconfigured_gate_sends_nothing_and_fails_up(tmp_path):
     assert s.schedule(PAGES, REGIONS, CONTEXT, CORE8, env=env, start=lambda f: f(), post=_post(sent))
     assert not sent
     assert {r["recommended"] for r in _rows(tmp_path / "r.jsonl")} == {"escalate_review"}
+
+
+@pytest.mark.parametrize("key", ["private", "sensitive"])
+@pytest.mark.parametrize("value", [None, True, "false", 0, "absent"])
+def test_privacy_not_exactly_false_is_never_sent(tmp_path, key, value):
+    sent = []
+    page = {**PAGES[0], key: value}
+    if value == "absent":
+        del page[key]
+    assert s.schedule([page], REGIONS, CONTEXT, CORE8[:1], env=_env(tmp_path), start=lambda f: f(), post=_post(sent))
+    [receipt] = _rows(tmp_path / "r.jsonl")
+    assert not sent and receipt["refusalCode"] == "W3_PRIVACY_REFUSED"
+
+
+@pytest.mark.parametrize("allowance", [None, 0, True, "2"])
+def test_no_reserved_calls_means_no_call(tmp_path, allowance):
+    sent = []
+    context = {**CONTEXT, "postocrMaxCalls": allowance}
+    assert s.schedule(PAGES, REGIONS, context, CORE8, env=_env(tmp_path), start=lambda f: f(), post=_post(sent))
+    codes = [r["refusalCode"] for r in _rows(tmp_path / "r.jsonl") if r["pageIndex"] == 0]
+    assert not sent and codes == ["W3_CAP_NOT_RESERVED"]
+    [summary] = _rows(tmp_path / "g.jsonl")
+    assert summary["extraCalls"] == 0 and summary["capReservationCoversExtraCalls"] is False
+
+
+def test_calls_stop_at_the_reserved_count(tmp_path):
+    sent = []
+    pages = [{**PAGES[0], "page_index0": i} for i in range(7)]  # two batches, one reserved
+    regions = [{**REGIONS[0], "pageIndex0": i} for i in range(7)]
+
+    def post(payload, **_kwargs):
+        sent.append(payload)
+        answers = {f"p{i}__{q}": {"probabilities": {"yes": 0.01}} for i in range(6) for q in p.QUESTION_IDS}
+        return 200, {"model": payload["model"], "answers": answers, "usage": {"input_tokens": 2400}}, 1
+
+    context = {**CONTEXT, "postocrMaxCalls": 1}
+    s.schedule(pages, regions, context, [{"state": "SCORED"}] * 7, env=_env(tmp_path), start=lambda f: f(), post=post)
+    receipts = _rows(tmp_path / "r.jsonl")
+    assert len(sent) == 1
+    assert [r["refusalCode"] for r in receipts] == [None] * 6 + ["W3_CAP_EXHAUSTED"]
+    summary = _rows(tmp_path / "g.jsonl")[-1]
+    assert summary["extraCalls"] == 1 and summary["capReservationCoversExtraCalls"] is True

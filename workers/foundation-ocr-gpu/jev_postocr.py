@@ -663,6 +663,14 @@ def _fail_up(receipts: list[dict[str, Any]]) -> list[dict[str, Any]]:
 DecisionsCaller = Callable[[dict[str, Any]], tuple[int, dict[str, Any] | None]]
 
 
+class CallRefused(Exception):
+    """Raised by a caller that declines to make the call (cap); ``code`` becomes the refusal code."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
 def _receipt_base(
     index: int,
     check: dict[str, Any],
@@ -692,6 +700,7 @@ def _receipt_base(
         "refusalCode": None,
         "reasked": False,
         "inputTokens": None,
+        "servedModelId": None,
     }
 
 
@@ -811,6 +820,11 @@ def evaluate_postocr(
             return
         try:
             status, body = caller(payload)
+        except CallRefused as exc:
+            for i in indices:
+                receipts[i]["state"] = "REFUSED"
+                receipts[i]["refusalCode"] = exc.code
+            return
         except Exception:
             for i in indices:
                 receipts[i]["state"] = "REFUSED"
@@ -823,6 +837,22 @@ def evaluate_postocr(
             return
         usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
         tokens = usage.get("input_tokens")
+        served = body.get("model") if isinstance(body.get("model"), str) else None
+        # Same two contract checks as CORE-8: the served model is the pin, and the token count is the only
+        # evidence the images were attached.
+        breach = None
+        if served != jev_gate.GATE_MODEL_ID:
+            breach = "W3_MODEL_ID_MISMATCH"
+        elif (not isinstance(tokens, int) or isinstance(tokens, bool)
+              or tokens < jev_gate.IMAGE_TOKEN_FLOOR_PER_PAGE * len(indices)):
+            breach = "W3_IMAGE_NOT_ATTACHED"
+        for i in indices:
+            receipts[i]["servedModelId"] = served
+        if breach:
+            for i in indices:
+                receipts[i].update(state="REFUSED", refusalCode=breach, reasked=reask,
+                                   inputTokens=tokens if isinstance(tokens, int) else None)
+            return
         for slot, i in enumerate(indices):
             probs = _yes_probabilities(body, slot)
             result = triage(

@@ -55,7 +55,8 @@ def _answers(slot_probs: list[dict[str, float]]):
             answers[f"p{slot}__{qid}"] = {
                 "probabilities": {"yes": probs.get(qid, 0.0), "no": 1 - probs.get(qid, 0.0)}
             }
-    return {"answers": answers, "usage": {"input_tokens": 1234}}
+    return {"model": "sionic-ai/jev-omni", "answers": answers,
+            "usage": {"input_tokens": 1234 * len(slot_probs)}}
 
 
 def test_question_set_pin():
@@ -308,9 +309,13 @@ def test_select_pages_check_error_not_selected_and_no_audit_draw():
     assert all(r == "random_audit" for r in reasons[1:])
 
 
+# A body that passes the model and token-floor checks, so only the answers are at fault.
+CONTRACT = {"model": "sionic-ai/jev-omni", "usage": {"input_tokens": 400}}
+
+
 def test_empty_200_is_incomplete_not_scored_accept():
     receipts = w3.evaluate_postocr(
-        [_mistral_page()], context_issued=True, caller=lambda p: (200, {})
+        [_mistral_page()], context_issued=True, caller=lambda p: (200, dict(CONTRACT))
     )
     receipt = receipts[0]
     assert receipt["state"] == "REFUSED"
@@ -335,7 +340,7 @@ def test_partial_200_is_incomplete_not_scored_accept(body):
 
     def caller(payload):
         calls.append(payload)
-        return 200, body
+        return 200, {**CONTRACT, **body}
 
     receipts = w3.evaluate_postocr([_mistral_page()], context_issued=True, caller=caller)
     receipt = receipts[0]

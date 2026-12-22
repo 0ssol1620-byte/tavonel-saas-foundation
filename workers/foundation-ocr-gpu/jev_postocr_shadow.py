@@ -4,7 +4,9 @@ There is no ungated path. A run needs ALL of: the J03 switch and ledger, the Dec
 signed shadow context with a cap reservation, and a configured gate. Every provider call goes through the gateway
 (one row per call). Every page handed in gets exactly one receipt, including pages CORE-8 did not score.
 
-The CORE-8 cap reservation does NOT cover these calls (``capReservationCoversExtraCalls`` is false in the summary).
+The CORE-8 reservation alone does not cover these calls. The signed context must carry ``postocrMaxCalls`` (extra
+calls reserved for J03, re-asks included); without it no call is made, and no call is made past it.
+A page is sent only when ``private`` and ``sensitive`` are both exactly ``False``; missing means refused.
 """
 
 from __future__ import annotations
@@ -71,7 +73,12 @@ def schedule(
                 skipped.append(page.get("page_index0"))
                 continue
             # native_text is left out: a page is native OR raster here, so there is no second reading to diff.
-            scored.append({**page, "regions": [dict(r) for r in regions if r["pageIndex0"] == page["page_index0"]]})
+            scored.append({
+                **page,
+                "private": page.get("private") is not False,  # unknown is private
+                "sensitive": page.get("sensitive") is not False,
+                "regions": [dict(r) for r in regions if r["pageIndex0"] == page["page_index0"]],
+            })
         frozen = dict(context)
 
         def run() -> None:
@@ -84,13 +91,22 @@ def schedule(
                 configured = bool(config["api_key"] and config["base_url"])
                 gated = None
                 caller = None
+                allowance = frozen.get("postocrMaxCalls")
+                reserved = allowance if isinstance(allowance, int) and not isinstance(allowance, bool) else 0
+                calls = 0
                 if configured:
                     gated = jev_pageflags_gateway.GatedPost(
                         scored, frozen, {ENV_GATEWAY: "true"}, lambda row: _append(gateway_ledger, [row]),
-                        inner=post, pin=pin(), placement=PLACEMENT,
+                        inner=post, pin=pin(), placement=PLACEMENT, reserved_calls=reserved,
                     )
 
                     def caller(payload: dict[str, Any]) -> tuple[int, dict[str, Any] | None]:
+                        nonlocal calls
+                        if reserved <= 0:
+                            raise jev_postocr.CallRefused("W3_CAP_NOT_RESERVED")
+                        if calls >= reserved:
+                            raise jev_postocr.CallRefused("W3_CAP_EXHAUSTED")
+                        calls += 1
                         result = gated(payload, api_key=config["api_key"], base_url=config["base_url"],
                                        timeout_seconds=config["timeout_seconds"])
                         return result[0], result[1]

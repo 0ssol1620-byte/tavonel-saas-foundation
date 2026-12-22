@@ -24,6 +24,10 @@ def _down(_payload):
     raise OSError
 
 
+def _ok(answers, **over):
+    return {"model": "sionic-ai/jev-omni", "answers": answers, "usage": {"input_tokens": 400}, **over}
+
+
 def _unsure_then_500():
     calls = []
 
@@ -32,7 +36,7 @@ def _unsure_then_500():
         if len(calls) > 1:
             return 500, None
         answers = {f"p0__{q}": {"probabilities": {"yes": 0.45}} for q in p.QUESTION_IDS}
-        return 200, {"answers": answers}
+        return 200, _ok(answers)
 
     return caller
 
@@ -53,3 +57,25 @@ def test_flagged_page_is_never_sent(flag):
     assert not sent
     assert receipt["refusalCode"] == "W3_PRIVACY_REFUSED"
     assert receipt["recommended"] == "escalate_review"
+
+
+@pytest.mark.parametrize("over,code", [
+    ({"model": "sionic-ai/jev-omni-next"}, "W3_MODEL_ID_MISMATCH"),
+    ({"model": None}, "W3_MODEL_ID_MISMATCH"),
+    ({"usage": {"input_tokens": 299}}, "W3_IMAGE_NOT_ATTACHED"),
+    ({"usage": {}}, "W3_IMAGE_NOT_ATTACHED"),
+])
+def test_contract_breach_is_named_and_never_accepts(over, code):
+    answers = {f"p0__{q}": {"probabilities": {"yes": 0.01}} for q in p.QUESTION_IDS}
+    body = _ok(answers, **over)
+    [receipt] = p.evaluate_postocr([PAGE], context_issued=True, caller=lambda _p: (200, body))
+    assert (receipt["state"], receipt["refusalCode"]) == ("REFUSED", code)
+    assert receipt["recommended"] == "escalate_review"
+    assert receipt["servedModelId"] == body["model"]
+
+
+def test_token_floor_boundary_is_accepted():
+    answers = {f"p0__{q}": {"probabilities": {"yes": 0.01}} for q in p.QUESTION_IDS}
+    body = _ok(answers, usage={"input_tokens": 300})
+    [receipt] = p.evaluate_postocr([PAGE], context_issued=True, caller=lambda _p: (200, body))
+    assert (receipt["state"], receipt["recommended"]) == ("SCORED", "accept")
