@@ -30,6 +30,9 @@
     // The dashboard still holds MISTRAL_API_KEY; without it the mistral path is retryable, never a
     // fallback to the RunPod reader.
     "TAVONEL_OCR_PROVIDER": "mistral",
+    // The version-explicit ID Mistral named for Zero Data Retention, pinned so that a dashboard
+    // value or a moved alias does not choose the model. Matches MISTRAL_OCR_MODEL_DEFAULT.
+    "MISTRAL_OCR_MODEL": "mistral-ocr-4-1",
     "FOUNDATION_OCR_URL": "https://cohlugjzf0dk9i.api.runpod.ai/v1/ocr",
     // Pages per OCR request (src/ocr.ts ocrPageRangeSize). One request is cut at 85 s, and 9 of
     // the 62 GDP v3 documents took longer than that read whole (research pod, 900 s timeout).
