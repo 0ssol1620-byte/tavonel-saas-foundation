@@ -3946,6 +3946,9 @@ export const AFFECTED_GROUPS = Object.freeze([
       fixtureContract: Object.freeze({ suite: 'lib/pgtap-fixtures.test.ts', declaredCases: 24 }), database: true, databaseTests: ['supabase/tests/google_viewer_principal_boundary.sql'] }),
   affectedGroup('billing-access-plan-gates', /^nextjs\/lib\/(?:billing-product-access|billing-gate-enforcement|billing-gate-enforce-route|plan-entitlement|world-activation-plan-gate)(?:\.test)?\.ts$/,
     { unitFiles: ['lib/billing-product-access.test.ts', 'lib/billing-gate-enforcement.test.ts', 'lib/billing-gate-enforce-route.test.ts', 'lib/plan-entitlement.test.ts', 'lib/world-activation-plan-gate.test.ts'] }),
+  // P05 (PR #578): the /billing hub screen, its sheet and the suite that holds its states and links. Product UI, so never nativeReuse.
+  affectedGroup('billing-hub', /^nextjs\/(?:components\/v34\/routes\/billing\/billing(?:\.module\.css|\.tsx)|lib\/v34\/billing-hub\.test\.ts)$/,
+    { unitFiles: ['lib/v34/billing-hub.test.ts'] }),
   affectedGroup('docs', /^(?:README\.md|nextjs\/(?:README\.md|lib\/(?:docs-[a-z-]+|retrieval-docs-parity)(?:\.test)?\.ts|app\/docs\/.+|components\/(?:docs\/.+|docs-search\.(?:tsx|module\.css))|e2e\/docs-reading-layout\.spec\.ts))$/,
     { unitFiles: ['lib/docs-content.test.ts', 'lib/docs-navigation.test.ts', 'lib/retrieval-docs-parity.test.ts'], browserFiles: ['e2e/docs-reading-layout.spec.ts'], nativeReuse: true }),
   // Retrieval hosting cutover (2026-12-12): the model adapters and the profile that names them, the
@@ -4021,6 +4024,9 @@ export const AFFECTED_GROUPS = Object.freeze([
       'lib/world-promotion-current-source.test.ts', 'lib/world-rollback-source-access.test.ts', 'lib/self-service-trial-compile-capacity.test.ts',
       'lib/collection-download.test.ts', 'lib/workspace-failure-copy.test.ts', 'lib/plain-language.test.ts', 'lib/v36/world-gaps.test.ts', 'lib/api-error-codes.test.ts'],
       browserFiles: ['e2e/world-lifecycle.spec.ts'] }),
+  // W01 (PR #582): the /login?next= destination allow-list and its suite. Auth redirect behavior, so never nativeReuse.
+  affectedGroup('login-next', /^nextjs\/lib\/login-next(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/login-next.test.ts', 'lib/recipe-intent.test.ts'] }),
   // Home's two bands under the hero (the THE QUIET PROOF film slot and the four-step pipeline) and the /compare page (PR #315). Every
   // sibling these touch is already owned: home.tsx, nav, routes and route-templates by the V34 shell owners, next.config.mjs, llms.txt,
   // guide-content and marketing-analytics by theirs. This owner adds only the sixteen paths none of them matches, with the three new
