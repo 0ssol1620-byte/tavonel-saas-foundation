@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { COMPILE_MAX_DOCUMENTS } from "./compile-limits";
+import { COMPILE_MAX_DOCUMENTS, CORPUS_MAX_DOCUMENTS } from "./compile-limits";
 
 /*
   W35-03: the Workflow Control MCP, a SEPARATE resource (`/api/mcp-workflow`) from the read-only
@@ -324,7 +324,7 @@ const SAFE_MESSAGES: Record<string, string> = {
   CLASSIFY_COMPLETE: "The classification is complete. These are suggestions from rules that have not been measured for accuracy; nothing was applied.",
   ROOT_GRANT_REQUIRED: "No source root was allowed for this call. A person allows one in the TAVONEL workspace and gives you the root grant.",
   ROOT_GRANT_INVALID: "The root grant is not valid for this caller. Ask the person to allow the root again in the workspace.",
-  ROOT_TOO_LARGE: "More than 128 sources are ready under this root. Ask the person to allow a smaller root.",
+  ROOT_TOO_LARGE: `More than ${CORPUS_MAX_DOCUMENTS} sources are ready under this root. Ask the person to allow a smaller root.`,
   NO_READY_SOURCES: "No source under this root is ready to compile yet.",
   MANIFEST_NOT_FOUND: "No such manifest is visible to this caller.",
   MANIFEST_NOT_SEALED: "The scan of this manifest is not finished.",
