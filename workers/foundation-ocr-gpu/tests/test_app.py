@@ -76,6 +76,7 @@ def test_health_reports_ok_port_and_no_ssh(client: TestClient) -> None:
     assert body["port"] == 8001
     assert body["ssh"] is False
     assert "gpu" in body
+    assert body["gateContextContract"] == 2
     assert isinstance(body["cudaSessionsSelected"], bool)
     assert "22" not in response.text
 

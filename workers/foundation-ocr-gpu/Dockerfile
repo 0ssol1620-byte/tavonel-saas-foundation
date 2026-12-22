@@ -30,7 +30,7 @@ RUN python3 -m pip install --no-cache-dir --ignore-installed -r requirements.txt
 # Models are fetched and digest-checked at build time; workers never download model code.
 COPY materialize_models.py ./
 RUN python3 materialize_models.py && rm materialize_models.py
-COPY app.py jev_gate.py jev_pageflags.py jev_pageflags_shadow.py jev_decision_gateway.py jev_pageflags_gateway.py jev_postocr.py jev_postocr_shadow.py ./
+COPY app.py jev_gate.py jev_pageflags.py jev_pageflags_shadow.py jev_decision_gateway.py jev_pageflags_gateway.py jev_postocr.py jev_postocr_shadow.py jev_docstruct.py jev_docstruct_shadow.py jev_pagedup.py jev_pagedup_shadow.py ./
 RUN chown -R ocr:ocr /app /home/ocr
 USER ocr
 
