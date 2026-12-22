@@ -8,14 +8,14 @@
     the base64 payload decodes to exactly 32 bytes (a raw Ed25519 key).
   - server.json (repo root) parses and carries the 2025-12-11 schema
     fields this draft promises: $schema, name com.tavonel/tavonel,
-    title Tavonel, version 0.1.3 (its npm package is also 0.1.3), a non-empty description of at most
+    title Tavonel, version 0.1.4 (its npm package is also 0.1.4), a non-empty description of at most
     100 characters, websiteUrl, and the repository URL.
 
   It also checks the shape of `remotes` and `packages` against what the
   2025-12-11 schema defines: a remote is { type: "streamable-http", url }
   with an http(s) URL, a package names its registry, identifier, version and
   transport. Neither needs a network call: the npm package (tavonel-mcp
-  0.1.3; 0.1.0 published 2026-12-10) and the /api/mcp route it points at are facts this
+  0.1.4; 0.1.0 published 2026-12-10) and the /api/mcp route it points at are facts this
   repository can only assert, so the script notes them and does not claim
   to have verified them. The registry's own copy changes only at the next
   `mcp-publisher publish`.
@@ -62,7 +62,7 @@ check(
 );
 check(server.name === "com.tavonel/tavonel", 'server.json name is "com.tavonel/tavonel"');
 check(server.title === "Tavonel", 'server.json title is "Tavonel"');
-check(server.version === "0.1.3", 'server.json version is "0.1.3"');
+check(server.version === "0.1.4", 'server.json version is "0.1.4"');
 check(
   typeof server.description === "string" &&
     server.description.trim().length > 0 &&

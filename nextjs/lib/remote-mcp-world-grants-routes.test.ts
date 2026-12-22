@@ -59,7 +59,9 @@ vi.mock("../app/api/v1/collections/route", () => ({
 }));
 // WO-E2E-10: the source list route, as the workspace holds it: four sources, one of them in no World, and a `partial` that names two. It answers only
 // inside the grant's source-list read (the one place developer-auth lets a World-limited key past documents:read), as the real route would.
-const SOURCE_ROWS = ["d1", "d2", "d3", "d4"].map((n) => ({ documentId: `0000000${n.slice(1)}-0000-4000-8000-00000000000${n.slice(1)}`, versionKey: `v-${n}`, processingState: "ready" }));
+// The route also names its storage keys; O-13: none of them, and no `workspaceId`, may reach the AI host.
+const STORAGE_KEYS = ["sanitizedKey", "ocrJsonKey", "cdrReceiptKey", "ocrReviewKey"];
+const SOURCE_ROWS = ["d1", "d2", "d3", "d4"].map((n) => ({ documentId: `0000000${n.slice(1)}-0000-4000-8000-00000000000${n.slice(1)}`, versionKey: `v-${n}`, processingState: "ready", ...Object.fromEntries(STORAGE_KEYS.map((key) => [key, `immutable/${MINE}/${MINE}/${n}/${key}`])) }));
 vi.mock("../app/api/v1/documents/route", () => ({
   GET: async (request: Request) => {
     const { insideWorldSourceListing } = await import("./remote-mcp-dispatch");
@@ -536,6 +538,23 @@ describe("list_sources for a token limited to Worlds (the source list the grant'
     // World A holds source 1, World B source 2 and 3 (one carrier each), World C none; source 4 is in no World.
     const held: Record<string, string[][] | null> = { [A]: [[D1]], [B]: [[D2], [D3]], [C]: null };
     mocks.groups.mockImplementation(async (_workspace: string, worldId: string) => held[worldId] ?? null);
+  });
+
+  it("sends no storage key and no workspaceId, to a World-limited token or an unrestricted one (O-13)", async () => {
+    const check = async (ids: string[]) => {
+      const response = await send("tools/call", { name: "list_sources", arguments: {} });
+      const raw = await response.text();
+      // The whole reply: the text block and structuredContent alike.
+      for (const hidden of [...STORAGE_KEYS, "workspaceId", "immutable/", MINE]) expect(raw).not.toContain(hidden);
+      const { result } = JSON.parse(raw) as { result: { content: Array<{ text: string }> } };
+      const rows = (JSON.parse(result.content[0]!.text) as { documents: unknown[] }).documents;
+      expect(rows).toEqual(ids.map((documentId) => ({ documentId, versionKey: SOURCE_ROWS.find((row) => row.documentId === documentId)!.versionKey, processingState: "ready" })));
+    };
+    active([A]);
+    await check([D1]);
+    mocks.authenticate.mockResolvedValue(key(ALL, false));
+    mocks.readGrant.mockResolvedValue({ ok: true, state: "none" });
+    await check([D1, D2, D3, D4]);
   });
 
   it("answers from the granted Worlds' sources only, through a key that does not hold documents:read", async () => {

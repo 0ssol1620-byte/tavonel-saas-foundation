@@ -6,9 +6,11 @@ import V34Page from "@/components/v34/shell/v34-page";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { createWorldAction } from "@/components/v34/ui/create-world";
 import { FinalCta } from "@/components/v34/ui/final-cta";
+import { Figure } from "@/components/v34/ui/figure";
 import { Hero } from "@/components/v34/ui/hero";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
 import { Section } from "@/components/v34/ui/section";
+import { ContextArt, LifecycleArt } from "./platform-diagrams-art";
 import { ATTACHED, CHANGE, CHECKS, FINAL, FORMATS, HERO, LIFECYCLE, YOUR_AI } from "./platform-content";
 import s from "./platform.module.css";
 
@@ -36,6 +38,9 @@ export function PlatformBody() {
       />
 
       <Section surface="deep" eyebrow={LIFECYCLE.eyebrow} title={LIFECYCLE.title} lead={LIFECYCLE.lead}>
+        <div className={s.figure}>
+          <Figure framed={false} art={<LifecycleArt />} caption={LIFECYCLE.figure} />
+        </div>
         <ol className={s.steps}>
           {LIFECYCLE.steps.map((step, index) => (
             <li key={step.title} className={s.step}>
@@ -63,6 +68,9 @@ export function PlatformBody() {
       </Section>
 
       <Section surface="deep" title={YOUR_AI.title}>
+        <div className={s.figure}>
+          <Figure framed={false} art={<ContextArt />} caption={YOUR_AI.figure} />
+        </div>
         <ul className={s.pair}>
           {YOUR_AI.items.map((item) => (
             <li key={item.title} className={s.pairItem}>

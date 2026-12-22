@@ -607,3 +607,22 @@ describe("createSupabaseJevGateStore.readChunkRows (paging)", () => {
     expect(runaway.rows).toBeNull();
   });
 });
+
+describe("J03 flag on the dispatch endpoint", () => {
+  const contextOf = async (env: Record<string, string>) => {
+    const { store } = fakeStore(ON, FACTS);
+    const response = await handleJevGateDispatch(signedRequest(PREPARE_BODY), { env, store, now: () => NOW });
+    const body = await response.json() as { headers: Record<string, string>; reservedMicro: number };
+    const context = JSON.parse(Buffer.from(body.headers["x-tavonel-ocr-gate-context"], "base64url").toString("utf8")) as Record<string, unknown>;
+    return { context, reservedMicro: body.reservedMicro };
+  };
+
+  it("emits no new key and reserves as before unless the env var is exactly true", async () => {
+    const base = await contextOf(ENV);
+    expect(Object.keys(base.context)).toEqual(["mode", "profile", "maxPages", "capReservationId", "expiresAt"]);
+    expect(await contextOf({ ...ENV, TAVONEL_JEV_POSTOCR_CONTEXT_ENABLED: "1" })).toEqual(base);
+    const on = await contextOf({ ...ENV, TAVONEL_JEV_POSTOCR_CONTEXT_ENABLED: "true" });
+    expect(on.context).toMatchObject({ private: false, sensitive: false, postocrMaxCalls: 68 });
+    expect(on.reservedMicro - base.reservedMicro).toBe(162_218);
+  });
+});

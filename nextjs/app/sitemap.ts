@@ -69,19 +69,11 @@ const ROUTES = [...new Set([...RETAINED_ROUTES, ...V34_LIVE_PATHS.map((path) => 
 const DOCS_ROUTES = DOCS_SECTIONS.map((section) => `/docs/${section.slug}`);
 
 /*
-  T1-013. The Atom feed is a URL this site publishes and advertises nowhere a crawler reads.
-
-  `/changelog` links it with `<link rel="alternate">`, which is how a browser finds it and not how
-  an indexer does. It is the one "what changed" signal the site emits, and it is the file an
-  integrator subscribes to rather than re-reads, so it belongs on the map. It is a route handler
-  rather than a page, which is why `lib/seo-surface.test.ts` had to learn that an advertised URL
-  may resolve to a `route.ts` -- and why it still refuses one that resolves to nothing at all.
-
-  `/research/notes` gets no feed here. The audit suggested one; writing a second feed generator is
-  a devx-lane change to a page this lane does not own, and it is in the lane report as a request
-  rather than invented here.
+  The Atom feed (`/changelog/feed.xml`) is deliberately NOT here. A sitemap lists indexable HTML
+  pages; an XML feed is a different resource type, and a technical audit flagged it as a non-page
+  entry. It stays discoverable the way feeds are: `/changelog` links it with
+  `<link rel="alternate" type="application/atom+xml">`, and `public/llms.txt` names it.
 */
-const FEED_ROUTES = ["/changelog/feed.xml"];
 
 /*
   Conversion pass 2026-11-09 (funnel audit SEO item): /reproducibility is indexable now and /explore links
@@ -122,7 +114,6 @@ const ROUTE_SOURCE = (path: string): string => {
   // The five solution URLs are one `[slug]` route with the records inside it, so the file that
   // changes when a solution's copy changes is that one.
   if (path.startsWith("/solutions/")) return "app/solutions/[slug]/page.tsx";
-  if (path === "/changelog/feed.xml") return "app/changelog/feed.xml/route.ts";
   return `app${path}/page.tsx`;
 };
 
@@ -214,7 +205,7 @@ function routeDate(path: string): Date | undefined {
 }
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const paths = [...ROUTES, ...PROOF_ROUTES, ...DOCS_ROUTES, ...FEED_ROUTES];
+  const paths = [...ROUTES, ...PROOF_ROUTES, ...DOCS_ROUTES];
   const dates = paths.map((path) => routeDate(path));
   // A newly added or untracked route has no Git date yet. Publishing dates for only the older
   // subset makes the sitemap look authoritative while silently omitting the newest pages, so the

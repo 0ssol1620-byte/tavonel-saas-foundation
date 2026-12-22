@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import v34 from "@/components/v34/tokens.module.css";
 import { Hero } from "@/components/v34/ui/hero";
 import PricingPlanOverview, { pricingPlanDestinationClass, pricingPlanId } from "./pricing-plan-overview";
+import PricingPlanCompare, { planUpgradeDelta, type PlanCompareRow } from "./pricing-plan-compare";
 import tableStyles from "@/components/docs/docs-table.module.css";
 import { useCheckout, type CheckoutHandlers, type NoticeLink, type NoticeTone } from "@/lib/use-checkout";
 import { loginUrlForOffer, readOfferParam } from "@/lib/checkout-intent";
@@ -309,6 +310,11 @@ const rate = (usd: number) => new Intl.NumberFormat("en-US", {
 const COMPLEX_PAGE_MAX_STANDARD_PAGES = MAX_UNITS_PER_PAGE / STANDARD_UNITS_PER_PAGE;
 /** Said wherever volume past a plan would otherwise carry a price. */
 const ADDITIONAL_VOLUME = "Arranged with us";
+/** The price-and-KQU comparison rows, read off the catalog: Free, then each current plan. Free has no monthly KQU allowance. */
+const compareRowsFor = (freeLabel: string): PlanCompareRow[] => [
+  { name: freeLabel, priceUsd: PRICE_BOOK_EXTRA.free.priceUsd, kqu: null },
+  ...CURRENT_CODES.map((code) => ({ name: BILLING_OFFERS[code].label, priceUsd: BILLING_OFFERS[code].priceUsd, kqu: BILLING_OFFERS[code].included.kqu })),
+];
 const REFUND_MAX_CONSUMED_PERCENT = Math.round(REFUND_MAX_CONSUMED_FRACTION * 100);
 
 /*
@@ -680,7 +686,7 @@ const PURCHASE_FAQ: Array<[string, string, Route, string, string]> = [
 /** Keep the visible FAQ and its JSON-LD aligned with the same self-service gate as the cards. */
 const SELF_SERVICE_FAQ_ANSWERS: Record<string, string> = {
   "What is ready to use?": "A finished public World is open today. Once your workspace is open, you can evaluate your own files with source-linked Evidence, grounded Ask and signed export. Signing in creates the workspace, and it shows whether it is open. The plan comparison above shows which capabilities each plan includes.",
-  "How much setup is required?": `Sign in to create your workspace. Once it is open, a free ${TRIAL_ALLOWANCE.days}-day Evaluation covers up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages. No card is needed, and nothing is charged until you choose a plan.`,
+  "How much setup is required?": `Sign in to create your workspace. Once it is open, a free ${TRIAL_ALLOWANCE.days}-day Evaluation covers up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages. No card is needed, and nothing is charged until you choose a plan. API keys and MCP connections are part of a paid plan.`,
   "Can I export?": "Yes. The public sample World is digest-bound. Once your workspace is open, a signed workspace export is included with a World compiled during your free Evaluation.",
 };
 
@@ -782,6 +788,8 @@ export default function PricingPageClient({
   const selfService = selfServiceFlag && ownFilesOpen;
   const faqRows = purchaseFaqRows(selfService);
   const PLANS = plansFor(availability, selfService);
+  const compareRows = compareRowsFor(PLANS[0].name);
+  const developerStep = planUpgradeDelta(compareRows.find((row) => row.name === PERSONAL.label)!, compareRows.find((row) => row.name === DEVELOPER.label)!);
   /*
     G2-032. The prices and the questions on this page, in the markup a search or answer engine reads.
 
@@ -1144,6 +1152,9 @@ export default function PricingPageClient({
                       {plan.price.endsWith(" USD") ? <>{" "}<small className="price-currency">USD</small></> : null}
                     </span>
                     <p className="fine price-period">{plan.kind === "evaluation" && !selfService ? "to explore the public World" : plan.unit}</p>
+                    {plan.code === "developer" && developerStep ? (
+                      <p className="plan-step">+${developerStep.extraUsd}/mo over {PERSONAL.label} = +{grouped(developerStep.extraKqu)} KQU</p>
+                    ) : null}
                   </div>
                   {/*
                     SD-01 (G1-001 on this page). The Evaluation card promised "your own files"
@@ -1244,6 +1255,7 @@ export default function PricingPageClient({
                 </article>
               ))}
             </div>
+            <PricingPlanCompare rows={compareRows} fromName={PERSONAL.label} toName={DEVELOPER.label} />
             {/*
               G2-009 (SD-08). The currency and tax sentence, once, where the four prices are.
 

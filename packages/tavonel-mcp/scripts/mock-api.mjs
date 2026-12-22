@@ -23,7 +23,7 @@ const lenses = {
 };
 
 function route(method, path) {
-  if (method === 'GET' && path === '/api/v1/documents') return { documents: [{ id: 'source-e2e' }] };
+  if (method === 'GET' && path === '/api/v1/documents') return { documents: [{ documentId: 'source-e2e' }] };
   if (method === 'GET' && path === '/api/v1/collections') {
     return { code: 'COLLECTIONS_LISTED', collections: [{ collectionId: COLLECTION_ID }] };
   }

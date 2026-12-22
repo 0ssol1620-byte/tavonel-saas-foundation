@@ -183,6 +183,46 @@ describe("assertSotaWiringConfig fails closed", () => {
   });
 });
 
+describe("bm25List figure-label shaping", () => {
+  const prose = (id: string, text: string) => ({ id, text });
+  const sheet = { id: "sheet", text: "FIG. 1 10 12 14 16 18 20 22 24 26 28 30 32" };
+  const body = [
+    prose("body1", "The brake pedal acts on the master cylinder through a rod in the brake system of the vehicle"),
+    prose("body2", "The brake pedal is depressed by the driver and the master cylinder pressure rises"),
+    prose("body3", "The wheels are fitted with brake units described in the specification"),
+  ];
+  const tokens = ["brake", "pedal", "master", "cylinder"];
+  const figureQuestion = "In FIG. 1, what numerals label the brake pedal and master cylinder?";
+
+  it("without figureQuestion the scoring is exactly the legacy scoring (a numeral-only sheet matches nothing)", () => {
+    const units = [sheet, ...body];
+    expect(bm25List(tokens, units, false, undefined, undefined)).toEqual(bm25List(tokens, units));
+    expect(bm25List(tokens, units).find((entry) => entry.id === "sheet")).toBeUndefined();
+  });
+
+  it("a figure label in the question makes the numeral-dense drawing sheet that carries it retrievable, ranked first", () => {
+    const list = bm25List(tokens, [sheet, ...body], false, undefined, figureQuestion);
+    expect(list[0]).toEqual({ id: "sheet", rank: 1 });
+    expect(list.map((entry) => entry.id)).toEqual(expect.arrayContaining(["body1", "body2"]));
+  });
+
+  it("does not promote a sheet that carries a different figure, nor a prose unit that merely cites the figure", () => {
+    const otherSheet = { id: "other", text: "FIG. 2 10 12 14 16 18 20 22 24 26 28 30 32" };
+    const citing = prose("citing", "As shown in FIG. 1 the brake pedal and the master cylinder are joined");
+    const units = [otherSheet, citing, ...body];
+    const list = bm25List(tokens, units, false, undefined, figureQuestion);
+    expect(list.find((entry) => entry.id === "other")).toBeUndefined();
+    // The citing prose unit gets no sheet bonus: relative to the other prose units it keeps the order it had without figure terms.
+    const proseOrder = (ranked: Array<{ id: string }>) => ranked.map((entry) => entry.id).filter((id) => id !== "other");
+    expect(proseOrder(list)).toEqual(proseOrder(bm25List(tokens, units)));
+  });
+
+  it("a question without a figure label is unaffected by figureQuestion", () => {
+    const units = [sheet, ...body];
+    expect(bm25List(["brake", "pedal"], units, false, undefined, "What does the brake pedal act on?")).toEqual(bm25List(["brake", "pedal"], units));
+  });
+});
+
 describe("bm25List", () => {
   const units = [
     { id: "a", text: "alpha beta gamma delta epsilon zeta eta theta" },

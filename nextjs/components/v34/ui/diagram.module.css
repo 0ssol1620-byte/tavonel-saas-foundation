@@ -1,0 +1,123 @@
+/*
+  Route diagrams, drawn on the deep ground. Tokens only: the mint is --v34-lime, the ground is the
+  site's own deep ground, the ink steps are the --v34-d-ink set. No animation: nothing here moves.
+  Only the stroke weight and the mint mark what matters; there is no accent bar on any edge.
+*/
+
+.ground {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--v34-d-hair-16);
+  border-radius: var(--v34-radius-art);
+  background: var(--v34-d-ground);
+  color: var(--v34-d-ink);
+  font-family: var(--v34-font);
+}
+
+/* The tall drawing replaces the wide one on a phone and a narrow tablet. */
+.narrow {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: block;
+  }
+}
+
+.node {
+  fill: var(--v34-d-panel);
+  stroke: var(--v34-d-ink-3);
+  stroke-width: 1.25;
+}
+
+.key {
+  fill: var(--v34-d-panel);
+  stroke: var(--v34-lime);
+  stroke-width: 2;
+}
+
+.mark {
+  fill: var(--v34-lime);
+  fill-opacity: 0.16;
+  stroke: var(--v34-lime);
+  stroke-width: 2;
+}
+
+.ghost {
+  fill: none;
+  stroke: var(--v34-d-ink-3);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.rule {
+  fill: none;
+  stroke: var(--v34-d-ink-3);
+  stroke-width: 1.25;
+}
+
+.arrow {
+  fill: none;
+  stroke: var(--v34-lime);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dot {
+  fill: var(--v34-lime);
+}
+
+.title {
+  fill: var(--v34-d-ink);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.term {
+  fill: var(--v34-d-ink);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.sub {
+  fill: var(--v34-d-ink-3);
+  font-size: 18px;
+}
+
+.tag {
+  fill: var(--v34-lime);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+@media (forced-colors: active) {
+  .ground {
+    border-color: CanvasText;
+  }
+
+  .node,
+  .key,
+  .mark,
+  .rule,
+  .ghost,
+  .arrow {
+    stroke: CanvasText;
+  }
+
+  .title,
+  .term,
+  .sub,
+  .tag,
+  .dot {
+    fill: CanvasText;
+  }
+}

@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("TAVONEL_OCR_HMAC", "fixture-ocr-hmac-secret-that-is-long-enough-123")
 
+import app as app_module  # noqa: E402
 import jev_gate  # noqa: E402
 from app import PageGeometryRefusal, app, gate_context_signature, ocr_request_signature  # noqa: E402
 from test_app import SCAN, pages_pdf, ready_fake_ocr  # noqa: E402
@@ -1100,3 +1101,34 @@ def test_a_400_on_a_single_page_is_not_retried() -> None:
     receipts = jev_gate.evaluate_shadow(distinct_pages(1), CONTEXT, config=CONFIG, post=post)
     assert [call["pages"] for call in calls] == [1]
     assert receipts[0]["reasonCodes"] == ["W36_GATE_HTTP_400"]
+
+
+@pytest.mark.parametrize("extra,refusal", [
+    ({}, None),
+    ({"private": False, "sensitive": False, "postocrMaxCalls": 2}, None),
+    ({"private": "false"}, "GATE_CONTEXT_INVALID"),
+    ({"sensitive": None}, "GATE_CONTEXT_INVALID"),
+    ({"postocrMaxCalls": -1}, "GATE_CONTEXT_INVALID"),
+    ({"postocrMaxCalls": True}, "GATE_CONTEXT_INVALID"),
+])
+def test_optional_postocr_context_facts_are_typed(extra, refusal):
+    context = {**CONTEXT, "expiresAt": int(time.time()) + 600, **extra}
+    encoded = base64.urlsafe_b64encode(json.dumps(context).encode()).decode().rstrip("=")
+    signature = gate_context_signature(FIXTURE_SECRET, "t", "r", "0" * 64, encoded)
+    parsed, code = app_module.parse_gate_context(encoded, signature, "t", "r", "0" * 64)
+    assert code == refusal and (parsed is None) == (refusal is not None)
+
+
+@pytest.mark.parametrize("context,expected", [
+    ({}, {"private": None, "sensitive": None}),
+    ({"private": False, "sensitive": True}, {"private": False, "sensitive": True}),
+])
+def test_app_passes_signed_privacy_facts_to_postocr_only(monkeypatch, context, expected):
+    seen = {}
+    monkeypatch.setattr(jev_gate, "evaluate_shadow", lambda pages, ctx: [])
+    monkeypatch.setattr(app_module.jev_pageflags_shadow, "schedule",
+                        lambda pages, *a, **k: seen.update(pageflags=pages))
+    monkeypatch.setattr(app_module.jev_postocr_shadow, "schedule", lambda pages, *a, **k: seen.update(j03=pages))
+    app_module.gate_shadow_receipts(tiny_text_pdf(), [], [0], {**CONTEXT, **context}, None)
+    assert {key: seen["j03"][0][key] for key in expected} == expected
+    assert "private" not in seen["pageflags"][0]

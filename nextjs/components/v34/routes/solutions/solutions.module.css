@@ -8,7 +8,7 @@
 /* ---- card grids -------------------------------------------------------------------------- */
 
 .pairs,
-.triples {
+.lanes {
   display: grid;
   gap: 16px;
   margin: 0;
@@ -20,8 +20,8 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.triples {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.lanes {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .item {
@@ -82,10 +82,12 @@
   text-decoration: none;
 }
 
+/* z-index: the lane's nodes are positioned (for their connectors) and must stay under the cover. */
 .link::after {
   content: "";
   position: absolute;
   inset: 0;
+  z-index: 1;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -120,19 +122,85 @@
   line-height: 1.4;
 }
 
-.task {
-  display: grid;
-  gap: 8px;
-  margin: 6px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--v34-fg-rule);
+/* ---- workflow lanes ---------------------------------------------------------------------- */
+
+/* Name on the left, its three nodes on the right. */
+.lane {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  column-gap: 32px;
 }
 
-.taskRow {
+.lane > * {
+  grid-column: 1;
+}
+
+.lane > .task {
+  grid-column: 2;
+  grid-row: 1 / -1;
+}
+
+.task {
   display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr);
-  gap: 4px 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+  margin: 0;
+}
+
+/* A node is a square box with a 1px line; the connector before it is drawn with borders only. */
+.node {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 6px;
   min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--v34-d-hair-16);
+}
+
+.node:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: 28px;
+  border-top: 1px solid var(--v34-d-ink-3);
+}
+
+.node:not(:first-child)::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 2px 0 0;
+  border-top: 1px solid var(--v34-d-ink-3);
+  border-right: 1px solid var(--v34-d-ink-3);
+  transform: rotate(45deg);
+}
+
+/* Mint means one thing: a person's approval, and the active state after it. The words carry it too. */
+.gate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--v34-d-signal);
+  font-weight: 650;
+}
+
+.gate::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--v34-d-signal);
+  transform: rotate(45deg);
+}
+
+.activeNode {
+  border-color: var(--v34-d-signal);
 }
 
 .taskTerm {
@@ -141,7 +209,7 @@
   font-size: var(--v34-eyebrow);
   font-weight: 650;
   letter-spacing: 0.08em;
-  line-height: 1.6;
+  line-height: 1.4;
   text-transform: uppercase;
 }
 
@@ -155,15 +223,46 @@
 
 /* ---- narrow ------------------------------------------------------------------------------ */
 
-@media (max-width: 1000px) {
-  .triples {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 900px) {
+  .lane {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .lane > .task {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: 8px;
+  }
+
+  .task {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+
+  .node:not(:first-child)::before {
+    top: auto;
+    right: auto;
+    bottom: 100%;
+    left: 24px;
+    width: 0;
+    height: 22px;
+    border-top: 0;
+    border-left: 1px solid var(--v34-d-ink-3);
+  }
+
+  .node:not(:first-child)::after {
+    top: auto;
+    right: auto;
+    bottom: 100%;
+    left: 24px;
+    margin: 0 0 2px -3px;
+    transform: rotate(135deg);
   }
 }
 
 @media (max-width: 700px) {
-  .pairs,
-  .triples {
+  .pairs {
     grid-template-columns: minmax(0, 1fr);
   }
 

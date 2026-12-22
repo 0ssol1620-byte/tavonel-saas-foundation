@@ -13,6 +13,7 @@ import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
 import {
   FILM_COPY, QUIET_PROOF, quietProofDuration, quietProofFile, quietProofHas, quietProofState,
 } from "@/lib/v34/film-quiet-proof";
+import { PROOF_LOCATOR_SNIPPET } from "@/lib/v34/proof-locator-snippet";
 import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
 import { PIPELINE_CTA, PIPELINE_SECTION, PIPELINE_STEPS } from "@/lib/v34/pipeline";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
@@ -104,12 +105,16 @@ function EvidenceBridge() {
             </a>
           </div>
           <div className={s.locator} data-locator="">
-            <div className={s.locatorPage} role="img" aria-label={PROOF_TRACE.locatorFigureLabel}>
-              <span className={s.locatorLine} />
-              <span className={s.locatorLine} />
-              <span className={s.locatorLine} />
-              <span className={s.locatorLine} />
-              <span className={s.locatorBox} />
+            <div className={s.locatorPage}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a fixed static crop; its box is sized by .locatorPage */}
+              <img
+                className={s.locatorImg}
+                src={PROOF_LOCATOR_SNIPPET.src}
+                alt={PROOF_LOCATOR_SNIPPET.alt}
+                loading="lazy"
+                decoding="async"
+              />
+              <span className={s.locatorBox} aria-hidden="true" />
             </div>
             <div className={s.locatorText}>
               <p className={s.windowKicker}>{PROOF_TRACE.locatorLabel}</p>

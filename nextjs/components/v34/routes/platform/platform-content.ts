@@ -58,6 +58,7 @@ export const LIFECYCLE = {
   eyebrow: "Lifecycle",
   title: "One lifecycle, end to end.",
   lead: "A source file becomes a versioned World, and everything downstream reads that World.",
+  figure: "The lifecycle in order, grouped by phase.",
   steps: [
     {
       phase: "Capture",
@@ -105,6 +106,7 @@ export const ATTACHED = {
 
 export const YOUR_AI = {
   title: "Your AI reads the World instead of a prompt full of files.",
+  figure: "Every file pasted into a prompt, against only the regions that match the question.",
   items: [
     {
       title: "Retrieve what matches",

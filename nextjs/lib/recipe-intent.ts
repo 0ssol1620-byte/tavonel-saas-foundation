@@ -35,7 +35,8 @@
  */
 
 import type { BillingOfferCode } from "@/lib/billing-catalog";
-import { COOKBOOK_SLUGS, RECIPE_VERSION as COOKBOOK_RECIPE_VERSION } from "@/lib/cookbook-slugs";
+import { safeWorkspaceNext } from "@/lib/login-next";
+import { COOKBOOK_SLUGS,RECIPE_VERSION as COOKBOOK_RECIPE_VERSION } from "@/lib/cookbook-slugs";
 
 /** The six cookbook slugs, read from the module that owns them rather than typed again here. */
 export const RECIPE_IDS = COOKBOOK_SLUGS;
@@ -147,14 +148,18 @@ export function resumeDestination({
   checkout,
   ownerBillingExempt = false,
   recipe,
+  workspace = null,
 }: {
   checkout: BillingOfferCode | null;
   ownerBillingExempt?: boolean;
   recipe: RecipeIntent | null;
+  /** W01: the workspace page the visitor first asked for. Re-validated here, never trusted. */
+  workspace?: string | null;
 }): string {
   if (checkout && !ownerBillingExempt) return `/pricing?checkout=${encodeURIComponent(checkout)}`;
   const safe = parseRecipeIntent(recipe);
-  return safe ? loginUrlForRecipe(safe.recipeId, safe.returnTo) : "/workspace";
+  if (safe) return loginUrlForRecipe(safe.recipeId, safe.returnTo);
+  return safeWorkspaceNext(workspace) ?? "/workspace";
 }
 
 /** Reads an intent out of a query string, returning null for anything off the lists. */

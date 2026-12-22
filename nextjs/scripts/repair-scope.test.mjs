@@ -4013,7 +4013,7 @@ test('affected Explore admission: planBrowserRuns maps the Explore spec only to 
 });
 test('affected Explore admission: unknown siblings, bad spellings, bad modes and unknown rename endpoints refuse', () => {
   for (const path of ['nextjs/components/explore/ask-overlay.test.tsx','nextjs/components/explore/other.tsx','nextjs/components/explore/evidence-workbench.module.css','nextjs/components/explore/index.ts',
-    'nextjs/components/explore/evidence-workbench.test.ts','nextjs/components/Explore/ask-overlay.tsx','nextjs/lib/explore-sample.ts.bak','nextjs/lib/explore-samples.ts','nextjs/lib/explore-sample.tsx','nextjs/lib/explore-entry-proof.ts',
+    'nextjs/components/explore/evidence-workbench.test.ts','nextjs/components/Explore/ask-overlay.tsx','nextjs/lib/explore-sample.ts.bak','nextjs/lib/explore-samples.ts','nextjs/lib/explore-sample.tsx',
     'nextjs/lib/explore-story.spec.ts','nextjs/lib/explore.ts','nextjs/e2e/explore-extra.spec.ts','nextjs/e2e/explore.spec.tsx','nextjs/app/explore/page.tsx','lib/explore-sample.ts','nextjs/nextjs/lib/explore-story.ts']) {
     if (assertUxProgramEndpoint(path)) continue;
     const map=affectedMap([affectedRecord('M',[path])]);
@@ -4108,6 +4108,16 @@ test('affected brand-mark admission: the 1024 directory logo raster selects bran
   }
 });
 
+test('affected billing-hub admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/components/v34/routes/billing/billing.module.css', 'nextjs/components/v34/routes/billing/billing.tsx', 'nextjs/lib/v34/billing-hub.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['billing-hub'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['billing-hub'], ['lib/v34/billing-hub.test.ts'], []], path);
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
+  }
+});
+
 test('affected retrieval-hosting admission: the hosted adapters, the trust label and the registry select one owner', () => {
   const unitFiles = ['lib/document-content-trust.test.ts', 'lib/embedder-adapter-cloudflare.test.ts',
     'lib/reranker-adapter-cloudflare.test.ts', 'lib/retrieval-registry-cutover.test.ts',
@@ -4131,6 +4141,16 @@ test('affected retrieval-hosting admission: the hosted adapters, the trust label
     const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
     assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
       [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
+test('affected api-reference-payload admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/lib/api-reference-payload.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['api-reference-payload'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['api-reference-payload'], ['lib/api-reference-payload.test.ts'], []], path);
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
   }
 });
 
@@ -8541,6 +8561,16 @@ test('affected p4 follow-ups owner: four exact paths select four direct suites a
   assert.ok(productQa.indexOf('rsc-leak-probe.mjs') > productQa.indexOf('pnpm exec playwright test'));
 });
 
+test('affected route-diagrams admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/components/v34/routes/compiler/compiler-diagrams-art.tsx', 'nextjs/components/v34/routes/platform/platform-diagrams-art.tsx', 'nextjs/components/v34/ui/diagram.module.css', 'nextjs/components/v34/ui/diagram.tsx', 'nextjs/lib/v34/route-diagrams.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['route-diagrams'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['route-diagrams'], ['lib/v34/proof-surface-crawl.test.ts', 'lib/v34/route-diagrams.test.ts', 'lib/v34/routes-compiler.test.ts', 'lib/v34/routes-platform.test.ts'], []], path);
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
+  }
+});
+
 // Phase 4 follow-ups (g), N-3: the docs owner's browser suite carries R1 for the docs routes. The owner cannot select
 // e2e/site-alignment.spec.ts itself: its paths sit in the 5dd95ed8 affected-integration fixtures, where that spec did not
 // exist, and carrying it there would admit public-marketing-surface and fifteen more checks into a docs-only replay.
@@ -9294,8 +9324,8 @@ const V34_OWNER_PINS = Object.freeze([
   ['knowledge-steward-patch', 5, 'a443daa6a639c031', 5, '861d433bcec282a1', [], {}],
   ['global-collection-compile', 3, '665c195e8d63757a', 2, '0a2d088b46946481', [], {}],
   ['router-shadow', 16, 'bac5896b55ca70a1', 6, '2ab03a27475ed998', [], {}],
-  // jev-gate-control-plane (A1 prep + K2): the control plane, the single-dispatch handler, its internal route and their two suites (5 paths, 2 suites).
-  ['jev-gate-control-plane', 5, '3f579701b213a527', 2, 'c6e3af13a49b2ca4', [], {}],
+  // jev-gate-control-plane (A1 prep + K2): the control plane, the single-dispatch handler, its internal route and their two suites (5 paths, 2 suites), plus the two gateway suites (7 paths, 4 suites).
+  ['jev-gate-control-plane', 7, 'c93cff80539cec90', 4, '21f6d9b23302cd97', [], {}],
   ['workspace-payer-entitlement', 1, 'fa1ec06bdaef5790', 1, 'fa1ec06bdaef5790', [], {}],
   ['agent-u37-matrix', 3, '1f8805f3cee8877d', 2, 'f01b1f3aeedd2c5f', [], {}],
   // WO-WS-5: the workspace's World picture (adapter, component, sheet and the one suite that reads them).
@@ -9316,6 +9346,24 @@ const v34AllPaths = () => [...Object.values(V34_PROGRAM_AFFECTED_OWNERS).flatMap
 const v34Executed = map => map.unitFiles.length + map.browserFiles.length + map.databaseTests.length;
 const DB_HARNESS_SUITES = ['scripts/db/agent-grant-race.test.mjs', 'scripts/db/connector-acl-race.test.mjs', 'scripts/db/database-restore-drill.test.mjs', 'scripts/db/job-lease-race.test.mjs',
   'scripts/db/local-cluster.test.mjs', 'scripts/db/member-scope-race.test.mjs', 'scripts/db/migration-redefinition-guard.test.mjs', 'scripts/db/plan-allowance-race.test.mjs', 'scripts/db/run-sql-tests.test.mjs', 'scripts/db/world-transition-race.test.mjs'];
+test('affected marketing-caching-note admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/docs/marketing-page-caching.md']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['marketing-caching-note'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['marketing-caching-note'], ['lib/seo-surface.test.ts'], []], path);
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
+  }
+});
+
+test('affected marketing-edge-cache admission: the guard selects itself and near neighbours stay unmapped', () => {
+  const path = 'nextjs/lib/marketing-edge-cache.test.ts';
+  const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+    [[], [], ['marketing-edge-cache'], ['lib/marketing-edge-cache.test.ts'], []]);
+  assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), []);
+});
+
 test('affected v34 program owners: every owner keeps its exact paths, at least one executed suite and its external claims', () => {
   assert.deepEqual(Object.keys(V34_PROGRAM_AFFECTED_OWNERS), V34_OWNER_PINS.map(([group]) => group));
   for (const [group, pathCount, pathDigest, unitCount, unitDigest, browsers, external] of V34_OWNER_PINS) {
@@ -9638,6 +9686,16 @@ test('affected v34 harness owners: the database and V34 harness paths each selec
   // The local cluster and the pgTAP subset are not exercised by the affected SQL lane, so database-contract does not take them.
   assert.equal(AFFECTED_GROUPS.find(o => o.group === 'database-contract').match.test('nextjs/scripts/db/pgtap-subset.sql'), false);
 });
+test('affected login-next admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/lib/login-next.ts', 'nextjs/lib/login-next.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['login-next'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['login-next'], ['lib/login-next.test.ts', 'lib/recipe-intent.test.ts'], []], path);
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
+  }
+});
+
 // WO-TRAIN-2: channel-install.test.mjs groups its cases in describe blocks, so its TAP plan counts top-level entries (6) while
 // "# tests" counts every case (31). The Node runner accepts such a report only when every top-level entry is ok and their count is
 // the plan; a flat report (suites 0) keeps the old rule, plan equal to tests.
@@ -10863,4 +10921,19 @@ test('browser shards: the gate requires all four manifests, records them additiv
   const { browserShards, ...rest } = passed.receipt.executedChecks;
   const bare = buildRepairReceipt(plan, { headSha: plan.headSha, executedChecks: rest });
   assert.deepEqual({ ...passed.receipt, executedChecks: rest }, { ...bare, executedChecks: rest });
+});
+import { ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS, ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected ask-claim-grounding-j10 owner: 4 exact paths select 3 direct suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['lib/ask-claim-shadow.test.ts', 'lib/ask-claim-shadow.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-claim-verify.ts'];
+  const suites = ['lib/ask-claim-shadow.test.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-sota-reader.test.ts'];
+  assert.deepEqual([[...ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS], [...ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES]], [paths, suites]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test('nextjs/' + path)).map(o => o.group), ['ask-claim-grounding-j10'], path);
+    const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['ask-claim-grounding-j10'], [], suites, [], []], path);
+  }
+  for (const adjacent of ['nextjs/lib/ask-claim.ts', 'nextjs/lib/ask-claim-verify.tsx', 'lib/ask-claim-verify.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
 });

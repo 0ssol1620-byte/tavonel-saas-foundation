@@ -138,9 +138,9 @@ export type DocsBlock =
     BQ-102. Two optional properties, both earned by the error catalogue.
 
     `rowAnchors` gives each row an id derived from its first cell, so a support reply or an issue
-    can link to one code rather than to a page holding hundreds of them. `filterLabel` puts a filter
-    box above the table and names what it filters -- a bare input on a reference page says
-    nothing about what typing in it will do.
+    can link to one code rather than to a page holding hundreds of them. `collapsible` puts the
+    table inside a closed disclosure named by the string: with every group open, /docs/errors was
+    134,756px tall at 390px. The `table-filter` block below is the one box that searches them all.
 
     Both are opt-in: a four-row table gains nothing from either, and a table whose first column
     is a sentence would mint an id out of a sentence.
@@ -152,7 +152,9 @@ export type DocsBlock =
     and "25 MB" wrapped onto two lines. Naming the column keeps its cells on one line from the
     stacking breakpoint up; below it the table is a stack of cards and the marker does nothing.
   */
-  | { kind: "table"; head: string[]; rows: string[][]; rowAnchors?: true; filterLabel?: string; nowrapCols?: readonly number[] }
+  | { kind: "table"; head: string[]; rows: string[][]; rowAnchors?: true; collapsible?: string; nowrapCols?: readonly number[] }
+  /* One search box over every `collapsible` table on the page. The label names what it filters. */
+  | { kind: "table-filter"; label: string }
   | { kind: "endpoint"; operationId: string }
   /*
     The one diagram in the documentation (G3-011).
@@ -1283,7 +1285,7 @@ console.log("compile job:", accepted.jobId);` },
         convenience one. Both are said here, and the name is `tavonel-mcp`, never a scoped one.
       */
       { kind: "heading", text: "Installing it" },
-      { kind: "note", text: "**Two ways to install the stdio server, both supported.** The npm package is `tavonel-mcp` (0.1.3; 0.1.0 published 2026-12-10): `npx -y tavonel-mcp` starts it, and the official MCP Registry lists it as `com.tavonel/tavonel`. The package carries the same tavonel-mcp.mjs file that /developer/channel.json pins by sha256. The audited path stays as it was: download tavonel-mcp.mjs, check it against that digest, and point your client at the absolute path. There is no PyPI package: pip install tavonel does not resolve." },
+      { kind: "note", text: "**Two ways to install the stdio server, both supported.** The npm package is `tavonel-mcp` (0.1.4; 0.1.0 published 2026-12-10): `npx -y tavonel-mcp` starts it, and the official MCP Registry lists it as `com.tavonel/tavonel`. The package carries the same tavonel-mcp.mjs file that /developer/channel.json pins by sha256. The audited path stays as it was: download tavonel-mcp.mjs, check it against that digest, and point your client at the absolute path. There is no PyPI package: pip install tavonel does not resolve." },
       { kind: "code", label: "claude_desktop_config.json / .mcp.json, from npm", language: "json", body: ["{", "  \"mcpServers\": {", "    \"tavonel\": {", "      \"command\": \"npx\",", "      \"args\": [\"-y\", \"tavonel-mcp\"],", "      \"env\": { \"TAVONEL_API_KEY\": \"tvnl_live_...\" }", "    }", "  }", "}"].join("\n") },
       { kind: "heading", text: "Registering it with a client" },
       { kind: "prose", text: "The config below is the same object every stdio MCP client accepts, under its own path. Claude Desktop reads `%APPDATA%\\Claude\\claude_desktop_config.json` on Windows and `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, and reads it at launch — restart after editing. Claude Code reads `.mcp.json` at the root of the project you open. The Integration recipes page carries the same block with the platform notes." },
@@ -1837,6 +1839,7 @@ console.log("compile job:", accepted.jobId);` },
       { kind: "heading", text: "Branch on the code, not the status" },
       { kind: "prose", text: "Failures return a machine code alongside the HTTP status. Branch on the code: the status says what kind of problem it is, and the code says which one. The Status column below is filled where one route owns a code; where it is blank the same code is returned with different statuses by different operations, and the authoritative status per operation is in the OpenAPI document under the response it sits in." },
       { kind: "note", text: "A 503 means the work did not start. A 409 means the request was understood and the state refused it — those are different retries. A 429 means the work is allowed and the window is full: honour Retry-After where it is sent, and otherwise wait for the next clock minute rather than retrying immediately." },
+      { kind: "table-filter", label: "Filter error codes" },
       ...API_ERROR_GROUPS.flatMap((group) => [
         { kind: "heading" as const, text: group.title },
         { kind: "prose" as const, text: group.summary },
@@ -1856,7 +1859,7 @@ console.log("compile job:", accepted.jobId);` },
             entry.whatToDo,
           ]),
           rowAnchors: true as const,
-          filterLabel: "Filter error codes",
+          collapsible: group.title,
         },
       ]),
       { kind: "heading", text: "Two numbers a client branches on" },
@@ -2052,5 +2055,8 @@ function blockText(block: DocsBlock): string[] {
       return [block.operationId];
     case "diagram":
       return [block.caption];
+    // A control's label, not documentation text.
+    case "table-filter":
+      return [];
   }
 }
