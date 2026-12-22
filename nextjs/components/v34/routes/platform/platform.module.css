@@ -125,6 +125,11 @@
   line-height: 1.6;
 }
 
+/* A diagram above the words that say the same thing. */
+.figure {
+  margin: 0 0 32px;
+}
+
 /* Who may bring files today, under the lifecycle steps that say to bring them. */
 .availability {
   max-width: 72ch;

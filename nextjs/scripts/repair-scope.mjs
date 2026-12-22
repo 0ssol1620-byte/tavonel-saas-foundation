@@ -2860,12 +2860,16 @@ export const LARGE_INTAKE_SPLIT_UNIT_FILES = Object.freeze(['lib/large-intake/pa
 // Dark D4A (2026-12-14, 146 -> 163): the nine retired routes' files are deleted endpoints (opengraph-image, css modules, diagram/sample
 // components, their page test) and two tests lost their importer of the deleted pages. A deleted path stays mapped (it is a changed endpoint);
 // only a deleted check leaves the selected unit files (lib/product-left-column.test.ts here, lib/explore-frame.test.ts in trust-copy).
+// s55 lme-competitor-chart (PR #576, 163 -> 167): the /benchmarks LME-S dot plot's component, its css module, its data module and that module's
+// test join as exact paths; the test also joins the unit files (e2e/benchmarks.spec.ts already selects the browser suite).
 export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "docs/gtm/CLAIMS_REGISTRY.yaml",
   "nextjs/app/arena/page.tsx",
   "nextjs/app/benchmarks/benchmarks.module.css",
   "nextjs/app/benchmarks/gdp-pdf/gdp-pdf.module.css",
   "nextjs/app/benchmarks/gdp-pdf/page.tsx",
+  "nextjs/app/benchmarks/lme-chart.module.css",
+  "nextjs/app/benchmarks/lme-chart.tsx",
   "nextjs/app/changelog/page.tsx",
   "nextjs/app/contact/page.tsx",
   "nextjs/app/demo/page.tsx",
@@ -3005,6 +3009,8 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "nextjs/lib/landing-v2-start.test.ts",
   "nextjs/lib/landing-v2-tokens.test.ts",
   "nextjs/lib/landing-v2-trust.test.ts",
+  "nextjs/lib/lme-competitor-chart.test.ts",
+  "nextjs/lib/lme-competitor-chart.ts",
   "nextjs/lib/marketing-consent-reveal.test.ts",
   "nextjs/lib/marketing-story.test.ts",
   "nextjs/lib/og-card-frame.test.ts",
@@ -3055,6 +3061,7 @@ export const PUBLIC_MARKETING_AFFECTED_UNIT_FILES = Object.freeze([
   "lib/landing-v2-tokens.test.ts",
   "lib/landing-v2-trust.test.ts",
   "lib/legal-terms-consistency.test.ts",
+  "lib/lme-competitor-chart.test.ts",
   "lib/marketing-analytics.test.ts",
   "lib/marketing-consent-reveal.test.ts",
   "lib/marketing-story.test.ts",
@@ -3197,6 +3204,13 @@ export const ASK_ANSWERABILITY_E2_AFFECTED_PATHS = Object.freeze([
   'eval/ask-quality/e2/PREREG-E2.json', 'eval/ask-quality/e2/README.md', 'eval/ask-quality/e2/e2.ts', 'eval/ask-quality/e2/metrics.test.ts', 'eval/ask-quality/e2/receipts/calibration-2026-11-08T082201899Z-99e9448d5587.json', 'eval/ask-quality/e2/receipts/holdout-2026-11-08T082317556Z-9dd7cb825748.json', 'eval/ask-quality/e2/run_e2.mjs', 'lib/answerability-shadow.ts', 'lib/answerability.test.ts', 'lib/answerability.ts',
 ]);
 export const ASK_ANSWERABILITY_E2_AFFECTED_UNIT_FILES = Object.freeze(['eval/ask-quality/e2/metrics.test.ts', 'lib/answerability.test.ts']);
+// J10 (/ask claim-to-evidence grounding check, shadow, default off): the pure core, its shadow wiring and their suites,
+// plus the Ask reader route suite that pins "same response, one hash-only line". The Ask route and ask-sota-reader.test.ts
+// keep their owners. Product code, so never nativeReuse; exact paths.
+export const ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS = Object.freeze([
+  'lib/ask-claim-shadow.test.ts', 'lib/ask-claim-shadow.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-claim-verify.ts',
+]);
+export const ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES = Object.freeze(['lib/ask-claim-shadow.test.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-sota-reader.test.ts']);
 // Library organize B2 (codex/w2-b2-20261108): the near-duplicate, document-type and topic-tag shadow methods, their intake
 // recorder and Library DTOs, and their suite. The compile-run hook keeps its compile-source-observations owner, which already
 // selects collection-compile-run.test.ts; this owner selects it too because the recorder is asserted from the compile side.
@@ -3820,8 +3834,8 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
   // reserve/settle, signed gate context, receipt persistence); no caller yet, DB config
   // defaults off. Its own suite imports the module.
   'jev-gate-control-plane': Object.freeze({
-    paths: Object.freeze(['app/api/internal/jev-gate/dispatch/route.ts', 'lib/jev-gate-control-plane.test.ts', 'lib/jev-gate-control-plane.ts', 'lib/jev-gate-dispatch-handler.test.ts', 'lib/jev-gate-dispatch-handler.ts']),
-    unitFiles: Object.freeze(['lib/jev-gate-control-plane.test.ts', 'lib/jev-gate-dispatch-handler.test.ts']),
+    paths: Object.freeze(['app/api/internal/jev-gate/dispatch/route.ts', 'lib/jev-gate-control-plane.test.ts', 'lib/jev-gate-control-plane.ts', 'lib/jev-gate-dispatch-handler.test.ts', 'lib/jev-gate-dispatch-handler.ts', 'lib/jev-gateway-e2e.test.ts', 'lib/jev-gateway-summary.test.ts']),
+    unitFiles: Object.freeze(['lib/jev-gate-control-plane.test.ts', 'lib/jev-gate-dispatch-handler.test.ts', 'lib/jev-gateway-e2e.test.ts', 'lib/jev-gateway-summary.test.ts']),
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
@@ -3939,6 +3953,9 @@ export const AFFECTED_GROUPS = Object.freeze([
       fixtureContract: Object.freeze({ suite: 'lib/pgtap-fixtures.test.ts', declaredCases: 24 }), database: true, databaseTests: ['supabase/tests/google_viewer_principal_boundary.sql'] }),
   affectedGroup('billing-access-plan-gates', /^nextjs\/lib\/(?:billing-product-access|billing-gate-enforcement|billing-gate-enforce-route|plan-entitlement|world-activation-plan-gate)(?:\.test)?\.ts$/,
     { unitFiles: ['lib/billing-product-access.test.ts', 'lib/billing-gate-enforcement.test.ts', 'lib/billing-gate-enforce-route.test.ts', 'lib/plan-entitlement.test.ts', 'lib/world-activation-plan-gate.test.ts'] }),
+  // P05 (PR #578): the /billing hub screen, its sheet and the suite that holds its states and links. Product UI, so never nativeReuse.
+  affectedGroup('billing-hub', /^nextjs\/(?:components\/v34\/routes\/billing\/billing(?:\.module\.css|\.tsx)|lib\/v34\/billing-hub\.test\.ts)$/,
+    { unitFiles: ['lib/v34/billing-hub.test.ts'] }),
   affectedGroup('docs', /^(?:README\.md|nextjs\/(?:README\.md|lib\/(?:docs-[a-z-]+|retrieval-docs-parity)(?:\.test)?\.ts|app\/docs\/.+|components\/(?:docs\/.+|docs-search\.(?:tsx|module\.css))|e2e\/docs-reading-layout\.spec\.ts))$/,
     { unitFiles: ['lib/docs-content.test.ts', 'lib/docs-navigation.test.ts', 'lib/retrieval-docs-parity.test.ts'], browserFiles: ['e2e/docs-reading-layout.spec.ts'], nativeReuse: true }),
   // Retrieval hosting cutover (2026-12-12): the model adapters and the profile that names them, the
@@ -3966,6 +3983,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // the page renders, which reuses failureSentence from lib/workspace-failure-copy.ts. Selecting it adds no unit file to the pinned lifecycle list.
   affectedGroup('workspace-lifecycle',/^nextjs\/(?:app\/workspace\/.+|app\/workspace-no1\.css|components\/(?:world-studio-ultimate|world-directory-tree|world-ontology-viewer|world-graph-canvas|workspace-ultimate-shell)(?:\.module\.css|\.tsx)|components\/workspace-switch-notice\.tsx|components\/world-visual\/.+|lib\/(?:visual-world-model|world-graph-layout|workspace-failure-copy|workspace-switch|world-directory-and-ontology)(?:\.test)?\.ts|lib\/workspace-existing-compile\.test\.ts|lib\/world-explorer-navigation\.ts|e2e\/world-lifecycle\.spec\.ts)$/,
     { unitFiles: ['lib/world-directory-and-ontology.test.ts', 'lib/visual-world-model.test.ts', 'lib/world-graph-layout.test.ts', 'lib/workspace-failure-copy.test.ts', 'lib/workspace-existing-compile.test.ts'], browserFiles: ['e2e/world-lifecycle.spec.ts'], nativeReuse: true }),
+  // PR #579: the suite that holds the /api HTML payload contract (example-response Copy buttons mount on open).
+  affectedGroup('api-reference-payload', /^nextjs\/lib\/api-reference-payload\.test\.ts$/,
+    { unitFiles: ['lib/api-reference-payload.test.ts'] }),
   // V36 UI (W36-12 / W36-22, PR #294): the imported screens keep their own group under components/v36 and lib/v36 — the route map
   // and truth labels, the ontology question card, the evidence preview reasons. Unit-only: the World Studio browser suite these
   // components sit in is already selected by workspace-lifecycle on the same change, so this owner adds no browser, database,
@@ -4011,6 +4031,9 @@ export const AFFECTED_GROUPS = Object.freeze([
       'lib/world-promotion-current-source.test.ts', 'lib/world-rollback-source-access.test.ts', 'lib/self-service-trial-compile-capacity.test.ts',
       'lib/collection-download.test.ts', 'lib/workspace-failure-copy.test.ts', 'lib/plain-language.test.ts', 'lib/v36/world-gaps.test.ts', 'lib/api-error-codes.test.ts'],
       browserFiles: ['e2e/world-lifecycle.spec.ts'] }),
+  // W01 (PR #582): the /login?next= destination allow-list and its suite. Auth redirect behavior, so never nativeReuse.
+  affectedGroup('login-next', /^nextjs\/lib\/login-next(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/login-next.test.ts', 'lib/recipe-intent.test.ts'] }),
   // Home's two bands under the hero (the THE QUIET PROOF film slot and the four-step pipeline) and the /compare page (PR #315). Every
   // sibling these touch is already owned: home.tsx, nav, routes and route-templates by the V34 shell owners, next.config.mjs, llms.txt,
   // guide-content and marketing-analytics by theirs. This owner adds only the sixteen paths none of them matches, with the three new
@@ -4021,6 +4044,10 @@ export const AFFECTED_GROUPS = Object.freeze([
       browserFiles: ['e2e/home-bands.spec.ts'] }),
   // Grounded Ask: exactly eight paths. Overlaps acl on ask-route-limits.test.ts and workspace-lifecycle on app/workspace/page.tsx;
   // both keep their own selections. Product Ask behavior, so never nativeReuse: any match requires the fresh native run.
+  // Pricing price/KQU comparison chart (PR #585): component, sheet and its suite. Product UI, so never nativeReuse.
+  affectedGroup('pricing-plan-compare',
+    /^nextjs\/(?:components\/pricing-plan-compare\.(?:module\.css|tsx)|lib\/pricing-plan-compare\.test\.ts)$/,
+    { unitFiles: ['lib/pricing-plan-compare.test.ts', 'lib/pricing-plan-overview.test.ts'] }),
   affectedGroup('grounded-ask', /^nextjs\/(?:app\/workspace\/page\.tsx|lib\/(?:grounded-ask(?:-packet)?\.test|grounded-ask|workspace-ask-copy(?:\.test)?|context-packet\.test|ask-route-limits\.test)\.ts)$/,
     { unitFiles: ['lib/grounded-ask.test.ts', 'lib/grounded-ask-packet.test.ts', 'lib/context-packet.test.ts', 'lib/ask-route-limits.test.ts', 'lib/workspace-ask-copy.test.ts'] }),
   // Ordinary Explore answer: exactly eleven paths (evidence-act and technical-details joined 2026-12-13 for E11/E8; explore-story/explore-sample already read both). Product UI, so never nativeReuse; its one browser suite runs only in project 1440
@@ -4032,6 +4059,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // UI, so never nativeReuse. Kept separate from the exact eleven-path ordinary Explore owner pinned by the CI contracts.
   affectedGroup('explore-redesign-stage', /^nextjs\/components\/explore\/(?:change-diff-bar|mcp-packet-viewer|world-act|world-globe-layer)\.tsx$/,
     { unitFiles: ['lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'], browserFiles: ['e2e/explore.spec.ts'] }),
+  // Explore evidence restoration (PR #586, E01-E03): the region choice module and its restoration suite, run with
+  // the ordinary Explore suites and the browser lookbehind guard. Product UI, so never nativeReuse.
+  affectedGroup('explore-evidence-restoration',
+    /^nextjs\/lib\/(?:explore-entry-proof|explore-evidence-restoration\.test)\.ts$/,
+    { unitFiles: ['lib/explore-entry-proof.test.ts', 'lib/explore-evidence-restoration.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/solution-proof-sample.test.ts', 'lib/source-page-rasters.test.ts', 'lib/v34/walkthrough.test.ts'], browserFiles: ['e2e/explore.spec.ts'] }),
   // World act ambient motion (2026-12-20): the idle/tab/modal guard for the globe and edge-packet
   // loops, its hook, its suite and the one 1440 browser spec that counts the browser's running
   // animations. Product UI, so never nativeReuse.
@@ -4431,7 +4463,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('ocr-cpu-worker', /^workers\/foundation-ocr-cpu-raster\/(?:app\.py|SYNTHETIC_TABLE_BINDING\.md|tests\/fixtures\/synthetic-grid-profile\.json|tests\/(?:test_synthetic_table_caller|test_cpu_ocr_v3_contract|test_cpu_raster_app)\.py)$/),
   // GPU OCR worker: only its application, jev gate shadow module, Dockerfile and reviewed test paths. No worker flag (never the CDR/CPU checks) and not nativeReuse; its
   // qualification is the external foundation-ocr-gpu-image candidate job, which affectedPlan defers as pending debt.
-  affectedGroup('ocr-gpu-worker', /^workers\/foundation-ocr-gpu\/(?:app\.py|jev_gate\.py|Dockerfile|tests\/(?:test_app|test_gpu_ocr_v3_contract|test_jev_gate_shadow)\.py)$/),
+  affectedGroup('ocr-gpu-worker', /^workers\/foundation-ocr-gpu\/(?:app\.py|jev_gate\.py|jev_decision_gateway\.py|jev_pageflags(?:_gateway|_shadow)?\.py|jev_postocr(?:_shadow)?\.py|Dockerfile|tests\/(?:test_app|test_gpu_ocr_v3_contract|test_jev_gate_shadow|test_jev_decision_gateway|test_jev_gateway_response|test_jev_gateway_wiring|test_jev_pageflags|test_jev_pageflags_wiring|test_jev_postocr|test_jev_postocr_failup|test_jev_postocr_shadow)\.py)$/),
   // PaddleOCR-VL shadow table worker (D-25/T8a): only its Dockerfile and weights manifest. No worker flag and not nativeReuse, like
   // ocr-gpu-worker; no workflow builds or pushes this image, so affectedPlan defers it as pending qualification debt.
   affectedGroup('table-gpu-worker', /^workers\/foundation-table-gpu\/(?:Dockerfile|weights\.manifest)$/),
@@ -4489,6 +4521,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   // hero-compile-tabs-20261110: 29 exact paths select 5 direct suites and 4 browser suites.
   affectedGroup('hero-compile-tabs-20261110', new RegExp(`^nextjs/(?:${exactPathAlternation(HERO_COMPILE_TABS_AFFECTED_PATHS)})$`),
     { unitFiles: HERO_COMPILE_TABS_AFFECTED_UNIT_FILES, browserFiles: HERO_COMPILE_TABS_AFFECTED_BROWSER_FILES }),
+  // PR #581: the written root cause of the marketing cache behaviour. A document only; the SEO surface suite runs with it.
+  affectedGroup('marketing-caching-note', /^nextjs\/docs\/marketing-page-caching\.md$/,
+    { unitFiles: ['lib/seo-surface.test.ts'], nativeReuse: true }),
+  // The edge-cache guard for the four public marketing pages. next.config.mjs keeps its own owner.
+  affectedGroup('marketing-edge-cache', /^nextjs\/lib\/marketing-edge-cache\.test\.ts$/,
+    { unitFiles: ['lib/marketing-edge-cache.test.ts'], nativeReuse: true }),
   // SEO P3: only the reviewed OG cards; preserve the fail-closed boundary for adjacent routes.
   affectedGroup('seo-p3-og-cards', /^nextjs\/app\/(?:opengraph-image\.tsx|(?:api|benchmarks|benchmarks\/gdp-pdf|changelog|demo|enterprise|evidence|privacy|refunds|security|solutions\/\[slug\]|sources|status|subprocessors|terms|trust)\/opengraph-image\.tsx)$/,
     { unitFiles: ['lib/og-card-frame.test.ts', 'lib/seo-surface.test.ts'] }),
@@ -4519,6 +4557,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // ask-answerability-e2: the 10 exact paths above select 2 direct suites and no browser suite.
   affectedGroup('ask-answerability-e2', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_ANSWERABILITY_E2_AFFECTED_PATHS)})$`),
     { unitFiles: ASK_ANSWERABILITY_E2_AFFECTED_UNIT_FILES }),
+  // ask-claim-grounding-j10: the 4 exact paths above select 3 direct suites and no browser suite.
+  affectedGroup('ask-claim-grounding-j10', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS)})$`),
+    { unitFiles: ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES }),
   // library-organize-b2 (W2-B2): the 3 exact paths above select 2 direct suites and no browser suite.
   affectedGroup('library-organize-b2', new RegExp(`^nextjs/(?:${exactPathAlternation(LIBRARY_ORGANIZE_B2_AFFECTED_PATHS)})$`),
     { unitFiles: LIBRARY_ORGANIZE_B2_AFFECTED_UNIT_FILES }),
@@ -4556,6 +4597,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('ops-gaps-20261210',
     /^nextjs\/(?:instrumentation\.ts|app\/global-error\.tsx|lib\/(?:send-mail|sentry-server)(?:\.test)?\.ts)$/,
     { unitFiles: ['lib/contact-route.test.ts', 'lib/send-mail.test.ts', 'lib/sentry-server.test.ts'] }),
+  // PR #580: the inline SVG diagrams on /compiler and /platform, their shared frame and the suites that read them. Product UI, so never nativeReuse.
+  affectedGroup('route-diagrams', /^nextjs\/(?:components\/v34\/(?:routes\/(?:compiler\/compiler|platform\/platform)-diagrams-art\.tsx|ui\/diagram(?:\.module\.css|\.tsx))|lib\/v34\/route-diagrams\.test\.ts)$/,
+    { unitFiles: ['lib/v34/proof-surface-crawl.test.ts', 'lib/v34/route-diagrams.test.ts', 'lib/v34/routes-compiler.test.ts', 'lib/v34/routes-platform.test.ts'] }),
   // UI/UX overhaul PR-0 (2026-12-11): every raster the marketing surfaces may serve, addressed by directory and
   // extension rather than by name, because the World poster and the evidence crops are content-addressed files a build
   // script writes. The suite fails on a file over the 60 KB budget, on a format outside AVIF/WebP, or on a file the
@@ -4625,6 +4669,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // v1 alias forwarding to the canonical compile route. Selects itself; no browser or DB lane. Never nativeReuse.
   affectedGroup('v1-compile-delegation', /^nextjs\/lib\/v1-compile-delegation\.test\.ts$/,
     { unitFiles: ['lib/v1-compile-delegation.test.ts'] }),
+  // Figure-label shaping for the SOTA BM25 channel (PR #583): figure-reference source/test, wired through the
+  // retrieval pipeline. Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-figure-reference',
+    /^nextjs\/lib\/figure-reference(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/figure-reference.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/sota-wiring.test.ts'] }),
   // Phrase-triggered financial concept expansion (2026-12-20, PR #526): query-side gross-margin aliases
   // wired into the retrieval pipeline. Its own suite plus the pipeline suite that covers the ON/OFF paths.
   // Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.
@@ -4684,6 +4733,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Pure data over the sample, no route, DB or browser lane. Never nativeReuse.
   affectedGroup('world-graph-field-counts', /^nextjs\/lib\/world-graph(?:\.test)?\.ts$/,
     { unitFiles: ['lib/explore-sample.test.ts', 'lib/solution-proof-sample.test.ts', 'lib/world-graph.test.ts'] }),
+  // Home proof-trace locator crop (PR #587): the snippet record and the committed source-page crop it names.
+  // Product UI, so never nativeReuse; the home route suites render it.
+  affectedGroup('v34-home-locator-snippet',
+    /^nextjs\/(?:lib\/v34\/proof-locator-snippet\.ts|public\/proof-collection\/snippets\/naca-rm-l50c03-p001-title\.webp)$/,
+    { unitFiles: ['lib/v34/home-bands.test.ts', 'lib/v34/home-page.test.ts', 'lib/v34/proof-surface-crawl.test.ts', 'lib/v34/route-bodies.test.ts'] }),
   // P0 dark unification (2026-12-21, PR #527): the two endpoints that move onto the one dark ground
   // (#0b1012) and had no owner. app/auth/callback/layout.tsx declares the callback's viewport themeColor
   // and is read by the page-metadata suite; components/change-inbox.module.css is the inbox panel's
@@ -4701,6 +4755,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('no-left-accent-bars',
     /^nextjs\/(?:lib\/no-left-accent-bars\.test\.ts|components\/(?:compile-stage|landing-v2\/compiler-specimen|landing-v2\/scenes\/proof)\.module\.css)$/,
     { unitFiles: ['lib/no-left-accent-bars.test.ts', 'components/compile-stage.test.tsx'] }),
+  // Domain proofs for /engineering and /research (PR #584): the two proof cards, their sheet and data module.
+  // Product UI, so never nativeReuse; the route suites and the v34 sheet contracts read them.
+  affectedGroup('v34-domain-proofs',
+    /^nextjs\/(?:components\/v34\/bands\/(?:claim-trace\.tsx|control-revision-diff\.tsx|domain-proof\.module\.css)|lib\/v34\/domain-proofs(?:\.test)?\.ts)$/,
+    { unitFiles: ['lib/v34/domain-proofs.test.ts', 'lib/v34/routes-engineering.test.ts', 'lib/v34/routes-research.test.ts', 'lib/v34/evidence-band.test.ts', 'lib/v34/link-rows.test.ts', 'lib/v34/css-containment.test.ts', 'lib/no-left-accent-bars.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];

@@ -48,7 +48,6 @@ export const PROOF_TRACE = {
   citeLabel: "Cited to",
   locatorLabel: "Locator",
   locatorText: "Page and region, as a bbox1000 box in per mille of the page.",
-  locatorFigureLabel: "A region drawn on a source page",
 } as const;
 
 /**

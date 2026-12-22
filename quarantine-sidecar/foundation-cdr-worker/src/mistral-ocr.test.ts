@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { sha256DigestHeader } from "./hmac";
 import {
   base64Slices,
   createMistralOcrTransport,
+  MISTRAL_OCR_MODEL_DEFAULT,
   MistralOcrConfigError,
   mistralPageRangeBody,
   mistralWholeDocumentBody,
@@ -218,6 +220,12 @@ describe("Mistral OCR 4 answer qualification", () => {
 });
 
 describe("Mistral reader through the Foundation OCR dispatch", () => {
+  it("pins the same version-explicit model in code and in the deployed vars", () => {
+    const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+    assert.equal(MISTRAL_OCR_MODEL_DEFAULT, "mistral-ocr-4-1");
+    assert.equal(/^\s*"MISTRAL_OCR_MODEL":\s*"([^"]*)"/mu.exec(config)?.[1], MISTRAL_OCR_MODEL_DEFAULT);
+  });
+
   it("reads once, inline, and assembles the same ocr.json ranges produce", async () => {
     const ranged = new FakeR2({ [IMMUTABLE]: PDF_BYTES });
     const reader = mistralApi(20);
@@ -225,7 +233,7 @@ describe("Mistral reader through the Foundation OCR dispatch", () => {
     assert.equal(assembled.status, "written");
     assert.equal(reader.calls.ocr, 1);
     assert.equal(reader.calls.files, 0);
-    assert.equal(reader.calls.bodies[0].model, "mistral-ocr-4");
+    assert.equal(reader.calls.bodies[0].model, "mistral-ocr-4-1");
     assert.equal(reader.calls.bodies[0].include_blocks, true);
     assert.equal(reader.calls.bodies[0].confidence_scores_granularity, "block");
     assert.equal(reader.calls.bodies[0].table_format, "markdown");
@@ -323,7 +331,7 @@ describe("Mistral reader is Zero-Data-Retention shaped: /ocr only, no /files", (
     }
     const custom = mistralApi(2);
     const transport = createMistralOcrTransport(
-      { MISTRAL_API_KEY: API_KEY, MISTRAL_OCR_API_BASE: "https://mistral.example/v1///", MISTRAL_OCR_MODEL: "mistral-ocr-4-1" },
+      { MISTRAL_API_KEY: API_KEY, MISTRAL_OCR_API_BASE: "https://mistral.example/v1///", MISTRAL_OCR_MODEL: "mistral-ocr-override" },
       custom.fetcher,
     );
     const form = new FormData();
@@ -333,7 +341,7 @@ describe("Mistral reader is Zero-Data-Retention shaped: /ocr only, no /files", (
     });
     assert.equal(response.status, 200);
     assert.deepEqual(custom.calls.requests, ["POST https://mistral.example/v1/ocr"]);
-    assert.equal(custom.calls.bodies[0].model, "mistral-ocr-4-1");
+    assert.equal(custom.calls.bodies[0].model, "mistral-ocr-override");
   });
 
   it("carries a multi-slice binary document through Base64 byte for byte", async () => {

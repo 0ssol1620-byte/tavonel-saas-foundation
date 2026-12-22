@@ -514,9 +514,9 @@ describe("continuing a recipe after sign-in", () => {
   it("routes both sign-in pages through the one precedence rule, and never loops", () => {
     const login = read("../app/login/login-client.tsx");
     const callback = read("../app/auth/callback/page.tsx");
-    expect(callback).toContain("resumeDestination({ checkout: resume, ownerBillingExempt, recipe: resumeRecipe })");
+    expect(callback).toContain("resumeDestination({ checkout: resume, ownerBillingExempt, recipe: resumeRecipe, workspace: resumeWorkspace })");
     expect(callback, "the bare returnTo resume is the gap this closed").not.toContain("resumeRecipe.returnTo");
-    expect(login).toContain("resumeDestination({ checkout, recipe: null })");
+    expect(login).toContain("resumeDestination({ checkout, recipe: null, workspace: resumeWorkspace })");
     // A signed-in reader with a valid recipe in the URL and no checkout is not redirected.
     expect(login).toContain("if (checkout || !startedRecipe) {");
     // The stored copy is still taken on every signed-in arrival, so it cannot replay later.

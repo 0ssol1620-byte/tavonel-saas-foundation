@@ -10,7 +10,7 @@ After a successful create-once `sanitized.pdf` write, if an OCR reader is config
 production runs and is pinned in `wrangler.jsonc` `vars`, so a deploy that omits `--keep-vars`
 keeps Mistral instead of silently reverting to RunPod. Unset or `reader` is the RunPod GPU reader
 described above and is unchanged; that value is now only for a deployment that sets it on purpose.
-`mistral` routes the call to Mistral OCR 4 (`src/mistral-ocr.ts`): the Worker sends the sanitized PDF once, inline, to `POST {base}/ocr` as a
+`mistral` routes the call to Mistral OCR 4 (`src/mistral-ocr.ts`; model `mistral-ocr-4-1`, also pinned in `vars`): the Worker sends the sanitized PDF once, inline, to `POST {base}/ocr` as a
 Base64 `data:application/pdf;base64,…` document URI (`document.type: "document_url"`) with `include_blocks`,
 and answers the Worker's range requests from the one qualified answer held in that dispatch only.
 The Worker never calls the Mistral Files API (`/v1/files`) — no upload, no delete, no `file_id` — because

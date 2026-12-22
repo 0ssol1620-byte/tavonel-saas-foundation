@@ -16,6 +16,8 @@ import { COLLECTION_PACKAGE_TOO_LARGE, collectionPackageSizeRefusal } from "@/li
 import { gateStoredCandidate } from "@/lib/review-clearance-store";
 import { answerFromContextPacket, answerGroundedQuestion, parseChunks } from "@/lib/grounded-ask";
 import { recordAnswerabilityShadow } from "@/lib/answerability-shadow";
+import { recordAskClaimShadow } from "@/lib/ask-claim-shadow";
+import { trustOf } from "@/lib/document-content-trust";
 import { applyAnswerReceipt } from "@/lib/answer-receipt-signing";
 import { COLLECTION_ID_PATTERN } from "@/lib/immutable-keys";
 import { getWorkspaceCollectionCandidate } from "@/lib/r2-objects";
@@ -211,6 +213,19 @@ async function answerQuestion(
         endpoint: readerEndpoint, question, packet: pipeline.packet, validFromByUnitId: pipeline.validFromByUnitId,
       })
       : null;
+    // J10 shadow (default off): logs claim-level grounding of the reader's answer and changes nothing served.
+    // No judge is passed, so no text leaves the process; see ask-claim-shadow.ts before adding one.
+    if (reader?.ok && reader.answer) {
+      await recordAskClaimShadow({
+        collectionId: id, question, readerStatus: reader.status, answer: reader.answer,
+        build: () => {
+          const cited = new Set(reader.citedEvidenceIds);
+          return pipeline.packet.items
+            .filter(item => item.evidenceIds.some(evidenceId => cited.has(evidenceId)) && !trustOf(item.text).instructionLike)
+            .map(item => item.text);
+        },
+      });
+    }
     return {
       status: 200,
       body: {

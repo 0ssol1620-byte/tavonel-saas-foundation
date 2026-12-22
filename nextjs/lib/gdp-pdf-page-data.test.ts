@@ -22,6 +22,7 @@ import {
   gdpPdfDeviations,
   gdpPdfFailureNotes,
   gdpPdfHeadline,
+  gdpPdfMissingPacketNote,
   gdpPdfPassFigure,
   gdpPdfPreviousRuns,
   gdpPdfReport,
@@ -255,13 +256,13 @@ describe("the committed artifacts", () => {
   });
 
   it("refuses a run whose report does not hold, naming the run's own path", () => {
-    expect(() => gdpPdfReport({ id: "bad", date: "2026-09-21", path: "nextjs/content/benchmarks/bad.json", sha256: "0".repeat(64), report: {} }))
+    expect(() => gdpPdfReport({ id: "bad", date: "2026-09-21", path: "nextjs/content/benchmarks/bad.json", sha256: "0".repeat(64), adapter: "test adapter", report: {} }))
       .toThrow(/^nextjs\/content\/benchmarks\/bad\.json is not a publishable run report/);
   });
 });
 
 describe("gdpPdfPreviousRuns", () => {
-  const newer: GdpPdfRun = { id: "next", date: "2026-09-22", path: "nextjs/content/benchmarks/next.json", sha256: "e".repeat(64), report: validReport() };
+  const newer: GdpPdfRun = { id: "next", date: "2026-09-22", path: "nextjs/content/benchmarks/next.json", sha256: "e".repeat(64), adapter: "test adapter", report: validReport() };
 
   it("is empty while one run is published, so the page prints no table", () => {
     expect(GDP_PDF_RUNS).toHaveLength(1);
@@ -353,6 +354,19 @@ describe("gdpPdfFailureNotes", () => {
     const notes = gdpPdfFailureNotes();
     const compiled = gdpPdfReport().arms.compiled_context_pdf;
     expect(notes.some((note) => note.includes(`${compiled.adapter_failures} of ${compiled.n}`))).toBe(true);
+  });
+
+  it("splits the gap by missing packet, from the report's own counts", () => {
+    const note = gdpPdfMissingPacketNote()!;
+    expect(note).toContain("On the 11 tasks with no compiled packet, all-criteria passes were 3 for PDF alone and 0 for PDF + compiled context");
+    expect(note).toContain("−3.0 pp of the −4.0 pp over all 100 tasks");
+    expect(note).toContain("On the other 89 tasks they were 28 and 27, or −1.1 pp.");
+    expect(gdpPdfFailureNotes()).toContain(note);
+    expect(gdpPdfDesignFigure().uncalled).toContain("11 of the tasks");
+  });
+
+  it("states no split when no packet was missing", () => {
+    expect(gdpPdfMissingPacketNote(validReport() as never)).toBeNull();
   });
 
   it("says the cost figure is incomplete while the report says it is", () => {

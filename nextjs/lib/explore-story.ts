@@ -110,6 +110,12 @@ export const EXPLORE_COPY = {
     rephrases.
   */
   evidenceLead: "This object is supported by this exact source region.",
+  /*
+    E02. The honest sentence for an object none of whose shipped passages names it: the compiler
+    bound it to the whole filing, so the page shown is the document-level link, not its proof.
+  */
+  documentLevelLead:
+    "Document-level link: no shipped passage states this object. The page below is from the filing it was extracted from, not direct evidence.",
   evidenceHint: "The page, the region and the version this object was compiled from.",
   changeHint: "Apple's 2025 Form 10-K, then the same World after the four 2026 filings arrived.",
   /*

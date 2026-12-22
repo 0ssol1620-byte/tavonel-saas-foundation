@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { API_ERROR_CODES, API_ERROR_GROUPS } from "./api-error-codes";
 import { API_VERSION } from "./api-version";
 import { COMPILE_MAX_DOCUMENTS, COMPILE_MIN_DOCUMENTS, CORPUS_MAX_DOCUMENTS } from "./compile-limits";
 import { DEVELOPER_SCOPES } from "./developer-contracts";
@@ -578,6 +579,8 @@ describe("backslashes in the documentation", () => {
         return block.items.map((text) => ({ slug: section.slug, text }));
       case "table":
         return [...block.head, ...block.rows.flat()].map((text) => ({ slug: section.slug, text }));
+      case "table-filter":
+        return [{ slug: section.slug, text: block.label }];
       default:
         return [];
     }
@@ -856,5 +859,24 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     expect(guide).toContain("Settings › Connectors › Add custom connector, name TAVONEL, URL https://tavonel.com/api/mcp, then Connect.");
     expect(guide).toContain("Settings › Apps & Connectors › Advanced settings › Developer mode on, then create a connector with the URL https://tavonel.com/api/mcp and OAuth authentication.");
     expect(guide).not.toMatch(/(has|have|was|were) (been )?(tested|verified|confirmed) (with|in|against)|verified (in|with) (Claude|ChatGPT)|works (in|with) (Claude|ChatGPT)/i);
+  });
+});
+
+describe("the error catalogue on a phone", () => {
+  const blocks = findDocsSection("errors")!.blocks;
+  const tables = blocks.flatMap((block) => (block.kind === "table" ? [block] : []));
+
+  it("collapses every code group and searches them with one box ahead of the first", () => {
+    expect(tables.map((table) => table.collapsible)).toEqual(API_ERROR_GROUPS.map((group) => group.title));
+    const filters = blocks.flatMap((block, position) => (block.kind === "table-filter" ? [position] : []));
+    expect(filters).toHaveLength(1);
+    expect(filters[0]!).toBeLessThan(blocks.findIndex((block) => block.kind === "table"));
+  });
+
+  it("still carries every code once, each with its own anchor", () => {
+    const codes = tables.flatMap((table) => table.rows.map((row) => row[0]));
+    expect(codes).toEqual(API_ERROR_CODES.map((entry) => `\`${entry.code}\``));
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(tables.every((table) => table.rowAnchors)).toBe(true);
   });
 });

@@ -209,3 +209,23 @@ describe("Solutions task choices and workflow evidence", () => {
     expect(() => solutionWorkflowEvidence("knowledge-graph", { form: "DEF 14A", match: /not-a-real-source-passage/, framing: "" })).toThrow("solution_workflow_region_missing");
   });
 });
+
+describe("the step rail", () => {
+  const rail = async (slug: string) => renderToStaticMarkup(await SolutionPage({ params: Promise.resolve({ slug }) }));
+  const marks = (html: string) => [...html.matchAll(/data-flow-mark="(\w+)"[^>]*>.*?<h3>([^<]+)<\/h3>/g)].map((m) => `${m[1]}: ${m[2]}`);
+
+  it("marks the approval, the way back and the branch on the steps that are those, and no other", async () => {
+    const found = Object.fromEntries(await Promise.all(entries.map(async ([slug]) => [slug, marks(await rail(slug))])));
+    expect(found).toEqual({
+      "ai-ready-knowledge": [],
+      "document-intelligence": [],
+      "knowledge-graph": ["gate: Activate a reviewed World"],
+      "source-grounded-assistants": ["branch: Decline when nothing matched"],
+      "knowledge-operations": ["gate: Activate explicitly", "return: Rollback when needed"],
+    });
+  });
+
+  it("does not number a branch as the step after the one before it", async () => {
+    expect(await rail("source-grounded-assistants")).not.toContain("<span>05</span>");
+  });
+});

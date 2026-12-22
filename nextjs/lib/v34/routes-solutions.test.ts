@@ -183,6 +183,20 @@ describe("cards and links", () => {
   });
 });
 
+describe("workflow lanes", () => {
+  it("draws each workflow as its own lane in place of the shared sample frame", () => {
+    const body = stripped(code).find((f) => f.file.endsWith("/solutions.tsx"))!;
+    expect(body.text).not.toContain("SampleFrame");
+    expect(html.match(/aria-label="Input, action and output"/g)).toHaveLength(Object.keys(SOLUTIONS).length);
+  });
+
+  it("marks a person's approval only on the workflow whose record has one, in words", () => {
+    const gates = Object.values(SOLUTIONS).flatMap((solution) => ("gate" in solution.task ? [solution.task.gate] : []));
+    expect(gates).toEqual(["person activates"]);
+    expect(html.match(/person activates/g)).toHaveLength(gates.length);
+  });
+});
+
 describe("copy", () => {
   it("states what things are, with no defensive disclaimer", () => {
     const content = stripped(code).find((f) => f.file.endsWith("solutions-content.ts"))!;
