@@ -1,8 +1,19 @@
 import DemoVersionDiff from "./demo-version-diff";
+import { SampleFrame } from "./v34/routes/enterprise/sample-frame";
 import type { SignedProductDemo } from "@/lib/signed-product-demo";
 import styles from "./signed-product-demo.module.css";
 
 const shortDigest = (value: string) => `${value.slice(0, 19)}…${value.slice(-10)}`;
+
+/** The six steps in page order. `mark` is the state the step leaves behind, drawn on its node. */
+const RAIL = [
+  { id: "step-source", label: "Source" },
+  { id: "step-change", label: "Change" },
+  { id: "step-candidate", label: "Candidate", mark: "candidate", gate: "Review" },
+  { id: "step-active", label: "Active", mark: "active" },
+  { id: "step-answer", label: "Answer ↔ Evidence" },
+  { id: "step-export", label: "Signed export" },
+] as const;
 
 export default function SignedProductDemo({ demo }: { demo: SignedProductDemo }) {
   const checks = Object.entries(demo.candidate.validationChecks);
@@ -27,8 +38,22 @@ export default function SignedProductDemo({ demo }: { demo: SignedProductDemo })
         </p>
       </header>
 
+      <nav className={styles.rail} aria-label="Steps on this page">
+        <ol>
+          {RAIL.map((item, index) => (
+            <li key={item.id}>
+              <a href={`#${item.id}`} data-mark={"mark" in item ? item.mark : undefined}>
+                <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                {item.label}
+              </a>
+              {"gate" in item ? <span className={styles.railGate}><i aria-hidden="true" />{item.gate}</span> : null}
+            </li>
+          ))}
+        </ol>
+      </nav>
+
       <ol className={styles.story} aria-label="Source to signed export">
-        <li className={styles.step}>
+        <li id="step-source" className={styles.step}>
           <div className={styles.stepHeading}>
             <span aria-hidden="true">01</span>
             <div><p>Source</p><h2>Four files, with their bytes named.</h2></div>
@@ -43,7 +68,7 @@ export default function SignedProductDemo({ demo }: { demo: SignedProductDemo })
           </ul>
         </li>
 
-        <li className={styles.step}>
+        <li id="step-change" className={styles.step}>
           <div className={styles.stepHeading}>
             <span aria-hidden="true">02</span>
             <div><p>Change</p><h2>The interval moved; the old value stays visible.</h2></div>
@@ -64,12 +89,12 @@ export default function SignedProductDemo({ demo }: { demo: SignedProductDemo })
           <DemoVersionDiff />
         </li>
 
-        <li className={styles.step}>
+        <li id="step-candidate" className={styles.step}>
           <div className={styles.stepHeading}>
             <span aria-hidden="true">03</span>
             <div><p>Compile and review</p><h2>A candidate first. A durable decision second.</h2></div>
           </div>
-          <div className={styles.facing}>
+          <div className={`${styles.facing} ${styles.gated}`}>
             <section aria-labelledby="candidate-heading">
               <p className={styles.state}>CANDIDATE · VALIDATION {demo.candidate.validationStatus.toUpperCase()}</p>
               <h3 id="candidate-heading">Compiled output</h3>
@@ -82,6 +107,7 @@ export default function SignedProductDemo({ demo }: { demo: SignedProductDemo })
                 {checks.map(([label, passed]) => <li key={label}>{passed ? "Passed" : "Failed"} · {label}</li>)}
               </ul>
             </section>
+            <p className={styles.gate}><i aria-hidden="true" />Person approves</p>
             <section aria-labelledby="review-heading">
               <p className={styles.state}>REVIEW · {demo.review.decision.toUpperCase()}</p>
               <h3 id="review-heading">Human decision record</h3>
@@ -95,7 +121,7 @@ export default function SignedProductDemo({ demo }: { demo: SignedProductDemo })
           </div>
         </li>
 
-        <li className={styles.step}>
+        <li id="step-active" className={styles.step}>
           <div className={styles.stepHeading}>
             <span aria-hidden="true">04</span>
             <div><p>Activation</p><h2>The pointer moves only after review.</h2></div>
@@ -107,12 +133,12 @@ export default function SignedProductDemo({ demo }: { demo: SignedProductDemo })
           </div>
         </li>
 
-        <li className={styles.step}>
+        <li id="step-answer" className={styles.step}>
           <div className={styles.stepHeading}>
             <span aria-hidden="true">05</span>
             <div><p>Answer and evidence</p><h2>The answer keeps a way home.</h2></div>
           </div>
-          <div className={styles.facing}>
+          <div className={`${styles.facing} ${styles.stacked}`}>
             <section aria-labelledby="answer-heading">
               <p className={styles.state}>GROUNDED ANSWER</p>
               <h3 id="answer-heading">{demo.answer.question}</h3>
@@ -122,14 +148,18 @@ export default function SignedProductDemo({ demo }: { demo: SignedProductDemo })
             <section className={styles.evidence} aria-labelledby="evidence-heading">
               <p className={styles.state}>EXACT SOURCE REGION</p>
               <h3 id="evidence-heading">Page {demo.answer.citation.pageNumber1}</h3>
-              <blockquote>{demo.answer.citation.excerpt}</blockquote>
-              <p className={styles.coordinates}>bbox [{demo.answer.citation.bbox1000.join(", ")}]</p>
+              <div className={styles.frameHost}>
+                <SampleFrame
+                  demo={demo}
+                  caption={`Page ${demo.answer.citation.pageNumber1} · bbox [${demo.answer.citation.bbox1000.join(", ")}]`}
+                />
+              </div>
               <a href={demo.answer.sourceHref} target="_blank" rel="noreferrer">Open the source page</a>
             </section>
           </div>
         </li>
 
-        <li className={styles.step}>
+        <li id="step-export" className={styles.step}>
           <div className={styles.stepHeading}>
             <span aria-hidden="true">06</span>
             <div><p>Signed export</p><h2>Integrity is verifiable away from TAVONEL.</h2></div>

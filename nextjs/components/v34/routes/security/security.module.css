@@ -38,6 +38,97 @@
 
 /* ---- processing boundary -------------------------------------------------------------------- */
 
+.map {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 clamp(28px, 4vw, 44px);
+}
+
+.mapRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+}
+
+.zone {
+  min-width: 0;
+  padding: 14px;
+  border: 2px solid var(--v34-fg-border);
+}
+
+.zoneName,
+.mapNote {
+  margin: 0;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+}
+
+.stages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.node,
+.candidate,
+.gate,
+.active {
+  margin: 0;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--v34-fg-border);
+  font-size: var(--v34-small);
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.candidate {
+  border-style: dashed;
+}
+
+/* The arrow between two stages sits in the gap, so it takes no width from either box. */
+.stage {
+  position: relative;
+}
+
+.stage::before {
+  content: "→" / "";
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 5px);
+  translate: 0 -50%;
+  color: var(--v34-fg-muted);
+}
+
+.stage:first-child::before {
+  display: none;
+}
+
+.gate {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  max-width: 13ch;
+  border: 0;
+}
+
+.diamond {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--v34-d-signal);
+  rotate: 45deg;
+}
+
+.active {
+  border: 2px solid var(--v34-d-signal);
+}
+
+
 .chain {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -89,26 +180,21 @@
 
 .controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
   margin: 0;
   padding: 0;
-  border-bottom: 1px solid var(--v34-fg-rule);
   list-style: none;
 }
 
-/* One ledger row per control: the name on the left, the statement on the right, a hairline between. */
+/* One tile per control, so the set reads at a glance; the statement is printed whole. */
 .control {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  align-items: baseline;
-  gap: 6px clamp(24px, 4vw, 56px);
+  align-content: start;
+  gap: 10px;
   min-width: 0;
-  padding: 16px 0;
-  border-top: 1px solid var(--v34-fg-rule);
-}
-
-.control:first-child {
-  border-top: 2px solid var(--v34-fg);
+  padding: 16px;
+  border: 1px solid var(--v34-fg-rule);
 }
 
 .controlTitle {
@@ -211,6 +297,84 @@
   overflow-wrap: anywhere;
 }
 
+/* ---- the export check, drawn ----------------------------------------------------------------- */
+
+.verifyMap {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 24px;
+}
+
+.inputs {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.joint {
+  margin: 0;
+  color: var(--v34-fg-muted);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- the provision counts, drawn ------------------------------------------------------------- */
+
+.bars {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 clamp(24px, 3vw, 36px);
+  padding: 0;
+  list-style: none;
+}
+
+.bar {
+  display: grid;
+  grid-template-columns: 8rem 3ch minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  font-size: var(--v34-small);
+}
+
+.barCount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.track,
+.fill {
+  display: block;
+  height: 12px;
+}
+
+.fill {
+  box-sizing: border-box;
+}
+
+.bar[data-state="provided"] .fill {
+  background: var(--v34-d-ok);
+  color: var(--v34-d-ground);
+}
+
+.bar[data-state="roadmap"] .fill {
+  border: 1px dashed var(--v34-d-info);
+}
+
+.bar[data-state="not_provided"] .fill {
+  background: var(--v34-d-control-border);
+  color: var(--v34-d-ink);
+}
+
 /* ---- assurance ------------------------------------------------------------------------------- */
 
 .prose {
@@ -251,16 +415,46 @@
     grid-column: 2;
   }
 
-  .control {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 14px 0;
-  }
-
   .fact {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
+/* Under this width every drawing reads top to bottom, and its arrows turn with it. */
+@media (max-width: 900px) {
+  .mapRow,
+  .stages,
+  .verifyMap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gate {
+    justify-self: center;
+    max-width: none;
+  }
+
+  .stage::before {
+    content: "↓" / "";
+    top: auto;
+    right: auto;
+    bottom: 100%;
+    left: 50%;
+    translate: -50% 0;
+  }
+
+  .joint {
+    justify-self: center;
+    rotate: 90deg;
+  }
+}
+
+@media (max-width: 620px) {
+  .controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (forced-colors: active) {
+  .fill { border: 1px solid CanvasText; }
   .jumpLink:focus-visible { outline-color: Highlight; }
 }

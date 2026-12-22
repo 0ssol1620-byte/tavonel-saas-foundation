@@ -53,6 +53,18 @@ export const BOUNDARY = {
   ],
 } as const;
 
+/** The labels of the three drawings. Each one restates a sentence of this page; the stage names are BOUNDARY.steps. */
+export const DIAGRAM = {
+  boundary: "Workspace-scoped boundary",
+  gate: "Authorized person approves",
+  active: "Active World",
+  refused: "A check that cannot complete blocks the action.",
+  archive: "Export archive",
+  fingerprint: "Fingerprint from the trust endpoint",
+  verifier: "Node verifier",
+  verdict: "Intact and signed",
+} as const;
+
 export const CONTROLS = {
   title: "Controls customers can rely on",
   items: [

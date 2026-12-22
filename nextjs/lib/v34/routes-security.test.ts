@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { typedCounts } from "./route-test-support";
 import { TRUST_SEQUENCE } from "@/components/trust-next";
-import { TRUST_PROVISIONS } from "@/content/trust/provisions";
+import { TRUST_PROVISIONS, TRUST_PROVISION_STATES } from "@/content/trust/provisions";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
 import { signedProductDemo } from "@/lib/signed-product-demo";
 import { JUMP, RETAINED, SECURITY_REGISTRY_LINKS } from "@/components/v34/routes/security/security-content";
@@ -50,7 +50,7 @@ const plain = (markup: string) =>
 describe("security route files", () => {
   it("has its component, content, art, provisions table and sheets", () => {
     expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual([
-      "provisions.module.css", "provisions.tsx", "security-content.ts", "security.module.css", "security.tsx",
+      "provisions.module.css", "provisions.tsx", "security-art.tsx", "security-content.ts", "security.module.css", "security.tsx",
     ]);
   });
 
@@ -169,6 +169,21 @@ describe("the required trust answers are on the page", () => {
   });
 });
 
+describe("the drawings", () => {
+  it("draws the four stages in order, then the gate, then the active World", () => {
+    const text = plain(html.match(/<figure class="[^"]*map[\s\S]*?<\/figure>/)![0]);
+    expect(text).toMatch(/Isolate Sanitize Compile Review Authorized person approves Active World/);
+  });
+
+  it("sizes one bar per provision state from the rows themselves", () => {
+    for (const state of TRUST_PROVISION_STATES) {
+      const count = TRUST_PROVISIONS.filter((row) => row.state === state).length;
+      expect(html).toContain(`data-state="${state}"`);
+      expect(html).toContain(`width:${(count / TRUST_PROVISIONS.length) * 100}%`);
+    }
+  });
+});
+
 describe("links", () => {
   it("types no path outside the retained-page table", () => {
     for (const f of stripped(code)) {
@@ -257,7 +272,7 @@ describe("tokens, targets and states", () => {
     bear fails.
   */
   const IN_SENTENCE: Record<string, { file: string; lines: number[] }> = {
-    inline: { file: "components/v34/routes/security/security.tsx", lines: [121, 127, 129] },
+    inline: { file: "components/v34/routes/security/security.tsx", lines: [125, 131, 133] },
   };
 
   it("gives every link class alone in a row a 24px target, every link class inside a sentence a plain inline box at every width, and each a hover and a focus state", () => {
@@ -314,15 +329,16 @@ describe("trust ledger layout", () => {
   const rule = (css: string, selector: string) =>
     css.match(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.[\]"=]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
-  it("lays the boundary stages and the controls out as ledger rows with hairline rules", () => {
+  it("lays the boundary stages out as ledger rows with hairline rules, and the controls as tiles", () => {
     const css = sheet("security.module.css");
-    for (const row of [".step", ".control"]) {
+    for (const row of [".step"]) {
       expect(rule(css, row), row).toMatch(/display:\s*grid/);
       expect(rule(css, row), row).toMatch(/border-top:\s*1px solid var\(--v34-fg-rule\)/);
       expect(rule(css, `${row}:first-child`), row).toMatch(/border-top:\s*2px solid var\(--v34-fg\)/);
     }
     expect(rule(css, ".chain")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
-    expect(rule(css, ".controls")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(rule(css, ".controls")).toMatch(/grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
+    expect(rule(css, ".control")).toMatch(/border:\s*1px solid var\(--v34-fg-rule\)/);
   });
 
   it("makes each provision state a ledger block with a narrow key (the subject) column and a figure for its count", () => {

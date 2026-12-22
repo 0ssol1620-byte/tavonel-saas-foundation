@@ -1,7 +1,10 @@
 import { createHash, createPublicKey } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import DemoPage from "../app/demo/page";
 import { verifyExportSignature } from "./export-signing";
 import {
   SIGNED_PRODUCT_DEMO_DISCLOSURE,
@@ -75,5 +78,15 @@ describe("B32 signed public product demo", () => {
     // The module verifies the exact manifest bytes before exporting `verified=true`; this asserts
     // the verifier also rejects bytes the signed payload did not cover.
     expect(verifyExportSignature(Buffer.from("tampered\n"), exported.signature, publicKey)).toBe(false);
+  });
+
+  // Here and not in app/demo/page.test.tsx: the Vitest include does not collect that file.
+  it("links every step from the /demo rail, marks the review gate and draws the cited page", () => {
+    const html = renderToStaticMarkup(createElement(DemoPage));
+    const ids = [...html.matchAll(/href="#(step-[a-z]+)"/g)].map((match) => match[1]);
+    expect(ids).toHaveLength(6);
+    for (const id of ids) expect(html).toContain(`id="${id}"`);
+    expect(html).toContain("Person approves");
+    expect(html).toContain("Evidence region on page 1");
   });
 });
