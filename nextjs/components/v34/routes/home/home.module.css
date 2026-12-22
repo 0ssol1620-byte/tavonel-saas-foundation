@@ -834,11 +834,12 @@
   font-weight: 600;
 }
 
-/* The locator: a page with one region drawn on it, and what the locator is. A picture of the idea, not a source page. */
+/* The locator: a crisp crop of a real public source page, one line marked by a mint box (bbox1000 region). */
 .locator {
   display: flex;
-  align-items: center;
-  gap: clamp(14px, 2vw, 22px);
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(10px, 1.4vw, 14px);
   min-width: 0;
   padding: clamp(16px, 2.2vw, 24px) clamp(14px, 2vw, 22px);
   border-left: 1px solid var(--v34-fg-rule);
@@ -846,42 +847,33 @@
 
 .locatorPage {
   position: relative;
-  flex: none;
-  width: clamp(72px, 9vw, 96px);
-  aspect-ratio: 3 / 4;
+  width: 100%;
+  max-width: 480px;
+  aspect-ratio: 960 / 260;
   border: 1px solid var(--v34-glass-edge);
   border-radius: 6px;
-  background: var(--v34-glass);
-  color: var(--v34-fg);
-  box-shadow: inset 0 1px 0 var(--v34-glass-hi);
 }
 
-.locatorLine {
-  position: absolute;
-  left: 12%;
-  right: 12%;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--v34-fg-rule);
-  color: var(--v34-fg-muted);
+.locatorImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 5px;
 }
 
-.locatorLine:nth-child(1) { top: 16%; }
-.locatorLine:nth-child(2) { top: 28%; right: 30%; }
-.locatorLine:nth-child(3) { top: 62%; }
-.locatorLine:nth-child(4) { top: 74%; right: 22%; }
-
+/* The cited line: 11% from the crop's left, 27% from its top, 76% x 17% of it. */
 .locatorBox {
   position: absolute;
-  top: 38%;
-  left: 8%;
-  width: 84%;
-  height: 16%;
-  border: 1.5px solid var(--v34-lime);
+  left: 11%;
+  top: 27%;
+  width: 76%;
+  height: 17%;
+  border: 1px solid var(--v34-lime);
   border-radius: 3px;
   background: var(--v34-mint-wash);
   color: var(--v34-lime);
-  box-shadow: 0 0 14px var(--v34-glow-mint-strong);
+  pointer-events: none;
 }
 
 .locatorText {

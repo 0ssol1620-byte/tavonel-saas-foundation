@@ -94,3 +94,11 @@ receipts above.
   bytes. It was also re-derived by re-hashing the 134 files of the staged Core
   release. Both records are in the hard-proof campaign's working receipts, which
   are not committed to any repository.
+
+## Snippets
+
+`snippets/naca-rm-l50c03-p001-title.webp` is the Proof trace card's Locator picture on Home
+(2026-12-22). It is a 960x260 crop of the title block of the `naca-rm-l50c03-p001` specimen above
+(NACA RM L50C03, page 1 of 92, NASA NTRS citation 19930086148, licence `US-GOV-WORK`), rendered from
+`specimens/naca-rm-l50c03-p001.pdf` with pdfjs-dist 6.3.289 at scale 3 and resampled to 960 px wide.
+The mint box over it is CSS, not part of the file.
