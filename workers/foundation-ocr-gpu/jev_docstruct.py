@@ -192,7 +192,10 @@ def evaluate_docstruct(
             continue
         except Exception as exc:  # any client failure fails closed; a gateway refusal keeps its own codes
             reasons = getattr(exc, "reasons", None)
-            if reasons:
+            cap_code = getattr(exc, "cap_code", None)
+            if cap_code:  # the wiring's call reservation: nothing was sent
+                refuse(batch, "SKIPPED", cap_code)
+            elif reasons:
                 refuse(batch, "HOLD_INADMISSIBLE", "GATEWAY_REFUSED", *reasons)
             else:
                 refuse(batch, "OFF_UNREACHABLE", "W36_GATE_UNREACHABLE")

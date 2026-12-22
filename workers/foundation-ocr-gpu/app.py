@@ -615,8 +615,10 @@ def require_authentication(
 # ride along in the optional `gateReceipts` field. Canary routing is
 # not implemented here and a canary context is refused, fail-closed.
 GATE_CONTEXT_KEYS: Final = {"mode", "profile", "maxPages", "capReservationId", "expiresAt"}
-# Optional signed facts read only by the J03 post-OCR shadow. Absent means unknown, and J03 then sends nothing.
-GATE_CONTEXT_OPTIONAL_KEYS: Final = {"private", "sensitive", "postocrMaxCalls"}
+# Optional signed facts for the extra shadows. private/sensitive: absent means unknown, and nothing is sent.
+# *MaxCalls: extra provider calls reserved for J03 / J01 / J04 in this request; absent means none.
+GATE_CONTEXT_CALL_CAP_KEYS: Final = ("postocrMaxCalls", "docstructMaxCalls", "pagedupMaxCalls")
+GATE_CONTEXT_OPTIONAL_KEYS: Final = {"private", "sensitive", *GATE_CONTEXT_CALL_CAP_KEYS}
 GATE_RESERVATION_ID: Final = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 GATE_CONTEXT_MAX_TTL_SECONDS: Final = 3600
 
@@ -678,9 +680,10 @@ def parse_gate_context(
         return None, "GATE_CONTEXT_INVALID"
     if any(key in context and not isinstance(context[key], bool) for key in ("private", "sensitive")):
         return None, "GATE_CONTEXT_INVALID"
-    postocr_calls = context.get("postocrMaxCalls", 0)
-    if not isinstance(postocr_calls, int) or isinstance(postocr_calls, bool) or not 0 <= postocr_calls <= PAGES_LIMIT:
-        return None, "GATE_CONTEXT_INVALID"
+    for key in GATE_CONTEXT_CALL_CAP_KEYS:
+        calls = context.get(key, 0)
+        if not isinstance(calls, int) or isinstance(calls, bool) or not 0 <= calls <= PAGES_LIMIT:
+            return None, "GATE_CONTEXT_INVALID"
     expires_at = context.get("expiresAt")
     now = int(datetime.now(UTC).timestamp())
     if not isinstance(expires_at, int) or isinstance(expires_at, bool):

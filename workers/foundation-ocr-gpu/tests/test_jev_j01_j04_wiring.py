@@ -27,7 +27,9 @@ PAGES = [{"page_index0": i, "champion_route": "raster", "image_png": PNG, "image
 TEXT = "SECRET-WORD alpha beta gamma delta epsilon"
 REGIONS = [{"pageIndex0": i, "text": TEXT} for i in range(2)]
 CORE8 = [{"state": "SCORED"}, {"state": "SCORED"}]
-CONTEXT = {"mode": "shadow", "capReservationId": "res-1", "maxPages": 2}
+CONTEXT = {"mode": "shadow", "capReservationId": "res-1", "maxPages": 2,
+           "docstructMaxCalls": 1, "pagedupMaxCalls": 1}
+CAPS = [(j01, "docstructMaxCalls", "DOCSTRUCT", 17), (j04, "pagedupMaxCalls", "PAGEDUP", 6)]  # > 1 batch each
 
 
 def _env(tmp_path, s, **over):
@@ -176,3 +178,48 @@ def test_app_passes_signed_privacy_facts_and_injection_stays_unknown(monkeypatch
         page = seen[s][0]
         assert page["private"] is False and page["sensitive"] is False
         assert "injection_suspect" not in page and not module.admissible(page)
+
+
+def _many(count):
+    """``count`` pages with equal text and distinct renders: J01 batches by 8 pages, J04 by 4 of the text pairs."""
+    pages = [{**PAGES[0], "page_index0": i, "image_sha256": f"sha{i}"} for i in range(count)]
+    regions = [{"pageIndex0": i, "text": TEXT} for i in range(count)]
+    return pages, regions, [{"state": "SCORED"}] * count
+
+
+def _run_capped(tmp_path, s, count, allowance, key):
+    pages, regions, core8 = _many(count)
+    context = {**CONTEXT, "maxPages": count, key: allowance}
+    if allowance is None:
+        del context[key]
+    sent = []
+    assert s.schedule(pages, regions, context, core8, env=_env(tmp_path, s), start=lambda f: f(), post=_post(sent))
+    gateway = _rows(tmp_path / "g.jsonl") if (tmp_path / "g.jsonl").exists() else []
+    return sent, [r for r in _rows(tmp_path / "r.jsonl") if r["state"] != "SUMMARY"], gateway
+
+
+@pytest.mark.parametrize("s,key,prefix,count", CAPS)
+@pytest.mark.parametrize("allowance", [None, 0, -1, True, "2"])
+def test_no_reserved_calls_means_no_call(tmp_path, s, key, prefix, count, allowance):
+    sent, receipts, gateway = _run_capped(tmp_path, s, count, allowance, key)
+    assert not sent and not gateway
+    assert {(r["state"], *r["reasonCodes"]) for r in receipts if r["state"] != "SKIPPED"
+            or r["reasonCodes"] != ["PAGEDUP_PAIR_CAP"]} == {("SKIPPED", f"{prefix}_CAP_NOT_RESERVED")}
+
+
+@pytest.mark.parametrize("s,key,prefix,count", CAPS)
+def test_calls_stop_at_the_reserved_count(tmp_path, s, key, prefix, count):
+    sent, receipts, gateway = _run_capped(tmp_path, s, count, 1, key)
+    assert len(sent) == 1
+    codes = [code for r in receipts for code in r["reasonCodes"]]
+    assert f"{prefix}_CAP_EXHAUSTED" in codes and "GATEWAY_REFUSED" not in codes
+    assert any(r["state"] == "SCORED" for r in receipts)
+    assert gateway[-1]["extraCalls"] == 1 and gateway[-1]["capReservationCoversExtraCalls"] is True
+
+
+@pytest.mark.parametrize("s,key,prefix,count", CAPS)
+def test_the_reservation_is_per_request(tmp_path, s, key, prefix, count):
+    for attempt in ("first", "second"):
+        (tmp_path / attempt).mkdir()
+        sent, _receipts, _gateway = _run_capped(tmp_path / attempt, s, count, 1, key)
+        assert len(sent) == 1

@@ -1110,6 +1110,11 @@ def test_a_400_on_a_single_page_is_not_retried() -> None:
     ({"sensitive": None}, "GATE_CONTEXT_INVALID"),
     ({"postocrMaxCalls": -1}, "GATE_CONTEXT_INVALID"),
     ({"postocrMaxCalls": True}, "GATE_CONTEXT_INVALID"),
+    ({"docstructMaxCalls": 1, "pagedupMaxCalls": 2}, None),
+    ({"docstructMaxCalls": -1}, "GATE_CONTEXT_INVALID"),
+    ({"docstructMaxCalls": "1"}, "GATE_CONTEXT_INVALID"),
+    ({"pagedupMaxCalls": True}, "GATE_CONTEXT_INVALID"),
+    ({"pagedupMaxCalls": 10**6}, "GATE_CONTEXT_INVALID"),
 ])
 def test_optional_postocr_context_facts_are_typed(extra, refusal):
     context = {**CONTEXT, "expiresAt": int(time.time()) + 600, **extra}

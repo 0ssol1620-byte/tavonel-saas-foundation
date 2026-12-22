@@ -5,7 +5,8 @@ ledger, the Decision Gateway switch and ledger, and a signed shadow context with
 of the J04 module, no local candidate computation, no thread, no call, no file. Scope is ONE request (one page range of
 a split document), never across documents.
 
-The CORE-8 cap reservation does NOT cover these calls (``capReservationCoversExtraCalls`` is false in the summary).
+The CORE-8 reservation alone does not cover these calls. The signed context must carry ``pagedupMaxCalls`` (extra calls
+reserved for J04); without it no call is made, and no call is made past it. The count is per request.
 """
 
 from __future__ import annotations
@@ -34,6 +35,14 @@ def _append(path: str, rows: list[dict[str, Any]]) -> None:
     lines = "".join(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n" for row in rows)
     with _LOCK, open(path, "a", encoding="utf-8", newline="\n") as handle:
         handle.write(lines)
+
+
+class CallCapRefused(Exception):
+    """No provider call: the signed context reserved none, or the reserved ones are used up."""
+
+    def __init__(self, cap_code: str) -> None:
+        super().__init__(cap_code)
+        self.cap_code = cap_code
 
 
 def pin() -> dict[str, Any]:
@@ -83,12 +92,26 @@ def schedule(
                     by_page.setdefault(index, []).append(text)
                 for page in scored:
                     page["text"] = jev_pagedup.normalize_text(by_page.get(page["page_index0"], []))
+                allowance = frozen.get("pagedupMaxCalls")
+                reserved = allowance if isinstance(allowance, int) and not isinstance(allowance, bool) else 0
+                calls = 0
                 gated = jev_pageflags_gateway.GatedPost(
                     scored, frozen, {ENV_GATEWAY: "true"}, lambda row: _append(gateway_ledger, [row]),
                     inner=post, pin=pin(), placement=jev_pagedup.PLACEMENT,
+                    reserved_calls=reserved,
                 )
+
+                def capped(payload: dict[str, Any], **kwargs: Any) -> Any:
+                    nonlocal calls
+                    if reserved <= 0:
+                        raise CallCapRefused("PAGEDUP_CAP_NOT_RESERVED")
+                    if calls >= reserved:
+                        raise CallCapRefused("PAGEDUP_CAP_EXHAUSTED")
+                    calls += 1
+                    return gated(payload, **kwargs)
+
                 receipts = jev_pagedup.evaluate_pagedup(
-                    scored, frozen, config=jev_gate.gate_config_from_env(dict(source)), post=gated,
+                    scored, frozen, config=jev_gate.gate_config_from_env(dict(source)), post=capped,
                     document_pages=total)
                 _append(ledger, receipts)
                 if gated.rows:  # no call and no refusal: nothing to account for

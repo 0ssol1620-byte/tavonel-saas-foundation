@@ -4,7 +4,8 @@ There is no ungated path. A run needs ALL of: the J01 switch and ledger, the Dec
 signed shadow context with a cap reservation. Off means no import of the J01 module, no thread, no call, no file.
 Every provider call goes through the gateway (one row per call). Results go to the local JSONL ledger only.
 
-The CORE-8 cap reservation does NOT cover these calls (``capReservationCoversExtraCalls`` is false in the summary).
+The CORE-8 reservation alone does not cover these calls. The signed context must carry ``docstructMaxCalls`` (extra calls
+reserved for J01); without it no call is made, and no call is made past it. The count is per request.
 """
 
 from __future__ import annotations
@@ -33,6 +34,14 @@ def _append(path: str, rows: list[dict[str, Any]]) -> None:
     lines = "".join(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n" for row in rows)
     with _LOCK, open(path, "a", encoding="utf-8", newline="\n") as handle:
         handle.write(lines)
+
+
+class CallCapRefused(Exception):
+    """No provider call: the signed context reserved none, or the reserved ones are used up."""
+
+    def __init__(self, cap_code: str) -> None:
+        super().__init__(cap_code)
+        self.cap_code = cap_code
 
 
 def pin() -> dict[str, Any]:
@@ -78,12 +87,26 @@ def schedule(
                 import jev_gate
                 import jev_pageflags_gateway
 
+                allowance = frozen.get("docstructMaxCalls")
+                reserved = allowance if isinstance(allowance, int) and not isinstance(allowance, bool) else 0
+                calls = 0
                 gated = jev_pageflags_gateway.GatedPost(
                     scored, frozen, {ENV_GATEWAY: "true"}, lambda row: _append(gateway_ledger, [row]),
                     inner=post, pin=pin(), placement=jev_docstruct.PLACEMENT,
+                    reserved_calls=reserved,
                 )
+
+                def capped(payload: dict[str, Any], **kwargs: Any) -> Any:
+                    nonlocal calls
+                    if reserved <= 0:
+                        raise CallCapRefused("DOCSTRUCT_CAP_NOT_RESERVED")
+                    if calls >= reserved:
+                        raise CallCapRefused("DOCSTRUCT_CAP_EXHAUSTED")
+                    calls += 1
+                    return gated(payload, **kwargs)
+
                 receipts = jev_docstruct.evaluate_docstruct(
-                    scored, frozen, config=jev_gate.gate_config_from_env(dict(source)), post=gated)
+                    scored, frozen, config=jev_gate.gate_config_from_env(dict(source)), post=capped)
                 _append(ledger, receipts)
                 if gated.rows:  # no call and no refusal: nothing to account for
                     gated.write_summary(frozen_core8)
