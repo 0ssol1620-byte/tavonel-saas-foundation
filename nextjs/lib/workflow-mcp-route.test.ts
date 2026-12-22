@@ -4,9 +4,9 @@ import { sealClaims } from "./sealed-claims";
 import * as workflowRoute from "@/app/api/mcp-workflow/route";
 import * as metadataRoute from "@/app/api/mcp-workflow/metadata/route";
 import { POST as readMcpPost } from "@/app/api/mcp/route";
-import { setWorkflowMcpRuntimeForTests, workflowAuthDeps } from "./workflow-mcp-runtime";
+import { workflowAuthDeps } from "./workflow-mcp-runtime";
 import type { WorkflowAuthDeps } from "./workflow-mcp-oauth";
-import { DOC_A, KEY, ORIGIN, USER, WS, makeDeps } from "./workflow-mcp-testkit";
+import { DOC_A, KEY, ORIGIN, USER, WS, makeDeps, setWorkflowMcpRuntimeForTests } from "./workflow-mcp-testkit";
 
 const { GET, POST } = workflowRoute;
 const metadataGet = metadataRoute.GET;
@@ -79,9 +79,21 @@ describe("flag", () => {
       }
     }
   });
-  it("exports no OPTIONS handler (the repo invariant of csrf-shape-matrix): Next.js's own bodiless preflight answer carries no CORS headers", () => {
-    expect("OPTIONS" in workflowRoute).toBe(false);
-    expect("OPTIONS" in metadataRoute).toBe(false);
+  it("D2 (W35-03b): OPTIONS is refused, never answered. Flag off: the same bare 404; flag on: 405 with Allow, no 2xx and no CORS header", async () => {
+    for (const route of [workflowRoute, metadataRoute] as Array<Record<string, any>>) {
+      expect(route.OPTIONS).toBeTypeOf("function");
+      const preflight = () => new Request(RESOURCE, { method: "OPTIONS", headers: { origin: "https://evil.example", "access-control-request-method": "POST" } });
+      const on = await route.OPTIONS(preflight());
+      expect(on.status).toBe(405);
+      expect(on.headers.get("access-control-allow-origin")).toBeNull();
+      expect(on.headers.get("access-control-allow-methods")).toBeNull();
+      vi.stubEnv("TAVONEL_WORKFLOW_MCP_ENABLED", "false");
+      const off = await route.OPTIONS(preflight());
+      expect(off.status).toBe(404);
+      expect(off.headers.get("allow")).toBeNull();
+      expect(await off.text()).toBe("");
+      vi.stubEnv("TAVONEL_WORKFLOW_MCP_ENABLED", "true");
+    }
   });
   it("with the flag on, the other methods are 405 with Allow and carry no CORS header", async () => {
     for (const method of OTHER_METHODS) {
@@ -265,7 +277,7 @@ describe("resource metadata route", () => {
     const response = await metadataGet(new Request(`${RESOURCE}/metadata`, { headers: { host: "tavonel.test", "x-forwarded-proto": "https" } }));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toMatchObject({ resource: RESOURCE, authorization_servers: [ORIGIN], scopes_supported: ALL, bearer_methods_supported: ["header"] });
+    expect(await response.json()).toMatchObject({ resource: RESOURCE, authorization_servers: [RESOURCE], scopes_supported: ALL, bearer_methods_supported: ["header"] });
   });
 });
 
