@@ -3204,6 +3204,13 @@ export const ASK_ANSWERABILITY_E2_AFFECTED_PATHS = Object.freeze([
   'eval/ask-quality/e2/PREREG-E2.json', 'eval/ask-quality/e2/README.md', 'eval/ask-quality/e2/e2.ts', 'eval/ask-quality/e2/metrics.test.ts', 'eval/ask-quality/e2/receipts/calibration-2026-11-08T082201899Z-99e9448d5587.json', 'eval/ask-quality/e2/receipts/holdout-2026-11-08T082317556Z-9dd7cb825748.json', 'eval/ask-quality/e2/run_e2.mjs', 'lib/answerability-shadow.ts', 'lib/answerability.test.ts', 'lib/answerability.ts',
 ]);
 export const ASK_ANSWERABILITY_E2_AFFECTED_UNIT_FILES = Object.freeze(['eval/ask-quality/e2/metrics.test.ts', 'lib/answerability.test.ts']);
+// J10 (/ask claim-to-evidence grounding check, shadow, default off): the pure core, its shadow wiring and their suites,
+// plus the Ask reader route suite that pins "same response, one hash-only line". The Ask route and ask-sota-reader.test.ts
+// keep their owners. Product code, so never nativeReuse; exact paths.
+export const ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS = Object.freeze([
+  'lib/ask-claim-shadow.test.ts', 'lib/ask-claim-shadow.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-claim-verify.ts',
+]);
+export const ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES = Object.freeze(['lib/ask-claim-shadow.test.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-sota-reader.test.ts']);
 // Library organize B2 (codex/w2-b2-20261108): the near-duplicate, document-type and topic-tag shadow methods, their intake
 // recorder and Library DTOs, and their suite. The compile-run hook keeps its compile-source-observations owner, which already
 // selects collection-compile-run.test.ts; this owner selects it too because the recorder is asserted from the compile side.
@@ -4550,6 +4557,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // ask-answerability-e2: the 10 exact paths above select 2 direct suites and no browser suite.
   affectedGroup('ask-answerability-e2', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_ANSWERABILITY_E2_AFFECTED_PATHS)})$`),
     { unitFiles: ASK_ANSWERABILITY_E2_AFFECTED_UNIT_FILES }),
+  // ask-claim-grounding-j10: the 4 exact paths above select 3 direct suites and no browser suite.
+  affectedGroup('ask-claim-grounding-j10', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS)})$`),
+    { unitFiles: ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES }),
   // library-organize-b2 (W2-B2): the 3 exact paths above select 2 direct suites and no browser suite.
   affectedGroup('library-organize-b2', new RegExp(`^nextjs/(?:${exactPathAlternation(LIBRARY_ORGANIZE_B2_AFFECTED_PATHS)})$`),
     { unitFiles: LIBRARY_ORGANIZE_B2_AFFECTED_UNIT_FILES }),

@@ -10922,3 +10922,18 @@ test('browser shards: the gate requires all four manifests, records them additiv
   const bare = buildRepairReceipt(plan, { headSha: plan.headSha, executedChecks: rest });
   assert.deepEqual({ ...passed.receipt, executedChecks: rest }, { ...bare, executedChecks: rest });
 });
+import { ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS, ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected ask-claim-grounding-j10 owner: 4 exact paths select 3 direct suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['lib/ask-claim-shadow.test.ts', 'lib/ask-claim-shadow.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-claim-verify.ts'];
+  const suites = ['lib/ask-claim-shadow.test.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-sota-reader.test.ts'];
+  assert.deepEqual([[...ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS], [...ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES]], [paths, suites]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test('nextjs/' + path)).map(o => o.group), ['ask-claim-grounding-j10'], path);
+    const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['ask-claim-grounding-j10'], [], suites, [], []], path);
+  }
+  for (const adjacent of ['nextjs/lib/ask-claim.ts', 'nextjs/lib/ask-claim-verify.tsx', 'lib/ask-claim-verify.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
+});
