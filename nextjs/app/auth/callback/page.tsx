@@ -22,6 +22,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import Logomark from "@/components/logomark";
 import { takeCheckoutIntent } from "@/lib/checkout-intent";
 import { trackFunnel } from "@/lib/funnel-events";
+import { takeWorkspaceNext } from "@/lib/login-next";
 import { resumeDestination, takeRecipeIntent } from "@/lib/recipe-intent";
 import { failureSentence } from "@/lib/workspace-failure-copy";
 
@@ -107,13 +108,15 @@ async function finishSignIn({ isLive, setPhase, setFailureCode }: Attempt): Prom
     `resumeDestination` holds the precedence so this page and /login cannot disagree on it.
   */
   const resumeRecipe = takeRecipeIntent();
+  // W01: consumed with the other two, so it cannot surface on a later, unrelated hop.
+  const resumeWorkspace = takeWorkspaceNext();
   // The closing half of the sign-in hop, and the last point at which this page knows which
   // destination it is. `mode` is the destination, not the account: nothing here identifies
   // who signed in, and the event does not fire on any of the three failure phases.
   trackFunnel("signed_in", {
     mode: resume && !ownerBillingExempt ? "resume-checkout" : resumeRecipe ? "resume-recipe" : "workspace",
   });
-  window.location.replace(resumeDestination({ checkout: resume, ownerBillingExempt, recipe: resumeRecipe }));
+  window.location.replace(resumeDestination({ checkout: resume, ownerBillingExempt, recipe: resumeRecipe, workspace: resumeWorkspace }));
   return "left";
 }
 
