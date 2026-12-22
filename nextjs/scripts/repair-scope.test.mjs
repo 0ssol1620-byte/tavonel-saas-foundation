@@ -9638,6 +9638,16 @@ test('affected v34 harness owners: the database and V34 harness paths each selec
   // The local cluster and the pgTAP subset are not exercised by the affected SQL lane, so database-contract does not take them.
   assert.equal(AFFECTED_GROUPS.find(o => o.group === 'database-contract').match.test('nextjs/scripts/db/pgtap-subset.sql'), false);
 });
+test('affected login-next admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/lib/login-next.ts', 'nextjs/lib/login-next.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['login-next'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['login-next'], ['lib/login-next.test.ts', 'lib/recipe-intent.test.ts'], []], path);
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
+  }
+});
+
 // WO-TRAIN-2: channel-install.test.mjs groups its cases in describe blocks, so its TAP plan counts top-level entries (6) while
 // "# tests" counts every case (31). The Node runner accepts such a report only when every top-level entry is ok and their count is
 // the plan; a flat report (suites 0) keeps the old rule, plan equal to tests.
