@@ -141,9 +141,12 @@ export function corpusPartsSentence(sources: number): string | null {
     `Compiled as ${parts} separate Worlds: the parts are not merged.`;
 }
 
+/** The one wording of the per-run ceiling. Every surface that states it (intake, /compare, /pricing) reads this. */
+export const CORPUS_RUN_SENTENCE = `Up to ${CORPUS_MAX_DOCUMENTS} sources per run, compiled in parts of ${COMPILE_MAX_DOCUMENTS}.`;
+
 export function compileLimitsNotice(archiveMb: number) {
   return `${PER_FILE_LIMIT_SENTENCE} ` +
-    `Up to ${CORPUS_MAX_DOCUMENTS} sources per run, compiled in parts of ${COMPILE_MAX_DOCUMENTS}. ` +
+    `${CORPUS_RUN_SENTENCE} ` +
     `ZIP archives up to ${archiveMb} MB. Larger corpus? Connect a source or talk to us.`;
 }
 

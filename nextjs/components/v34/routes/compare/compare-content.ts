@@ -1,5 +1,5 @@
 import type { Route } from "next";
-import { COMPILE_MAX_DOCUMENTS, CORPUS_MAX_DOCUMENTS, PER_FILE_LIMIT_SENTENCE } from "@/lib/compile-limits";
+import { CORPUS_RUN_SENTENCE, PER_FILE_LIMIT_SENTENCE } from "@/lib/compile-limits";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
 import { sharedAcceptedLimitationLabels } from "../../../../../shared/capabilityManifest";
@@ -109,7 +109,7 @@ export const TABLE = {
 export const LIMITS = {
   eyebrow: "What we do not claim",
   title: "The limits, said plainly.",
-  lead: `These are the limits the product already documents. Up to ${CORPUS_MAX_DOCUMENTS} sources per run, compiled in parts of ${COMPILE_MAX_DOCUMENTS}. Nothing on this page adds to them.`,
+  lead: `These are the limits the product already documents. ${CORPUS_RUN_SENTENCE} Nothing on this page adds to them.`,
   items: [
     { title: "Length of a file", text: PER_FILE_LIMIT_SENTENCE },
     {
