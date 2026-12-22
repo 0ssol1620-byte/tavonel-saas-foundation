@@ -32,6 +32,12 @@ export type FinancialConceptExpansion = {
   querySuffix: string;
   /** Byte-identical to the input question when nothing matched; otherwise `${question} ${querySuffix}`. */
   retrievalQuery: string;
+  /**
+   * Heading tokens of the financial statements the question names ("cash flow statement") or a matched
+   * concept is built from (inventory turnover -> balance sheet). For the SOTA in-memory BM25 channel only:
+   * never part of the alias-only lexical list or the dense query, so those stay unchanged. Empty when none.
+   */
+  statementTokens: readonly string[];
 };
 
 /** Each alias-only lexical search asks for this many ids (same bounded shape as a facet). */
@@ -135,6 +141,43 @@ const FINANCIAL_CONCEPTS: readonly FinancialConcept[] = [
   },
 ];
 
+// Statement-title vocabulary. Filers head the same three statements differently ("Consolidated Statements of
+// Operations" / "of Earnings" / "of Income"; "Balance Sheets" / "Statements of Financial Position"), and a
+// question names the statement in its own words ("cash flow statement", "income statement"). The heading is
+// where the line items live, so its tokens are added beside the question's. This is GAAP naming, not a
+// per-filing string: no company, year or line-item wording appears here.
+type StatementTitle = { statementId: string; triggers: readonly string[]; tokens: readonly string[] };
+const STATEMENT_TITLES: readonly StatementTitle[] = [
+  {
+    statementId: "income",
+    triggers: [
+      "income statement", "income statements", "statement of income", "statements of income",
+      "statement of earnings", "statements of earnings", "statement of operations", "statements of operations",
+    ],
+    tokens: ["statements", "income", "earnings", "operations"],
+  },
+  {
+    statementId: "cash_flow",
+    triggers: [
+      "cash flow statement", "cash flow statements", "statement of cash flows", "statements of cash flows",
+      "statement of cash flow", "cashflow statement",
+    ],
+    tokens: ["statements", "cash", "flows"],
+  },
+  {
+    statementId: "balance_sheet",
+    triggers: [
+      "balance sheet", "balance sheets", "statement of financial position", "statements of financial position",
+    ],
+    tokens: ["balance", "sheets", "financial", "position"],
+  },
+];
+// Statements whose line items a matched concept is computed from. Only concepts whose failure was measured are
+// listed (inventory turnover: Inventories sits on the balance sheet, cost of sales on the income statement).
+const CONCEPT_STATEMENTS: Readonly<Record<string, readonly string[]>> = {
+  inventory_turnover: ["balance_sheet", "income"],
+};
+
 const ALIAS_FUNCTION_WORDS: ReadonlySet<string> = new Set([
   "of", "to", "and", "in", "for", "a", "an", "the",
 ]);
@@ -171,6 +214,22 @@ function aliasLexicalTokens(aliases: readonly string[]): string[] {
   return out;
 }
 
+function statementTitleTokens(questionTokens: readonly string[], conceptIds: readonly string[]): string[] {
+  const wanted = new Set<string>();
+  for (const statement of STATEMENT_TITLES) {
+    if (statement.triggers.some((trigger) => contiguousIndexOf(questionTokens, wordTokens(trigger)) >= 0)) {
+      wanted.add(statement.statementId);
+    }
+  }
+  for (const conceptId of conceptIds) for (const id of CONCEPT_STATEMENTS[conceptId] ?? []) wanted.add(id);
+  const out: string[] = [];
+  for (const statement of STATEMENT_TITLES) {
+    if (!wanted.has(statement.statementId)) continue;
+    for (const token of statement.tokens) if (!out.includes(token)) out.push(token);
+  }
+  return out;
+}
+
 export function expandFinancialConcepts(question: string): FinancialConceptExpansion {
   const questionTokens = wordTokens(question);
   const found: Array<{ concept: FinancialConcept; index: number; trigger: string }> = [];
@@ -197,9 +256,10 @@ export function expandFinancialConcepts(question: string): FinancialConceptExpan
   const allAliases = [...new Set(matched.flatMap(({ concept }) => concept.aliases))];
   const suffixAliases = allAliases.slice(0, MAX_SUFFIX_ALIAS_PHRASES);
   const lexicalTokens = aliasLexicalTokens(allAliases);
+  const statementTokens = statementTitleTokens(questionTokens, matched.map(({ concept }) => concept.conceptId));
 
   if (matches.length === 0 || lexicalTokens.length === 0) {
-    return { matches, lexicalTokens, querySuffix: "", retrievalQuery: question };
+    return { matches, lexicalTokens, querySuffix: "", retrievalQuery: question, statementTokens };
   }
   const querySuffix = `${QUERY_SUFFIX_PREFIX}${suffixAliases.join("; ")}`;
   return {
@@ -207,5 +267,6 @@ export function expandFinancialConcepts(question: string): FinancialConceptExpan
     lexicalTokens,
     querySuffix,
     retrievalQuery: `${question} ${querySuffix}`,
+    statementTokens,
   };
 }

@@ -1,4 +1,5 @@
 import { normalizeBm25Tokens, tokens } from "./lexical-tokens";
+import { FIGURE_SHEET_BONUS_FRACTION, figureReferenceTokens, isNumeralDense } from "./figure-reference";
 import type { ResolvedSourceOneConfig, SourceOneConfig } from "./lexical-source-one";
 import { QUERY_HYGIENE_DEFAULT, type QueryHygieneTiers } from "./query-hygiene";
 import { SESSION_CHANNELS_DEFAULT, SESSION_CHANNEL_WEIGHTS, type SessionChannelsTiers } from "./session-channels";
@@ -669,11 +670,18 @@ export function bm25List(
   units: readonly PoolUnit[],
   titleMention = false,
   titleLink?: { question: string },
+  /**
+   * When set, figure labels in this question ("FIG. 1") become matchable `fig<id>` terms and numeral-dense drawing
+   * sheets that carry the label tie the best match (figure-reference.ts). Omitted: scoring is unchanged.
+   */
+  figureQuestion?: string,
 ): RankedList {
   const normalizedQuery = normalizeBm25Tokens(queryTokens);
   const fallbackMode = normalizedQuery.length === 0;
-  const terms = [...new Set(fallbackMode ? queryTokens : normalizedQuery)];
+  const figureTerms = figureQuestion ? figureReferenceTokens(figureQuestion) : [];
+  const terms = [...new Set([...(fallbackMode ? queryTokens : normalizedQuery), ...figureTerms])];
   if (terms.length === 0 || units.length === 0) return [];
+  const figureTermSet = new Set(figureTerms);
   const docs = units.map((unit) => {
     const counts = new Map<string, number>();
     let length = 0;
@@ -682,7 +690,16 @@ export function bm25List(
       counts.set(token, (counts.get(token) ?? 0) + 1);
       length += 1;
     }
-    return { id: unit.id, counts, length };
+    let carriesFigure = false;
+    if (figureTerms.length > 0) {
+      const dense = isNumeralDense(unitTokens);
+      for (const token of figureReferenceTokens(unit.text)) {
+        counts.set(token, (counts.get(token) ?? 0) + 1);
+        length += 1;
+        if (dense && figureTermSet.has(token)) carriesFigure = true;
+      }
+    }
+    return { id: unit.id, counts, length, carriesFigure };
   });
   const averageLength = docs.reduce((sum, doc) => sum + doc.length, 0) / docs.length || 1;
   const documentFrequency = new Map(terms.map((term) => [term, docs.filter((doc) => doc.counts.has(term)).length]));
@@ -695,8 +712,12 @@ export function bm25List(
       const idf = Math.log(1 + (docs.length - n + 0.5) / (n + 0.5));
       score += idf * ((frequency * (BM25_K1 + 1)) / (frequency + BM25_K1 * (1 - BM25_B + BM25_B * (doc.length / averageLength))));
     }
-    return { id: doc.id, score };
+    return { id: doc.id, score, carriesFigure: doc.carriesFigure };
   }).filter((entry) => entry.score > 0);
+  if (figureTerms.length > 0) {
+    const best = scored.reduce((max, entry) => Math.max(max, entry.score), 0);
+    for (const entry of scored) if (entry.carriesFigure) entry.score += FIGURE_SHEET_BONUS_FRACTION * best;
+  }
   scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   // titleLink supersedes titleMention: it is the same idea with additive promotion, so the two never stack.
   const ordered = titleLink ? linkTitleMentions(scored, units, titleLink.question)

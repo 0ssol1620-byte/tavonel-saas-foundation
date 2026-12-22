@@ -10,6 +10,48 @@ import {
 const QD02 =
   "What drove gross margin change as of FY2022 for JnJ? If gross margin is not a useful metric for a company like this, then please state that and explain why.";
 
+describe("statementTokens (statement headings for the SOTA BM25 channel)", () => {
+  it("is empty when the question names no statement and matches no statement-bound concept", () => {
+    expect(expandFinancialConcepts("What drove the change in churn?").statementTokens).toEqual([]);
+    expect(expandFinancialConcepts(QD02).statementTokens).toEqual([]);
+  });
+
+  it.each([
+    ["Extract it from the cash flow statement.", ["statements", "cash", "flows"]],
+    ["Use the statement of cash flows.", ["statements", "cash", "flows"]],
+    ["Give the answer using the income statement.", ["statements", "income", "earnings", "operations"]],
+    ["Based on the balance sheet, what is total equity?", ["balance", "sheets", "financial", "position"]],
+    ["Per the statement of financial position, what is total equity?", ["balance", "sheets", "financial", "position"]],
+  ])("names a statement: %s", (question, expected) => {
+    expect(expandFinancialConcepts(question).statementTokens).toEqual(expected);
+  });
+
+  it("adds each statement once, in table order, when several are named", () => {
+    const result = expandFinancialConcepts("Use the cash flow statement and the income statement.");
+    expect(result.statementTokens).toEqual(["statements", "income", "earnings", "operations", "cash", "flows"]);
+  });
+
+  it("inventory turnover pulls in the balance sheet and income statement headings even if the question names neither", () => {
+    const result = expandFinancialConcepts("Calculate the inventory turnover ratio for FY2022.");
+    expect(result.matches.map((match) => match.conceptId)).toEqual(["inventory_turnover"]);
+    expect(result.statementTokens).toEqual(expect.arrayContaining(["balance", "sheets", "income", "operations"]));
+  });
+
+  it("does not change the alias-only lexical tokens or the dense query suffix", () => {
+    const plain = expandFinancialConcepts("Calculate the inventory turnover ratio for FY2022.");
+    const withStatement = expandFinancialConcepts("Calculate the inventory turnover ratio for FY2022 from the balance sheet.");
+    expect(withStatement.lexicalTokens).toEqual(plain.lexicalTokens);
+    expect(withStatement.querySuffix).toBe(plain.querySuffix);
+  });
+
+  it("a question with no match still returns the question byte for byte", () => {
+    const question = "Use the cash flow statement.";
+    const result = expandFinancialConcepts(question);
+    expect(result.retrievalQuery).toBe(question);
+    expect(result.lexicalTokens).toEqual([]);
+  });
+});
+
 describe("expandFinancialConcepts", () => {
   it("exports the bounded v1 constants", () => {
     expect(FINANCIAL_CONCEPT_CANDIDATE_LIMIT).toBe(25);
