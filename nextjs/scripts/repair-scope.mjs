@@ -4489,6 +4489,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // hero-compile-tabs-20261110: 29 exact paths select 5 direct suites and 4 browser suites.
   affectedGroup('hero-compile-tabs-20261110', new RegExp(`^nextjs/(?:${exactPathAlternation(HERO_COMPILE_TABS_AFFECTED_PATHS)})$`),
     { unitFiles: HERO_COMPILE_TABS_AFFECTED_UNIT_FILES, browserFiles: HERO_COMPILE_TABS_AFFECTED_BROWSER_FILES }),
+  // PR #581: the written root cause of the marketing cache behaviour. A document only; the SEO surface suite runs with it.
+  affectedGroup('marketing-caching-note', /^nextjs\/docs\/marketing-page-caching\.md$/,
+    { unitFiles: ['lib/seo-surface.test.ts'], nativeReuse: true }),
   // SEO P3: only the reviewed OG cards; preserve the fail-closed boundary for adjacent routes.
   affectedGroup('seo-p3-og-cards', /^nextjs\/app\/(?:opengraph-image\.tsx|(?:api|benchmarks|benchmarks\/gdp-pdf|changelog|demo|enterprise|evidence|privacy|refunds|security|solutions\/\[slug\]|sources|status|subprocessors|terms|trust)\/opengraph-image\.tsx)$/,
     { unitFiles: ['lib/og-card-frame.test.ts', 'lib/seo-surface.test.ts'] }),
