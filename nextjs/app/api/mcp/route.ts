@@ -85,12 +85,29 @@ async function dispatch(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
+/*
+  O-13: what of one source row reaches an AI host. The HTTP route also returns `workspaceId` (derived from the account's user id)
+  and the storage keys (`sanitizedKey`, `ocrJsonKey`, `cdrReceiptKey`, `ocrReviewKey`); the web app uses them, no MCP tool takes
+  one back. An allowlist, so a field added to the route later is not sent until it is named here.
+*/
+const SOURCE_FIELDS = ["documentId", "versionKey", "sanitizedSize", "sanitizedObservedAt", "ocrJsonSize", "hasOcrJson", "processingState", "ocrReviewReasonCode", "refusal"];
+
+async function publicSourceList(response: Response): Promise<Response> {
+  if (!response.ok) return response;
+  // A body that is not the route's list throws here, and `dispatch` answers its constant 500: never passed through unfiltered.
+  const { code, documents, partial } = await response.json() as { code?: unknown; documents: Array<Record<string, unknown>>; partial?: unknown };
+  return NextResponse.json(
+    { code, documents: documents.map((row) => Object.fromEntries(SOURCE_FIELDS.filter((field) => field in row).map((field) => [field, row[field]]))), partial },
+    { headers: NO_STORE },
+  );
+}
+
 async function route(url: string, init: RequestInit): Promise<Response> {
   const { pathname } = new URL(url);
   const request = new Request(url, init);
   const method = request.method;
   let match: RegExpExecArray | null;
-  if (method === "GET" && pathname === "/api/v1/documents") return listSources(request);
+  if (method === "GET" && pathname === "/api/v1/documents") return publicSourceList(await listSources(request));
   if (method === "GET" && pathname === "/api/v1/collections") return listWorlds(request);
   if (method === "GET" && (match = /^\/api\/v1\/world\/([^/]+)$/.exec(pathname))) return getWorld(request, params({ id: match[1]! }));
   if (method === "GET" && (match = /^\/api\/v1\/world\/([^/]+)\/(objects|relations|evidence)$/.exec(pathname))) {
