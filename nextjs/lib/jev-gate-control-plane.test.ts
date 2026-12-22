@@ -1,10 +1,12 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   completeGateDispatch, dailyWindowUtc, estimateJevDocumentReserveMicro,
   estimateJevReserveMicro, evaluateAdmission, GATE_CONTEXT_HEADER,
-  GATE_SIGNATURE_HEADER, gateReceiptRows, JEV_GATE_OFF, parseGateReceipts,
-  prepareGateDispatch, settleAmountFromReceipts, settleAmountFromUsage,
-  signGateContext, verifyGateContext, WORKER_RECEIPT_KEYS,
+  GATE_CONTEXT_MODES, GATE_SIGNATURE_HEADER, gateReceiptRows, JEV_GATE_OFF,
+  parseGateReceipts, prepareGateDispatch, settleAmountFromReceipts,
+  settleAmountFromUsage, signGateContext, verifyGateContext,
+  WORKER_RECEIPT_KEYS, type AdmissionFacts, type GateReceiptRow,
   type JevGateConfig, type JevGateStore, type WorkerGateReceipt,
 } from "./jev-gate-control-plane";
 
@@ -21,12 +23,67 @@ const ON: JevGateConfig = {
   allowlisted: true, capMicroOverride: null,
 };
 const FACTS = { consentGranted: true, externalTransferAllowed: true, sensitivity: "public" as const };
+const CANARY_CONFIG: JevGateConfig = { ...ON, mode: "canary" };
 
 describe("evaluateAdmission", () => {
+  it("keeps the default config off with zero budget and empty allowlist", () => {
+    expect(GATE_CONTEXT_MODES).toEqual(["shadow", "canary"]);
+    expect(JEV_GATE_OFF).toEqual({
+      mode: "off", dailyCapMicro: 0, maxPagesPerDocument: 0,
+      allowlisted: false, capMicroOverride: null,
+    });
+    const decision = evaluateAdmission(WS, JEV_GATE_OFF, FACTS);
+    expect(decision.admitted).toBe(false);
+    if (!decision.admitted) {
+      expect(decision.reasonCodes).toEqual(expect.arrayContaining([
+        "GATE_MODE_OFF", "WORKSPACE_NOT_ALLOWLISTED", "CAP_ZERO", "PAGE_CAP_ZERO",
+      ]));
+    }
+  });
+
   it("admits only when every hard constraint holds", () => {
     expect(evaluateAdmission(WS, ON, FACTS)).toEqual({
       admitted: true, mode: "shadow", capMicro: 250_000, maxPages: 200,
     });
+  });
+
+  it("admits canary on the same hard constraints and reports mode canary", () => {
+    expect(evaluateAdmission(WS, CANARY_CONFIG, FACTS)).toEqual({
+      admitted: true, mode: "canary", capMicro: 250_000, maxPages: 200,
+    });
+    expect(evaluateAdmission(WS, { ...CANARY_CONFIG, capMicroOverride: 500 }, FACTS)).toEqual({
+      admitted: true, mode: "canary", capMicro: 500, maxPages: 200,
+    });
+  });
+
+  it("fails closed on canary for each missing condition", () => {
+    const cases: Array<{
+      label: string; workspaceKey?: string; config?: Partial<JevGateConfig>;
+      facts?: Partial<AdmissionFacts>; reason: string;
+    }> = [
+      { label: "missing consent", facts: { consentGranted: false }, reason: "CONSENT_NOT_GRANTED" },
+      { label: "missing transfer", facts: { externalTransferAllowed: false }, reason: "EXTERNAL_TRANSFER_NOT_ALLOWED" },
+      { label: "private source", facts: { sensitivity: "private" }, reason: "SOURCE_NOT_PUBLIC" },
+      { label: "sensitive source", facts: { sensitivity: "sensitive" }, reason: "SOURCE_NOT_PUBLIC" },
+      { label: "unknown sensitivity", facts: { sensitivity: "unknown" }, reason: "SOURCE_NOT_PUBLIC" },
+      { label: "empty allowlist", config: { allowlisted: false }, reason: "WORKSPACE_NOT_ALLOWLISTED" },
+      { label: "zero daily budget", config: { dailyCapMicro: 0 }, reason: "CAP_ZERO" },
+      { label: "zero budget override", config: { capMicroOverride: 0 }, reason: "CAP_ZERO" },
+      { label: "zero page cap", config: { maxPagesPerDocument: 0 }, reason: "PAGE_CAP_ZERO" },
+      { label: "off mode", config: { mode: "off" }, reason: "GATE_MODE_OFF" },
+      { label: "invalid workspace key", workspaceKey: "not-a-workspace", reason: "WORKSPACE_KEY_INVALID" },
+    ];
+    for (const entry of cases) {
+      const decision = evaluateAdmission(
+        entry.workspaceKey ?? WS,
+        { ...CANARY_CONFIG, ...entry.config },
+        { ...FACTS, ...entry.facts },
+      );
+      expect(decision.admitted, entry.label).toBe(false);
+      if (!decision.admitted) {
+        expect(decision.reasonCodes, entry.label).toContain(entry.reason);
+      }
+    }
   });
 
   it("fails closed on each missing constraint, collecting every reason", () => {
@@ -102,6 +159,20 @@ describe("gate context signing (worker contract)", () => {
     capReservationId: "res-1",
     expiresAt: Math.floor(NOW.getTime() / 1000) + 900,
   };
+  const canaryContext = { ...context, mode: "canary" as const };
+
+  /*
+    Signs an arbitrary JSON context with the same HMAC binding the worker
+    uses, so verifyGateContext can be tested against validly signed but
+    out-of-contract bodies (including unsupported modes).
+  */
+  function rawGateHeaders(body: unknown): Record<string, string> {
+    const contextB64 = Buffer.from(JSON.stringify(body), "utf8").toString("base64url");
+    const signature = createHmac("sha256", SECRET)
+      .update(`gate.${BINDING.timestamp}.${BINDING.requestId}.${BINDING.inputSha256}.${contextB64}`, "utf8")
+      .digest("base64url");
+    return { [GATE_CONTEXT_HEADER]: contextB64, [GATE_SIGNATURE_HEADER]: signature };
+  }
 
   it("emits the two worker headers and round-trips, binding the request", () => {
     const headers = signGateContext(SECRET, BINDING, context);
@@ -135,12 +206,67 @@ describe("gate context signing (worker contract)", () => {
       { [GATE_CONTEXT_HEADER]: headers[GATE_CONTEXT_HEADER] }, NOW)).toBeNull();
   });
 
-  it("refuses to sign anything the worker would refuse", () => {
+  it("signs and verifies a canary context with the same wire keys and binding", () => {
+    const headers = signGateContext(SECRET, BINDING, canaryContext);
+    const decoded = JSON.parse(
+      Buffer.from(headers[GATE_CONTEXT_HEADER], "base64url").toString("utf8"));
+    expect(decoded).toEqual(canaryContext);
+    expect(Object.keys(decoded)).toEqual(
+      ["mode", "profile", "maxPages", "capReservationId", "expiresAt"]);
+    expect(verifyGateContext(SECRET, BINDING, headers, NOW)).toEqual(canaryContext);
+    expect(verifyGateContext(SECRET, { ...BINDING, requestId: "req-other" }, headers, NOW)).toBeNull();
+    expect(verifyGateContext("x".repeat(40), BINDING, headers, NOW)).toBeNull();
+    // Mode is inside the signature: swapping the mode or page cap breaks it.
+    const forgedMode = Buffer.from(JSON.stringify({ ...canaryContext, mode: "shadow" }), "utf8")
+      .toString("base64url");
+    expect(verifyGateContext(SECRET, BINDING,
+      { ...headers, [GATE_CONTEXT_HEADER]: forgedMode }, NOW)).toBeNull();
+    const forgedPages = Buffer.from(JSON.stringify({ ...canaryContext, maxPages: 200 }), "utf8")
+      .toString("base64url");
+    expect(verifyGateContext(SECRET, BINDING,
+      { ...headers, [GATE_CONTEXT_HEADER]: forgedPages }, NOW)).toBeNull();
+    expect(verifyGateContext(SECRET, BINDING, headers, new Date(canaryContext.expiresAt * 1000))).toBeNull();
+  });
+
+  it("refuses canary contexts outside the signed contract, even with a valid signature", () => {
+    expect(verifyGateContext(SECRET, BINDING,
+      rawGateHeaders({ ...canaryContext, mode: "off" }), NOW)).toBeNull();
+    expect(verifyGateContext(SECRET, BINDING,
+      rawGateHeaders({ ...canaryContext, mode: "active" }), NOW)).toBeNull();
+    expect(verifyGateContext(SECRET, BINDING,
+      rawGateHeaders({ ...canaryContext, profile: "CORE-9" }), NOW)).toBeNull();
+    expect(verifyGateContext(SECRET, BINDING,
+      rawGateHeaders({ ...canaryContext, maxPages: -1 }), NOW)).toBeNull();
+    expect(verifyGateContext(SECRET, BINDING,
+      rawGateHeaders({ ...canaryContext, capReservationId: "res 1" }), NOW)).toBeNull();
+    expect(verifyGateContext(SECRET, BINDING,
+      rawGateHeaders({ ...canaryContext, expiresAt: canaryContext.expiresAt - 900 }), NOW)).toBeNull();
+    expect(verifyGateContext(SECRET, BINDING,
+      rawGateHeaders({ ...canaryContext, expiresAt: canaryContext.expiresAt + 3600 }), NOW)).toBeNull();
+    expect(verifyGateContext(SECRET, BINDING,
+      rawGateHeaders({ ...canaryContext, extra: "key" }), NOW)).toBeNull();
+    // Minimal canary context matches the worker's optional-field handling.
+    const minimal = { mode: "canary", maxPages: 2, expiresAt: Math.floor(NOW.getTime() / 1000) + 60 };
+    expect(verifyGateContext(SECRET, BINDING, rawGateHeaders(minimal), NOW)).toEqual({
+      mode: "canary", profile: "CORE-8", maxPages: 2, capReservationId: null,
+      expiresAt: minimal.expiresAt,
+    });
+  });
+
+  it("refuses to sign anything outside the gate contract", () => {
     expect(() => signGateContext("short", BINDING, context)).toThrow(RangeError);
     expect(() => signGateContext(SECRET, BINDING,
       { ...context, capReservationId: "res 1" })).toThrow(RangeError);
     expect(() => signGateContext(SECRET, BINDING,
       { ...context, expiresAt: context.expiresAt + 0.5 })).toThrow(RangeError);
+    expect(() => signGateContext(SECRET, BINDING,
+      { ...context, mode: "off" as never })).toThrow(RangeError);
+    expect(() => signGateContext(SECRET, BINDING,
+      { ...canaryContext, mode: "active" as never })).toThrow(RangeError);
+    expect(() => signGateContext(SECRET, BINDING,
+      { ...canaryContext, profile: "CORE-9" as never })).toThrow(RangeError);
+    expect(() => signGateContext(SECRET, BINDING,
+      { ...canaryContext, maxPages: -1 })).toThrow(RangeError);
   });
 });
 
@@ -193,12 +319,41 @@ describe("parseGateReceipts (worker allowlist)", () => {
     expect(parseGateReceipts([refused])).toEqual([refused]);
   });
 
+  it("accepts canary receipts under the same schema and safety invariants", () => {
+    const canary = pageReceipt(0, { mode: "canary" });
+    expect(parseGateReceipts([canary])).toEqual([canary]);
+    // Canary is routing-observation only: no non-champion execution claim.
+    expect(parseGateReceipts([
+      { ...canary, executedRoute: "raster" },
+    ])).toBeNull();
+    expect(parseGateReceipts([
+      { ...canary, recommendedRoute: "champion", divergence: true },
+    ])).toBeNull();
+    // A true recommendation divergence is still representable.
+    expect(parseGateReceipts([
+      pageReceipt(0, { mode: "canary", recommendedRoute: "ocr", divergence: true }),
+    ])).not.toBeNull();
+    // Canary refusal receipts (worker refused before egress) keep the same shape.
+    const refusedCanary = pageReceipt(0, {
+      mode: "canary", state: "HOLD_INADMISSIBLE", verdict: null, marginState: null,
+      top1: null, margin: null, probabilities: null, answers: null,
+      recommendedRoute: "champion", reasonCodes: ["GATE_CONTEXT_EXPIRED"],
+      servedModelId: null, imageSha256: null, capReservationId: null,
+      batchIndex: null, batchInputTokens: null, batchSpendMicroUsd: null,
+      batchLatencyMs: null, providerRequestId: null,
+    });
+    expect(parseGateReceipts([refusedCanary])).toEqual([refusedCanary]);
+  });
+
   it("refuses unknown or missing keys, malformed fields, and non-arrays", () => {
     expect(parseGateReceipts([{ ...RECEIPT, page_text: "secret" }])).toBeNull();
     const { batchIndex: _dropped, ...missing } = RECEIPT;
     expect(parseGateReceipts([missing])).toBeNull();
     expect(parseGateReceipts([{ ...RECEIPT, top1: 1.5 }])).toBeNull();
-    expect(parseGateReceipts([{ ...RECEIPT, mode: "canary" }])).toBeNull();
+    // "off" and unknown labels are not receipt modes; only shadow/canary are.
+    expect(parseGateReceipts([{ ...RECEIPT, mode: "off" }])).toBeNull();
+    expect(parseGateReceipts([{ ...RECEIPT, mode: "active" }])).toBeNull();
+    expect(parseGateReceipts([{ ...RECEIPT, mode: null }])).toBeNull();
     expect(parseGateReceipts([{ ...RECEIPT, profile: "CORE-9" }])).toBeNull();
     expect(parseGateReceipts([{ ...RECEIPT, pageNumber1: 7 }])).toBeNull();
     expect(parseGateReceipts([{ ...RECEIPT, state: "SKIPPED" }])).toBeNull();
@@ -215,6 +370,10 @@ describe("parseGateReceipts (worker allowlist)", () => {
     expect(parseGateReceipts([RECEIPT, pageReceipt(0)])).toBeNull();
     expect(parseGateReceipts([
       RECEIPT, pageReceipt(1, { capReservationId: "res-2" }),
+    ])).toBeNull();
+    // A batch must be homogeneous in mode; mixed shadow/canary refuses.
+    expect(parseGateReceipts([
+      RECEIPT, pageReceipt(1, { mode: "canary" }),
     ])).toBeNull();
     expect(parseGateReceipts([
       pageReceipt(0, { batchIndex: 1 }),
@@ -299,15 +458,35 @@ describe("gateReceiptRows", () => {
       cap_reservation_id: "res-1", batch_index: 0,
     });
   });
+
+  it("preserves the canary mode on receipt rows", () => {
+    const rows = gateReceiptRows([pageReceipt(0, { mode: "canary" })], {
+      workspaceKey: WS, documentId: "doc-1", operationKey: "doc-1-attempt-1",
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      mode: "canary", executed_action: "native", recommended_action: "native",
+      cap_reservation_id: "res-1",
+    });
+  });
 });
 
 function fakeStore(config: JevGateConfig, reserveCode = "RESERVED", reservationId = "res-1") {
   const calls: string[] = [];
+  const reserves: Array<{
+    amountMicro: number; capMicro: number;
+    metadata: Record<string, string | number | boolean>;
+  }> = [];
+  const recordedRows: GateReceiptRow[][] = [];
   const store: JevGateStore = {
     async readConfig() { calls.push("readConfig"); return config; },
     async readAdmissionFacts() { calls.push("readAdmissionFacts"); return FACTS; },
     async reserve(input) {
       calls.push(`reserve:${input.amountMicro}:${input.capMicro}`);
+      reserves.push({
+        amountMicro: input.amountMicro, capMicro: input.capMicro,
+        metadata: { ...input.metadata },
+      });
       // REPLAY is an ok answer in the ledger (an identical, already-reserved attempt), with its row.
       return reserveCode === "RESERVED" || reserveCode === "REPLAY"
         ? { ok: true, code: reserveCode, reservationId, reservedMicro: input.amountMicro }
@@ -315,9 +494,13 @@ function fakeStore(config: JevGateConfig, reserveCode = "RESERVED", reservationI
     },
     async settle(input) { calls.push(`settle:${input.settledMicro}`); return { ok: true, code: "SETTLED" }; },
     async release() { calls.push("release"); return { ok: true, code: "RELEASED" }; },
-    async recordReceipts(rows) { calls.push(`receipts:${rows.length}`); return rows.length; },
+    async recordReceipts(rows) {
+      calls.push(`receipts:${rows.length}`);
+      recordedRows.push([...rows]);
+      return rows.length;
+    },
   };
-  return { store, calls };
+  return { store, calls, reserves, recordedRows };
 }
 
 const PREPARE = {
@@ -347,17 +530,97 @@ describe("prepareGateDispatch", () => {
     expect(calls[1]).toMatch(/^reserve:\d+:250000$/);
   });
 
-  it("falls back to champion when off, canary, over page cap, or cap-refused", async () => {
-    const off = await prepareGateDispatch({ store: fakeStore(JEV_GATE_OFF).store, ...PREPARE });
-    expect(off.kind).toBe("champion");
+  it("issues a canary gate context on the same reserve and signing path when admitted", async () => {
+    const { store, calls, reserves, recordedRows } = fakeStore(CANARY_CONFIG);
+    const plan = await prepareGateDispatch({ store, ...PREPARE });
+    expect(plan.kind).toBe("gate");
+    if (plan.kind === "gate") {
+      expect(plan.context).toEqual({
+        mode: "canary", profile: "CORE-8",
+        maxPages: 10, capReservationId: "res-1",
+        expiresAt: Math.floor(NOW.getTime() / 1000) + 900,
+      });
+      expect(verifyGateContext(SECRET, BINDING, plan.headers, NOW)).toEqual(plan.context);
+      expect(plan.reservedMicro).toBe(
+        estimateJevDocumentReserveMicro({ textBytesPerBatch: 700, pageCount: 10 }));
+    }
+    expect(calls[0]).toBe("readConfig");
+    expect(calls[1]).toMatch(/^reserve:\d+:250000$/);
+    expect(calls).not.toContain("release");
+    expect(reserves).toHaveLength(1);
+    expect(reserves[0].metadata).toMatchObject({ page_count: 10, mode: "canary" });
+    expect(recordedRows).toHaveLength(0);
+  });
 
-    // The worker refuses canary contexts; never reserve for one.
-    const canary = await prepareGateDispatch({
-      store: fakeStore({ ...ON, mode: "canary" }).store, ...PREPARE,
+  it("refuses canary on each missing admission condition without reserving", async () => {
+    const cases: Array<{
+      label: string; workspaceKey?: string; config?: Partial<JevGateConfig>;
+      facts?: Partial<AdmissionFacts>; reason: string;
+    }> = [
+      { label: "missing consent", facts: { consentGranted: false }, reason: "CONSENT_NOT_GRANTED" },
+      { label: "missing transfer", facts: { externalTransferAllowed: false }, reason: "EXTERNAL_TRANSFER_NOT_ALLOWED" },
+      { label: "private source", facts: { sensitivity: "private" }, reason: "SOURCE_NOT_PUBLIC" },
+      { label: "empty allowlist", config: { allowlisted: false }, reason: "WORKSPACE_NOT_ALLOWLISTED" },
+      { label: "zero daily budget", config: { dailyCapMicro: 0 }, reason: "CAP_ZERO" },
+      { label: "zero budget override", config: { capMicroOverride: 0 }, reason: "CAP_ZERO" },
+      { label: "zero page cap", config: { maxPagesPerDocument: 0 }, reason: "PAGE_CAP_ZERO" },
+      { label: "invalid workspace key", workspaceKey: "not-a-workspace", reason: "WORKSPACE_KEY_INVALID" },
+    ];
+    for (const entry of cases) {
+      const { store, calls, reserves } = fakeStore({ ...CANARY_CONFIG, ...entry.config });
+      const plan = await prepareGateDispatch({
+        store, ...PREPARE,
+        ...(entry.workspaceKey ? { workspaceKey: entry.workspaceKey } : {}),
+        ...(entry.facts ? { facts: { ...FACTS, ...entry.facts } } : {}),
+      });
+      expect(plan.kind, entry.label).toBe("champion");
+      if (plan.kind === "champion") {
+        expect(plan.reasonCodes, entry.label).toContain(entry.reason);
+      }
+      expect(calls, entry.label).not.toContain("release");
+      expect(calls.some((call) => call.startsWith("reserve:")), entry.label).toBe(false);
+      expect(reserves, entry.label).toHaveLength(0);
+    }
+  });
+
+  it("refuses canary when signing is not configured, releasing the reserve once", async () => {
+    const canary = fakeStore(CANARY_CONFIG);
+    const plan = await prepareGateDispatch({ store: canary.store, ...PREPARE, secret: "short" });
+    expect(plan).toEqual({ kind: "champion", reasonCodes: ["SIGNING_UNCONFIGURED"] });
+    expect(canary.calls.filter((call) => call.startsWith("reserve:"))).toHaveLength(1);
+    expect(canary.calls.filter((call) => call === "release")).toHaveLength(1);
+    expect(canary.reserves[0].metadata.mode).toBe("canary");
+  });
+
+  it("applies the same page-cap, cap-refusal and replay guards to canary", async () => {
+    const overCap = await prepareGateDispatch({
+      store: fakeStore(CANARY_CONFIG).store, ...PREPARE, pageCount: 201,
     });
-    expect(canary).toEqual({
-      kind: "champion", reasonCodes: ["GATE_MODE_UNSUPPORTED_BY_WORKER"],
+    expect(overCap).toEqual({ kind: "champion", reasonCodes: ["PAGE_COUNT_OVER_CAP"] });
+
+    const refused = await prepareGateDispatch({
+      store: fakeStore(CANARY_CONFIG, "CAP_EXCEEDED").store, ...PREPARE,
     });
+    expect(refused).toEqual({ kind: "champion", reasonCodes: ["CAP_EXCEEDED"] });
+
+    const replay = fakeStore(CANARY_CONFIG, "REPLAY");
+    const plan = await prepareGateDispatch({ store: replay.store, ...PREPARE });
+    expect(plan).toEqual({ kind: "champion", reasonCodes: ["OPERATION_REPLAY"] });
+    expect(replay.calls).not.toContain("release");
+  });
+
+  it("falls back to champion when off, over page cap, or cap-refused", async () => {
+    const offStore = fakeStore(JEV_GATE_OFF);
+    const off = await prepareGateDispatch({ store: offStore.store, ...PREPARE });
+    expect(off.kind).toBe("champion");
+    if (off.kind === "champion") {
+      expect(off.reasonCodes).toEqual(expect.arrayContaining([
+        "GATE_MODE_OFF", "WORKSPACE_NOT_ALLOWLISTED", "CAP_ZERO", "PAGE_CAP_ZERO",
+      ]));
+    }
+    // Off never touches the reserve ledger.
+    expect(offStore.calls).toEqual(["readConfig"]);
+    expect(offStore.reserves).toHaveLength(0);
 
     const overCap = await prepareGateDispatch({
       store: fakeStore(ON).store, ...PREPARE, pageCount: 201,
@@ -453,5 +716,31 @@ describe("completeGateDispatch", () => {
       settledMicro: 425, usageMissing: true,
       receiptsRecorded: 1, receiptsRefused: false,
     });
+  });
+
+  it("persists canary receipts with mode canary and settles by batch spend", async () => {
+    const { store, calls, recordedRows } = fakeStore(CANARY_CONFIG);
+    const done = await completeGateDispatch({
+      store, ...COMPLETE, gateReceipts: [pageReceipt(0, { mode: "canary" })],
+    });
+    expect(done).toMatchObject({
+      settled: true, settledMicro: 6, usageMissing: false,
+      batchesSettled: 1, receiptsRecorded: 1, receiptsRefused: false,
+    });
+    expect(calls).toEqual(["receipts:1", "settle:6"]);
+    expect(recordedRows[0][0].mode).toBe("canary");
+  });
+
+  it("refuses a mixed shadow/canary batch and settles the full reserve", async () => {
+    const { store, calls } = fakeStore(CANARY_CONFIG);
+    const done = await completeGateDispatch({
+      store, ...COMPLETE,
+      gateReceipts: [RECEIPT, pageReceipt(1, { mode: "canary" })],
+    });
+    expect(done).toMatchObject({
+      settled: true, settledMicro: 425, usageMissing: true,
+      receiptsRecorded: 0, receiptsRefused: true,
+    });
+    expect(calls).toEqual(["settle:425"]);
   });
 });

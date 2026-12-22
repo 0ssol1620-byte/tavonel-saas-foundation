@@ -1393,8 +1393,8 @@ assert(collectorVerifier.includes("Symbol('native race final-gate generated plan
     ['knowledge-steward-patch', 5, 5, 0, 0],
     ['global-collection-compile', 3, 2, 0, 0],
     ['router-shadow', 16, 6, 0, 0],
-    // jev-gate-control-plane (A1 prep + K2): the control plane, the single-dispatch handler, its internal route and their two suites (5 paths, 2 suites).
-    ['jev-gate-control-plane', 5, 2, 0, 0],
+    // jev-gate-control-plane (A1 prep + K2): the control plane, the single-dispatch handler, its internal route and their two suites (5 paths, 2 suites); the J02/G0-G8 gateway port adds its two suites (7 paths, 4 suites).
+    ['jev-gate-control-plane', 7, 4, 0, 0],
     ['workspace-payer-entitlement', 1, 1, 0, 0],
     ['agent-u37-matrix', 3, 2, 0, 0],
     // WO-WS-5: the workspace draws its active World (one owner, one suite).

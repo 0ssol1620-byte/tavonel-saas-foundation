@@ -27,7 +27,9 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
   gate_context_signature, jev_gate.py receipts; worker is canonical):
     x-tavonel-ocr-gate-context: base64url(JSON context), context keys
       exactly {mode, profile, maxPages, capReservationId, expiresAt} --
-      mode "shadow" only (a canary context is refused by the worker),
+      mode "shadow" or "canary" (GATE_CONTEXT_MODES; the OCR worker as
+      landed in JEVCANARY fd939872 still accepts "shadow" only and
+      refuses "canary" with GATE_MODE_UNSUPPORTED),
       profile "CORE-8", maxPages a non-negative integer,
       capReservationId ^[A-Za-z0-9_-]{1,128}$, expiresAt epoch SECONDS
       (integer, at most 3600s out; the worker refuses anything else).
@@ -46,9 +48,46 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
   unknown: tenant consent AND external_transfer_allowed AND not
   private/sensitive AND allowlisted AND mode != off. Jev has ROUTING_ONLY
   authority; receipts never carry document text (TDIL decision receipt).
+
+  Canary contract (control-plane side, 2026-12-18):
+  - Mode ladder stays "off" (default) -> "shadow" -> "canary". Default
+    JEV_GATE_OFF is unchanged: mode "off", cap 0, no allowlist.
+  - Canary is NOT a different wire format. It uses the exact same
+    5-key GateContext shape, HMAC binding, profile, page-cap,
+    reservation-id and expiry bounds as shadow; only the mode label
+    differs, and the mode is inside the signed context so it cannot be
+    swapped in transit. No new wire keys, env vars, or DB fields.
+  - Admission for canary is the same AND of hard constraints as shadow:
+    valid workspace key, allowlisted, consent_granted,
+    external_transfer_allowed, sensitivity "public", positive effective
+    cap (override ?? daily), positive page cap. Any missing condition
+    returns champion and reserves nothing (no reserve call is made).
+  - prepareGateDispatch reserves only after admission passes and signs
+    the admitted mode; any signing failure releases the reservation.
+  - Receipts: same exact 32-key schema, profile CORE-8, and invariants
+    for both modes. A batch must be mode-homogeneous. Canary stays
+    routing-observation only: executedRoute must equal championRoute (a
+    receipt claiming a non-champion execution is refused) and a
+    "champion" recommendation cannot be divergent. Receipt mode is
+    persisted on the row ("shadow" | "canary", DB check already allows
+    both).
+  - Worker coupling (open until the paired worker change lands): the
+    OCR worker patch fd939872 pins GATE_SUPPORTED_MODES = {"shadow"} and
+    refuses a canary context with GATE_MODE_UNSUPPORTED. This module
+    emits canary only when the DB config row is explicitly
+    mode "canary"; with the default "off" (or "shadow") no canary
+    context is issued, so the pair stays fail-closed. Do not set DB
+    mode "canary" until the worker contract accepts it: a refused
+    canary context currently settles the full reserve as evidence.
 */
 
 export type JevGateMode = "off" | "shadow" | "canary";
+/** Modes a signed gate context and a worker receipt may carry ("off" never gates). */
+export type GateContextMode = Exclude<JevGateMode, "off">;
+export const GATE_CONTEXT_MODES: readonly GateContextMode[] = Object.freeze(["shadow", "canary"]);
+export function isGateContextMode(value: unknown): value is GateContextMode {
+  return value === "shadow" || value === "canary";
+}
 export type JevProvider = "jev" | "mistral";
 export type SourceSensitivity = "public" | "private" | "sensitive" | "unknown";
 
@@ -187,7 +226,7 @@ const GATE_CONTEXT_KEYS: ReadonlySet<string> = new Set([
   receipt; expiresAt is epoch seconds, not an ISO string.
 */
 export type GateContext = {
-  mode: "shadow";
+  mode: GateContextMode;
   profile: typeof GATE_PROFILE;
   maxPages: number;
   capReservationId: string | null;
@@ -207,9 +246,9 @@ function gateSignature(secret: string, timestamp: string, requestId: string, inp
 
 /*
   Sign a gate context into the two worker headers. Throws RangeError on
-  anything the worker would refuse (short secret, non-shadow mode, wrong
-  profile, bad page cap / reservation id / expiry), so a caller can never
-  dispatch a context that only produces refusal receipts.
+  anything outside the gate contract (short secret, mode other than
+  "shadow"/"canary", wrong profile, bad page cap / reservation id /
+  expiry), so a caller can never dispatch a malformed context.
 */
 export function signGateContext(
   secret: string,
@@ -217,11 +256,11 @@ export function signGateContext(
   context: GateContext,
 ): Record<string, string> {
   if (secret.trim().length < 32) throw new RangeError("signGateContext: secret must be at least 32 characters");
-  if (context.mode !== "shadow" || context.profile !== GATE_PROFILE
+  if (!isGateContextMode(context.mode) || context.profile !== GATE_PROFILE
       || !Number.isSafeInteger(context.maxPages) || context.maxPages < 0
       || (context.capReservationId !== null && !CAP_RESERVATION_ID.test(context.capReservationId))
       || !Number.isSafeInteger(context.expiresAt) || context.expiresAt <= 0) {
-    throw new RangeError("signGateContext: context is outside the worker gate contract");
+    throw new RangeError("signGateContext: context is outside the gate contract");
   }
   const ordered: GateContext = {
     mode: context.mode,
@@ -267,7 +306,8 @@ export function verifyGateContext(
   const c = parsed as Record<string, unknown>;
   if (Object.keys(c).some((key) => !GATE_CONTEXT_KEYS.has(key))) return null;
   const nowSeconds = Math.floor(now.getTime() / 1000);
-  if (c.mode !== "shadow"
+  const mode = c.mode;
+  if (!isGateContextMode(mode)
       || (c.profile !== undefined && c.profile !== GATE_PROFILE)
       || !Number.isSafeInteger(c.maxPages) || (c.maxPages as number) < 0
       || (c.capReservationId !== undefined && c.capReservationId !== null
@@ -278,7 +318,7 @@ export function verifyGateContext(
     return null;
   }
   return {
-    mode: "shadow",
+    mode,
     profile: GATE_PROFILE,
     maxPages: c.maxPages as number,
     capReservationId: (c.capReservationId as string | null | undefined) ?? null,
@@ -302,7 +342,7 @@ export type WorkerGateReceipt = {
   schemaVersion: typeof GATE_RECEIPT_SCHEMA;
   pageIndex0: number;
   pageNumber1: number;
-  mode: "shadow";
+  mode: GateContextMode;
   profile: typeof GATE_PROFILE;
   authority: string;
   calibration: string;
@@ -464,11 +504,12 @@ function parseWorkerReceipt(item: unknown): WorkerGateReceipt | null {
       (code) => typeof code === "string" && REASON_CODE.test(code))
     && (item.reasonCodes as string[]).join(",").length <= 128
     ? [...(item.reasonCodes as string[])] : undefined;
+  const mode = item.mode;
   if (item.schemaVersion !== GATE_RECEIPT_SCHEMA
       || !Number.isSafeInteger(item.pageIndex0)
       || (item.pageIndex0 as number) < 0 || (item.pageIndex0 as number) > 99_999
       || item.pageNumber1 !== (item.pageIndex0 as number) + 1
-      || item.mode !== "shadow" || item.profile !== GATE_PROFILE
+      || !isGateContextMode(mode) || item.profile !== GATE_PROFILE
       || authority === undefined || calibration === undefined
       || typeof item.state !== "string" || !RECEIPT_STATES.has(item.state)
       || verdict === undefined || marginState === undefined
@@ -523,7 +564,7 @@ function parseWorkerReceipt(item: unknown): WorkerGateReceipt | null {
     schemaVersion: GATE_RECEIPT_SCHEMA,
     pageIndex0: item.pageIndex0 as number,
     pageNumber1: item.pageNumber1 as number,
-    mode: "shadow",
+    mode,
     profile: GATE_PROFILE,
     authority,
     calibration,
@@ -558,7 +599,8 @@ function parseWorkerReceipt(item: unknown): WorkerGateReceipt | null {
 /*
   Parse worker gateReceipts; null refuses the batch (persist nothing,
   settle the full reserve). Cross-receipt invariants: one receipt per
-  page, one capReservationId for the whole dispatch (null only when the
+  page, one mode for the whole batch ("shadow" or "canary", never mixed),
+  one capReservationId for the whole dispatch (null only when the
   worker refused the context before egress), batch indexes contiguous
   from 0 with at most 8 pages each, and the repeated batch fields
   identical within a batch -- a batch that disagrees with itself cannot
@@ -573,7 +615,8 @@ export function parseGateReceipts(value: unknown): WorkerGateReceipt[] | null {
     const receipt = parseWorkerReceipt(item);
     if (receipt === null || seenPages.has(receipt.pageIndex0)) return null;
     if (receipts.length > 0
-        && receipt.capReservationId !== receipts[0].capReservationId) return null;
+        && (receipt.capReservationId !== receipts[0].capReservationId
+          || receipt.mode !== receipts[0].mode)) return null;
     seenPages.add(receipt.pageIndex0);
     receipts.push(receipt);
     if (receipt.batchIndex !== null) {
@@ -645,6 +688,142 @@ export function settleAmountFromReceipts(
 }
 
 /*
+  Gateway run summary (worker jev_pageflags_gateway.summary, schema
+  tavonel.jev_gateway_run_summary.v1): the call-cost SUMMARY of the extra
+  PAGEFLAGS provider calls, carried next to -- never inside -- the exact 32-key
+  CORE-8 receipts. Default OFF: only TAVONEL_JEV_GATEWAY_SUMMARY_ENABLED ===
+  "true" reads it; OFF the field is ignored and nothing below runs. Strict
+  allowlist; spend is integer micro-USD; every number is bounded and finite.
+*/
+export const GATEWAY_SUMMARY_ENV = "TAVONEL_JEV_GATEWAY_SUMMARY_ENABLED";
+export const GATEWAY_SUMMARY_SCHEMA = "tavonel.jev_gateway_run_summary.v1";
+/** The worker batches the extra call at <= 5 pages (jev_pageflags_gateway). */
+export const GATEWAY_PAGES_PER_CALL = 5;
+const GATEWAY_MAX_COUNT = 20_000;
+const GATEWAY_MAX_TOKENS = 10_000_000_000;
+const GATEWAY_MAX_MICRO = 1_000_000_000_000;
+
+export function gatewaySummaryEnabled(env: Readonly<Record<string, string | undefined>>): boolean {
+  return env[GATEWAY_SUMMARY_ENV] === "true";
+}
+
+export type GatewaySummary = {
+  schemaVersion: typeof GATEWAY_SUMMARY_SCHEMA;
+  placement: "PAGEFLAGS-12";
+  capReservationId: string;
+  capReservationCoversExtraCalls: boolean;
+  extraCalls: number;
+  extraInputTokens: number;
+  extraSpendMicroUsd: number;
+  extraSpendUnknownRows: number;
+  gatewayRows: number;
+  refusedBatches: number;
+  settleFailures: number;
+  core8: { scoredPages: number; providerCalls: number; spendMicroUsd: number };
+};
+
+const GATEWAY_SUMMARY_KEYS: readonly string[] = [
+  "schemaVersion", "placement", "capReservationId", "capReservationCoversExtraCalls", "extraCalls",
+  "extraInputTokens", "extraSpendMicroUsd", "extraSpendUnknownRows", "gatewayRows", "refusedBatches",
+  "settleFailures", "core8",
+];
+const GATEWAY_CORE8_KEYS: readonly string[] = ["scoredPages", "providerCalls", "spendMicroUsd"];
+
+function exactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  const own = Object.keys(value);
+  return own.length === keys.length && keys.every((key) => own.includes(key));
+}
+
+function boundedInt(value: unknown, max: number): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= max;
+}
+
+/** Strict parse; null = refuse (unknown/missing key, non-integer, negative, NaN, huge, wrong type). */
+export function parseGatewaySummary(value: unknown): GatewaySummary | null {
+  if (!isRecord(value) || !exactKeys(value, GATEWAY_SUMMARY_KEYS)) return null;
+  const core8 = value.core8;
+  if (!isRecord(core8) || !exactKeys(core8, GATEWAY_CORE8_KEYS)) return null;
+  const id = value.capReservationId;
+  if (value.schemaVersion !== GATEWAY_SUMMARY_SCHEMA || value.placement !== "PAGEFLAGS-12"
+      || typeof id !== "string" || !CAP_RESERVATION_ID.test(id)
+      || typeof value.capReservationCoversExtraCalls !== "boolean"
+      || !boundedInt(value.extraCalls, GATEWAY_MAX_COUNT)
+      || !boundedInt(value.extraInputTokens, GATEWAY_MAX_TOKENS)
+      || !boundedInt(value.extraSpendMicroUsd, GATEWAY_MAX_MICRO)
+      || !boundedInt(value.extraSpendUnknownRows, GATEWAY_MAX_COUNT)
+      || !boundedInt(value.gatewayRows, GATEWAY_MAX_COUNT)
+      || !boundedInt(value.refusedBatches, GATEWAY_MAX_COUNT)
+      || !boundedInt(value.settleFailures, GATEWAY_MAX_COUNT)
+      || !boundedInt(core8.scoredPages, GATEWAY_MAX_COUNT)
+      || !boundedInt(core8.providerCalls, GATEWAY_MAX_COUNT)
+      || !boundedInt(core8.spendMicroUsd, GATEWAY_MAX_MICRO)
+      || value.extraSpendUnknownRows > value.gatewayRows
+      || value.refusedBatches > value.gatewayRows) {
+    return null;
+  }
+  return {
+    schemaVersion: GATEWAY_SUMMARY_SCHEMA, placement: "PAGEFLAGS-12", capReservationId: id,
+    capReservationCoversExtraCalls: value.capReservationCoversExtraCalls,
+    extraCalls: value.extraCalls, extraInputTokens: value.extraInputTokens,
+    extraSpendMicroUsd: value.extraSpendMicroUsd, extraSpendUnknownRows: value.extraSpendUnknownRows,
+    gatewayRows: value.gatewayRows, refusedBatches: value.refusedBatches,
+    settleFailures: value.settleFailures,
+    core8: {
+      scoredPages: core8.scoredPages, providerCalls: core8.providerCalls,
+      spendMicroUsd: core8.spendMicroUsd,
+    },
+  };
+}
+
+/** The most extra provider calls a document of `pageCount` pages may make. */
+export function maxGatewayCalls(pageCount: number): number {
+  return Math.ceil(pageCount / GATEWAY_PAGES_PER_CALL);
+}
+
+/** Reserve for the extra calls, batches of <= GATEWAY_PAGES_PER_CALL pages (same token model as CORE-8). */
+export function estimateGatewayReserveMicro(input: { textBytesPerBatch: number; pageCount: number }): number {
+  const { textBytesPerBatch, pageCount } = input;
+  if (!Number.isSafeInteger(pageCount) || pageCount < 1) {
+    throw new RangeError("estimateGatewayReserveMicro: pageCount >= 1 required");
+  }
+  let total = 0;
+  for (let done = 0; done < pageCount; done += GATEWAY_PAGES_PER_CALL) {
+    total += estimateJevReserveMicro({
+      textBytes: textBytesPerBatch, imageCount: Math.min(GATEWAY_PAGES_PER_CALL, pageCount - done),
+    });
+  }
+  return total;
+}
+
+export type GatewaySettle =
+  | { ok: true; summary: GatewaySummary }
+  | { ok: false; code: string };
+
+/*
+  Cross-check the summary against this dispatch. Fail closed: a worker that
+  reported SHADOW must deliver a valid summary; one for another reservation, or
+  with more calls than the reservation's max_calls, is refused.
+*/
+export function checkGatewaySummary(input: {
+  summary: unknown;
+  mode: unknown;
+  capReservationId: string;
+  pageCount: number;
+}): GatewaySettle | null {
+  const present = input.summary !== undefined && input.summary !== null;
+  if (!present) return input.mode === "SHADOW" ? { ok: false, code: "GATEWAY_SUMMARY_MISSING" } : null;
+  const summary = parseGatewaySummary(input.summary);
+  if (summary === null) return { ok: false, code: "GATEWAY_SUMMARY_INVALID" };
+  if (summary.capReservationId !== input.capReservationId) {
+    return { ok: false, code: "GATEWAY_RESERVATION_MISMATCH" };
+  }
+  if (summary.extraCalls > maxGatewayCalls(input.pageCount)) {
+    return { ok: false, code: "GATEWAY_CALLS_EXCEED_RESERVATION" };
+  }
+  return { ok: true, summary };
+}
+
+/*
   Persistence shape: snake_case row keys match
   foundation_jev_gate_receipts / the jev_gate_record_receipts RPC. The
   worker receipt carries no tenant identity, so workspace/document/
@@ -660,7 +839,7 @@ export type GateReceiptRow = {
   operation_key: string;
   page_index0: number;
   stage: string;
-  mode: Exclude<JevGateMode, "off">;
+  mode: GateContextMode;
   verdict: string | null;
   top1_probability: number | null;
   margin: number | null;
@@ -845,6 +1024,8 @@ export function gateReceiptRows(
     versionKey?: string | null;
     operationKey: string;
     chunk?: JevChunk | null;
+    /** Flag ON only: rides in render_profile (jsonb, no DDL) of the document's first row. */
+    gatewaySummary?: GatewaySummary | null;
   },
 ): GateReceiptRow[] {
   const firstPageOfBatch = new Map<number, number>();
@@ -855,6 +1036,7 @@ export function gateReceiptRows(
       firstPageOfBatch.set(receipt.batchIndex, receipt.pageIndex0);
     }
   }
+  const firstPage = identity.gatewaySummary ? Math.min(...receipts.map((r) => r.pageIndex0)) : -1;
   return receipts.map((receipt) => {
     const batchTotalsHere = receipt.batchIndex !== null
       && firstPageOfBatch.get(receipt.batchIndex) === receipt.pageIndex0;
@@ -882,7 +1064,13 @@ export function gateReceiptRows(
       config_hash: receipt.configSha256,
       input_render_sha256: receipt.imageSha256,
       input_state_sha256: null,
-      render_profile: identity.chunk ? { chunk: identity.chunk } : null,
+      render_profile: identity.chunk || (identity.gatewaySummary && receipt.pageIndex0 === firstPage)
+        ? {
+          ...(identity.chunk ? { chunk: identity.chunk } : {}),
+          ...(identity.gatewaySummary && receipt.pageIndex0 === firstPage
+            ? { gatewaySummary: identity.gatewaySummary } : {}),
+        }
+        : null,
       probabilities: receipt.probabilities,
       policy_version: null,
       thresholds: null,
@@ -1099,18 +1287,23 @@ export async function prepareGateDispatch(input: {
   binding: { timestamp: string; requestId: string; inputSha256: string };
   now: Date;
   reservationTtlSeconds?: number;
+  /** TAVONEL_JEV_GATEWAY_SUMMARY_ENABLED: also reserve the extra PAGEFLAGS calls (max_calls). */
+  gatewaySummaryEnabled?: boolean;
 }): Promise<GateDispatchPlan> {
   const config = await input.store.readConfig(input.workspaceKey);
   const admission = evaluateAdmission(input.workspaceKey, config, input.facts);
   if (!admission.admitted) return { kind: "champion", reasonCodes: admission.reasonCodes };
   /*
-    The worker implements shadow only and refuses a canary context
-    (GATE_MODE_UNSUPPORTED); never reserve cap for a dispatch whose
-    context is known to be refused. Canary needs a worker change first.
+    Admission has already refused "off" and every missing hard
+    constraint (allowlist, consent, external transfer, public source,
+    positive effective cap, positive page cap) without touching the
+    reserve. Both admitted modes, "shadow" and "canary", use the same
+    reserve + signed-context path; the context carries the admitted mode
+    (see the canary contract at the top). A worker that does not
+    implement canary refuses the context fail-closed
+    (GATE_MODE_UNSUPPORTED), so the DB mode must stay off/shadow until
+    the paired worker contract lands.
   */
-  if (admission.mode !== "shadow") {
-    return { kind: "champion", reasonCodes: ["GATE_MODE_UNSUPPORTED_BY_WORKER"] };
-  }
   const reservationTtlSeconds = input.reservationTtlSeconds ?? 900;
   if (!Number.isSafeInteger(reservationTtlSeconds) || reservationTtlSeconds < 1) {
     return { kind: "champion", reasonCodes: ["RESERVATION_TTL_INVALID"] };
@@ -1126,6 +1319,17 @@ export async function prepareGateDispatch(input: {
     });
   } catch {
     return { kind: "champion", reasonCodes: ["ESTIMATE_INVALID"] };
+  }
+  let maxExtraCalls = 0;
+  if (input.gatewaySummaryEnabled === true) {
+    try {
+      amountMicro += estimateGatewayReserveMicro({
+        textBytesPerBatch: input.textBytesPerBatch, pageCount: input.pageCount,
+      });
+    } catch {
+      return { kind: "champion", reasonCodes: ["ESTIMATE_INVALID"] };
+    }
+    maxExtraCalls = maxGatewayCalls(input.pageCount);
   }
   const { windowStart, windowEnd } = dailyWindowUtc(input.now);
   const expiresAt = new Date(
@@ -1143,7 +1347,10 @@ export async function prepareGateDispatch(input: {
     workspaceKey: input.workspaceKey, provider: "jev",
     operationKey: input.operationKey, amountMicro, capMicro: admission.capMicro,
     windowStart, windowEnd, expiresAt,
-    metadata: { page_count: input.pageCount, mode: admission.mode },
+    metadata: {
+      page_count: input.pageCount, mode: admission.mode,
+      ...(input.gatewaySummaryEnabled === true ? { gateway_max_calls: maxExtraCalls } : {}),
+    },
   });
   if (!reserved.ok || !reserved.reservationId) {
     return { kind: "champion", reasonCodes: [reserved.code] };
@@ -1163,7 +1370,7 @@ export async function prepareGateDispatch(input: {
     return { kind: "champion", reasonCodes: ["RESERVATION_ID_INVALID"] };
   }
   const context: GateContext = {
-    mode: "shadow",
+    mode: admission.mode,
     profile: GATE_PROFILE,
     /*
       Judge exactly this document's pages, not the workspace page cap:
@@ -1200,6 +1407,9 @@ export type GateDispatchCompletion = {
   receiptsRefused: boolean;
   /** Present only for a chunked complete: null = accepted, else the typed refusal. */
   chunkCode?: string | null;
+  /** Flag ON only. Null = summary accepted (or none sent); else the typed refusal. */
+  gatewayCode?: string | null;
+  gatewaySpendMicro?: number;
 };
 
 /*
@@ -1230,6 +1440,10 @@ export async function completeGateDispatch(input: {
    * reader was billed: nothing is stored and the full reserve settles.
    */
   chunkRefusal?: string | null;
+  /** Flag ON only (handler passes nothing otherwise): worker run summary + the mode it reported. */
+  gatewaySummaryEnabled?: boolean;
+  gatewaySummary?: unknown;
+  gatewayMode?: unknown;
 }): Promise<GateDispatchCompletion> {
   const receipts = parseGateReceipts(input.gateReceipts);
   const foreignReservation = receipts !== null && receipts.some(
@@ -1251,7 +1465,16 @@ export async function completeGateDispatch(input: {
       };
     }
   }
-  const receiptsRefused = receipts === null || foreignReservation || chunkCode !== null;
+  const gateway = input.gatewaySummaryEnabled === true && receipts !== null && !foreignReservation
+      && chunkCode === null
+    ? checkGatewaySummary({
+      summary: input.gatewaySummary, mode: input.gatewayMode,
+      capReservationId: input.capReservationId, pageCount: receipts.length,
+    })
+    : null;
+  const gatewayCode = gateway !== null && !gateway.ok ? gateway.code : null;
+  const receiptsRefused = receipts === null || foreignReservation || chunkCode !== null
+    || gatewayCode !== null;
   const receiptsRecorded = receiptsRefused || receipts === null ? 0
     : await input.store.recordReceipts(gateReceiptRows(receipts, {
       workspaceKey: input.workspaceKey,
@@ -1259,12 +1482,30 @@ export async function completeGateDispatch(input: {
       versionKey: input.versionKey ?? null,
       operationKey: input.operationKey,
       chunk: input.chunk ?? null,
+      gatewaySummary: gateway?.ok ? gateway.summary : null,
     }));
   const amount: ReceiptSettleAmount = receipts === null || foreignReservation || chunkCode !== null
+      || gatewayCode !== null
     ? {
       ...settleAmountFromUsage(null, input.reservedMicro), batchesSettled: 0,
     }
     : settleAmountFromReceipts(receipts, input.reservedMicro, input.capReservationId);
+  /*
+    CORE-8 spend + the extra calls' spend, one number; unknown anywhere (usage missing, or a gateway
+    row whose spend is unknown) keeps the full reserve: never estimated down. A refused summary books
+    the full reserve (the calls were made) but is reported as NOT settled from evidence.
+  */
+  let gatewaySpendMicro = 0;
+  if (gateway?.ok) {
+    gatewaySpendMicro = gateway.summary.extraSpendMicroUsd;
+    if (gateway.summary.extraSpendUnknownRows > 0 && !amount.usageMissing) {
+      amount.settledMicro = input.reservedMicro;
+      amount.usageMissing = true;
+    } else if (!amount.usageMissing) {
+      amount.settledMicro += gatewaySpendMicro;
+      amount.reserveUnderrun = amount.settledMicro > input.reservedMicro;
+    }
+  }
   const servedModels = new Set(
     (receipts ?? []).map((receipt) => receipt.servedModelId)
       .filter((model): model is string => model !== null));
@@ -1274,11 +1515,12 @@ export async function completeGateDispatch(input: {
     servedModel: servedModels.size === 1 ? [...servedModels][0] : null,
   });
   return {
-    settled: settled.ok, code: settled.code, settledMicro: amount.settledMicro,
+    settled: settled.ok && gatewayCode === null, code: settled.code, settledMicro: amount.settledMicro,
     usageMissing: amount.usageMissing, reserveUnderrun: amount.reserveUnderrun,
     batchesSettled: amount.batchesSettled,
     receiptsRecorded, receiptsRefused,
     ...(input.chunk || input.chunkRefusal ? { chunkCode } : {}),
+    ...(input.gatewaySummaryEnabled === true ? { gatewayCode, gatewaySpendMicro } : {}),
   };
 }
 
