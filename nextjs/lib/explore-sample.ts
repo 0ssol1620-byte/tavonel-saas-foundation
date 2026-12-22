@@ -149,18 +149,39 @@ import rawSources from "./explore-sample.sources.json";
     W2  sha256:ae1329c855319ed75e900b7f8cf3c58e20c1f82390dc675eeeb0563cd8ab126f
     W3  sha256:27a4cbf8ca0ebaa32090a234eb475e8f3afc6d713790e6e425aab444c5fc0d4c
     W4  sha256:b7679021f71461ab78216d74f8928fc11dd9e380b177e15d58daeb8325956993
+
+  2026-12-21 (third move, after the splitter change above): all five moved once more, and the cause is the claim length policy
+  (`claim-length.ts`, 40Q audit F5).
+
+  `claimsFor` kept only 20..500-character sentences and dropped the rest without a trace, so a
+  sentence over 500 characters became no claim. It is now cut at clause boundaries into pieces of at
+  most 500 characters, and a dangling "...in FIG." stub is not emitted. W4 goes from 3,660 to 4,002
+  claims: the added claims are the pieces of over-long sentences (153 pieces of 450+ characters in
+  W4), and nothing else. A short-sentence floor was tried and withdrawn: it admitted 39 strings in
+  W4, all headings or signature lines ("PART I Item 1.", "Table of Contents"), so the only short
+  statements kept are ones that carry a digit and two lowercase words, which W4 has none of. No
+  filing, region or source-file digest changed. Entities (2,365) and regions are unchanged; the claim units and their supported_by edges are what moved.
+
+  Re-derived from a new measurement over the committed inputs, for a deliberate content change. The
+  values they replace (the second-move values, in the block above):
+
+    W0  sha256:d4b507133299f2ac861f9d5edc2d3c70306c2843b93c26d39a988d3dc184ad36
+    W1  sha256:8cceaa71a1953c3fc4ec51e6a6118cf41f53346d139ecd84917e334c90547827
+    W2  sha256:f556f98e9dfb4227e153d62c24114cde9c0f3ee39b54ba5aac9c254d269154bf
+    W3  sha256:a4990bcbd374deb74eca144a7af6c1d48131a96f363c3d4cf870e8b3772247d1
+    W4  sha256:d8bb62f304d55772d69262c6b7340f507b760e3f37dca616d861d64cd4ef5334
 */
 
 /** W4: the compiled World the Explore page shows. Recorded so that it cannot change unobserved. */
-export const EXPLORE_SAMPLE_DIGEST = "sha256:d8bb62f304d55772d69262c6b7340f507b760e3f37dca616d861d64cd4ef5334";
+export const EXPLORE_SAMPLE_DIGEST = "sha256:d92d1a48fbcb5211ab9ea05e97d5c89ef2b43311b139390fba4f20c8260a6968";
 
 /** W0: the same annual filing alone, before the four 2026 filings arrived. */
-export const EXPLORE_SAMPLE_BASELINE_DIGEST = "sha256:d4b507133299f2ac861f9d5edc2d3c70306c2843b93c26d39a988d3dc184ad36";
+export const EXPLORE_SAMPLE_BASELINE_DIGEST = "sha256:0d06313a522dc6ef5438ef2595954bcc8ab64f4d6a1567ced64ac1c4a94ffeaa";
 
 /* The three intermediate Worlds, one per arriving filing. Frozen on the same terms as the ends. */
-export const EXPLORE_SAMPLE_W1_DIGEST = "sha256:8cceaa71a1953c3fc4ec51e6a6118cf41f53346d139ecd84917e334c90547827";
-export const EXPLORE_SAMPLE_W2_DIGEST = "sha256:f556f98e9dfb4227e153d62c24114cde9c0f3ee39b54ba5aac9c254d269154bf";
-export const EXPLORE_SAMPLE_W3_DIGEST = "sha256:a4990bcbd374deb74eca144a7af6c1d48131a96f363c3d4cf870e8b3772247d1";
+export const EXPLORE_SAMPLE_W1_DIGEST = "sha256:c2e14f8d1d964dfd36be771eae24653a0e4a792582716809c13880c7569ec23e";
+export const EXPLORE_SAMPLE_W2_DIGEST = "sha256:57ca3f441ec3c530c2103615a0d52316c1bee51be209415e1e81ea8e3e0fc610";
+export const EXPLORE_SAMPLE_W3_DIGEST = "sha256:740d99cad6662e7861a56ec1828e016112c1adf7e5423f06f88505825d494e4f";
 
 export const EXPLORE_SAMPLE_SOURCE_DIRECTORY = "public/explore-sample";
 

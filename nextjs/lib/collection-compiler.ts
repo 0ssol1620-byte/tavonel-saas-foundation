@@ -6,6 +6,7 @@ import {
   type CompiledWorldValidationChecks,
 } from "../../shared/compiledWorldValidation";
 import { validateCompiledWorldPackage } from "../scripts/compiled-world/validate.mjs";
+import { claimsFromSentences } from "./claim-length";
 import { splitClaimSentences } from "./claim-sentences";
 import { judgeCompileSet } from "./compile-limits";
 import { csvCell } from "./csv-cell";
@@ -369,12 +370,10 @@ function entitiesFor(text: string) {
 }
 
 function claimsFor(text: string) {
-  return [...new Set(
-    // Abbreviation-aware: "shown in FIG. 1." stays one claim instead of a "...in FIG." stub.
-    splitClaimSentences(text)
-      .map((item) => item.trim())
-      .filter((item) => item.length >= 20 && item.length <= 500),
-  )];
+  // Abbreviation-aware: "shown in FIG. 1." stays one claim instead of a "...in FIG." stub. Length
+  // policy (claim-length.ts): an over-500-character sentence is cut at clause boundaries rather than
+  // dropped, short numeric sentences are kept, and dangling stubs are never emitted.
+  return claimsFromSentences(splitClaimSentences(text));
 }
 
 function mediaType(path: string) {
