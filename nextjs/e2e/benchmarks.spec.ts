@@ -61,9 +61,30 @@ test("publishes the compilation protocol and GDP.pdf design", async ({ page }) =
     qualified record exists, and a table carrying a figure with no receipt is still the thing
     this test exists against.
   */
-  expect(await page.locator("table").count(), "no table renders without a qualified record").toBe(0);
+  /*
+    2026-12-22 (PR #576): intended re-pin. The one table that may render without a qualified record
+    is the LongMemEval-S dot plot's accessible form, and only while it is labelled as what it is:
+    figures other vendors report about themselves, next to ours, with no registry record and no
+    receipt. Every other table is still the thing this test exists against, and so is every other
+    percentage on the page.
+  */
+  const chart = page.locator("figure[data-lme-self-reported]");
+  await expect(chart).toHaveCount(1);
+  await expect(chart).toContainText("Self-reported");
+  await expect(chart).toContainText("not a benchmark registry record and has no downloadable receipt");
+  expect(await chart.locator("table").count(), "the chart carries exactly one table").toBe(1);
+  expect(
+    await page.locator("table").count(),
+    "no table renders without a qualified record, apart from the labelled self-reported chart",
+  ).toBe(1);
 
-  const body = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+  const body = (
+    await page.locator("main").evaluate((main) => {
+      const clone = main.cloneNode(true) as HTMLElement;
+      clone.querySelectorAll("figure[data-lme-self-reported]").forEach((node) => node.remove());
+      return clone.innerText;
+    })
+  ).replace(/\s+/g, " ");
   expect(body).not.toMatch(/olmOCR|\b80\.6\b|\b53\.7\b|\b404 of 1,000\b/i);
   expect(body.match(/\d+(?:\.\d+)?\s*%/g) ?? [], "no loose percentage outside a receipted record").toEqual([]);
   for (const internal of ["Model Arena", "opus5_subscription", "ARENA_CONTRACT", "subscription surface", "Not supported", "scalar"]) {

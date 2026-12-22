@@ -2860,12 +2860,16 @@ export const LARGE_INTAKE_SPLIT_UNIT_FILES = Object.freeze(['lib/large-intake/pa
 // Dark D4A (2026-12-14, 146 -> 163): the nine retired routes' files are deleted endpoints (opengraph-image, css modules, diagram/sample
 // components, their page test) and two tests lost their importer of the deleted pages. A deleted path stays mapped (it is a changed endpoint);
 // only a deleted check leaves the selected unit files (lib/product-left-column.test.ts here, lib/explore-frame.test.ts in trust-copy).
+// s55 lme-competitor-chart (PR #576, 163 -> 167): the /benchmarks LME-S dot plot's component, its css module, its data module and that module's
+// test join as exact paths; the test also joins the unit files (e2e/benchmarks.spec.ts already selects the browser suite).
 export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "docs/gtm/CLAIMS_REGISTRY.yaml",
   "nextjs/app/arena/page.tsx",
   "nextjs/app/benchmarks/benchmarks.module.css",
   "nextjs/app/benchmarks/gdp-pdf/gdp-pdf.module.css",
   "nextjs/app/benchmarks/gdp-pdf/page.tsx",
+  "nextjs/app/benchmarks/lme-chart.module.css",
+  "nextjs/app/benchmarks/lme-chart.tsx",
   "nextjs/app/changelog/page.tsx",
   "nextjs/app/contact/page.tsx",
   "nextjs/app/demo/page.tsx",
@@ -3005,6 +3009,8 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "nextjs/lib/landing-v2-start.test.ts",
   "nextjs/lib/landing-v2-tokens.test.ts",
   "nextjs/lib/landing-v2-trust.test.ts",
+  "nextjs/lib/lme-competitor-chart.test.ts",
+  "nextjs/lib/lme-competitor-chart.ts",
   "nextjs/lib/marketing-consent-reveal.test.ts",
   "nextjs/lib/marketing-story.test.ts",
   "nextjs/lib/og-card-frame.test.ts",
@@ -3055,6 +3061,7 @@ export const PUBLIC_MARKETING_AFFECTED_UNIT_FILES = Object.freeze([
   "lib/landing-v2-tokens.test.ts",
   "lib/landing-v2-trust.test.ts",
   "lib/legal-terms-consistency.test.ts",
+  "lib/lme-competitor-chart.test.ts",
   "lib/marketing-analytics.test.ts",
   "lib/marketing-consent-reveal.test.ts",
   "lib/marketing-story.test.ts",

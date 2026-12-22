@@ -22,6 +22,7 @@ import {
   RECEIPT_FIELDS,
   qualifiedBenchmarkRecords,
 } from "@/lib/benchmark-registry";
+import { LmeCompetitorChart } from "./lme-chart";
 import styles from "./benchmarks.module.css";
 
 export const viewport = routeViewport("/benchmarks");
@@ -207,6 +208,14 @@ export default function BenchmarksPage() {
                   </article>
                 ))}
               </div>
+
+              <h2 className={styles.sectionTitle}>LongMemEval-S, retrieval stage</h2>
+              <p className={styles.para}>
+                Our figures are for the retrieval stage of LongMemEval-S: whether the sessions that hold
+                the answer were selected. The figures next to them are what other memory systems report
+                about themselves, under setups that differ from ours.
+              </p>
+              <LmeCompetitorChart />
 
               <h2 className={styles.sectionTitle}>The eight metric families</h2>
               <div className="tiles">
