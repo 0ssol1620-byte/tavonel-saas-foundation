@@ -5,10 +5,37 @@ import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
 import { v34Route } from "@/lib/v34/routes";
-import { COLUMNS, FINAL, HERO, LIMITS, TABLE, type CompareColumn } from "./compare-content";
+import { COLUMNS, FINAL, HERO, LANES, LIMITS, TABLE, type CompareColumn } from "./compare-content";
 import s from "./compare.module.css";
 
 const ORDER: readonly CompareColumn[] = ["upload", "rag", "tavonel"];
+
+/* The three paths as ordered lists: the order is read aloud, and each state is a word as well as a line style. */
+function CompareLanes() {
+  return (
+    <div className={s.lanes} role="group" aria-label={LANES.label}>
+      {LANES.paths.map((lane) => (
+        <div key={lane.column} className={lane.column === "tavonel" ? `${s.lane} ${s.laneUs}` : s.lane}>
+          <p className={s.laneName}>
+            {COLUMNS[lane.column]}
+            {lane.hedge ? <span className={s.hedge}> · {lane.hedge}</span> : null}
+          </p>
+          <ol className={s.steps}>
+            {lane.steps.map((step, index) => (
+              <li key={step.label} className={s.step}>
+                {index > 0 ? <span className={s.arrow} aria-hidden="true">→</span> : null}
+                <span className={s.node} data-kind={step.kind}>
+                  {step.kind === "gate" ? <span aria-hidden="true">◆</span> : null}
+                  {step.label}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /*
   The comparison is a table by role, not by element: on a wide viewport it is a grid with a header
@@ -49,6 +76,7 @@ export function CompareBody() {
       <Hero variant="sub" surface="deep" eyebrow={HERO.eyebrow} title={v34Route("compare").heading} lead={HERO.lead} />
 
       <Section surface="deep" eyebrow={TABLE.eyebrow} title={TABLE.title} lead={TABLE.lead}>
+        <CompareLanes />
         <CompareTable />
       </Section>
 

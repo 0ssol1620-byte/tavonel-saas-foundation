@@ -62,6 +62,20 @@ const DESTINATIONS: Array<[string, string, Route]> = [
   ["Security contact", "security@tavonel.com for a vulnerability, privacy@tavonel.com for a data request, and the inquiry form for a security review.", "/contact" as Route],
 ];
 
+/*
+  The document map: the same destinations, grouped by what a reader came for. The addendum is a served
+  file and keeps its version label inside its own tile, so it is written out in the second group.
+*/
+const destination = (title: string) => {
+  const [, body, href] = DESTINATIONS.find(([name]) => name === title)!;
+  return (
+    <Link className="tile trust-link" key={title} href={href}>
+      <h3>{title}</h3>
+      <p>{body}</p>
+    </Link>
+  );
+};
+
 export default function TrustCenterPage() {
   return (
     <PublicSitePage template="T5" path="/trust">
@@ -153,29 +167,44 @@ export default function TrustCenterPage() {
                 phone a target the size of the card rather than the size of two words.
               */}
               <h2 id="the-pages">The pages</h2>
-              <div className="tiles">
-                {DESTINATIONS.map(([title, body, href]) => (
-                  <Link className="tile trust-link" key={title} href={href}>
-                    <h3>{title}</h3>
-                    <p>{body}</p>
-                  </Link>
-                ))}
-                <a className="tile trust-link" key="security.txt" href="/.well-known/security.txt">
-                  <h3>security.txt</h3>
-                  <p>The machine-readable disclosure record: reporting address, expiry, canonical URL and preferred languages, at the well-known path.</p>
-                </a>
-                {/*
-                  A plain anchor, not a `Link`: the addendum is a served file rather than a route,
-                  so typed routing does not apply and a client-side navigation would be wrong.
+              <div className="trust-map">
+                <div className="trust-map-group" role="group" aria-labelledby="trust-map-handling">
+                  <p className="trust-map-label" id="trust-map-handling">Document handling</p>
+                  <div className="tiles">
+                    {destination("Security")}
+                    {destination("Privacy notice")}
+                    {destination("Subprocessors")}
+                  </div>
+                </div>
+                <div className="trust-map-group" role="group" aria-labelledby="trust-map-terms">
+                  <p className="trust-map-label" id="trust-map-terms">Terms</p>
+                  <div className="tiles">
+                    {destination("Terms")}
+                    {/*
+                      A plain anchor, not a `Link`: the addendum is a served file rather than a route,
+                      so typed routing does not apply and a client-side navigation would be wrong.
 
-                  The label travels with the link, so a reader knows which version this is and how
-                  it becomes binding; the archived draft keeps its own label the same way.
-                  `lib/trust-page-answers.test.ts` fails if either pair is separated.
-                */}
-                <a className="tile trust-link" key="processing-addendum" href={ADDENDUM_URL}>
-                  <h3>Processing addendum</h3>
-                  <p>{ADDENDUM_LABEL}. It states the breach-notification and sub-processor change commitments, the verified-request deletion right, the configured deletion periods, and the qualifications that apply to legal retention duties and provider backups.</p>
-                </a>
+                      The label travels with the link, so a reader knows which version this is and how
+                      it becomes binding; the archived draft keeps its own label the same way.
+                      `lib/trust-page-answers.test.ts` fails if either pair is separated.
+                    */}
+                    <a className="tile trust-link" key="processing-addendum" href={ADDENDUM_URL}>
+                      <h3>Processing addendum</h3>
+                      <p>{ADDENDUM_LABEL}. It states the breach-notification and sub-processor change commitments, the verified-request deletion right, the configured deletion periods, and the qualifications that apply to legal retention duties and provider backups.</p>
+                    </a>
+                  </div>
+                </div>
+                <div className="trust-map-group" role="group" aria-labelledby="trust-map-contact">
+                  <p className="trust-map-label" id="trust-map-contact">Contact and status</p>
+                  <div className="tiles">
+                    {destination("Security contact")}
+                    <a className="tile trust-link" key="security.txt" href="/.well-known/security.txt">
+                      <h3>security.txt</h3>
+                      <p>The machine-readable disclosure record: reporting address, expiry, canonical URL and preferred languages, at the well-known path.</p>
+                    </a>
+                    {destination("Service status")}
+                  </div>
+                </div>
               </div>
               <p className="fine">
                 <a href={ARCHIVED_DPA_URL}>Earlier data processing agreement</a>: {ARCHIVED_DPA_LABEL}.
