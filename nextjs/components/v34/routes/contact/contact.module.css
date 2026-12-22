@@ -211,6 +211,11 @@
   display: inline;
   color: var(--v34-fg-link);
   font-weight: 600;
+  /* Inside a sentence the link is told apart from the text around it by more than colour
+     (WCAG 1.4.1): the link colour is only 1.91:1 against the paragraph, so the underline is
+     what marks it. The global reset `a { text-decoration: none }` (tavonel.css) is what made the
+     computed value `none` while `text-underline-offset` sat here unused, so it is stated here. */
+  text-decoration: underline;
   text-underline-offset: 3px;
 }
 
