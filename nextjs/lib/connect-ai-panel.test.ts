@@ -6,6 +6,11 @@ import ConnectAiPanel, { CONNECT_AI_SCOPES, RemoteMcpAvailability } from "@/comp
 import { REMOTE_MCP_SCOPES } from "./remote-mcp";
 
 describe("Connect AI panel (W1-A1)", () => {
+  it("keeps .btn global in the touch-target rule, so CSS Modules does not hash it away", () => {
+    const css = readFileSync(new URL("../components/workspace/connect-ai-panel.module.css", import.meta.url), "utf8");
+    expect(css).toContain(".panel :is(a:global(.btn), button:global(.btn))");
+  });
+
   it("names exactly the scopes a remote MCP token can hold", () => {
     expect([...CONNECT_AI_SCOPES]).toEqual([...REMOTE_MCP_SCOPES]);
   });

@@ -130,7 +130,14 @@ jobs:
         id: push
         run: |
           tag="$IMAGE:$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          docker push "$tag"
+          # A registry-side upload error such as "unknown blob" must not discard a qualified build.
+          # Retrying here pushes the same local image to the same run-unique tag.
+          for attempt in 1 2 3; do
+            if docker push "$tag"; then break; fi
+            if [ "$attempt" = 3 ]; then echo "docker push failed after 3 attempts" >&2; exit 1; fi
+            echo "::warning::docker push attempt $attempt failed; retrying"
+            sleep $((attempt * 30))
+          done
           digest_ref=$(docker image inspect "$tag" --format '{{index .RepoDigests 0}}')
           case "$digest_ref" in
             "$IMAGE@sha256:"*) ;;
