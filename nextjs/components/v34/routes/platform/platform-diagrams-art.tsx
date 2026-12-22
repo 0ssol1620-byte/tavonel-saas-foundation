@@ -52,7 +52,7 @@ export function LifecycleArt() {
               return (
                 <g key={step.title}>
                   <rect className={index === last ? d.key : d.node} x={x + 1} y={20} width={158} height={92} rx={8} />
-                  <Lines x={x + 18} y={60} step={28} lines={wrap(step.title, 12)} className={d.title} />
+                  <Lines x={x + 18} y={60} step={28} lines={wrap(step.title, 10)} className={d.title} />
                   {index < last ? <Arrow x1={x + 168} y1={66} x2={x + 192} y2={66} /> : null}
                 </g>
               );
@@ -73,7 +73,7 @@ export function LifecycleArt() {
           <>
             {column.map(({ step, index, y, phase }) => (
               <g key={step.title}>
-                {phase ? <text className={d.tag} x={20} y={y - 10}>{phase}</text> : null}
+                {phase ? <text className={d.tag} x={64} y={y - 10}>{phase}</text> : null}
                 <rect className={index === last ? d.key : d.node} x={20} y={y} width={320} height={52} rx={8} />
                 <text className={d.title} x={40} y={y + 34}>{step.title}</text>
                 {index < last ? <Arrow x1={44} y1={y + 58} x2={44} y2={y + 84} /> : null}
@@ -118,10 +118,10 @@ export function ContextArt() {
       label={label}
       wide={{
         width: 960,
-        height: 320,
+        height: 350,
         children: (
           <>
-            <rect className={d.node} x={20} y={20} width={440} height={280} rx={12} />
+            <rect className={d.node} x={20} y={20} width={440} height={310} rx={12} />
             <text className={d.tag} x={44} y={58}>Before</text>
             <text className={d.title} x={44} y={94}>{BEFORE}</text>
             {[0, 1, 2].flatMap((col) => [0, 1].map((row) => (
@@ -133,7 +133,7 @@ export function ContextArt() {
               <path key={line} className={d.ghost} d={`M308 ${148 + line * 18}h${line % 3 === 2 ? 70 : 108}`} />
             ))}
 
-            <rect className={d.key} x={500} y={20} width={440} height={280} rx={12} />
+            <rect className={d.key} x={500} y={20} width={440} height={310} rx={12} />
             <text className={d.tag} x={524} y={58}>After</text>
             <text className={d.title} x={524} y={94}>{AFTER}</text>
             <World x={580} y={196} r={46} />
@@ -144,7 +144,7 @@ export function ContextArt() {
                 <path className={d.ghost} d={`M690 ${146 + row * 52}h${row === 1 ? 120 : 160}`} />
               </g>
             ))}
-            <text className={d.sub} x={524} y={284}>{AFTER_NOTE}</text>
+            <Lines x={524} y={288} step={22} lines={wrap(AFTER_NOTE, 30)} className={d.sub} />
           </>
         ),
       }}
