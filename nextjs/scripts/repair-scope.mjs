@@ -4452,7 +4452,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('ocr-cpu-worker', /^workers\/foundation-ocr-cpu-raster\/(?:app\.py|SYNTHETIC_TABLE_BINDING\.md|tests\/fixtures\/synthetic-grid-profile\.json|tests\/(?:test_synthetic_table_caller|test_cpu_ocr_v3_contract|test_cpu_raster_app)\.py)$/),
   // GPU OCR worker: only its application, jev gate shadow module, Dockerfile and reviewed test paths. No worker flag (never the CDR/CPU checks) and not nativeReuse; its
   // qualification is the external foundation-ocr-gpu-image candidate job, which affectedPlan defers as pending debt.
-  affectedGroup('ocr-gpu-worker', /^workers\/foundation-ocr-gpu\/(?:app\.py|jev_gate\.py|jev_decision_gateway\.py|jev_pageflags(?:_gateway|_shadow)?\.py|Dockerfile|tests\/(?:test_app|test_gpu_ocr_v3_contract|test_jev_gate_shadow|test_jev_decision_gateway|test_jev_gateway_response|test_jev_gateway_wiring|test_jev_pageflags|test_jev_pageflags_wiring)\.py)$/),
+  affectedGroup('ocr-gpu-worker', /^workers\/foundation-ocr-gpu\/(?:app\.py|jev_gate\.py|jev_decision_gateway\.py|jev_pageflags(?:_gateway|_shadow)?\.py|jev_postocr(?:_shadow)?\.py|Dockerfile|tests\/(?:test_app|test_gpu_ocr_v3_contract|test_jev_gate_shadow|test_jev_decision_gateway|test_jev_gateway_response|test_jev_gateway_wiring|test_jev_pageflags|test_jev_pageflags_wiring|test_jev_postocr|test_jev_postocr_failup|test_jev_postocr_shadow)\.py)$/),
   // PaddleOCR-VL shadow table worker (D-25/T8a): only its Dockerfile and weights manifest. No worker flag and not nativeReuse, like
   // ocr-gpu-worker; no workflow builds or pushes this image, so affectedPlan defers it as pending qualification debt.
   affectedGroup('table-gpu-worker', /^workers\/foundation-table-gpu\/(?:Dockerfile|weights\.manifest)$/),
