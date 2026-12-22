@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { registerClient, requestOrigin, type AuthorizationParameters } from "./remote-mcp";
-import { WORKFLOW_SCOPES, workflowMcpEnabled } from "./workflow-mcp";
+import { workflowMcpEnabled, workflowScopesFor } from "./workflow-mcp";
 import { WORKFLOW_RATE_CLASSES, bucketOf } from "./workflow-mcp-ratelimit";
 import {
   answerWorkflowAuthorization, answerWorkflowRevocation, answerWorkflowToken, workflowIssuer, workflowResourceMetadata, type WorkflowAuthDeps,
@@ -150,7 +150,7 @@ export function workflowAuthorizationServerMetadata(origin: string) {
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none"],
     revocation_endpoint_auth_methods_supported: ["none"],
-    scopes_supported: [...WORKFLOW_SCOPES],
+    scopes_supported: [...workflowScopesFor()],
     authorization_response_iss_parameter_supported: true,
   };
 }

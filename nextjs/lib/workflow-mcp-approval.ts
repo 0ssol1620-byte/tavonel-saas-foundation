@@ -2,7 +2,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { APPROVAL_MAX_TTL_MS, approvalTokenHash, bindApproval, issueApproval, type ApprovalBinding } from "./compile-job-approval";
 import { storeApproval, type LedgerPort } from "./compile-job-v35";
 import { sealClaims, unsealClaims } from "./sealed-claims";
-import { canonicalJson, workflowMcpCohortRefusal, type WorkflowScope } from "./workflow-mcp";
+import { canonicalJson, workflowMcpCohortRefusal, workflowSourcesEnabled, type WorkflowScope } from "./workflow-mcp";
+import { ROOT_GRANT_DEFAULT_TTL_SECONDS, ROOT_KINDS, rootGrantRef, sealRootGrant, type RootKind } from "./workflow-mcp-root-grant";
 import { auditOutcome, auditRequired, type AuditSink } from "./workflow-mcp-audit";
 import { RECEIPT_PREFIX, receiptOfToken, tokenOfReceipt, type ApprovedBinding } from "./workflow-mcp-compile";
 import { approvalRevocationRef } from "./workflow-mcp-durable";
@@ -42,6 +43,8 @@ export const WORKFLOW_UNITS_PER_DOCUMENT = 10;
 export const COST_CAP_MAX_MULTIPLE = 5;
 export const APPROVAL_TTL_OPTIONS_SECONDS = [300, 900, 3600] as const;
 export const CSRF_TTL_SECONDS = 600;
+/** How long a person may let an agent scan a source root (W35-55). */
+export const ROOT_GRANT_TTL_OPTIONS_SECONDS = [900, ROOT_GRANT_DEFAULT_TTL_SECONDS, 14_400] as const;
 const CSRF_PURPOSE = "workflow-approval-csrf";
 const CSRF_PREFIX = "wfcsrf_";
 
@@ -220,6 +223,31 @@ export function createApprovalService(deps: ApprovalDeps) {
       }
       await auditOutcome(deps.audit, { event: "approval_issued", workspaceKey: session.workspaceKey, actor: session.userId, state: "accepted", code: "OK", ref: record.tokenHash.slice(0, 32) });
       return { ok: true, approvalReceiptId: receiptOfToken(token), quoteId: quote.id, quoteDigest: quote.digest, planDigest: claims.pd, expiresAt: new Date(extended.expiresAtMs).toISOString(), costCapUnits: cap };
+    },
+
+    /**
+     * W35-55: allow an agent to scan a source root. The receipt (a sealed root grant) is returned once, in the response body, and is never stored:
+     * it is bound to this person, this workspace and the workspace's policy epoch now, and expires. It lets scan_sources LIST the sources this
+     * person may read; it names no path and opens no content. Only the `library` root exists.
+     */
+    async grantRoot(session: ApprovalSession, input: { kind: unknown; ttlSeconds: unknown; csrf: unknown }):
+      Promise<{ ok: true; rootGrantId: string; kind: RootKind; expiresAt: string; policyEpoch: number } | ApprovalFailure> {
+      // The tools these roots serve are off unless their own flag is on: the screen does not exist then.
+      if (!workflowSourcesEnabled(deps.env ?? process.env)) return fail(404, "NOT_FOUND");
+      const blocked = gate(session) ?? await limited(session);
+      if (blocked) return blocked;
+      if (!csrfClaims(session, "session", input.csrf)) return fail(403, "CSRF_INVALID");
+      if (typeof input.kind !== "string" || !(ROOT_KINDS as readonly string[]).includes(input.kind)) return fail(400, "ROOT_KIND_INVALID");
+      const ttl = input.ttlSeconds;
+      if (typeof ttl !== "number" || !ROOT_GRANT_TTL_OPTIONS_SECONDS.includes(ttl as never)) return fail(400, "ROOT_TTL_INVALID");
+      const epoch = await readEpoch(session);
+      if (typeof epoch !== "number") return epoch;
+      const sealed = sealRootGrant({ key, now: now(), workspaceKey: session.workspaceKey, userId: session.userId, kind: input.kind as RootKind, epoch, ttlSeconds: ttl });
+      const ref = rootGrantRef(sealed.id);
+      // The record first: no grant leaves that the audit does not know about.
+      if (!await auditRequired(deps.audit, { event: "source_root_granted", phase: "attempt", workspaceKey: session.workspaceKey, actor: session.userId, code: "OK", ref })) return fail(503, "WORKFLOW_AUDIT_UNAVAILABLE");
+      await auditOutcome(deps.audit, { event: "source_root_granted", workspaceKey: session.workspaceKey, actor: session.userId, state: "accepted", code: "OK", ref });
+      return { ok: true, rootGrantId: sealed.id, kind: input.kind as RootKind, expiresAt: new Date(sealed.expiresAt).toISOString(), policyEpoch: epoch };
     },
 
     /** Deny: nothing is stored but the audit row. */

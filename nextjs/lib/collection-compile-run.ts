@@ -135,7 +135,7 @@ export function isCompileWaitingOnReading(code: string) {
   return code === "OCR_NOT_READY" || code === "SOURCE_VERSION_CHANGED" || code === "OCR_RESULT_UNREADABLE";
 }
 
-async function readCompileAuthorization(workspaceId: string, documentIds: readonly string[]): Promise<SourceAuthorizationResult & { scope?: "direct_upload" | "connector" }> {
+export async function readCompileAuthorization(workspaceId: string, documentIds: readonly string[]): Promise<SourceAuthorizationResult & { scope?: "direct_upload" | "connector" }> {
   if (process.env.TAVONEL_CUSTOMER_DATA_GATE_VERSION === "v2") {
     const source = await readCustomerSourceScope(workspaceId, documentIds);
     if (!source.ok) return source;
@@ -145,7 +145,7 @@ async function readCompileAuthorization(workspaceId: string, documentIds: readon
 }
 
 /** An OCR body whose schema or key set this compile does not accept. A v1 read is known, not unknown. */
-function ocrSchemaUnbound(json: Record<string, unknown>) {
+export function ocrSchemaUnbound(json: Record<string, unknown>) {
   return (json.schemaVersion !== "tavonel.ocr_result.v1" && json.schemaVersion !== "tavonel.ocr_result.v2" &&
       json.schemaVersion !== "tavonel.ocr_result.v3") ||
     json.recognitionConflicts !== undefined ||
@@ -154,7 +154,7 @@ function ocrSchemaUnbound(json: Record<string, unknown>) {
                 "readerRevision", "readerBindingSha256", "recognitionConflictCount"]).has(key)));
 }
 
-function ocrCandidate(document: DocumentListItem, json: Record<string, unknown>) {
+export function ocrCandidate(document: DocumentListItem, json: Record<string, unknown>) {
   return {
     documentId: document.documentId,
     versionKey: document.versionKey,

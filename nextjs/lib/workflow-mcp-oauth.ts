@@ -7,7 +7,7 @@ import { sealClaims, unsealClaims } from "./sealed-claims";
 import { auditOutcome, auditRequired, auditSampled, type AuditSink } from "./workflow-mcp-audit";
 import { WORKFLOW_RATE_CLASSES, bucketOf, type RateLimiter } from "./workflow-mcp-ratelimit";
 import {
-  WORKFLOW_MCP_METADATA_PATH, WORKFLOW_MCP_PATH, WORKFLOW_SCOPES, WORKFLOW_WRITE_SCOPES, isWorkflowScope, workflowMcpCohortRefusal, workflowMcpEnabled,
+  WORKFLOW_MCP_METADATA_PATH, WORKFLOW_MCP_PATH, WORKFLOW_WRITE_SCOPES, isWorkflowScope, workflowScopesFor, workflowMcpCohortRefusal, workflowMcpEnabled,
   type WorkflowPrincipal, type WorkflowScope,
 } from "./workflow-mcp";
 
@@ -79,11 +79,11 @@ export const isWorkflowResource = (value: string | undefined, origin: string) =>
   typeof value === "string" && value.replace(/\/$/, "") === workflowUrls(origin).resource;
 
 /** RFC 9728 document of the workflow resource. Public. The authorization server is the workflow issuer (W35-03b), not the read-only one. */
-export function workflowResourceMetadata(origin: string) {
+export function workflowResourceMetadata(origin: string, env: Readonly<Record<string, string | undefined>> = process.env) {
   return {
     resource: workflowUrls(origin).resource,
     authorization_servers: [workflowIssuer(origin)],
-    scopes_supported: [...WORKFLOW_SCOPES],
+    scopes_supported: [...workflowScopesFor(env)],
     bearer_methods_supported: ["header"] as const,
     resource_name: "TAVONEL workflow control (setup requests a person has approved)",
   };
@@ -108,7 +108,7 @@ type WorkflowCheck =
   | { ok: false; redirectTo: string | null; error: string; description: string };
 
 /** The read-only MCP's own checks for client, redirect URI, state, response type and PKCE; then this resource and these scopes. */
-export function checkWorkflowAuthorizationRequest(params: AuthorizationParameters, key: Buffer, origin: string): WorkflowCheck {
+export function checkWorkflowAuthorizationRequest(params: AuthorizationParameters, key: Buffer, origin: string, env: Readonly<Record<string, string | undefined>> = process.env): WorkflowCheck {
   const { resource, scope, ...rest } = params;
   // The read-only check stamps `iss` with the origin it is given (RFC 9207): given this issuer's identifier, every redirect it builds names this issuer.
   const base = checkAuthorizationRequest(rest, key, workflowIssuer(origin));
@@ -119,7 +119,9 @@ export function checkWorkflowAuthorizationRequest(params: AuthorizationParameter
   });
   if (!isWorkflowResource(resource, origin)) return refuse("invalid_target", "The resource is not this server's workflow MCP endpoint.");
   const requested = (scope ?? "").split(" ").filter(Boolean);
-  if (requested.length === 0 || !requested.every(isWorkflowScope)) return refuse("invalid_scope", "Name one or more workflow scopes; only workflow scopes can be granted for this endpoint.");
+  // Only the scopes this deployment OFFERS (the source scopes exist behind their own flag); a token already issued keeps working as it was read.
+  const offered: readonly string[] = workflowScopesFor(env);
+  if (requested.length === 0 || !requested.every((item) => offered.includes(item))) return refuse("invalid_scope", "Name one or more workflow scopes; only workflow scopes can be granted for this endpoint.");
   const scopes = [...new Set(requested)].sort() as WorkflowScope[];
   return {
     ok: true,
@@ -161,7 +163,7 @@ export async function answerWorkflowAuthorization(
   origin: string,
   deps: WorkflowAuthDeps,
 ): Promise<Response> {
-  const checked = checkWorkflowAuthorizationRequest(parameters, key, origin);
+  const checked = checkWorkflowAuthorizationRequest(parameters, key, origin, deps.env ?? process.env);
   if (!checked.ok) {
     return checked.redirectTo === null
       ? NextResponse.json({ code: "AUTHORIZATION_REQUEST_INVALID", error: checked.error, description: checked.description }, { status: 400, headers: NO_STORE })

@@ -26,6 +26,8 @@ export const WORKFLOW_RATE_CLASSES = {
   token: { limit: 20, windowSeconds: 60 },
   /** Consent decisions, per signed-in person. */
   consent: { limit: 10, windowSeconds: 60 },
+  /** scan_sources, classify_sources: per access token. Looser than `request` because a 128-source classification is about a dozen calls in a row. */
+  source: { limit: 20, windowSeconds: 60 },
   /** Approval screen actions, per signed-in person. */
   approval: { limit: 20, windowSeconds: 60 },
   /** Client registration: ONE bucket for the whole server (nobody is identified before the call, and a header-keyed bucket is forgeable). */
@@ -35,8 +37,10 @@ export const WORKFLOW_RATE_CLASSES = {
 } as const;
 export type RateClass = keyof typeof WORKFLOW_RATE_CLASSES;
 
-const EFFECT_TOOLS = new Set(["request_compile", "request_cancel"]);
-export const rateClassOf = (tool: string): "request" | "read" => (EFFECT_TOOLS.has(tool) ? "request" : "read");
+/** The tools whose call writes something: the route records an audit attempt BEFORE each (one list, here, so the route and the limiter cannot drift). */
+export const EFFECT_TOOLS: ReadonlySet<string> = new Set(["request_compile", "request_cancel", "scan_sources", "classify_sources"]);
+const SOURCE_TOOLS = new Set(["scan_sources", "classify_sources"]);
+export const rateClassOf = (tool: string): "request" | "read" | "source" => (SOURCE_TOOLS.has(tool) ? "source" : EFFECT_TOOLS.has(tool) ? "request" : "read");
 
 export const bucketOf = (parts: readonly string[]): string => createHash("sha256").update(["wf-rate", ...parts].join("\n")).digest("hex");
 

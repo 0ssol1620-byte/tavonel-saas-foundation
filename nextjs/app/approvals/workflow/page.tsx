@@ -39,6 +39,8 @@ type Phase =
 
 const WRAP = { overflowWrap: "anywhere" } as const;
 const TTL_LABEL: Record<number, string> = { 300: "5 minutes", 900: "15 minutes", 3600: "1 hour" };
+const ROOT_TTL_LABEL: Record<number, string> = { 900: "15 minutes", 3600: "1 hour", 14400: "4 hours" };
+type RootGrant = { rootGrantId: string; expiresAt: string };
 const PROVIDER_LABEL: Record<string, string> = { google_drive: "Google Drive", dropbox: "Dropbox", microsoft_graph: "Microsoft 365" };
 const sizeLabel = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
@@ -67,6 +69,9 @@ export default function WorkflowApprovalPage() {
   const [cap, setCap] = useState(0);
   const [ttl, setTtl] = useState(900);
   const [receipt, setReceipt] = useState("");
+  const [rootTtl, setRootTtl] = useState(3600);
+  const [rootGrant, setRootGrant] = useState<RootGrant | null>(null);
+  const [rootFailure, setRootFailure] = useState<{ code: string; status: number } | null>(null);
   // File names exist only in the browser that uploaded the file; the id they are looked up by comes from the server's view of the plan, never from the address.
   const [names, setNames] = useState<DocumentNames>({});
   useEffect(() => { setNames(recallDocumentNames()); }, []);
@@ -117,6 +122,24 @@ export default function WorkflowApprovalPage() {
       else setPhase({ kind: "failed", code: String(body.code ?? ""), status });
     } catch {
       setPhase({ kind: "failed", code: "", status: 503 });
+    }
+  };
+
+  // Allow an AI client to scan this workspace's sources: one POST for a token, one for the grant. The grant is shown once and not stored.
+  const allowRoot = async () => {
+    setPhase({ kind: "working" });
+    setRootGrant(null);
+    setRootFailure(null);
+    try {
+      const first = await post("session", {});
+      if (first.body.code !== "OK") { setRootFailure({ code: String(first.body.code ?? ""), status: first.status }); return; }
+      const { status, body } = await post("grant_root", { kind: "library", ttlSeconds: rootTtl, csrf: first.body.csrf });
+      if (body.code === "ROOT_GRANTED") setRootGrant({ rootGrantId: String(body.rootGrantId), expiresAt: String(body.expiresAt) });
+      else setRootFailure({ code: String(body.code ?? ""), status });
+    } catch {
+      setRootFailure({ code: "", status: 503 });
+    } finally {
+      setPhase((current) => (current.kind === "working" ? { kind: "idle" } : current));
     }
   };
 
@@ -198,6 +221,30 @@ export default function WorkflowApprovalPage() {
           {phase.kind === "revoked" ? (
             <p className="lead" role="status">{phase.used ? "That approval was already used. Cancel the job from your AI client or the workspace." : "That approval can no longer be used."}</p>
           ) : null}
+
+          <details>
+            <summary>Let your AI client look at your sources</summary>
+            <p className="fine">
+              This gives your AI client a root grant. With it, it can list the sources you can read in this workspace (their ids, types, sizes and whether they are ready) and ask TAVONEL to
+              suggest a document type for each. TAVONEL reads their text for that and nothing is applied or changed. It does not compile, approve or spend anything: every compile still needs your approval above.
+              The grant works only for you, in this workspace, and stops working when it expires or when your workspace permissions change.
+            </p>
+            <label className="auth-facts">This grant can be used for
+              <select value={rootTtl} disabled={busy} onChange={(event) => setRootTtl(Number(event.target.value))}>
+                {Object.entries(ROOT_TTL_LABEL).map(([seconds, label]) => <option key={seconds} value={seconds}>{label}</option>)}
+              </select>
+            </label>
+            <div className="auth-actions">
+              <button className="btn ghost" type="button" disabled={busy} onClick={() => void allowRoot()}>Allow</button>
+            </div>
+            {rootFailure ? <p className="notice static" role="alert"><strong>Nothing was allowed.</strong> {failureSentence(rootFailure.code || null, rootFailure.status)}</p> : null}
+            {rootGrant ? (
+              <ul className="auth-facts" role="status">
+                <li><b>Root grant.</b> <code style={WRAP}>{rootGrant.rootGrantId}</code> (shown once)</li>
+                <li><b>Usable until.</b> {rootGrant.expiresAt}</li>
+              </ul>
+            ) : null}
+          </details>
 
           <details>
             <summary>Take back an approval</summary>

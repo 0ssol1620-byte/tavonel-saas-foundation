@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { COMPILE_MAX_DOCUMENTS } from "./compile-limits";
+import { COMPILE_MAX_DOCUMENTS, CORPUS_MAX_DOCUMENTS } from "./compile-limits";
 
 /*
   W35-03: the Workflow Control MCP, a SEPARATE resource (`/api/mcp-workflow`) from the read-only
@@ -23,6 +23,12 @@ export const WORKFLOW_MCP_METADATA_PATH = `${WORKFLOW_MCP_PATH}/metadata`;
 export const workflowMcpEnabled = (env: Env = process.env): boolean => env.TAVONEL_WORKFLOW_MCP_ENABLED === "true";
 
 /**
+ * W35-55: scan_sources and classify_sources (and the two scopes only they use) exist only while this is exactly "true". It needs
+ * TAVONEL_WORKFLOW_MCP_ENABLED and the cohort as well; with it off both tools are not_supported and neither scope is offered.
+ */
+export const workflowSourcesEnabled = (env: Env = process.env): boolean => env.TAVONEL_WORKFLOW_MCP_SOURCES_ENABLED === "true";
+
+/**
  * TAVONEL_WORKFLOW_MCP_COHORT: one to WORKFLOW_COHORT_MAX exact workspace keys, comma-separated. There is
  * no "all": a write capability has no general-availability value. Unset, empty, malformed or too wide
  * admits nobody, and both refusals read as "outside the cohort".
@@ -38,10 +44,20 @@ export function workflowMcpCohortRefusal(workspaceKey: string, env: Env = proces
 
 /** Only the scopes of tools something honestly backs: a scope no tool uses is never granted. */
 export const WORKFLOW_SCOPES = ["compile:request", "job:cancel", "job:read", "knowledge:discover", "workflow:plan"] as const;
-export type WorkflowScope = (typeof WORKFLOW_SCOPES)[number];
-/** Scopes that let the model cause an effect: granted only when the person ticks them at consent. */
-export const WORKFLOW_WRITE_SCOPES: readonly WorkflowScope[] = ["compile:request", "job:cancel"];
-export const isWorkflowScope = (value: unknown): value is WorkflowScope => typeof value === "string" && (WORKFLOW_SCOPES as readonly string[]).includes(value);
+/** W35-55: offered only while workflowSourcesEnabled (workflowScopesFor). They open the workspace's source list and make the server read source text. */
+export const WORKFLOW_SOURCE_SCOPES = ["source:classify", "source:scan"] as const;
+export type WorkflowScope = (typeof WORKFLOW_SCOPES)[number] | (typeof WORKFLOW_SOURCE_SCOPES)[number];
+/** The scopes this deployment offers (metadata, consent): the source scopes only behind their own flag. */
+export const workflowScopesFor = (env: Env = process.env): readonly WorkflowScope[] =>
+  workflowSourcesEnabled(env) ? ([...WORKFLOW_SCOPES, ...WORKFLOW_SOURCE_SCOPES].sort() as WorkflowScope[]) : WORKFLOW_SCOPES;
+/**
+ * Scopes that let the model cause an effect: granted only when the person ticks them at consent. The two source scopes cost nothing
+ * but are a data boundary (the list of what the person can read, and the server reading it), so they are ticked on purpose too.
+ */
+export const WORKFLOW_WRITE_SCOPES: readonly WorkflowScope[] = ["compile:request", "job:cancel", "source:classify", "source:scan"];
+/** A scope this server knows (a token is read with this). Whether it is OFFERED today is workflowScopesFor's question. */
+export const isWorkflowScope = (value: unknown): value is WorkflowScope =>
+  typeof value === "string" && ((WORKFLOW_SCOPES as readonly string[]).includes(value) || (WORKFLOW_SOURCE_SCOPES as readonly string[]).includes(value));
 
 /** Resolved on the server from the verified token and the live membership; never from a tool argument. */
 export type WorkflowPrincipal = {
@@ -84,6 +100,8 @@ export type WorkflowToolDef = {
   supported: boolean;
   /** The capability named in a not_supported envelope. */
   capability: string;
+  /** Backed only when the runtime wires the named adapter (toolSupported); `supported` stays the static, adapter-free answer. */
+  backedBy?: "sources";
   description: string;
   /** The input names the contract (workflow_tools.json) lists, for the parity test. */
   contractInputs: readonly string[];
@@ -95,6 +113,9 @@ export const IDEMPOTENCY_KEY_PATTERN = "^[A-Za-z0-9._:-]{8,128}$";
 export const DOCUMENT_UUID_PATTERN = "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$";
 export const JOB_ID_PATTERN = "^cjob-[a-f0-9]{32}$";
 const DIGEST_PATTERN = "^sha256:[0-9a-f]{64}$";
+export const ROOT_GRANT_PATTERN = "^wfrg_[A-Za-z0-9_-]{32,1024}$";
+export const SCAN_CURSOR_PATTERN = "^wfscur_[A-Za-z0-9_-]{1,700}$";
+export const PLAN_ID_PATTERN = "^wfplan_[A-Za-z0-9_-]{1,4096}$";
 
 const idempotencyKey: StringProperty = { type: "string", pattern: IDEMPOTENCY_KEY_PATTERN, description: "A fresh unique key per intended effect; repeating it with the same request replays the first answer." };
 const closed = (properties: WorkflowInputSchema["properties"], required: readonly string[] = []): WorkflowInputSchema => ({ type: "object", properties, required, additionalProperties: false });
@@ -129,8 +150,29 @@ export const WORKFLOW_CONTRACT_TOOLS: readonly WorkflowToolDef[] = [
     }, ["purpose", "mode", "scope_handles"]),
     annotations: DRAFT,
   },
-  unsupported("scan_sources", "request", "source:scan", ["root_grant_id", "cursor", "plan_id", "idempotency_key"]),
-  unsupported("classify_sources", "request", "source:classify", ["manifest_digest", "plan_id", "idempotency_key"]),
+  {
+    name: "scan_sources", kind: "request", scope: "source:scan", supported: false, backedBy: "sources", capability: "workflow.scan_sources",
+    description: "List the sources the workspace already holds under a root a person allowed, page by page, and seal the ready ones into a manifest. Changes nothing in the library; takes no path, no URL and no file content.",
+    contractInputs: ["root_grant_id", "cursor", "plan_id", "idempotency_key"],
+    inputSchema: closed({
+      root_grant_id: { type: "string", pattern: ROOT_GRANT_PATTERN, description: "Given by the person who allowed this root in the workspace; the server never accepts a path." },
+      cursor: { type: "string", pattern: SCAN_CURSOR_PATTERN, description: "The next_cursor of the previous page of this scan." },
+      plan_id: { type: "string", pattern: PLAN_ID_PATTERN, description: "Limit the scan to the sources of one of your plans." },
+      idempotency_key: idempotencyKey,
+    }, ["root_grant_id", "idempotency_key"]),
+    annotations: REQUEST,
+  },
+  {
+    name: "classify_sources", kind: "request", scope: "source:classify", supported: false, backedBy: "sources", capability: "workflow.classify_sources",
+    description: "Suggest a document type for each source of a sealed manifest and group them for plans of at most 12. Rule based, free and not measured for accuracy: a suggestion only, nothing is applied. Call again with a new key until it says complete.",
+    contractInputs: ["manifest_digest", "plan_id", "idempotency_key"],
+    inputSchema: closed({
+      manifest_digest: { type: "string", pattern: DIGEST_PATTERN, description: "The manifest_digest scan_sources returned." },
+      plan_id: { type: "string", pattern: PLAN_ID_PATTERN, description: "Classify only the sources of one of your plans." },
+      idempotency_key: idempotencyKey,
+    }, ["manifest_digest", "idempotency_key"]),
+    annotations: REQUEST,
+  },
   unsupported("propose_ontology", "draft", "ontology:propose", ["plan_id", "manifest_digest", "purpose", "template_id"]),
   unsupported("preview_ontology_change", "read", "ontology:review", ["proposal_id", "expected_schema_digest"]),
   unsupported("estimate_compile", "read", "compile:estimate", ["plan_id", "manifest_digest", "proposal_digest", "mode"]),
@@ -176,9 +218,13 @@ export const WORKFLOW_CONTRACT_TOOLS: readonly WorkflowToolDef[] = [
 export const workflowToolDef = (name: unknown): WorkflowToolDef | undefined =>
   typeof name === "string" ? WORKFLOW_CONTRACT_TOOLS.find((tool) => tool.name === name) : undefined;
 
-/** What tools/list shows: backed tools whose scope the token holds. The list depends on scopes alone. */
-export const listedTools = (scopes: readonly string[]): readonly WorkflowToolDef[] =>
-  WORKFLOW_CONTRACT_TOOLS.filter((tool) => tool.supported && scopes.includes(tool.scope));
+/** Whether this runtime backs the tool: the static answer, or the adapter it names being wired (W35-55). */
+export const toolSupported = (tool: WorkflowToolDef, backing: { sources?: boolean } = {}): boolean =>
+  tool.supported || (tool.backedBy === "sources" && backing.sources === true);
+
+/** What tools/list shows: backed tools whose scope the token holds. The list depends on scopes and on what the runtime wires. */
+export const listedTools = (scopes: readonly string[], backing: { sources?: boolean } = {}): readonly WorkflowToolDef[] =>
+  WORKFLOW_CONTRACT_TOOLS.filter((tool) => toolSupported(tool, backing) && scopes.includes(tool.scope));
 
 /* --------------------------------------------------------------- validation */
 
@@ -272,6 +318,21 @@ const SAFE_MESSAGES: Record<string, string> = {
   JOB_NOT_OWNED: "Only the person who started a job can cancel it.",
   COMPILE_JOB_ALREADY_SETTLED: "The job already finished and was left unchanged.",
   WORKFLOW_INTERNAL_ERROR: "The server could not complete the request. Retry later.",
+  SCAN_PARTIAL: "A page of sources was listed. Call again with the next cursor and a new idempotency key until the scan is complete.",
+  SCAN_COMPLETE: "The scan is complete and the ready sources are sealed in a manifest.",
+  CLASSIFY_PARTIAL: "Some sources are classified. Call again with a new idempotency key until the classification is complete.",
+  CLASSIFY_COMPLETE: "The classification is complete. These are suggestions from rules that have not been measured for accuracy; nothing was applied.",
+  ROOT_GRANT_REQUIRED: "No source root was allowed for this call. A person allows one in the TAVONEL workspace and gives you the root grant.",
+  ROOT_GRANT_INVALID: "The root grant is not valid for this caller. Ask the person to allow the root again in the workspace.",
+  ROOT_TOO_LARGE: `More than ${CORPUS_MAX_DOCUMENTS} sources are ready under this root. Ask the person to allow a smaller root.`,
+  NO_READY_SOURCES: "No source under this root is ready to compile yet.",
+  MANIFEST_NOT_FOUND: "No such manifest is visible to this caller.",
+  MANIFEST_NOT_SEALED: "The scan of this manifest is not finished.",
+  PLAN_NOT_IN_MANIFEST: "The plan names a source that is not in the manifest.",
+  PLAN_INVALID: "The plan is not valid for this caller.",
+  PLAN_EXPIRED: "The plan has expired. Draft a new one.",
+  SCAN_CONFLICT: "Another call changed this scan at the same moment. Retry with the same cursor.",
+  CLASSIFY_STORE_CONFLICT: "Another classification of this manifest was writing at the same moment. Retry shortly.",
 };
 export const safeMessage = (code: string): string => SAFE_MESSAGES[code] ?? (code.endsWith("_UNAVAILABLE") || code.includes("STORE") ? "A backing service is unavailable. Retry later." : "The request was not accepted.");
 

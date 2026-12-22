@@ -10,6 +10,9 @@ import { createApprovalService, type ApprovalService } from "./workflow-mcp-appr
 import { createDefaultPolicyEpochReader } from "./compile-job-ledger-production";
 import type { PolicyEpochReader } from "./workspace-policy-epoch";
 import { createSourceCatalog, type SourceCatalog } from "./workflow-mcp-sources";
+import { workflowSourcesEnabled } from "./workflow-mcp";
+import { createSqlManifestPort } from "./workflow-mcp-manifest";
+import { createViewerAccessPort, type WorkflowSourcesDeps } from "./workflow-mcp-sources-tools";
 import { createSqlAuditSink, type AuditSink } from "./workflow-mcp-audit";
 import { createDurableCompile } from "./workflow-mcp-compile";
 import { createDurableState, createPostgrestRpc, type DurableRpc } from "./workflow-mcp-durable";
@@ -99,6 +102,11 @@ export type BuildRuntimeInput = {
    * Required, no default: the approval screen (page, CSRF, bind) and the creation path both read it. Production: createDefaultPolicyEpochReader, no cache.
    */
   policyEpoch: PolicyEpochReader;
+  /**
+   * W35-55: what scan_sources / classify_sources need. Absent or null: both tools are not_supported and not listed. Production passes it only
+   * while TAVONEL_WORKFLOW_MCP_SOURCES_ENABLED is "true" (productionSources).
+   */
+  sourceTools?: WorkflowSourcesDeps | null;
 };
 
 /** The whole graph over one database port. Used by production (PostgREST) and by the tests (PGlite), so both run the same code. */
@@ -114,10 +122,25 @@ export function buildWorkflowMcpRuntime(input: BuildRuntimeInput): Exclude<Workf
     key, approvals, audit, limiter,
     auth: { env: input.env, now, ...input.identity, revocations: durable.revocations, codes: durable.codes, audit, limiter },
     tools: {
-      key, now, jobs: input.jobs, idempotency: durable.idempotency, compile,
+      key, now, jobs: input.jobs, idempotency: durable.idempotency, compile, ...(input.sourceTools ? { sources: input.sourceTools } : {}),
       // The durable path never reaches the in-memory consumer: an approval is a ledger row (workflow-mcp-compile.ts).
       approvals: { reserve: unreachable, commit: unreachable, release: unreachable },
     },
+  };
+}
+
+/**
+ * The production adapters of scan_sources / classify_sources. The bucket readers (source-text-read.ts) are loaded on first use, so a route that
+ * never scans does not load the compile's modules. The classifier is not a parameter anywhere: classify_sources always uses the rule classifier.
+ */
+function productionSources(request: (path: string, init?: RequestInit) => Promise<Response | null>, policyEpoch: PolicyEpochReader): WorkflowSourcesDeps {
+  const catalog = createSourceCatalog(request);
+  const reader = async () => import("./source-text-read");
+  return {
+    catalog, lister: catalog, access: createViewerAccessPort(), policyEpoch,
+    manifests: createSqlManifestPort(async (path, init) => request(path, init)),
+    readiness: { check: async (workspaceKey, documentIds) => (await reader()).createR2SourceReadiness().check(workspaceKey, documentIds) },
+    texts: { read: async (input) => (await reader()).createR2SourceTextPort().read(input) },
   };
 }
 
@@ -132,19 +155,23 @@ export function getWorkflowMcpRuntime(): WorkflowMcpRuntime {
   if (!root) return { unavailable: "WORKFLOW_SIGNING_KEY_NOT_CONFIGURED" };
   const config = readSupabaseAdminConfig();
   if (!config) return { unavailable: "WORKFLOW_STATE_STORE_NOT_CONFIGURED" };
-  const signature = `${config.url}\n${config.serviceRoleKey.length}\n${root.toString("hex")}`;
+  const sourcesOn = workflowSourcesEnabled(process.env);
+  const signature = `${config.url}\n${config.serviceRoleKey.length}\n${root.toString("hex")}\n${sourcesOn ? "sources" : "no-sources"}`;
   if (cached?.signature === signature) return cached.runtime;
   const rpc = createPostgrestRpc(async (path, init) => {
     try { return await supabaseAdminRequest(config, path, init); } catch { return null; }
   });
+  const request = async (path: string, init?: RequestInit): Promise<Response | null> => {
+    try { return await supabaseAdminRequest(config, path, init); } catch { return null; }
+  };
+  const policyEpoch = createDefaultPolicyEpochReader({ cacheMs: 0 });
   const runtime = buildWorkflowMcpRuntime({
     key: workflowSealingKey(root), rpc, now: () => Date.now(), identity: liveIdentityDeps(), jobs: createCompileJobPort(), store: defaultJobStorePort,
     connectorViewerEnabled: googleDriveViewerLinkEnabled,
     // No cache: the epoch is read live at every page, approval and creation (same as the worker). A missing Supabase configuration answers null.
-    policyEpoch: createDefaultPolicyEpochReader({ cacheMs: 0 }),
-    sources: createSourceCatalog(async (path, init) => {
-      try { return await supabaseAdminRequest(config, path, init); } catch { return null; }
-    }),
+    policyEpoch,
+    sources: createSourceCatalog(request),
+    sourceTools: sourcesOn ? productionSources(request, policyEpoch) : null,
   });
   cached = { signature, runtime };
   return runtime;
