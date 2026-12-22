@@ -17,6 +17,7 @@ import {
   GDP_PDF_ARTIFACT_SHA256,
   GDP_PDF_PAGE_ARMS,
   GDP_PDF_RUN_DATE,
+  GDP_PDF_RUNS,
   gdpPdfCompilerRelease,
   gdpPdfDeltaSentence,
   gdpPdfDesignFigure,
@@ -179,6 +180,7 @@ export default function GdpPdfBenchmarkPage() {
                   The two arms. Each task&rsquo;s PDF goes to the same model twice, once alone and
                   once with TAVONEL&rsquo;s compiled context added, and one judge grades both
                   answers against the task&rsquo;s rubric.
+                  {design.uncalled ? ` ${design.uncalled}` : null}
                 </figcaption>
               </figure>
 
@@ -452,7 +454,8 @@ export default function GdpPdfBenchmarkPage() {
                 <li>
                   <b>It shows</b> that on {pairedN} tasks of this set, with this model and this
                   grader, the compiled-context arm did not beat the model reading the PDF directly.
-                  That is a finding about our compiled context.
+                  That is a finding about the compiled context this run produced.{" "}
+                  {GDP_PDF_RUNS[0]!.adapter}
                 </li>
                 <li>
                   <b>It does not show</b> a GDP.pdf score. {deviations.length} conditions differ
