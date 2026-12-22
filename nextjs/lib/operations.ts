@@ -49,8 +49,13 @@ export const LEGAL_EFFECTIVE_DATE = "2026-08-30";
   2026-12-22: /privacy gains "MCP and external AI host connectors": a connection creates a revocable
   `tvnl_mcp_` key listed under Workspace > Developers, tool results go to the AI host the user chose, and
   that host's own terms govern what it does with them.
+
+  2026-12-23: /privacy's International processing section names the OpenGateway shadow evaluation leg:
+  for allow-listed evaluation workspaces only, the RunPod reader sends page images of the sanitized PDF
+  to OpenGateway's API (model `sionic-ai/jev-omni`) for page-type classification, and /subprocessors lists
+  OpenGateway as a processor (PR #593, founder approved 2026-12-23).
 */
-export const LEGAL_LAST_UPDATED = "2026-12-22";
+export const LEGAL_LAST_UPDATED = "2026-12-23";
 
 /*
   SD-07. One draft label, on every legal document, until counsel signs it off.
