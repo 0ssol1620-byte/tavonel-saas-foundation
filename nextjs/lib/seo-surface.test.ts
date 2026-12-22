@@ -103,7 +103,7 @@ const resolvesToPage = (path: string) => path === "/" ? routeMatchers.some((m) =
 /*
   T1-013 -- an advertised URL may be served by a route handler rather than by a page.
 
-  The sitemap now carries `/changelog/feed.xml`, which is a `route.ts`. Every assertion that asks
+  `llms.txt` carries `/changelog/feed.xml`, which is a `route.ts` (the sitemap does not). Every assertion that asks
   "does this exist" has to accept one, and every assertion that reads a page's `<head>` has to
   skip one, because a feed has no head. Both directions matter, and the lazy repair for either --
   stop checking -- is how a genuinely dead URL gets in a year later.
@@ -301,6 +301,9 @@ describe("public surface: robots, sitemap and llms.txt agree", () => {
   */
   it.each([...new Set(llmsPaths)])("%s is in the sitemap, or declares itself noindex", (path) => {
     if (sitemapPaths.includes(path)) return;
+    // A route handler (the Atom feed) is not a page: it has no head to declare noindex and is not a
+    // sitemap candidate, so the reading map may name it.
+    if (!resolvesToPage(path) && handlerRoutes.includes(path)) return;
     expect(isNoindex(path), `${ORIGIN}${path} is in llms.txt but in neither the sitemap nor a noindex page`).toBe(true);
   });
 
@@ -814,10 +817,10 @@ describe("public surface: the sitemap says when, and names the feed", () => {
     T1-013. The Atom feed was reachable only from a `<link rel="alternate">` in one page's head,
     which is how a browser finds it and not how an indexer does.
   */
-  it("advertises the changelog feed, and it resolves to a handler rather than a page", () => {
-    expect(sitemapPaths).toContain("/changelog/feed.xml");
-    expect(handlerRoutes, "the feed is a route.ts, and the sitemap may not point at a missing one").toContain("/changelog/feed.xml");
-    expect(sitemapHandlerPaths, "a new non-page sitemap entry skips every head check above -- add it deliberately or not at all").toEqual(["/changelog/feed.xml"]);
+  it("keeps the changelog feed out of the sitemap, which lists HTML pages only, while the handler still exists", () => {
+    expect(sitemapPaths, "an Atom feed is not an indexable page").not.toContain("/changelog/feed.xml");
+    expect(handlerRoutes, "llms.txt still names the feed, so the handler must exist").toContain("/changelog/feed.xml");
+    expect(sitemapHandlerPaths, "every sitemap entry must resolve to an HTML page").toEqual([]);
   });
 
   /*

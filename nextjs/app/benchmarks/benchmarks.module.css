@@ -1,7 +1,7 @@
 /*
   Local to /benchmarks. Everything here is built from the tokens in app/tavonel.css -- no new
-  colour is invented, and the page carries exactly one hue: the --unresolved rule on the hypothesis
-  that did not hold (.notSupported). Everything else is neutrals and hairlines.
+  colour is invented, and the one hue on the page is mint (--verified), on the LongMemEval-S dot plot, for the figure
+  measured here (lme-chart.module.css). Everything else is neutrals and hairlines.
 
   The three shapes this page needs and the shared stylesheet does not already have: a definition
   list where the term is an instrument label (the receipt), a panel for a metric that is defined

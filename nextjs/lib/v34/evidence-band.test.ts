@@ -380,13 +380,14 @@ describe("the persona band's presentation rules", () => {
   The count the overhaul reports (a route counts when its body file imports AND renders the band component):
   A, evidence trace, is EvidenceBand or PersonaEvidenceBand, except on the two routes that have their own
   domain proof card (S03), where it is that card and only that card; D, set-up and assurance, is SampleFrame.
+  /connect and /solutions left D when each got its own drawing (routes-connect and routes-solutions hold those).
 */
 describe("route band count: archetypes A and D", () => {
   const body = (key: string) => readFileSync(join(root, "components/v34/routes", key, `${key}.tsx`), "utf8");
   const renders = (key: string, names: string[]) => names.some((n) => new RegExp(`import \\{[^}]*\\b${n}\\b[^}]*\\} from`).test(body(key)) && new RegExp(`<${n}\\b`).test(body(key)));
   const A = ["markets", "trading", "realestate", "personal", "creators"];
   const DOMAIN_PROOF = { research: "ClaimTrace", engineering: "ControlRevisionDiff" };
-  const D = ["enterprise", "connect", "developers", "security", "changes", "evidence", "solutions"];
+  const D = ["enterprise", "developers", "security", "changes", "evidence"];
 
   it("renders each domain route's own proof card, and no evidence band there", () => {
     for (const [key, card] of Object.entries(DOMAIN_PROOF)) {

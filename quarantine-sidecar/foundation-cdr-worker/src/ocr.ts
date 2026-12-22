@@ -148,6 +148,12 @@ export type OcrDispatchEnv = {
    * `--var TAVONEL_JEV_CHUNKED:1` (keep-vars flow). Rollback is the same var, no redeploy of code.
    */
   TAVONEL_JEV_CHUNKED?: string;
+  /**
+   * JEVRESP forward switch, the SAME name as foundation's TAVONEL_JEV_GATEWAY_SUMMARY_ENABLED. Only the value "true" makes
+   * `complete` carry the reader's `gatewayMode` / `gatewaySummary`; unset or anything else lifts them out of the answer and
+   * drops them, so `complete` is byte-identical to before. Set nowhere; read by name only.
+   */
+  TAVONEL_JEV_GATEWAY_SUMMARY_ENABLED?: string;
 };
 
 /** Must stay retryable even after the queue's cold-start retry budget. */
@@ -704,7 +710,15 @@ async function callJevGateRaw(
       try { failed = await response.json(); } catch { /* no JSON body */ }
       return { status: response.status, ok: false, answer: failed && typeof failed === "object" && !Array.isArray(failed) ? failed as Record<string, unknown> : null };
     }
-    const payload: unknown = await response.json();
+    // A body-read failure (timeout/abort) is still a transport failure and propagates to the
+    // outer catch (null); an HTTP answer whose body is not JSON stays an answer, with no object.
+    const responseText = await response.text();
+    let payload: unknown = null;
+    try {
+      payload = responseText ? JSON.parse(responseText) as unknown : null;
+    } catch {
+      payload = null;
+    }
     const answer = payload && typeof payload === "object" && !Array.isArray(payload)
       ? payload as Record<string, unknown>
       : null;
@@ -771,17 +785,20 @@ async function prepareJevGate(
 }
 
 /**
- * Why a chunk's complete was not accepted (the sender guard; the single path never produces these) and what to do about its
- * reservation, from what the control plane (PR #437, jev-gate-dispatch-handler.ts complete) is known to have done:
+ * Why a complete was not accepted and what to do about its reservation, from what the control plane (PR #437,
+ * jev-gate-dispatch-handler.ts complete) is known to have done:
  *  - "none":    the full reserve is already settled (200 with a chunkCode, 422, 400 WITH chunkCode, an unsupported old Foundation):
  *               release would only be a CAP_STATE no-op, so nothing is sent.
- *  - "release": the complete was refused BEFORE any settle (400 IDENTITY_INVALID / COMPLETE_INVALID, other 4xx): the reserve is
- *               still open and release frees it, as the single path does for a request that never ran.
+ *  - "release": the complete was refused BEFORE any settle (400 IDENTITY_INVALID / COMPLETE_INVALID, other 4xx, or no answer at
+ *               all on the single path): the reserve is still open and release frees it.
  *  - "settle":  the reader ALREADY RAN (spend happened) and the complete did not land (503 after its one retry, other 5xx, no
  *               answer): release would erase that spend from the cap sum, so the full reserve is settled instead, see
  *               settleFullJevGate.
+ *  - "hold":    the control plane answered HTTP 200 but NOT `ok: true` (explicit `ok: false`, or a 200 body we cannot parse /
+ *               that lacks a boolean `ok`). The endpoint was reached but settlement is not proven and spend may have occurred,
+ *               so release would erase it: leave the reserve open fail-closed for the control plane / expire sweep, and log.
  */
-export type JevCompleteAck = { ok: true } | { ok: false; reason: string; then: "none" | "release" | "settle" };
+export type JevCompleteAck = { ok: true } | { ok: false; reason: string; then: "none" | "release" | "settle" | "hold" };
 /** One retry of a retryable 503 (the control plane makes it non-settling), then it is a failure. */
 export const JEV_COMPLETE_RETRY_DELAY_MS = 2_000;
 
@@ -797,6 +814,59 @@ async function settleFullJevGate(env: OcrDispatchEnv, fetcher: typeof fetch, now
   await completeJevGate(env, fetcher, now, session, undefined);
 }
 
+/** The two optional fields of a `complete` body that carry the reader's Decision Gateway run (JEVRESP). */
+export type JevGatewayExtra = { gatewayMode?: string; gatewaySummary?: Record<string, unknown> };
+
+const JEV_GATEWAY_SUMMARY_SCHEMA = "tavonel.jev_gateway_run_summary.v1";
+/** Exact key sets of the reader's jev_gateway_run_summary.v1 (workers/foundation-ocr-gpu/jev_pageflags_gateway.py summary()). */
+export const JEV_GATEWAY_SUMMARY_KEYS = [
+  "capReservationCoversExtraCalls", "capReservationId", "core8", "extraCalls", "extraInputTokens", "extraSpendMicroUsd",
+  "extraSpendUnknownRows", "gatewayRows", "placement", "refusedBatches", "schemaVersion", "settleFailures",
+] as const;
+export const JEV_GATEWAY_CORE8_KEYS = ["providerCalls", "scoredPages", "spendMicroUsd"] as const;
+const JEV_GATEWAY_MODES: ReadonlySet<string> = new Set(["DISABLED", "SHADOW"]);
+
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const hasExactKeys = (value: Record<string, unknown>, keys: readonly string[]) => {
+  const own = Object.keys(value).sort();
+  return own.length === keys.length && own.every((key, index) => key === keys[index]);
+};
+const isCounter = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** Shape check only (exact keys, value classes); the control plane owns every bound and cross-check. */
+function wellFormedGatewaySummary(value: unknown): value is Record<string, unknown> {
+  if (!isPlainRecord(value) || !hasExactKeys(value, JEV_GATEWAY_SUMMARY_KEYS)) return false;
+  const core8 = value.core8;
+  return value.schemaVersion === JEV_GATEWAY_SUMMARY_SCHEMA && value.placement === "PAGEFLAGS-12"
+    && typeof value.capReservationId === "string" && value.capReservationId.length >= 1 && value.capReservationId.length <= 128
+    && typeof value.capReservationCoversExtraCalls === "boolean"
+    && ["extraCalls", "extraInputTokens", "extraSpendMicroUsd", "extraSpendUnknownRows", "gatewayRows", "refusedBatches", "settleFailures"]
+      .every((key) => isCounter(value[key]))
+    && isPlainRecord(core8) && hasExactKeys(core8, JEV_GATEWAY_CORE8_KEYS) && Object.values(core8).every(isCounter);
+}
+
+/**
+ * What to forward from a reader answer's `gatewayMode` / `gatewaySummary` (the answer itself is lifted by the caller, so the
+ * OCR result still qualifies exact-key). Switch off: nothing, ever (lenient: unknown extra fields are ignored). Switch on: a mode
+ * outside DISABLED/SHADOW is dropped; a summary that fails the shape check is NOT forwarded, so under SHADOW the control plane
+ * refuses with GATEWAY_SUMMARY_MISSING and books the full reserve (fail closed, never a guessed number). Counters-only log.
+ */
+export function jevGatewayExtra(answer: Record<string, unknown>, env: OcrDispatchEnv): JevGatewayExtra | undefined {
+  const present = Object.hasOwn(answer, "gatewayMode") || Object.hasOwn(answer, "gatewaySummary");
+  if (!present) return undefined;
+  if (env.TAVONEL_JEV_GATEWAY_SUMMARY_ENABLED !== "true") {
+    ocrLog({ log: "jev_gateway_summary", outcome: "dropped_switch_off" });
+    return undefined;
+  }
+  const mode = typeof answer.gatewayMode === "string" && JEV_GATEWAY_MODES.has(answer.gatewayMode) ? answer.gatewayMode : undefined;
+  const summaryPresent = Object.hasOwn(answer, "gatewaySummary");
+  const summary = wellFormedGatewaySummary(answer.gatewaySummary) ? answer.gatewaySummary : undefined;
+  ocrLog({ log: "jev_gateway_summary", outcome: summary ? "forwarded" : summaryPresent ? "invalid_not_forwarded" : "no_summary", mode: mode ?? null });
+  if (!mode && !summary) return undefined;
+  return { ...(mode ? { gatewayMode: mode } : {}), ...(summary ? { gatewaySummary: summary } : {}) };
+}
+
 async function completeJevGate(
   env: OcrDispatchEnv,
   fetcher: typeof fetch,
@@ -805,6 +875,7 @@ async function completeJevGate(
   gateReceipts: unknown,
   chunk?: JevChunkMeta,
   sleep?: (ms: number) => Promise<void>,
+  gateway?: JevGatewayExtra,
 ): Promise<JevCompleteAck> {
   const body = {
     action: "complete",
@@ -815,10 +886,24 @@ async function completeJevGate(
     reservedMicro: session.reservedMicro,
     ...(gateReceipts !== undefined ? { gateReceipts } : {}),
     ...(chunk ? { chunk } : {}),
+    ...(gateway ?? {}),
   };
   if (!chunk) {
-    await callJevGate(env, fetcher, now, body);
-    return { ok: true };
+    // Single dispatch: no answer at all (transport failure/timeout/throw) or a non-200 answer is
+    // unacknowledged, so the caller releases the reserve whole. An HTTP 200 that is not
+    // `ok: true` is an explicit answer from the control plane: spend may have occurred and the
+    // settlement is not proven, so hold the reserve fail-closed instead of releasing it.
+    const raw = await callJevGateRaw(env, fetcher, now, body);
+    if (!raw) return { ok: false, reason: "complete_unreachable", then: "release" };
+    if (raw.status === 200) {
+      if (raw.answer?.ok === true) return { ok: true };
+      const reason = raw.answer && typeof raw.answer.ok === "boolean"
+        ? "complete_not_ok" : "complete_200_malformed";
+      ocrLog({ log: "jev_gate", outcome: "complete_hold", reason, status: raw.status,
+        inputSha256: digestPrefix(session.inputSha256) });
+      return { ok: false, reason, then: "hold" };
+    }
+    return { ok: false, reason: `complete_http_${raw.status}`, then: "release" };
   }
   const expectedReceipts = Array.isArray(gateReceipts) ? gateReceipts.length : null;
   // Sender guard (PR #437 review D1): a Foundation that predates chunk acceptance answers 200 and silently ignores `chunk`.
@@ -986,22 +1071,43 @@ export async function dispatchOcrAfterSanitize(
     }
   }
   let gateReceipts: unknown;
-  const finishGate = async () => {
-    if (gate) await completeJevGate(env, fetcher, now, gate, gateReceipts);
+  let gatewayExtra: JevGatewayExtra | undefined;
+  // One close per admitted gate: complete (then release only if complete was not
+  // acknowledged by the control plane; an HTTP 200 without ok:true is held
+  // fail-closed), or release alone. A second call is a no-op: never twice, never zero.
+  let gateClosed = false;
+  const closeGate = async (mode: "complete" | "release") => {
+    const session = gate;
+    if (!session || gateClosed) return;
+    gateClosed = true;
+    if (mode === "release") {
+      await releaseJevGate(env, fetcher, now, session);
+      return;
+    }
+    let ack: JevCompleteAck;
+    try {
+      ack = await completeJevGate(env, fetcher, now, session, gateReceipts, undefined, undefined, gatewayExtra);
+    } catch {
+      ack = { ok: false, reason: "complete_threw", then: "release" };
+    }
+    // "hold" (HTTP 200 without ok:true): fail-closed; completeJevGate logged it and
+    // the reserve is left open for the control plane / expire sweep, never released.
+    if (!ack.ok && ack.then === "release") await releaseJevGate(env, fetcher, now, session);
   };
+  const finishGate = () => closeGate("complete");
   // Ask for the per-page view. A worker that does not implement it ignores this and answers
   // with JSON exactly as before, which is why there is no capability check here.
-  const posted = await postToReader(reader, `${NDJSON_MEDIA_TYPE}, application/json`);
+  let posted: Awaited<ReturnType<typeof postToReader>>;
+  try {
+    posted = await postToReader(reader, `${NDJSON_MEDIA_TYPE}, application/json`);
+  } catch (error) {
+    await closeGate("release");
+    throw error;
+  }
   if ("failed" in posted) {
-    if (gate) {
-      // No reach (transport) releases the reserve; an HTTP answer means the
-      // reader ran, so complete settles (full reserve without receipts).
-      if (posted.failed.reasonCode === "OCR_TIMEOUT_OR_NETWORK") {
-        await releaseJevGate(env, fetcher, now, gate);
-      } else {
-        await finishGate();
-      }
-    }
+    // No reach (transport/throw) releases the reserve; an HTTP answer means the
+    // reader ran, so complete settles (full reserve without receipts).
+    await closeGate(posted.failed.reasonCode === "OCR_TIMEOUT_OR_NETWORK" ? "release" : "complete");
     return posted.failed;
   }
   const { response, requestId } = posted;
@@ -1065,7 +1171,8 @@ export async function dispatchOcrAfterSanitize(
     // Receipts are control-plane evidence, not part of the OCR result: lift
     // them out before qualification (a v3 answer is exact-key) and settle.
     gateReceipts = (payload as Record<string, unknown>).gateReceipts;
-    const { gateReceipts: _lifted, ...rest } = payload as Record<string, unknown>;
+    gatewayExtra = jevGatewayExtra(payload as Record<string, unknown>, env);
+    const { gateReceipts: _lifted, gatewayMode: _mode, gatewaySummary: _summary, ...rest } = payload as Record<string, unknown>;
     payload = rest;
   }
   // A gate-skipped (partial) read is never complete customer evidence; a v2 answer is not exact-key checked.
@@ -1091,8 +1198,14 @@ export async function dispatchOcrAfterSanitize(
     await finishGate();
     return { status: "failed", key: ocrKey, reasonCode: "OCR_RESPONSE_INVALID", computeCredits: 2 };
   }
-  const result = await putOcrJsonCreateOnce(env, ocrKey, persistedBytes, { requestId, inputSha256 },
-    (status) => inspectPersistedOcr(env, immutablePdfKey, inputSha256, status));
+  let result: OcrDispatchResult;
+  try {
+    result = await putOcrJsonCreateOnce(env, ocrKey, persistedBytes, { requestId, inputSha256 },
+      (status) => inspectPersistedOcr(env, immutablePdfKey, inputSha256, status));
+  } catch (error) {
+    await closeGate("release");
+    throw error;
+  }
   await finishGate();
   return result;
 }
@@ -1297,9 +1410,9 @@ async function runJevLegRound(r: JevLegRound): Promise<JevLegRoundResult> {
   const roundLog = (outcome: string) => ocrLog(r.chunk
     ? { log: "jev_shadow_chunk", outcome: `chunk_${outcome}`, inputSha256: digestPrefix(inputSha256), elapsedMs: elapsed(), ...logged }
     : { log: "jev_shadow_leg", outcome, inputSha256: digestPrefix(inputSha256), elapsedMs: elapsed() });
-  /** Chunk rounds: a rejected complete is reported (and a non-settling one released); the single path ignores the ack as before. */
-  const settle = async (gateSession: JevGateSession, gateReceipts: unknown): Promise<JevLegRoundResult | null> => {
-    const ack = await completeJevGate(env, fetcher, now, gateSession, gateReceipts, r.chunk, r.sleep);
+  /** A rejected complete is reported and its reservation closed as the ack's `then` says ("hold"/"none": left open, never released). */
+  const settle = async (gateSession: JevGateSession, gateReceipts: unknown, gateway?: JevGatewayExtra): Promise<JevLegRoundResult | null> => {
+    const ack = await completeJevGate(env, fetcher, now, gateSession, gateReceipts, r.chunk, r.sleep, gateway);
     if (ack.ok) return null;
     if (ack.then === "release") await releaseJevGate(env, fetcher, now, gateSession);
     else if (ack.then === "settle") await settleFullJevGate(env, fetcher, now, gateSession);
@@ -1343,6 +1456,7 @@ async function runJevLegRound(r: JevLegRound): Promise<JevLegRoundResult> {
     }
     reached = true;
     let receipts: unknown;
+    let gatewayExtra: JevGatewayExtra | undefined;
     try {
       const { response } = posted;
       const streamed = (response.headers.get("content-type") || "").toLowerCase().includes(NDJSON_MEDIA_TYPE);
@@ -1369,11 +1483,12 @@ async function runJevLegRound(r: JevLegRound): Promise<JevLegRoundResult> {
       if (answer && typeof answer === "object" && !Array.isArray(answer)
           && answer.inputSha256 === inputSha256 && Object.hasOwn(answer, "gateReceipts")) {
         receipts = answer.gateReceipts;
+        gatewayExtra = jevGatewayExtra(answer, env);
       }
     } catch {
       // The reader ran: settle without receipts (the full reserve), exactly as the in-line gate does.
     }
-    const rejected = await settle(gate, receipts);
+    const rejected = await settle(gate, receipts, gatewayExtra);
     if (rejected) return rejected;
     roundLog("completed");
     return { outcome: "completed", receipts: receipts !== undefined };

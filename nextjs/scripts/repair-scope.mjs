@@ -2860,12 +2860,16 @@ export const LARGE_INTAKE_SPLIT_UNIT_FILES = Object.freeze(['lib/large-intake/pa
 // Dark D4A (2026-12-14, 146 -> 163): the nine retired routes' files are deleted endpoints (opengraph-image, css modules, diagram/sample
 // components, their page test) and two tests lost their importer of the deleted pages. A deleted path stays mapped (it is a changed endpoint);
 // only a deleted check leaves the selected unit files (lib/product-left-column.test.ts here, lib/explore-frame.test.ts in trust-copy).
+// s55 lme-competitor-chart (PR #576, 163 -> 167): the /benchmarks LME-S dot plot's component, its css module, its data module and that module's
+// test join as exact paths; the test also joins the unit files (e2e/benchmarks.spec.ts already selects the browser suite).
 export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "docs/gtm/CLAIMS_REGISTRY.yaml",
   "nextjs/app/arena/page.tsx",
   "nextjs/app/benchmarks/benchmarks.module.css",
   "nextjs/app/benchmarks/gdp-pdf/gdp-pdf.module.css",
   "nextjs/app/benchmarks/gdp-pdf/page.tsx",
+  "nextjs/app/benchmarks/lme-chart.module.css",
+  "nextjs/app/benchmarks/lme-chart.tsx",
   "nextjs/app/changelog/page.tsx",
   "nextjs/app/contact/page.tsx",
   "nextjs/app/demo/page.tsx",
@@ -3005,6 +3009,8 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "nextjs/lib/landing-v2-start.test.ts",
   "nextjs/lib/landing-v2-tokens.test.ts",
   "nextjs/lib/landing-v2-trust.test.ts",
+  "nextjs/lib/lme-competitor-chart.test.ts",
+  "nextjs/lib/lme-competitor-chart.ts",
   "nextjs/lib/marketing-consent-reveal.test.ts",
   "nextjs/lib/marketing-story.test.ts",
   "nextjs/lib/og-card-frame.test.ts",
@@ -3055,6 +3061,7 @@ export const PUBLIC_MARKETING_AFFECTED_UNIT_FILES = Object.freeze([
   "lib/landing-v2-tokens.test.ts",
   "lib/landing-v2-trust.test.ts",
   "lib/legal-terms-consistency.test.ts",
+  "lib/lme-competitor-chart.test.ts",
   "lib/marketing-analytics.test.ts",
   "lib/marketing-consent-reveal.test.ts",
   "lib/marketing-story.test.ts",
@@ -3820,8 +3827,8 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
   // reserve/settle, signed gate context, receipt persistence); no caller yet, DB config
   // defaults off. Its own suite imports the module.
   'jev-gate-control-plane': Object.freeze({
-    paths: Object.freeze(['app/api/internal/jev-gate/dispatch/route.ts', 'lib/jev-gate-control-plane.test.ts', 'lib/jev-gate-control-plane.ts', 'lib/jev-gate-dispatch-handler.test.ts', 'lib/jev-gate-dispatch-handler.ts']),
-    unitFiles: Object.freeze(['lib/jev-gate-control-plane.test.ts', 'lib/jev-gate-dispatch-handler.test.ts']),
+    paths: Object.freeze(['app/api/internal/jev-gate/dispatch/route.ts', 'lib/jev-gate-control-plane.test.ts', 'lib/jev-gate-control-plane.ts', 'lib/jev-gate-dispatch-handler.test.ts', 'lib/jev-gate-dispatch-handler.ts', 'lib/jev-gateway-e2e.test.ts', 'lib/jev-gateway-summary.test.ts']),
+    unitFiles: Object.freeze(['lib/jev-gate-control-plane.test.ts', 'lib/jev-gate-dispatch-handler.test.ts', 'lib/jev-gateway-e2e.test.ts', 'lib/jev-gateway-summary.test.ts']),
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
@@ -3966,6 +3973,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // the page renders, which reuses failureSentence from lib/workspace-failure-copy.ts. Selecting it adds no unit file to the pinned lifecycle list.
   affectedGroup('workspace-lifecycle',/^nextjs\/(?:app\/workspace\/.+|app\/workspace-no1\.css|components\/(?:world-studio-ultimate|world-directory-tree|world-ontology-viewer|world-graph-canvas|workspace-ultimate-shell)(?:\.module\.css|\.tsx)|components\/workspace-switch-notice\.tsx|components\/world-visual\/.+|lib\/(?:visual-world-model|world-graph-layout|workspace-failure-copy|workspace-switch|world-directory-and-ontology)(?:\.test)?\.ts|lib\/workspace-existing-compile\.test\.ts|lib\/world-explorer-navigation\.ts|e2e\/world-lifecycle\.spec\.ts)$/,
     { unitFiles: ['lib/world-directory-and-ontology.test.ts', 'lib/visual-world-model.test.ts', 'lib/world-graph-layout.test.ts', 'lib/workspace-failure-copy.test.ts', 'lib/workspace-existing-compile.test.ts'], browserFiles: ['e2e/world-lifecycle.spec.ts'], nativeReuse: true }),
+  // PR #579: the suite that holds the /api HTML payload contract (example-response Copy buttons mount on open).
+  affectedGroup('api-reference-payload', /^nextjs\/lib\/api-reference-payload\.test\.ts$/,
+    { unitFiles: ['lib/api-reference-payload.test.ts'] }),
   // V36 UI (W36-12 / W36-22, PR #294): the imported screens keep their own group under components/v36 and lib/v36 — the route map
   // and truth labels, the ontology question card, the evidence preview reasons. Unit-only: the World Studio browser suite these
   // components sit in is already selected by workspace-lifecycle on the same change, so this owner adds no browser, database,
@@ -4431,7 +4441,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('ocr-cpu-worker', /^workers\/foundation-ocr-cpu-raster\/(?:app\.py|SYNTHETIC_TABLE_BINDING\.md|tests\/fixtures\/synthetic-grid-profile\.json|tests\/(?:test_synthetic_table_caller|test_cpu_ocr_v3_contract|test_cpu_raster_app)\.py)$/),
   // GPU OCR worker: only its application, jev gate shadow module, Dockerfile and reviewed test paths. No worker flag (never the CDR/CPU checks) and not nativeReuse; its
   // qualification is the external foundation-ocr-gpu-image candidate job, which affectedPlan defers as pending debt.
-  affectedGroup('ocr-gpu-worker', /^workers\/foundation-ocr-gpu\/(?:app\.py|jev_gate\.py|Dockerfile|tests\/(?:test_app|test_gpu_ocr_v3_contract|test_jev_gate_shadow)\.py)$/),
+  affectedGroup('ocr-gpu-worker', /^workers\/foundation-ocr-gpu\/(?:app\.py|jev_gate\.py|jev_decision_gateway\.py|jev_pageflags(?:_gateway|_shadow)?\.py|Dockerfile|tests\/(?:test_app|test_gpu_ocr_v3_contract|test_jev_gate_shadow|test_jev_decision_gateway|test_jev_gateway_response|test_jev_gateway_wiring|test_jev_pageflags|test_jev_pageflags_wiring)\.py)$/),
   // PaddleOCR-VL shadow table worker (D-25/T8a): only its Dockerfile and weights manifest. No worker flag and not nativeReuse, like
   // ocr-gpu-worker; no workflow builds or pushes this image, so affectedPlan defers it as pending qualification debt.
   affectedGroup('table-gpu-worker', /^workers\/foundation-table-gpu\/(?:Dockerfile|weights\.manifest)$/),
@@ -4489,6 +4499,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // hero-compile-tabs-20261110: 29 exact paths select 5 direct suites and 4 browser suites.
   affectedGroup('hero-compile-tabs-20261110', new RegExp(`^nextjs/(?:${exactPathAlternation(HERO_COMPILE_TABS_AFFECTED_PATHS)})$`),
     { unitFiles: HERO_COMPILE_TABS_AFFECTED_UNIT_FILES, browserFiles: HERO_COMPILE_TABS_AFFECTED_BROWSER_FILES }),
+  // PR #581: the written root cause of the marketing cache behaviour. A document only; the SEO surface suite runs with it.
+  affectedGroup('marketing-caching-note', /^nextjs\/docs\/marketing-page-caching\.md$/,
+    { unitFiles: ['lib/seo-surface.test.ts'], nativeReuse: true }),
   // SEO P3: only the reviewed OG cards; preserve the fail-closed boundary for adjacent routes.
   affectedGroup('seo-p3-og-cards', /^nextjs\/app\/(?:opengraph-image\.tsx|(?:api|benchmarks|benchmarks\/gdp-pdf|changelog|demo|enterprise|evidence|privacy|refunds|security|solutions\/\[slug\]|sources|status|subprocessors|terms|trust)\/opengraph-image\.tsx)$/,
     { unitFiles: ['lib/og-card-frame.test.ts', 'lib/seo-surface.test.ts'] }),
