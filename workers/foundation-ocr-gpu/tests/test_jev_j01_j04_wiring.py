@@ -168,16 +168,22 @@ def test_dockerfile_copies_every_local_module_app_imports():
         assert re.search(rf"^COPY .*\b{name}\.py\b", copied, re.M), name
 
 
-def test_app_passes_signed_privacy_facts_and_injection_stays_unknown(monkeypatch):
+@pytest.mark.parametrize("signed,expected,admitted", [
+    ({}, None, False),
+    ({"injectionSuspect": True}, True, False),
+    ({"injectionSuspect": False}, False, True),
+])
+def test_app_passes_signed_privacy_and_injection_facts(monkeypatch, signed, expected, admitted):
     seen = {}
     monkeypatch.setattr(jev_gate, "evaluate_shadow", lambda pages, _context: [])
     for s, _ in LADDERS:
         monkeypatch.setattr(s, "schedule", lambda pages, *_a, _s=s, **_k: seen.update({_s: pages}))
-    app.gate_shadow_receipts(_pdf(), [], range(2), {**CONTEXT, "private": False, "sensitive": False}, None)
+    context = {**CONTEXT, "private": False, "sensitive": False, **signed}
+    app.gate_shadow_receipts(_pdf(), [], range(2), context, None)
     for s, module in LADDERS:
         page = seen[s][0]
         assert page["private"] is False and page["sensitive"] is False
-        assert "injection_suspect" not in page and not module.admissible(page)
+        assert page["injection_suspect"] is expected and module.admissible(page) is admitted
 
 
 def _many(count):

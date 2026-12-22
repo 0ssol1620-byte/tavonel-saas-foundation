@@ -615,10 +615,11 @@ def require_authentication(
 # ride along in the optional `gateReceipts` field. Canary routing is
 # not implemented here and a canary context is refused, fail-closed.
 GATE_CONTEXT_KEYS: Final = {"mode", "profile", "maxPages", "capReservationId", "expiresAt"}
-# Optional signed facts for the extra shadows. private/sensitive: absent means unknown, and nothing is sent.
+# Optional signed facts for the extra shadows. A missing flag means unknown; J01/J04 then send nothing.
 # *MaxCalls: extra provider calls reserved for J03 / J01 / J04 in this request; absent means none.
 GATE_CONTEXT_CALL_CAP_KEYS: Final = ("postocrMaxCalls", "docstructMaxCalls", "pagedupMaxCalls")
-GATE_CONTEXT_OPTIONAL_KEYS: Final = {"private", "sensitive", *GATE_CONTEXT_CALL_CAP_KEYS}
+GATE_CONTEXT_FLAG_KEYS: Final = ("private", "sensitive", "injectionSuspect")
+GATE_CONTEXT_OPTIONAL_KEYS: Final = {*GATE_CONTEXT_FLAG_KEYS, *GATE_CONTEXT_CALL_CAP_KEYS}
 GATE_RESERVATION_ID: Final = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 GATE_CONTEXT_MAX_TTL_SECONDS: Final = 3600
 
@@ -678,7 +679,7 @@ def parse_gate_context(
     reservation = context.get("capReservationId")
     if reservation is not None and not (isinstance(reservation, str) and GATE_RESERVATION_ID.fullmatch(reservation)):
         return None, "GATE_CONTEXT_INVALID"
-    if any(key in context and not isinstance(context[key], bool) for key in ("private", "sensitive")):
+    if any(key in context and not isinstance(context[key], bool) for key in GATE_CONTEXT_FLAG_KEYS):
         return None, "GATE_CONTEXT_INVALID"
     for key in GATE_CONTEXT_CALL_CAP_KEYS:
         calls = context.get(key, 0)
@@ -780,11 +781,12 @@ def gate_shadow_receipts(
     # PAGEFLAGS-12 shadow: default off, ledger-only, never raises (jev_pageflags_shadow.py); the receipts below are unchanged.
     # `gateway_out` is filled only when the Decision Gateway switch is on (mode + counters-only run summary), else untouched.
     jev_pageflags_shadow.schedule(pages, context, receipts, gateway_out=gateway_out)
-    # J03: default off, ledger-only. Privacy comes from the signed context; a missing value stays None (refused there).
-    privacy = {"private": context.get("private"), "sensitive": context.get("sensitive")}
+    # J03: default off, ledger-only. Privacy and injection facts come from the signed context; a missing value stays None (refused there).
+    privacy = {"private": context.get("private"), "sensitive": context.get("sensitive"),
+               "injection_suspect": context.get("injectionSuspect")}
     admitted = [{**page, **privacy} for page in pages]
     jev_postocr_shadow.schedule(admitted, regions, context, receipts)
-    # J01/J04: default off, ledger-only. Nothing carries injection_suspect yet, so both refuse every page before sending.
+    # J01/J04: default off, ledger-only. Without a signed injectionSuspect=false both refuse every page before sending.
     jev_docstruct_shadow.schedule(admitted, regions, context, receipts)
     jev_pagedup_shadow.schedule(admitted, regions, context, receipts)  # J04 keeps every page
     return receipts
@@ -1039,6 +1041,8 @@ def healthz() -> JSONResponse:
             # The value the same-row sort used at import time, so an operator can tell which replica runs with it.
             "rowMajorOrder": OCR_ROW_MAJOR_ORDER_ENABLED,
             "gatePageSkipEnabled": OCR_GATE_PAGE_SKIP_ENABLED,
+            # Signed gate context key set this image accepts; read before setting TAVONEL_JEV_GATE_WORKER_CONTRACT.
+            "gateContextContract": 2,
             # Availability alone says nothing about the actual model sessions or their output.
             "cudaSessionsSelected": _self_test["state"] == "passed",
             "recognitionSelfTest": dict(_self_test),
