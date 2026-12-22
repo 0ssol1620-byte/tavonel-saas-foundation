@@ -230,7 +230,7 @@ def test_http_failure_keeps_champion():
     assert receipts[0]["state"] == "REFUSED"
     assert receipts[0]["refusalCode"] == "W3_HTTP_503"
     assert receipts[0]["executed"] == "champion"
-    assert receipts[0]["recommended"] == "accept"
+    assert receipts[0]["recommended"] == "escalate_review"
 
 
 # --- K5 review MAJOR fixes: failure paths first ---

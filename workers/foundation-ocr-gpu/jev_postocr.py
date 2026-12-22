@@ -645,6 +645,15 @@ def triage(
     }
 
 
+def _fail_up(receipts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A refused page is missing evidence, never a pass."""
+    for receipt in receipts:
+        receipt.pop("_unsure", None)
+        if receipt["state"] == "REFUSED" and receipt["recommended"] == "accept":
+            receipt["recommended"] = "escalate_review"
+    return receipts
+
+
 # --- evaluation entry (record-only, never raises) ---
 
 # Caller-injected decisions transport: (payload) -> (status, body).
@@ -763,23 +772,27 @@ def evaluate_postocr(
             receipt["recommended"] = "escalate_review"
             receipt["refusalCode"] = clear[0]
 
-    selected = [
-        i
-        for i, r in enumerate(reasons)
-        if r in ("signal", "random_audit", "mistral_full")
-    ]
+    selected = []
+    for i, reason in enumerate(reasons):
+        if reason not in ("signal", "random_audit", "mistral_full"):
+            continue
+        if any(pages[i].get(k) for k in ("private", "sensitive", "injection_suspect")):
+            receipts[i]["state"] = "REFUSED"
+            receipts[i]["refusalCode"] = "W3_PRIVACY_REFUSED"
+        else:
+            selected.append(i)
     if not selected:
-        return receipts
+        return _fail_up(receipts)
     if not context_issued or caller is None:
         for i in selected:
             receipts[i]["state"] = "REFUSED"
             receipts[i]["refusalCode"] = "W3_CONTEXT_NOT_ISSUED"
-        return receipts
+        return _fail_up(receipts)
     if question_set_sha256() != POSTOCR_PROMPT_SHA256:
         for i in selected:
             receipts[i]["state"] = "REFUSED"
             receipts[i]["refusalCode"] = "W3_QUESTION_SET_UNPINNED"
-        return receipts
+        return _fail_up(receipts)
 
     def run_batch(indices: list[int], *, reask: bool) -> None:
         payload_pages = [
@@ -858,4 +871,4 @@ def evaluate_postocr(
             # anything left unsure escalates rather than accepts.
             receipt["state"] = "SCORED"
             receipt["recommended"] = "escalate_review"
-    return receipts
+    return _fail_up(receipts)
