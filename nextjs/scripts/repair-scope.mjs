@@ -4325,10 +4325,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Solutions proof: the four exact paths above select three direct suites and the 1440 solutions browser suite.
   affectedGroup('solutions-proof', new RegExp(`^nextjs/(?:${exactPathAlternation(SOLUTIONS_PROOF_AFFECTED_PATHS)})$`),
     { unitFiles: SOLUTIONS_PROOF_AFFECTED_UNIT_FILES, browserFiles: SOLUTIONS_PROOF_AFFECTED_BROWSER_FILES }),
-  // /demo's signed path: the component and its route test select the three suites that render or read it. Its stylesheet and page
-  // stay with public-marketing-surface, which runs the browser suites.
-  affectedGroup('signed-product-demo', /^nextjs\/(?:app\/demo\/page\.test\.tsx|components\/signed-product-demo\.tsx)$/,
-    { unitFiles: ['app/demo/page.test.tsx', 'lib/demo-version-diff.test.ts', 'lib/signed-product-demo.test.ts'] }),
+  // /demo's signed path: the component selects the two suites that render or read it. Its stylesheet and page stay with
+  // public-marketing-surface, which runs the browser suites.
+  affectedGroup('signed-product-demo', /^nextjs\/components\/signed-product-demo\.tsx$/,
+    { unitFiles: ['lib/demo-version-diff.test.ts', 'lib/signed-product-demo.test.ts'] }),
   affectedGroup('conversion-public', new RegExp(`^nextjs/(?:${exactPathAlternation(CONVERSION_PUBLIC_AFFECTED_PATHS)})$`),
     { unitFiles: CONVERSION_PUBLIC_AFFECTED_UNIT_FILES }),
   // Evidence viewer overlay: the one exact stylesheet above selects its direct suite and the world-lifecycle browser suite.

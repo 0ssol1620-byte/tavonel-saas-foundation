@@ -337,7 +337,7 @@ describe("trust ledger layout", () => {
       expect(rule(css, `${row}:first-child`), row).toMatch(/border-top:\s*2px solid var\(--v34-fg\)/);
     }
     expect(rule(css, ".chain")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
-    expect(rule(css, ".controls")).toMatch(/grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/);
+    expect(rule(css, ".controls")).toMatch(/grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
     expect(rule(css, ".control")).toMatch(/border:\s*1px solid var\(--v34-fg-rule\)/);
   });
 
