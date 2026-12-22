@@ -3139,9 +3139,12 @@ export const PUBLIC_MARKETING_AFFECTED_BROWSER_FILES = Object.freeze([
 // lockfile gains the Sentry tree and moves nothing else that is already pinned.
 // FLAKE (2026-12-13): package.json re-pinned after two script adds, `lint:cached` and `check:local`
 // (eslint --cache for repeated local gate runs); `check`/`lint` byte-identical, no dependency, lockfile or engine change.
+// V35 (INTEGRATION-FND step 03, W35-08b): both pins re-pinned after review of the one delta, ADR lock L9: nextjs/package.json adds the single
+// exact-pinned devDependency "@electric-sql/pglite": "0.5.17" (in-process PostgreSQL for the job-ledger SQL suites; no script, engine or
+// other dependency change); the lockfile adds only that package's importer entry, its integrity line and its snapshot (8 lines).
 export const MARKETING_TOOLING_POSTIMAGES = Object.freeze({
-  "nextjs/package.json": "54f1175a96494d28347696a5c4ec92869e1aa44a79ac3d86652e903d12ff11c7",
-  "nextjs/pnpm-lock.yaml": "ef25935d2994f6d8ef55ce58d03a8d32fee2c1ee860316ec1edf668225cdc3ae"
+  "nextjs/package.json": "72cb84a55b345741695ea4ddead3821dc634b5643cafbecfb60bd1ce8d9004bc",
+  "nextjs/pnpm-lock.yaml": "510355b0f63a208593b4d93c2f7b392e1056f3cdad358e378c10414f32ef5223"
 });
 // Shared test discovery: the exact global Vitest config, edited by the product author. A change is admitted only when every
 // existing include survives, the additions are the registered mobile-view suite and the five PR suites that the repair-only
@@ -3257,6 +3260,10 @@ export const V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES = Object.freeze(['lib/library-
 // Library code plus its own suites and the worker differential fixture. Product code, so never nativeReuse. No browser, database or worker lane.
 export const V35_COMPILE_JOB_LEDGER_AFFECTED_PATHS = Object.freeze(['nextjs/lib/compile-job-approval.test.ts', 'nextjs/lib/compile-job-approval.ts', 'nextjs/lib/compile-job-run-ledger-routes.test.ts', 'nextjs/lib/compile-job-run-ledger-wiring.test.ts', 'nextjs/lib/compile-job-run-ledger-wiring.ts', 'nextjs/lib/compile-job-run-ledger.test.ts', 'nextjs/lib/compile-job-run-ledger.ts', 'nextjs/lib/compile-job-v35-invariants.test.ts', 'nextjs/lib/compile-job-v35-invariants.ts', 'nextjs/lib/compile-job-v35-state.test.ts', 'nextjs/lib/compile-job-v35-state.ts', 'nextjs/lib/compile-job-v35.test.ts', 'nextjs/lib/compile-job-v35.ts', 'nextjs/lib/compile-job-worker-base.fixture.ts', 'nextjs/lib/compile-job-worker.differential.test.ts']);
 export const V35_COMPILE_JOB_LEDGER_AFFECTED_UNIT_FILES = Object.freeze(['lib/compile-job-approval.test.ts', 'lib/compile-job-run-ledger-routes.test.ts', 'lib/compile-job-run-ledger-wiring.test.ts', 'lib/compile-job-run-ledger.test.ts', 'lib/compile-job-v35-invariants.test.ts', 'lib/compile-job-v35-state.test.ts', 'lib/compile-job-v35.test.ts', 'lib/compile-job-worker.differential.test.ts']);
+// V35 W35-08b (INTEGRATION-FND step 03): the durable SQL job-ledger port (supabase, psql and audit adapters, key derivation, operation approvals) and the optional local-PostgreSQL helper its real-database suite uses.
+// The SQL itself is owned by database-contract; these are the TypeScript port and its suites. The realpg suite skips its real-database cases unless V35_LOCAL_PG_URL is set and still passes its unset-case. Product code, so never nativeReuse. No browser lane.
+export const V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_PATHS = Object.freeze(['nextjs/lib/compile-job-ledger-keys.test.ts', 'nextjs/lib/compile-job-ledger-keys.ts', 'nextjs/lib/compile-job-ledger-sql-audit.ts', 'nextjs/lib/compile-job-ledger-sql-psql.ts', 'nextjs/lib/compile-job-ledger-sql-supabase.test.ts', 'nextjs/lib/compile-job-ledger-sql-supabase.ts', 'nextjs/lib/compile-job-ledger-sql-testkit.ts', 'nextjs/lib/compile-job-ledger-sql.differential.test.ts', 'nextjs/lib/compile-job-ledger-sql.migration.test.ts', 'nextjs/lib/compile-job-ledger-sql.r2.test.ts', 'nextjs/lib/compile-job-ledger-sql.realpg.test.ts', 'nextjs/lib/compile-job-ledger-sql.scale.test.ts', 'nextjs/lib/compile-job-ledger-sql.test.ts', 'nextjs/lib/compile-job-ledger-sql.ts', 'nextjs/lib/compile-job-operation-approvals.test.ts', 'nextjs/lib/compile-job-operation-approvals.ts', 'nextjs/scripts/db/job-ledger-local-pg.mjs']);
+export const V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_UNIT_FILES = Object.freeze(['lib/compile-job-ledger-keys.test.ts', 'lib/compile-job-ledger-sql-supabase.test.ts', 'lib/compile-job-ledger-sql.differential.test.ts', 'lib/compile-job-ledger-sql.migration.test.ts', 'lib/compile-job-ledger-sql.r2.test.ts', 'lib/compile-job-ledger-sql.realpg.test.ts', 'lib/compile-job-ledger-sql.scale.test.ts', 'lib/compile-job-ledger-sql.test.ts', 'lib/compile-job-operation-approvals.test.ts']);
 // Train 2026-11-26 (WO-TRAIN-5): the CDR's native office reader (WO-E-TBL-1), its geometry table reader (WO-E-TBL-P2) and the CJK font guard
 // (WO-KO-1), with the Core files vendored beside them (vendor/MANIFEST.json pins each to one Core commit; test_native_reader.py checks every
 // byte and refuses an unlisted module) and the shared contract the child reads (shared/nativeReadContract.ts, read by test_native_reader.py).
@@ -4761,6 +4768,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // v35-compile-job-ledger: the 15 exact paths above select 8 direct suites and no browser suite.
   affectedGroup('v35-compile-job-ledger', new RegExp(`^(?:${exactPathAlternation(V35_COMPILE_JOB_LEDGER_AFFECTED_PATHS)})$`),
     { unitFiles: V35_COMPILE_JOB_LEDGER_AFFECTED_UNIT_FILES }),
+  // v35-compile-job-ledger-sql: the 17 exact paths above select 9 direct suites and no browser suite.
+  affectedGroup('v35-compile-job-ledger-sql', new RegExp(`^(?:${exactPathAlternation(V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_PATHS)})$`),
+    { unitFiles: V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_UNIT_FILES }),
   // No coloured left-accent bars (2026-12-21, PR #559): the four endpoints the sweep touched that had no owner.
   // lib/no-left-accent-bars.test.ts is the new guard that reads every stylesheet for a coloured single-edge
   // left border; components/compile-stage.module.css, landing-v2/compiler-specimen.module.css and
