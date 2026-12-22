@@ -125,6 +125,9 @@
     text-decoration-thickness: 1px;
     text-underline-offset: 3px;
     white-space: nowrap;
+    /* "Pricing" measured 37px wide on a phone: inline-block so min-width applies, 44px touch floor. */
+    display: inline-block;
+    min-width: 44px;
   }
 }
 
