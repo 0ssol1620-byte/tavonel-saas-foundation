@@ -18,7 +18,9 @@ from typing import Final, NotRequired, TypedDict
 
 import pypdfium2 as pdfium
 
+import jev_docstruct_shadow
 import jev_gate
+import jev_pagedup_shadow
 import jev_pageflags_shadow
 import jev_postocr_shadow
 from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile
@@ -777,7 +779,11 @@ def gate_shadow_receipts(
     jev_pageflags_shadow.schedule(pages, context, receipts, gateway_out=gateway_out)
     # J03: default off, ledger-only. Privacy comes from the signed context; a missing value stays None (refused there).
     privacy = {"private": context.get("private"), "sensitive": context.get("sensitive")}
-    jev_postocr_shadow.schedule([{**page, **privacy} for page in pages], regions, context, receipts)
+    admitted = [{**page, **privacy} for page in pages]
+    jev_postocr_shadow.schedule(admitted, regions, context, receipts)
+    # J01/J04: default off, ledger-only. Nothing carries injection_suspect yet, so both refuse every page before sending.
+    jev_docstruct_shadow.schedule(admitted, regions, context, receipts)
+    jev_pagedup_shadow.schedule(admitted, regions, context, receipts)  # J04 keeps every page
     return receipts
 
 
