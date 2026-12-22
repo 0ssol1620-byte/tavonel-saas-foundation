@@ -9356,6 +9356,14 @@ test('affected marketing-caching-note admission: its exact paths select one owne
   }
 });
 
+test('affected marketing-edge-cache admission: the guard selects itself and near neighbours stay unmapped', () => {
+  const path = 'nextjs/lib/marketing-edge-cache.test.ts';
+  const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+    [[], [], ['marketing-edge-cache'], ['lib/marketing-edge-cache.test.ts'], []]);
+  assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), []);
+});
+
 test('affected v34 program owners: every owner keeps its exact paths, at least one executed suite and its external claims', () => {
   assert.deepEqual(Object.keys(V34_PROGRAM_AFFECTED_OWNERS), V34_OWNER_PINS.map(([group]) => group));
   for (const [group, pathCount, pathDigest, unitCount, unitDigest, browsers, external] of V34_OWNER_PINS) {

@@ -4513,6 +4513,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // PR #581: the written root cause of the marketing cache behaviour. A document only; the SEO surface suite runs with it.
   affectedGroup('marketing-caching-note', /^nextjs\/docs\/marketing-page-caching\.md$/,
     { unitFiles: ['lib/seo-surface.test.ts'], nativeReuse: true }),
+  // The edge-cache guard for the four public marketing pages. next.config.mjs keeps its own owner.
+  affectedGroup('marketing-edge-cache', /^nextjs\/lib\/marketing-edge-cache\.test\.ts$/,
+    { unitFiles: ['lib/marketing-edge-cache.test.ts'], nativeReuse: true }),
   // SEO P3: only the reviewed OG cards; preserve the fail-closed boundary for adjacent routes.
   affectedGroup('seo-p3-og-cards', /^nextjs\/app\/(?:opengraph-image\.tsx|(?:api|benchmarks|benchmarks\/gdp-pdf|changelog|demo|enterprise|evidence|privacy|refunds|security|solutions\/\[slug\]|sources|status|subprocessors|terms|trust)\/opengraph-image\.tsx)$/,
     { unitFiles: ['lib/og-card-frame.test.ts', 'lib/seo-surface.test.ts'] }),
