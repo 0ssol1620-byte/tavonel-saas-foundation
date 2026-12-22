@@ -15,7 +15,7 @@ import styles from "./lme-chart.module.css";
 export function LmeCompetitorChart() {
   const { axisMin, axisMax, axisTicks } = LME_CHART;
   return (
-    <figure className={styles.figure}>
+    <figure className={styles.figure} data-lme-self-reported="true">
       <figcaption className={styles.caption}>
         <span className={styles.captionTitle}>
           {LME_CHART.benchmark}, {LME_CHART.questions} questions
