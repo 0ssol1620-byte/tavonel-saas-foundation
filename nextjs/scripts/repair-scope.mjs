@@ -3973,6 +3973,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // the page renders, which reuses failureSentence from lib/workspace-failure-copy.ts. Selecting it adds no unit file to the pinned lifecycle list.
   affectedGroup('workspace-lifecycle',/^nextjs\/(?:app\/workspace\/.+|app\/workspace-no1\.css|components\/(?:world-studio-ultimate|world-directory-tree|world-ontology-viewer|world-graph-canvas|workspace-ultimate-shell)(?:\.module\.css|\.tsx)|components\/workspace-switch-notice\.tsx|components\/world-visual\/.+|lib\/(?:visual-world-model|world-graph-layout|workspace-failure-copy|workspace-switch|world-directory-and-ontology)(?:\.test)?\.ts|lib\/workspace-existing-compile\.test\.ts|lib\/world-explorer-navigation\.ts|e2e\/world-lifecycle\.spec\.ts)$/,
     { unitFiles: ['lib/world-directory-and-ontology.test.ts', 'lib/visual-world-model.test.ts', 'lib/world-graph-layout.test.ts', 'lib/workspace-failure-copy.test.ts', 'lib/workspace-existing-compile.test.ts'], browserFiles: ['e2e/world-lifecycle.spec.ts'], nativeReuse: true }),
+  // PR #579: the suite that holds the /api HTML payload contract (example-response Copy buttons mount on open).
+  affectedGroup('api-reference-payload', /^nextjs\/lib\/api-reference-payload\.test\.ts$/,
+    { unitFiles: ['lib/api-reference-payload.test.ts'] }),
   // V36 UI (W36-12 / W36-22, PR #294): the imported screens keep their own group under components/v36 and lib/v36 — the route map
   // and truth labels, the ontology question card, the evidence preview reasons. Unit-only: the World Studio browser suite these
   // components sit in is already selected by workspace-lifecycle on the same change, so this owner adds no browser, database,
