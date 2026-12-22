@@ -4701,6 +4701,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('no-left-accent-bars',
     /^nextjs\/(?:lib\/no-left-accent-bars\.test\.ts|components\/(?:compile-stage|landing-v2\/compiler-specimen|landing-v2\/scenes\/proof)\.module\.css)$/,
     { unitFiles: ['lib/no-left-accent-bars.test.ts', 'components/compile-stage.test.tsx'] }),
+  // Domain proofs for /engineering and /research (PR #584): the two proof cards, their sheet and data module.
+  // Product UI, so never nativeReuse; the route suites and the v34 sheet contracts read them.
+  affectedGroup('v34-domain-proofs',
+    /^nextjs\/(?:components\/v34\/bands\/(?:claim-trace\.tsx|control-revision-diff\.tsx|domain-proof\.module\.css)|lib\/v34\/domain-proofs(?:\.test)?\.ts)$/,
+    { unitFiles: ['lib/v34/domain-proofs.test.ts', 'lib/v34/routes-engineering.test.ts', 'lib/v34/routes-research.test.ts', 'lib/v34/evidence-band.test.ts', 'lib/v34/link-rows.test.ts', 'lib/v34/css-containment.test.ts', 'lib/no-left-accent-bars.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];

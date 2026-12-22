@@ -42,7 +42,7 @@ function Trace({ row }: { row: ClaimTraceRow }) {
                 {src.label}
                 <span className={s.visuallyHidden}> (opens in a new tab)</span>
               </a>
-              <span className={s.sourceKind}>{src.kind} · {src.relation}</span>
+              <p className={s.sourceKind}>{src.kind} · {src.relation}</p>
             </li>
           ))}
         </ul>

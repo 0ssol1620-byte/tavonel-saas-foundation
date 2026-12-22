@@ -76,7 +76,6 @@
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--v34-band-border, var(--v34-fg-border));
-  border-left-width: 4px;
   border-radius: var(--v34-radius-art);
   color: var(--v34-band-fg, var(--v34-on-dark));
 }
@@ -168,7 +167,7 @@
   padding: 14px 16px;
 }
 
-.step + .step {
+.step:not(:first-child) {
   border-left: 1px solid var(--v34-band-border, var(--v34-fg-border));
 }
 
@@ -234,7 +233,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .step + .step {
+  .step:not(:first-child) {
     border-top: 1px solid var(--v34-band-border, var(--v34-fg-border));
     border-left: 0;
   }
