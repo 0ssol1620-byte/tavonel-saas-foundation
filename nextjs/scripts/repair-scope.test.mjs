@@ -8561,6 +8561,16 @@ test('affected p4 follow-ups owner: four exact paths select four direct suites a
   assert.ok(productQa.indexOf('rsc-leak-probe.mjs') > productQa.indexOf('pnpm exec playwright test'));
 });
 
+test('affected route-diagrams admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/components/v34/routes/compiler/compiler-diagrams-art.tsx', 'nextjs/components/v34/routes/platform/platform-diagrams-art.tsx', 'nextjs/components/v34/ui/diagram.module.css', 'nextjs/components/v34/ui/diagram.tsx', 'nextjs/lib/v34/route-diagrams.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['route-diagrams'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['route-diagrams'], ['lib/v34/proof-surface-crawl.test.ts', 'lib/v34/route-diagrams.test.ts', 'lib/v34/routes-compiler.test.ts', 'lib/v34/routes-platform.test.ts'], []], path);
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
+  }
+});
+
 // Phase 4 follow-ups (g), N-3: the docs owner's browser suite carries R1 for the docs routes. The owner cannot select
 // e2e/site-alignment.spec.ts itself: its paths sit in the 5dd95ed8 affected-integration fixtures, where that spec did not
 // exist, and carrying it there would admit public-marketing-surface and fifteen more checks into a docs-only replay.

@@ -4575,6 +4575,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('ops-gaps-20261210',
     /^nextjs\/(?:instrumentation\.ts|app\/global-error\.tsx|lib\/(?:send-mail|sentry-server)(?:\.test)?\.ts)$/,
     { unitFiles: ['lib/contact-route.test.ts', 'lib/send-mail.test.ts', 'lib/sentry-server.test.ts'] }),
+  // PR #580: the inline SVG diagrams on /compiler and /platform, their shared frame and the suites that read them. Product UI, so never nativeReuse.
+  affectedGroup('route-diagrams', /^nextjs\/(?:components\/v34\/(?:routes\/(?:compiler\/compiler|platform\/platform)-diagrams-art\.tsx|ui\/diagram(?:\.module\.css|\.tsx))|lib\/v34\/route-diagrams\.test\.ts)$/,
+    { unitFiles: ['lib/v34/proof-surface-crawl.test.ts', 'lib/v34/route-diagrams.test.ts', 'lib/v34/routes-compiler.test.ts', 'lib/v34/routes-platform.test.ts'] }),
   // UI/UX overhaul PR-0 (2026-12-11): every raster the marketing surfaces may serve, addressed by directory and
   // extension rather than by name, because the World poster and the evidence crops are content-addressed files a build
   // script writes. The suite fails on a file over the 60 KB budget, on a format outside AVIF/WebP, or on a file the

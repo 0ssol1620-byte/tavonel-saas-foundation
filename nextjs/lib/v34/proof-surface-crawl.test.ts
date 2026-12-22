@@ -74,7 +74,12 @@ import { scan, totalVisuals } from "../../scripts/check-proof-surface.mjs";
  * /engineering replaced by the sample frame and the evidence band): 48, from the per-route line this test prints.
  * Whichever of PR-B and PR-D+A merges second re-measures it; the ratchet only fails on a count above it.
  */
-const ROUTE_CRAWL_BASELINE = 45;
+/*
+ * 45 -> 53 for the four labelled schematics added to /compiler and /platform (two per route, each drawn wide and
+ * tall: eight rendered svgs, one of each pair shown). They are explanatory diagrams, not marketing visuals: ProofSurface has
+ * no class for them (decorative is aria-hidden, synthetic-sample stamps SYNTHETIC DATA). Reviewer decision.
+ */
+const ROUTE_CRAWL_BASELINE = 53;
 
 const DATES = { published: "2026-11-16", modified: "2026-11-17" };
 const STATUS = { activationPolicy: { ...activationPolicy } };
