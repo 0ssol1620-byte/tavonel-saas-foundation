@@ -57,6 +57,177 @@
   list-style: none;
 }
 
+/* ---- topology ------------------------------------------------------------------------------- */
+
+/* Sources on the left, the pipeline to the right of them, the readers under the active World. */
+.topology {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 4fr);
+  gap: 0 32px;
+  align-items: start;
+  margin: 0;
+  text-align: left;
+}
+
+.sourceColumn {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sources,
+.pipeline,
+.transports {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sources {
+  display: grid;
+  gap: 8px;
+}
+
+.node {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 72px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--v34-d-hair-16);
+}
+
+.nodeName {
+  color: var(--v34-fg);
+  font-size: var(--v34-small);
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.nodeDetail {
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-eyebrow);
+  line-height: 1.45;
+}
+
+.arranged {
+  margin: 0;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+  line-height: 1.45;
+}
+
+.pipeline {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 24px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.stage {
+  position: relative;
+}
+
+/* Each step is joined to the one before it, and the first to the sources. */
+.stage::before {
+  content: "";
+  position: absolute;
+  top: 36px;
+  right: 100%;
+  width: 24px;
+  border-top: 1px solid var(--v34-d-ink-3);
+}
+
+.stage:first-child::before {
+  width: 32px;
+}
+
+.candidate {
+  border-style: dashed;
+}
+
+/* Mint means one thing: a person's approval, and the active state after it. The words carry it too. */
+.approval {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  /* The diamond's centre lands on the connector line. */
+  padding-top: 28px;
+  color: var(--v34-d-signal);
+  font-size: var(--v34-small);
+  font-weight: 650;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.approval::after {
+  content: "";
+  order: -1;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--v34-d-signal);
+  transform: rotate(45deg);
+}
+
+.active {
+  border-color: var(--v34-d-signal);
+}
+
+.readers {
+  display: grid;
+  grid-column: 2;
+  justify-self: end;
+  justify-items: center;
+  gap: 8px;
+  width: min(100%, 22rem);
+  min-width: 0;
+}
+
+/* The arrow points up, at the World the client reads. Nothing points from a client back into it. */
+.direction {
+  display: grid;
+  justify-items: center;
+  margin: 0;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+  line-height: 1.4;
+}
+
+.direction::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-top: 8px;
+  border-top: 1px solid var(--v34-d-ink-3);
+  border-left: 1px solid var(--v34-d-ink-3);
+  transform: rotate(45deg);
+}
+
+.transports {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.transport {
+  padding: 6px 10px;
+  border: 1px solid var(--v34-d-hair-16);
+  color: var(--v34-fg);
+  font-size: var(--v34-eyebrow);
+  line-height: 1.4;
+}
+
+.readers > .node {
+  justify-self: stretch;
+  text-align: center;
+}
+
 /* ---- steps ---------------------------------------------------------------------------------- */
 
 .stepsLayout {
@@ -79,6 +250,19 @@
   gap: 8px 16px;
   padding: 20px 0;
   border-bottom: 1px solid var(--v34-fg-rule);
+}
+
+.step {
+  position: relative;
+}
+
+.step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 44px;
+  bottom: -20px;
+  left: 0.5rem;
+  border-left: 1px solid var(--v34-d-ink-3);
 }
 
 .stepNo {
@@ -235,6 +419,37 @@
 /* ---- narrow --------------------------------------------------------------------------------- */
 
 @media (max-width: 900px) {
+  .topology {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .pipeline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stage::before,
+  .stage:first-child::before {
+    top: auto;
+    right: auto;
+    bottom: 100%;
+    left: 50%;
+    width: 0;
+    height: 24px;
+    border-top: 0;
+    border-left: 1px solid var(--v34-d-ink-3);
+  }
+
+  .approval {
+    padding-top: 0;
+  }
+
+  .readers {
+    grid-column: 1;
+    justify-self: stretch;
+    width: auto;
+  }
+
   .stepsLayout {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -203,6 +203,7 @@ export const SOLUTIONS = {
       input: "A new or updated collection",
       action: "Compile a candidate, review and activate explicitly",
       output: "A reviewed revision with change history",
+      gate: "person activates",
     },
     lede: "Separate candidate compilation from the active World, preserve change history and keep human decisions explicit.",
     problem: "Automated extraction becomes operational risk when updates silently replace the knowledge used by production systems.",
@@ -231,6 +232,18 @@ export const SOLUTIONS = {
 } as const;
 
 export type SolutionSlug = keyof typeof SOLUTIONS;
+
+/*
+  The steps that are not simply "the next one": a person's approval, a path back, and a branch off an
+  earlier step. Keyed by the step's own words, so a reworded step fails the diagram test rather than
+  keeping a mark that no longer describes it.
+*/
+const FLOW_MARKS: Readonly<Record<string, { kind: "gate" | "return" | "branch"; note: string }>> = {
+  "Activate explicitly": { kind: "gate", note: "person activates" },
+  "Activate a reviewed World": { kind: "gate", note: "person activates" },
+  "Rollback when needed": { kind: "return", note: "Returns to a prior revision" },
+  "Decline when nothing matched": { kind: "branch", note: "Branches from step 02, when nothing matches" },
+};
 
 /*
   WG-048: every solution page ends at the hub and at the documentation, not at a dead end.
@@ -307,12 +320,16 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
             three different heights.
           */}
           <ol className={`solution-flow ${styles.flow}`} tabIndex={0} aria-labelledby="solution-flow-title">
-            {solution.flow.map((item, index) => (
-              <li key={item} className={styles.flowStep}>
-                <span>{String(index + 1).padStart(2, "0")}</span>
-                <h3>{item}</h3>
-              </li>
-            ))}
+            {solution.flow.map((item, index) => {
+              const mark = FLOW_MARKS[item];
+              return (
+                <li key={item} className={styles.flowStep} data-flow-mark={mark?.kind}>
+                  <span>{mark?.kind === "branch" ? "↳" : String(index + 1).padStart(2, "0")}</span>
+                  <h3>{item}</h3>
+                  {mark ? <p className={styles.flowNote}>{mark.note}</p> : null}
+                </li>
+              );
+            })}
           </ol>
         </section>
 

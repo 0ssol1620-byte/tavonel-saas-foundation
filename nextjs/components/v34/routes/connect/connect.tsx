@@ -17,8 +17,6 @@ import { configuredOAuthProviders } from "@/lib/connector-oauth-secrets";
 import { FIRST_CALL_SNIPPETS } from "@/lib/developer-snippets";
 import { MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { remoteMcpEnabled } from "@/lib/remote-mcp";
-import { signedProductDemo } from "@/lib/signed-product-demo";
-import { SampleFrame } from "../enterprise/sample-frame";
 import { v34Route } from "@/lib/v34/routes";
 import { CodeBlock } from "../developers/code-block";
 import {
@@ -26,6 +24,7 @@ import {
   SOURCE_AGENT_RUNBOOK, STEPS, TOOLS, TRANSPORTS, WORKSPACE_HREF,
 } from "./connect-content";
 import { AGENT_OPERATIONS, CONNECTORS, CUSTOMER_RUN } from "./connect-sources";
+import { ConnectTopology } from "./connect-topology";
 import s from "./connect.module.css";
 
 
@@ -65,7 +64,7 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
   return (
     <>
       <Hero
-        variant="split"
+        variant="sub"
         surface="deep"
         eyebrow={record.ogLabel}
         title={record.heading}
@@ -76,7 +75,15 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         )}
-        art={<SampleFrame demo={signedProductDemo} caption={HERO.figure} />}
+        foot={(
+          <ConnectTopology
+            connectors={connectors.map((connector) => connector.name)}
+            agentSources={CUSTOMER_RUN.map(([name]) => name)}
+            clients={CLIENTS.rows.map(([client]) => client)}
+            remoteOpen={remoteOpen}
+            gateClosed={gateClosed}
+          />
+        )}
       />
 
       <Section

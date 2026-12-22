@@ -10,8 +10,6 @@ import { Section } from "@/components/v34/ui/section";
 import { surfaceClass } from "@/components/v34/ui/surface";
 import { SOLUTIONS } from "@/app/solutions/[slug]/page";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
-import { signedProductDemo } from "@/lib/signed-product-demo";
-import { SampleFrame } from "../enterprise/sample-frame";
 import { v34Route } from "@/lib/v34/routes";
 import { BRIDGE, FIELDS, FINAL, HERO, ROLES, TASKS, type SolutionLink } from "./solutions-content";
 import s from "./solutions.module.css";
@@ -22,10 +20,10 @@ import s from "./solutions.module.css";
  * the target and there is a single tab stop; `data-v34-card` declares the card the QA harness may
  * let that cover sit over its own text.
  */
-function Card({ kicker, title, href, children }: { kicker: string; title: string; href: Route; children: ReactNode }) {
+function Card({ kicker, title, href, lane = false, children }: { kicker: string; title: string; href: Route; lane?: boolean; children: ReactNode }) {
   return (
     <li className={s.item}>
-      <article className={`${surfaceClass("deep")} ${s.card}`} data-v34-card="">
+      <article className={`${surfaceClass("deep")} ${s.card}${lane ? ` ${s.lane}` : ""}`} data-v34-card="">
         <p className={s.kicker}>{kicker}</p>
         <h3 className={s.title}>
           <Link className={s.link} href={href} prefetch={false}>
@@ -58,7 +56,7 @@ export function SolutionsBody() {
   return (
     <>
       <Hero
-        variant="split"
+        variant="sub"
         surface="deep"
         eyebrow={HERO.eyebrow}
         title={route.heading}
@@ -69,8 +67,32 @@ export function SolutionsBody() {
             <ButtonLink href={EXPLORE_CTA.href} tone="secondary">{EXPLORE_CTA.label}</ButtonLink>
           </>
         }
-        art={<SampleFrame demo={signedProductDemo} caption={HERO.figure} />}
       />
+
+      {/* The page's drawing: each workflow as one Input, Action, Output lane, read from its own record. */}
+      <Section surface="deep" eyebrow={TASKS.eyebrow} title={TASKS.title} lead={TASKS.lead}>
+        <ul className={s.lanes}>
+          {Object.entries(SOLUTIONS).map(([slug, solution]) => {
+            const gate = "gate" in solution.task ? solution.task.gate : null;
+            return (
+              <Card key={slug} lane kicker={solution.eyebrow} title={solution.title} href={`/solutions/${slug}` as Route}>
+                <p className={s.audience}>For: {solution.audience}</p>
+                <dl className={s.task} aria-label="Input, action and output">
+                  <div className={s.node}><dt className={s.taskTerm}>Input</dt><dd className={s.taskValue}>{solution.task.input}</dd></div>
+                  <div className={s.node}>
+                    <dt className={s.taskTerm}>Action</dt>
+                    <dd className={s.taskValue}>
+                      {solution.task.action}
+                      {gate ? <span className={s.gate}>{gate}</span> : null}
+                    </dd>
+                  </div>
+                  <div className={gate ? `${s.node} ${s.activeNode}` : s.node}><dt className={s.taskTerm}>Output</dt><dd className={s.taskValue}>{solution.task.output}</dd></div>
+                </dl>
+              </Card>
+            );
+          })}
+        </ul>
+      </Section>
 
       <Section surface="deep" eyebrow={ROLES.eyebrow} title={ROLES.title} lead={ROLES.lead}>
         <PathCards items={ROLES.items} />
@@ -78,21 +100,6 @@ export function SolutionsBody() {
 
       <Section surface="deep" eyebrow={FIELDS.eyebrow} title={FIELDS.title} lead={FIELDS.lead}>
         <PathCards items={FIELDS.items} />
-      </Section>
-
-      <Section surface="deep" eyebrow={TASKS.eyebrow} title={TASKS.title} lead={TASKS.lead}>
-        <ul className={s.triples}>
-          {Object.entries(SOLUTIONS).map(([slug, solution]) => (
-            <Card key={slug} kicker={solution.eyebrow} title={solution.title} href={`/solutions/${slug}` as Route}>
-              <p className={s.audience}>For: {solution.audience}</p>
-              <dl className={s.task} aria-label="Input, action and output">
-                <div className={s.taskRow}><dt className={s.taskTerm}>Input</dt><dd className={s.taskValue}>{solution.task.input}</dd></div>
-                <div className={s.taskRow}><dt className={s.taskTerm}>Action</dt><dd className={s.taskValue}>{solution.task.action}</dd></div>
-                <div className={s.taskRow}><dt className={s.taskTerm}>Output</dt><dd className={s.taskValue}>{solution.task.output}</dd></div>
-              </dl>
-            </Card>
-          ))}
-        </ul>
       </Section>
 
       <Bridge tone="deep" eyebrow={BRIDGE.eyebrow} title={BRIDGE.title} text={BRIDGE.text} href={BRIDGE.href} label={BRIDGE.label} />

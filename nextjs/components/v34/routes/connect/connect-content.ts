@@ -22,9 +22,24 @@ export const SOURCE_AGENT_FILE = "/developer/tavonel-source-agent.py";
 export const SOURCE_AGENT_RUNBOOK = "/developer/source-agent-operations.md";
 
 export const HERO = {
-  figure: "A cited answer from the public sample, compiled from repository-owned synthetic PDFs about a fictional appliance.",
   primary: { href: MCP_DOCS_HREF, label: "Open the MCP steps" },
   secondary: { href: to("developers"), label: "Build on the API" },
+} as const;
+
+/** The words of the connection drawing under the hero; each one restates a sentence further down the page. */
+export const DIAGRAM = {
+  label: "How sources reach an active World and how a client reads it",
+  connectors: "Read-only connectors",
+  agent: "Customer-run agent",
+  steps: [
+    ["Import", "You start each import"],
+    ["Compile", "You start the compile"],
+  ],
+  candidate: "Candidate",
+  approval: "person activates",
+  active: "Active World",
+  direction: "read-only",
+  clients: "Your AI client",
 } as const;
 
 /*
