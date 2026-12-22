@@ -10686,6 +10686,8 @@ test('affected v34 home bands and compare: the sixteen new paths select their on
     // The film slot's three files themselves (2026-12-11): the media the band plays are owned by the same
     // owner as the band, by exact name. Every other file in public/media still fails closed.
     'public/media/quiet-proof-16x9.mp4', 'public/media/quiet-proof-16x9-poster.jpg', 'public/media/quiet-proof-16x9.en.vtt',
+    // The home hero's 40-second Tavonel C1 promo and its poster (2026-12-23).
+    'public/media/tavonel-c1-promo-v12-final.mp4', 'public/media/tavonel-c1-promo-v12-poster.jpg',
   ].map(path => `nextjs/${path}`);
   const suites = ['lib/v34/film-quiet-proof.test.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/routes-compare.test.ts'];
   const owners = AFFECTED_GROUPS.filter(owner => owner.group === 'v34-home-bands-compare');
@@ -10698,7 +10700,7 @@ test('affected v34 home bands and compare: the sixteen new paths select their on
     assert.deepEqual([map.failures, map.groups, map.unitFiles, map.browserFiles], [[], ['v34-home-bands-compare'], suites, ['e2e/home-bands.spec.ts']], path);
   }
   // Neighbours keep their own owners: a further new file in these directories fails closed until it has an entry.
-  for (const path of ['nextjs/app/compare/extra.tsx', 'nextjs/components/v34/routes/compare/extra.tsx', 'nextjs/components/v34/routes/home/extra-band.tsx', 'nextjs/lib/v34/pipeline.test.ts', 'nextjs/public/media/film.mp4'])
+  for (const path of ['nextjs/app/compare/extra.tsx', 'nextjs/components/v34/routes/compare/extra.tsx', 'nextjs/components/v34/routes/home/extra-band.tsx', 'nextjs/lib/v34/pipeline.test.ts', 'nextjs/public/media/film.mp4', 'nextjs/public/media/tavonel-c1-promo-v12.mp4']) 
     assert.ok(!AFFECTED_GROUPS.some(o => o.group === 'v34-home-bands-compare' && o.match.test(path)), path);
 });
 

@@ -24,7 +24,7 @@ test("the film band is a 16:9 frame that stays inside the viewport", async ({ pa
   expect(await overflow(page), "no horizontal overflow").toBeLessThanOrEqual(1);
   if (state === "poster") {
     await expect(page.locator("video")).toHaveCount(0);
-    await expect(slot.getByText("72 seconds")).toBeVisible();
+    await expect(slot.getByText("40 seconds")).toBeVisible();
   }
 });
 
