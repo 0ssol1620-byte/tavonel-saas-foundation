@@ -126,7 +126,7 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
   return (
     <>
       <Hero
-        variant="sub"
+        variant="split"
         surface="deep"
         eyebrow={record.ogLabel}
         title={record.heading}

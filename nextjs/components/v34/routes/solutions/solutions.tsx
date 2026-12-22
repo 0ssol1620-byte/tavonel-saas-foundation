@@ -56,7 +56,7 @@ export function SolutionsBody() {
   return (
     <>
       <Hero
-        variant="sub"
+        variant="split"
         surface="deep"
         eyebrow={HERO.eyebrow}
         title={route.heading}
