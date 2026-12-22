@@ -76,8 +76,10 @@ class GatedPost:
         *,
         inner: Callable[..., Any] | None = None,
         pin: Mapping[str, Any] | None = None,
+        placement: str = PLACEMENT,
     ) -> None:
         self.context, self.env, self.append, self.inner = context, env, append, inner
+        self.placement = placement
         self.pin = default_pin() if pin is None else pin
         self.by_sha = {
             hashlib.sha256(p["image_png"]).hexdigest(): p for p in pages if isinstance(p.get("image_png"), bytes)
@@ -119,7 +121,7 @@ class GatedPost:
     ) -> gw.GatewayDecision:
         """decide + settle: one gateway ledger row for this call, whatever happened. Never raises."""
         decision = gw.decide(pre, request, gw.Observation(tuple(usages)) if usages else None, POLICY)
-        extra = {"placement": PLACEMENT, "callOutcome": outcome,
+        extra = {"placement": self.placement, "callOutcome": outcome,
                  "batchPageIndexes": [p.get("page_index0") for p in pages]}
 
         def write(row: dict[str, Any]) -> None:
@@ -176,7 +178,7 @@ class GatedPost:
         spends = [r["spendMicroUsd"] for r in self.rows]
         return {
             "schemaVersion": SUMMARY_SCHEMA,
-            "placement": PLACEMENT,
+            "placement": self.placement,
             "capReservationId": self.context.get("capReservationId"),
             "capReservationCoversExtraCalls": False,  # the control plane reserves CORE-8 only
             "extraCalls": sum(r["calls"] for r in self.rows),

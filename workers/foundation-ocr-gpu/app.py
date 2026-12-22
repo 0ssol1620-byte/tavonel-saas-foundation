@@ -20,6 +20,7 @@ import pypdfium2 as pdfium
 
 import jev_gate
 import jev_pageflags_shadow
+import jev_postocr_shadow
 from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
@@ -767,6 +768,7 @@ def gate_shadow_receipts(
     # PAGEFLAGS-12 shadow: default off, ledger-only, never raises (jev_pageflags_shadow.py); the receipts below are unchanged.
     # `gateway_out` is filled only when the Decision Gateway switch is on (mode + counters-only run summary), else untouched.
     jev_pageflags_shadow.schedule(pages, context, receipts, gateway_out=gateway_out)
+    jev_postocr_shadow.schedule(pages, regions, context, receipts)  # J03: default off, ledger-only
     return receipts
 
 
