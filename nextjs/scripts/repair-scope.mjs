@@ -4684,6 +4684,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Pure data over the sample, no route, DB or browser lane. Never nativeReuse.
   affectedGroup('world-graph-field-counts', /^nextjs\/lib\/world-graph(?:\.test)?\.ts$/,
     { unitFiles: ['lib/explore-sample.test.ts', 'lib/solution-proof-sample.test.ts', 'lib/world-graph.test.ts'] }),
+  // Home proof-trace locator crop (PR #587): the snippet record and the committed source-page crop it names.
+  // Product UI, so never nativeReuse; the home route suites render it.
+  affectedGroup('v34-home-locator-snippet',
+    /^nextjs\/(?:lib\/v34\/proof-locator-snippet\.ts|public\/proof-collection\/snippets\/naca-rm-l50c03-p001-title\.webp)$/,
+    { unitFiles: ['lib/v34/home-bands.test.ts', 'lib/v34/home-page.test.ts', 'lib/v34/proof-surface-crawl.test.ts', 'lib/v34/route-bodies.test.ts'] }),
   // P0 dark unification (2026-12-21, PR #527): the two endpoints that move onto the one dark ground
   // (#0b1012) and had no owner. app/auth/callback/layout.tsx declares the callback's viewport themeColor
   // and is read by the page-metadata suite; components/change-inbox.module.css is the inbox panel's
