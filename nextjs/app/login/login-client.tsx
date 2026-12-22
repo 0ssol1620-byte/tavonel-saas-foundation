@@ -24,6 +24,7 @@ import tokens from "@/components/v34/tokens.module.css";
 import { checkoutSellable, readOfferParam, rememberCheckoutIntent, takeCheckoutIntent, type ServedAvailability } from "@/lib/checkout-intent";
 import { emailSignInFailure, emailSignInSentSentence } from "@/lib/email-sign-in";
 import { trackFunnel } from "@/lib/funnel-events";
+import { readWorkspaceNextParam, rememberWorkspaceNext, takeWorkspaceNext } from "@/lib/login-next";
 import {
   readRecipeParams,
   rememberFirstTouch,
@@ -129,6 +130,10 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
       rememberCheckoutIntent(offer);
       trackFunnel("login_reached_with_intent", { offer });
     }
+    // W01: the workspace page a signed-out visitor was bounced from. Validated as a same-origin
+    // `/workspace...` path and held in sessionStorage, because the Google round trip drops our query.
+    const workspaceNext = readWorkspaceNextParam(window.location.search);
+    if (workspaceNext) rememberWorkspaceNext(workspaceNext);
     const startedRecipe = readRecipeParams(window.location.search);
     if (startedRecipe) {
       setRecipe(startedRecipe);
@@ -156,10 +161,11 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
             precedence, exactly as on the callback.
           */
           takeRecipeIntent();
+          const resumeWorkspace = takeWorkspaceNext() ?? workspaceNext;
           // The URL's own offer counts too, so a checkout still wins where storage is blocked.
           const checkout = resume ?? offer;
           if (checkout || !startedRecipe) {
-            window.location.replace(resumeDestination({ checkout, recipe: null }));
+            window.location.replace(resumeDestination({ checkout, recipe: null, workspace: resumeWorkspace }));
             return;
           }
           signedInWithRecipe = true;

@@ -4024,6 +4024,9 @@ export const AFFECTED_GROUPS = Object.freeze([
       'lib/world-promotion-current-source.test.ts', 'lib/world-rollback-source-access.test.ts', 'lib/self-service-trial-compile-capacity.test.ts',
       'lib/collection-download.test.ts', 'lib/workspace-failure-copy.test.ts', 'lib/plain-language.test.ts', 'lib/v36/world-gaps.test.ts', 'lib/api-error-codes.test.ts'],
       browserFiles: ['e2e/world-lifecycle.spec.ts'] }),
+  // W01 (PR #582): the /login?next= destination allow-list and its suite. Auth redirect behavior, so never nativeReuse.
+  affectedGroup('login-next', /^nextjs\/lib\/login-next(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/login-next.test.ts', 'lib/recipe-intent.test.ts'] }),
   // Home's two bands under the hero (the THE QUIET PROOF film slot and the four-step pipeline) and the /compare page (PR #315). Every
   // sibling these touch is already owned: home.tsx, nav, routes and route-templates by the V34 shell owners, next.config.mjs, llms.txt,
   // guide-content and marketing-analytics by theirs. This owner adds only the sixteen paths none of them matches, with the three new
