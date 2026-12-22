@@ -49,7 +49,7 @@ const html = renderToStaticMarkup(createElement(CompilerBody));
 
 describe("compiler route files", () => {
   it("has the component, its content and its sheet", () => {
-    expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual(["compiler-content.ts", "compiler.module.css", "compiler.tsx"]);
+    expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual(["compiler-content.ts", "compiler-diagrams-art.tsx", "compiler.module.css", "compiler.tsx"]);
   });
 
   it("is English only", () => {
@@ -300,7 +300,9 @@ describe("links", () => {
 
   it("draws the compile band in the hero in place of an illustration, with no genre label", () => {
     expect(html.match(/data-compile-band/g)).toHaveLength(1);
-    expect(html).not.toContain("<svg");
+    // The hero is the compile band, in HTML. The only drawings are the figures below it, each labelled and each drawn twice (wide, tall).
+    expect(withoutCompileBand(html).match(/<svg\b/g)).toHaveLength(4);
+    expect(html.match(/<svg\b[^>]*role="img"[^>]*aria-label="[^"]{20,}"/g)).toHaveLength(4);
     expect(html).not.toContain("Illustration");
   });
 });

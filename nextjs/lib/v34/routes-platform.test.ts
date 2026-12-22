@@ -47,7 +47,7 @@ const html = renderToStaticMarkup(createElement(PlatformBody));
 
 describe("platform route files", () => {
   it("has the component, its content and its sheet", () => {
-    expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual(["platform-content.ts", "platform.module.css", "platform.tsx"]);
+    expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual(["platform-content.ts", "platform-diagrams-art.tsx", "platform.module.css", "platform.tsx"]);
   });
 
   it("is English only", () => {
@@ -236,7 +236,9 @@ describe("links", () => {
 
   it("draws the compile band in the hero in place of an illustration, with no genre label", () => {
     expect(html.match(/data-compile-band/g)).toHaveLength(1);
-    expect(html).not.toContain("<svg");
+    // The hero is the compile band, in HTML. The only drawings are the figures below it, each labelled and each drawn twice (wide, tall).
+    expect(withoutCompileBand(html).match(/<svg\b/g)).toHaveLength(4);
+    expect(html.match(/<svg\b[^>]*role="img"[^>]*aria-label="[^"]{20,}"/g)).toHaveLength(4);
     expect(html).not.toContain("Illustration");
   });
 });

@@ -7,6 +7,11 @@
 
 /* ---- formats ---------------------------------------------------------------------------- */
 
+/* A diagram above the words that say the same thing. */
+.figure {
+  margin: 0 0 32px;
+}
+
 .after {
   margin: 14px 0 0;
   color: var(--v34-d-ink-2);

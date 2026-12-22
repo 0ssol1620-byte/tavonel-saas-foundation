@@ -78,6 +78,7 @@ export const STAGES = {
   eyebrow: "From a page to a record",
   title: "Four stages, one direction.",
   lead: "Each stage hands the next one something you can inspect.",
+  figure: "The stages in order, with what each hands on.",
   items: [
     {
       title: "Sanitize",
@@ -104,6 +105,7 @@ export const REGION = {
   lead: "A record reaches the page it was read from through its evidence. Open the evidence view to see a region beside its page.",
   link: { href: to("evidence"), label: "Inspect evidence →" },
   label: "What one region carries",
+  figure: "Plain text on the left; a compiled region, tied to the page it was read from, on the right.",
   items: [
     { term: "Source version", text: "The sha256 of the bytes that were read, rather than a filename." },
     { term: "Page", text: "The numbered page of that version." },
