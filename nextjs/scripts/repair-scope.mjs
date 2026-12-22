@@ -4655,6 +4655,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // v1 alias forwarding to the canonical compile route. Selects itself; no browser or DB lane. Never nativeReuse.
   affectedGroup('v1-compile-delegation', /^nextjs\/lib\/v1-compile-delegation\.test\.ts$/,
     { unitFiles: ['lib/v1-compile-delegation.test.ts'] }),
+  // Figure-label shaping for the SOTA BM25 channel (PR #583): figure-reference source/test, wired through the
+  // retrieval pipeline. Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-figure-reference',
+    /^nextjs\/lib\/figure-reference(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/figure-reference.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/sota-wiring.test.ts'] }),
   // Phrase-triggered financial concept expansion (2026-12-20, PR #526): query-side gross-margin aliases
   // wired into the retrieval pipeline. Its own suite plus the pipeline suite that covers the ON/OFF paths.
   // Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.
