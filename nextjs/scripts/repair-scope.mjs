@@ -3946,6 +3946,9 @@ export const AFFECTED_GROUPS = Object.freeze([
       fixtureContract: Object.freeze({ suite: 'lib/pgtap-fixtures.test.ts', declaredCases: 24 }), database: true, databaseTests: ['supabase/tests/google_viewer_principal_boundary.sql'] }),
   affectedGroup('billing-access-plan-gates', /^nextjs\/lib\/(?:billing-product-access|billing-gate-enforcement|billing-gate-enforce-route|plan-entitlement|world-activation-plan-gate)(?:\.test)?\.ts$/,
     { unitFiles: ['lib/billing-product-access.test.ts', 'lib/billing-gate-enforcement.test.ts', 'lib/billing-gate-enforce-route.test.ts', 'lib/plan-entitlement.test.ts', 'lib/world-activation-plan-gate.test.ts'] }),
+  // P05 (PR #578): the /billing hub screen, its sheet and the suite that holds its states and links. Product UI, so never nativeReuse.
+  affectedGroup('billing-hub', /^nextjs\/(?:components\/v34\/routes\/billing\/billing(?:\.module\.css|\.tsx)|lib\/v34\/billing-hub\.test\.ts)$/,
+    { unitFiles: ['lib/v34/billing-hub.test.ts'] }),
   affectedGroup('docs', /^(?:README\.md|nextjs\/(?:README\.md|lib\/(?:docs-[a-z-]+|retrieval-docs-parity)(?:\.test)?\.ts|app\/docs\/.+|components\/(?:docs\/.+|docs-search\.(?:tsx|module\.css))|e2e\/docs-reading-layout\.spec\.ts))$/,
     { unitFiles: ['lib/docs-content.test.ts', 'lib/docs-navigation.test.ts', 'lib/retrieval-docs-parity.test.ts'], browserFiles: ['e2e/docs-reading-layout.spec.ts'], nativeReuse: true }),
   // Retrieval hosting cutover (2026-12-12): the model adapters and the profile that names them, the

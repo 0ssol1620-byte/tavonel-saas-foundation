@@ -680,7 +680,7 @@ const PURCHASE_FAQ: Array<[string, string, Route, string, string]> = [
 /** Keep the visible FAQ and its JSON-LD aligned with the same self-service gate as the cards. */
 const SELF_SERVICE_FAQ_ANSWERS: Record<string, string> = {
   "What is ready to use?": "A finished public World is open today. Once your workspace is open, you can evaluate your own files with source-linked Evidence, grounded Ask and signed export. Signing in creates the workspace, and it shows whether it is open. The plan comparison above shows which capabilities each plan includes.",
-  "How much setup is required?": `Sign in to create your workspace. Once it is open, a free ${TRIAL_ALLOWANCE.days}-day Evaluation covers up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages. No card is needed, and nothing is charged until you choose a plan.`,
+  "How much setup is required?": `Sign in to create your workspace. Once it is open, a free ${TRIAL_ALLOWANCE.days}-day Evaluation covers up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages. No card is needed, and nothing is charged until you choose a plan. API keys and MCP connections are part of a paid plan.`,
   "Can I export?": "Yes. The public sample World is digest-bound. Once your workspace is open, a signed workspace export is included with a World compiled during your free Evaluation.",
 };
 
