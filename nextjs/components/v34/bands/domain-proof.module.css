@@ -1,0 +1,240 @@
+/*
+  The two domain proof cards (control revision diff, claim trace). Colours come from --v34-* tokens, with
+  the same --v34-band-* fallbacks the proof frame uses, so the card reads on the deep ground. Mobile: every
+  row stacks to one column; nothing scrolls sideways. No animation, no transition.
+*/
+
+.band {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 20px;
+}
+
+.head {
+  display: grid;
+  gap: 4px;
+}
+
+.kicker {
+  margin: 0;
+  color: var(--v34-band-muted, var(--v34-on-dark-muted));
+  font-size: var(--v34-eyebrow);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  color: var(--v34-band-fg, var(--v34-on-dark));
+  font-size: var(--v34-h3);
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.meta {
+  margin: 0;
+  color: var(--v34-band-muted, var(--v34-on-dark-muted));
+  font-size: var(--v34-small);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.group {
+  margin: 8px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--v34-band-border, var(--v34-fg-border));
+  color: var(--v34-band-muted, var(--v34-on-dark-muted));
+  font-size: var(--v34-eyebrow);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rows,
+.traces,
+.sourceList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A diff row: gutter mark, record id, the record's own sentence, the publication that documents it. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(96px, 120px) minmax(88px, 128px) minmax(0, 1fr) minmax(0, 220px);
+  align-items: start;
+  gap: 8px 16px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--v34-band-border, var(--v34-fg-border));
+  border-radius: var(--v34-radius-art);
+  color: var(--v34-band-fg, var(--v34-on-dark));
+}
+
+.row[data-mark="added"] {
+  border-left-color: var(--v34-lime);
+}
+
+.row[data-mark="revised"] {
+  border-left-style: dashed;
+  border-left-color: var(--v34-band-fg, var(--v34-on-dark));
+}
+
+.row[data-mark="unchanged"] {
+  border-left-color: var(--v34-band-border, var(--v34-fg-border));
+  color: var(--v34-band-muted, var(--v34-on-dark-muted));
+}
+
+.mark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--v34-small);
+  font-weight: 650;
+}
+
+.glyph {
+  min-width: 1ch;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.1em;
+  text-align: center;
+}
+
+.row[data-mark="added"] .glyph {
+  color: var(--v34-lime);
+}
+
+.record {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--v34-small);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.said {
+  min-width: 0;
+  font-size: var(--v34-small);
+  line-height: 1.5;
+}
+
+.cite {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--v34-band-fg, var(--v34-on-dark));
+  font-size: var(--v34-small);
+  font-weight: 650;
+  text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cite:hover {
+    color: var(--v34-lime);
+  }
+}
+
+.cite:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 2px;
+}
+
+/* A trace: three steps in a row on a wide screen, joined by a rule; stacked on a narrow one. */
+.trace {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  min-width: 0;
+  border: 1px solid var(--v34-band-border, var(--v34-fg-border));
+  border-radius: var(--v34-radius-art);
+  color: var(--v34-band-fg, var(--v34-on-dark));
+}
+
+.step {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px;
+}
+
+.step:not(:first-child) {
+  border-left: 1px solid var(--v34-band-border, var(--v34-fg-border));
+}
+
+.stepName {
+  margin: 0;
+  color: var(--v34-band-muted, var(--v34-on-dark-muted));
+  font-size: var(--v34-eyebrow);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.claimLabel {
+  margin: 0;
+  font-size: var(--v34-small);
+  font-weight: 650;
+}
+
+.claim,
+.limitation {
+  margin: 0;
+  font-size: var(--v34-small);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.source {
+  display: grid;
+  gap: 2px;
+}
+
+.sourceKind,
+.records,
+.statusLine {
+  margin: 0;
+  color: var(--v34-band-muted, var(--v34-on-dark-muted));
+  font-size: var(--v34-small);
+  line-height: 1.5;
+}
+
+.status {
+  color: var(--v34-band-fg, var(--v34-on-dark));
+  font-weight: 650;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 860px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .trace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .step:not(:first-child) {
+    border-top: 1px solid var(--v34-band-border, var(--v34-fg-border));
+    border-left: 0;
+  }
+}

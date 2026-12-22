@@ -21,13 +21,15 @@ import { LICENSE_ALLOWLIST, licenseProblems, SOURCE_LICENSES } from "./source-li
 import { scan, withoutProofSurfaces } from "../../scripts/check-proof-surface.mjs";
 
 /*
-  PR-5: the evidence band, the first route migrated onto ProofSurface (/research).
+  PR-5: the evidence band, the first route migrated onto ProofSurface (first on /research).
 
   What these pin: the band is a source-evidence ProofSurface whose digest is the sha256 of the real source
   PDF; the committed page raster and every committed region crop on that page hash to the manifest on disk
   (P02); the excerpt and locator on screen are the selected region's own record (P04); the licence row of the
   band's source is on the allowlist (P10); the coordinate space is named (P06, partial: rotation and CropBox
-  are not in the manifest); and /research no longer carries the concept art the band replaces.
+  are not in the manifest); and /research no longer carries the concept art the band replaced.
+  S03: /research and /engineering now open on their own domain proof cards (ClaimTrace, ControlRevisionDiff)
+  instead of the band; the cards' own contents are pinned in domain-proofs.test.ts.
 */
 
 const root = join(import.meta.dirname, "..", "..");
@@ -161,8 +163,9 @@ describe("P10: the band's source is licensed for a raster", () => {
 describe("/research after the migration", () => {
   const body = renderToStaticMarkup(createElement(ResearchBody));
 
-  it("opens on the band and carries no concept art, photograph or illustration tag", () => {
-    expect(body).toContain("data-evidence-band");
+  it("opens on the claim trace and carries no concept art, photograph or illustration tag", () => {
+    expect(body).toContain("data-claim-trace");
+    expect(body).not.toContain("data-evidence-band");
     expect(body).toContain("data-proof-surface");
     expect(body).toContain("data-provenance-digest");
     expect(body).not.toContain(">Illustration<");
@@ -171,10 +174,8 @@ describe("/research after the migration", () => {
     expect(body).not.toContain("<svg");
   });
 
-  it("leaves no visual outside a proof surface", () => {
-    const visuals = scanRender(body).visuals;
-    expect(visuals.length).toBeGreaterThan(0);
-    expect(visuals.filter((v) => !v.governed)).toEqual([]);
+  it("draws no visual at all: the claim trace is text, so nothing sits outside a proof surface", () => {
+    expect(scanRender(body).visuals).toEqual([]);
   });
 });
 
@@ -377,16 +378,26 @@ describe("the persona band's presentation rules", () => {
 
 /*
   The count the overhaul reports (a route counts when its body file imports AND renders the band component):
-  A, evidence trace, is EvidenceBand or PersonaEvidenceBand; D, set-up and assurance, is SampleFrame.
+  A, evidence trace, is EvidenceBand or PersonaEvidenceBand, except on the two routes that have their own
+  domain proof card (S03), where it is that card and only that card; D, set-up and assurance, is SampleFrame.
   /connect and /solutions left D when each got its own drawing (routes-connect and routes-solutions hold those).
 */
 describe("route band count: archetypes A and D", () => {
   const body = (key: string) => readFileSync(join(root, "components/v34/routes", key, `${key}.tsx`), "utf8");
   const renders = (key: string, names: string[]) => names.some((n) => new RegExp(`import \\{[^}]*\\b${n}\\b[^}]*\\} from`).test(body(key)) && new RegExp(`<${n}\\b`).test(body(key)));
-  const A = ["research", "engineering", "markets", "trading", "realestate", "personal", "creators"];
+  const A = ["markets", "trading", "realestate", "personal", "creators"];
+  const DOMAIN_PROOF = { research: "ClaimTrace", engineering: "ControlRevisionDiff" };
   const D = ["enterprise", "developers", "security", "changes", "evidence"];
 
-  it("renders the evidence band on every A route and the sample frame on every D route", () => {
+  it("renders each domain route's own proof card, and no evidence band there", () => {
+    for (const [key, card] of Object.entries(DOMAIN_PROOF)) {
+      expect(renders(key, [card]), `${key} renders ${card}`).toBe(true);
+      const others = [...Object.values(DOMAIN_PROOF).filter((name) => name !== card), "EvidenceBand", "PersonaEvidenceBand"];
+      expect(renders(key, others), `${key} renders only ${card}`).toBe(false);
+    }
+  });
+
+  it("renders the evidence band on every other A route and the sample frame on every D route", () => {
     expect(A.filter((key) => !renders(key, ["EvidenceBand", "PersonaEvidenceBand"]))).toEqual([]);
     expect(D.filter((key) => !renders(key, ["SampleFrame"]))).toEqual([]);
   });

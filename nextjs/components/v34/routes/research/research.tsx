@@ -3,7 +3,7 @@ import { ButtonLink } from "@/components/v34/ui/button-link";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { createWorldAction } from "@/components/v34/ui/create-world";
 import { FinalCta } from "@/components/v34/ui/final-cta";
-import { EvidenceBand } from "@/components/v34/bands/evidence-band";
+import { ClaimTrace } from "@/components/v34/bands/claim-trace";
 import { Hero } from "@/components/v34/ui/hero";
 import { RecordCard } from "@/components/v34/ui/record-card";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
@@ -57,7 +57,7 @@ export function ResearchBody() {
             <ButtonLink href={PROGRAM.href} tone="secondary">{PROGRAM.label}</ButtonLink>
           </>
         }
-        foot={<EvidenceBand />}
+        foot={<ClaimTrace />}
       />
 
       <Section surface="deep" eyebrow={THREAD.eyebrow} title={THREAD.title} lead={THREAD.lead}>
