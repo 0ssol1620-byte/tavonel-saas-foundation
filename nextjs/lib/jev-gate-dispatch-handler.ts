@@ -6,6 +6,7 @@ import {
   postocrContextEnabled,
   prepareGateDispatch,
   releaseGateDispatch,
+  workerContract2,
   type JevGateStore,
 } from "./jev-gate-control-plane";
 
@@ -294,6 +295,7 @@ export async function handleJevGateDispatch(
       now: now(),
       ...(gatewayOn ? { gatewaySummaryEnabled: true } : {}),
       ...(postocrOn ? { postocrContextEnabled: true } : {}),
+      ...(workerContract2(deps.env) ? { workerContract2: true } : {}),
     });
     if (plan.kind === "champion") {
       return champion(plan.reasonCodes);

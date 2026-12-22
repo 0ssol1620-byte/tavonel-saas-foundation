@@ -626,3 +626,24 @@ describe("J03 flag on the dispatch endpoint", () => {
     expect(on.reservedMicro - base.reservedMicro).toBe(162_218);
   });
 });
+
+describe("J01/J04 worker contract on the dispatch endpoint", () => {
+  const contextOf = async (env: Record<string, string>) => {
+    const { store } = fakeStore(ON, FACTS);
+    store.readInjectionClearance = async () => true;
+    const response = await handleJevGateDispatch(signedRequest(PREPARE_BODY), { env, store, now: () => NOW });
+    const body = await response.json() as { headers: Record<string, string> };
+    return JSON.parse(Buffer.from(body.headers["x-tavonel-ocr-gate-context"], "base64url").toString("utf8")) as Record<string, unknown>;
+  };
+  const GATEWAY = { ...ENV, TAVONEL_JEV_GATEWAY_SUMMARY_ENABLED: "true" };
+
+  it("emits the J01/J04 keys only for contract 2 with the gateway on", async () => {
+    const five = ["mode", "profile", "maxPages", "capReservationId", "expiresAt"];
+    for (const env of [ENV, GATEWAY, { ...ENV, TAVONEL_JEV_GATE_WORKER_CONTRACT: "2" },
+      { ...GATEWAY, TAVONEL_JEV_GATE_WORKER_CONTRACT: "true" }]) {
+      expect(Object.keys(await contextOf(env))).toEqual(five);
+    }
+    expect(await contextOf({ ...GATEWAY, TAVONEL_JEV_GATE_WORKER_CONTRACT: "2" }))
+      .toMatchObject({ injectionSuspect: false, docstructMaxCalls: 25, pagedupMaxCalls: 2 });
+  });
+});

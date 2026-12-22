@@ -1,9 +1,10 @@
 import { createHmac } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-  completeGateDispatch, dailyWindowUtc, estimateJevDocumentReserveMicro,
+  completeGateDispatch, createSupabaseJevGateStore, dailyWindowUtc, estimateJevDocumentReserveMicro,
   estimateJevReserveMicro, estimatePostocrReserveMicro, evaluateAdmission, GATE_CONTEXT_HEADER,
   maxPostocrCalls, POSTOCR_CONTEXT_ENV, postocrContextEnabled,
+  estimateShadowReserve, WORKER_CONTRACT_ENV, workerContract2,
   GATE_CONTEXT_MODES, GATE_SIGNATURE_HEADER, gateReceiptRows, JEV_GATE_OFF,
   parseGateReceipts, prepareGateDispatch, settleAmountFromReceipts,
   settleAmountFromUsage, signGateContext, verifyGateContext,
@@ -851,5 +852,148 @@ describe("J03 post-OCR context keys (default off)", () => {
     expect(canary.result.postocrBookedMicro).toBe(0);
     const refused = await complete([{ junk: true }], true);
     expect(refused.result).toMatchObject({ settledMicro: 100_000, postocrBookedMicro: 0, usageMissing: true });
+  });
+});
+
+describe("J01/J04 context keys (default off)", () => {
+  const BASE_KEYS = ["mode", "profile", "maxPages", "capReservationId", "expiresAt"];
+  const NEW_KEYS = ["private", "sensitive", "injectionSuspect", "docstructMaxCalls", "pagedupMaxCalls"];
+  const ON_INPUT = { workerContract2: true, gatewaySummaryEnabled: true };
+  const decode = (headers: Record<string, string>) =>
+    JSON.parse(Buffer.from(headers[GATE_CONTEXT_HEADER], "base64url").toString("utf8")) as Record<string, unknown>;
+
+  type Over = {
+    clearance?: "yes" | "no" | "throws" | "absent"; extraReserve?: string; extraSettle?: boolean;
+  };
+  async function prepare(input: Record<string, unknown> = ON_INPUT, over: Over = {}, config: JevGateConfig = ON) {
+    const fake = fakeStore(config);
+    const rows: Array<{ op: string; key: string; micro?: number }> = [];
+    const { reserve, settle, release } = fake.store;
+    const clearance = over.clearance ?? "yes";
+    const reads: string[][] = [];
+    if (clearance !== "absent") {
+      fake.store.readInjectionClearance = async (workspaceKey, inputSha256) => {
+        reads.push([workspaceKey, inputSha256]);
+        if (clearance === "throws") throw new Error("store down");
+        return clearance === "yes";
+      };
+    }
+    fake.store.reserve = async (row) => {
+      rows.push({ op: "reserve", key: row.operationKey, micro: row.amountMicro });
+      if (row.operationKey.endsWith(":jx") && over.extraReserve) {
+        return { ok: over.extraReserve === "REPLAY", code: over.extraReserve, reservationId: "res-x" };
+      }
+      return reserve(row);
+    };
+    fake.store.settle = async (row) => {
+      rows.push({ op: "settle", key: row.operationKey, micro: row.settledMicro });
+      return over.extraSettle === false ? { ok: false, code: "STORE_UNAVAILABLE" } : settle(row);
+    };
+    fake.store.release = async (row) => {
+      rows.push({ op: "release", key: row.operationKey });
+      return release(row);
+    };
+    const plan = await prepareGateDispatch({ store: fake.store, ...PREPARE, ...input });
+    if (plan.kind !== "gate") throw new Error("expected a gate plan");
+    return { ...fake, plan, rows, reads };
+  }
+
+  it("is enabled only by the exact string 2", () => {
+    expect(workerContract2({})).toBe(false);
+    for (const value of ["", "1", "true", "2 ", "02", "3"]) {
+      expect(workerContract2({ [WORKER_CONTRACT_ENV]: value })).toBe(false);
+    }
+    expect(workerContract2({ [WORKER_CONTRACT_ENV]: "2" })).toBe(true);
+  });
+
+  it("sizes call caps and worst-case dollars", () => {
+    expect(estimateShadowReserve(80)).toEqual({ docstructMaxCalls: 10, pagedupMaxCalls: 2, amountMicro: 43_824 });
+    expect(estimateShadowReserve(1)).toMatchObject({ docstructMaxCalls: 1, pagedupMaxCalls: 0 });
+    expect(estimateShadowReserve(2)).toMatchObject({ docstructMaxCalls: 1, pagedupMaxCalls: 1 });
+    expect(estimateShadowReserve(9)).toMatchObject({ docstructMaxCalls: 2, pagedupMaxCalls: 2 });
+    expect(() => estimateShadowReserve(0)).toThrow(RangeError);
+  });
+
+  it("on: signs the five keys and books the worst case on its own settled row", async () => {
+    const off = await prepare({ gatewaySummaryEnabled: true });
+    const { plan, rows, reads } = await prepare();
+    const bound = estimateShadowReserve(PREPARE.pageCount);
+    expect(Object.keys(decode(plan.headers))).toEqual([...BASE_KEYS, ...NEW_KEYS]);
+    expect(decode(plan.headers)).toMatchObject({
+      private: false, sensitive: false, injectionSuspect: false,
+      docstructMaxCalls: bound.docstructMaxCalls, pagedupMaxCalls: bound.pagedupMaxCalls,
+    });
+    expect(verifyGateContext(SECRET, BINDING, plan.headers, NOW)).toEqual(plan.context);
+    expect(reads).toEqual([[WS, BINDING.inputSha256]]);
+    const jx = `${PREPARE.operationKey}:jx`;
+    expect(rows.slice(1)).toEqual([
+      { op: "reserve", key: jx, micro: bound.amountMicro },
+      { op: "settle", key: jx, micro: bound.amountMicro },
+    ]);
+    // The CORE-8 row and the amount the CDR echoes at complete are unchanged.
+    expect(rows[0]).toEqual(off.rows[0]);
+    expect(plan.reservedMicro).toBe(off.plan.reservedMicro);
+  });
+
+  it("composes with the J03 keys when both switches are on", async () => {
+    const { plan } = await prepare({ ...ON_INPUT, postocrContextEnabled: true });
+    expect(decode(plan.headers)).toMatchObject({
+      private: false, sensitive: false, injectionSuspect: false,
+      postocrMaxCalls: 4, docstructMaxCalls: 2, pagedupMaxCalls: 2,
+    });
+    expect(verifyGateContext(SECRET, BINDING, plan.headers, NOW)).toEqual(plan.context);
+  });
+
+  it("off, gateway off or canary: five keys and no extra ledger row", async () => {
+    for (const [input, config] of [
+      [{}, ON], [{ gatewaySummaryEnabled: true }, ON], [{ workerContract2: true }, ON], [ON_INPUT, CANARY_CONFIG],
+    ] as const) {
+      const { plan, rows, reads } = await prepare(input, {}, config);
+      expect(Object.keys(decode(plan.headers))).toEqual(BASE_KEYS);
+      expect(rows.map((row) => row.key)).toEqual([PREPARE.operationKey]);
+      expect(reads).toEqual([]);
+    }
+  });
+
+  it.each([
+    ["no clearance row", { clearance: "no" }, []],
+    ["clearance read throws", { clearance: "throws" }, []],
+    ["store cannot read clearances", { clearance: "absent" }, []],
+    ["cap exceeded", { extraReserve: "CAP_EXCEEDED" }, ["reserve"]],
+    ["replayed row (never released)", { extraReserve: "REPLAY" }, ["reserve"]],
+    ["settle refused", { extraSettle: false }, ["reserve", "settle", "release"]],
+  ] as const)("%s: no new key, CORE-8 gate kept", async (_name, over, extraOps) => {
+    const { plan, rows } = await prepare(ON_INPUT, over);
+    expect(Object.keys(decode(plan.headers))).toEqual(BASE_KEYS);
+    expect(rows.filter((row) => row.key.endsWith(":jx")).map((row) => row.op)).toEqual(extraOps);
+    expect(rows.filter((row) => row.op === "release" && !row.key.endsWith(":jx"))).toEqual([]);
+  });
+
+  it("refuses to sign or accept a suspect or mistyped key", async () => {
+    const { plan } = await prepare();
+    for (const bad of [{ injectionSuspect: true }, { injectionSuspect: "false" }, { docstructMaxCalls: -1 }, { pagedupMaxCalls: 1.5 }]) {
+      expect(() => signGateContext(SECRET, BINDING, { ...plan.context, ...bad } as never)).toThrow(RangeError);
+    }
+  });
+
+  it("supabase store: true only for exactly the matching row", async () => {
+    const hex = "a".repeat(64);
+    const read = async (body: unknown, status = 200, sha = `sha256:${hex}`) => {
+      const fetchMock = vi.fn(async () => new Response(JSON.stringify(body), { status }));
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        const store = createSupabaseJevGateStore({
+          NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "k".repeat(64),
+        });
+        return { ok: await store.readInjectionClearance!(WS, sha), calls: fetchMock.mock.calls.length };
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    };
+    expect(await read([{ input_sha256: hex }])).toEqual({ ok: true, calls: 1 });
+    for (const [body, status] of [[[], 200], [[{ input_sha256: "b".repeat(64) }], 200], [{}, 200], [[{ input_sha256: hex }], 404]] as const) {
+      expect((await read(body, status)).ok).toBe(false);
+    }
+    expect(await read([{ input_sha256: hex }], 200, "not-a-sha")).toEqual({ ok: false, calls: 0 });
   });
 });
