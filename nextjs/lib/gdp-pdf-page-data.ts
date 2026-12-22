@@ -50,6 +50,11 @@ export type GdpPdfRun = Readonly<{
    * test prints the value it computed, so a stale digest names its own fix.
    */
   sha256: string;
+  /**
+   * What built this run's compiled packets. The report artifact does not record it, so it lives
+   * on this record, like the date.
+   */
+  adapter: string;
   /** The parsed report, untrusted until `validateGdpPdfReport` passes it. */
   report: unknown;
 }>;
@@ -68,6 +73,8 @@ export const GDP_PDF_RUNS: readonly GdpPdfRun[] = [
     date: "2026-09-21",
     path: "nextjs/content/benchmarks/gdp-pdf.json",
     sha256: "0302712c8a0570492347d604c00a8090bff13b92cd96190d3844798aa258f953",
+    adapter:
+      "The compiled packets in this run came from a local adapter that read only each PDF's text layer with PyMuPDF and passed it to TAVONEL's compiler. It ran no OCR and did not use the product's upload path. It built no packet for a document with under 50 characters of text per page.",
     report: v2,
   },
 ];
@@ -460,11 +467,14 @@ export function gdpPdfDesignFigure(run: GdpPdfReport = gdpPdfReport()) {
   const tasks = run.manifest.tasks_attempted;
   const model = run.manifest.surface.declared_model;
   const judge = run.manifest.judge.split(" ")[0]!;
+  const missing = run.arms.compiled_context_pdf.adapter_failures;
+  const uncalled = missing > 0 ? `No compiled packet was built for ${missing} of the tasks, and the model was not called in the second arm for them.` : null;
   return {
     tasks,
     model,
     judge,
-    alt: `Two-arm design. For each of ${tasks} tasks the same PDF goes to ${model} alone and to ${model} with TAVONEL's compiled context added; one judge, ${judge}, grades both answers against the task's rubric.`,
+    uncalled,
+    alt: `Two-arm design. For each of ${tasks} tasks the same PDF goes to ${model} alone and to ${model} with TAVONEL's compiled context added; one judge, ${judge}, grades both answers against the task's rubric.${uncalled ? ` ${uncalled}` : ""}`,
   };
 }
 
@@ -629,6 +639,24 @@ export const gdpPdfTokens = (tokens: number): string => tokens.toLocaleString("e
 export const gdpPdfUsd = (micros: number): string => `$${(micros / 1_000_000).toFixed(4)}`;
 
 /**
+ * The gap split by whether a compiled packet existed, derived from the all-task and
+ * compiled-available counts. Null when no packet was missing, or when the subset does not account
+ * for exactly the tasks the adapter built a packet for.
+ */
+export function gdpPdfMissingPacketNote(run: GdpPdfReport = gdpPdfReport()): string | null {
+  const { native_pdf: allNative, compiled_context_pdf: allCompiled } = run.arms;
+  const subset = run.compiled_available_subset;
+  const native = subset?.native_pdf;
+  const compiled = subset?.compiled_context_pdf;
+  const missing = allCompiled.adapter_failures;
+  if (missing === 0 || !subset || !native || !compiled || subset.n + missing !== allCompiled.n) return null;
+  const points = (difference: number, n: number) => gdpPdfPoints((difference / n) * 100);
+  const nativeOnMissing = allNative.macro_all_pass_count - native.macro_all_pass_count;
+  const compiledOnMissing = allCompiled.macro_all_pass_count - compiled.macro_all_pass_count;
+  return `On the ${missing} tasks with no compiled packet, all-criteria passes were ${nativeOnMissing} for PDF alone and ${compiledOnMissing} for PDF + compiled context, which is ${points(compiledOnMissing - nativeOnMissing, allCompiled.n)} of the ${points(allCompiled.macro_all_pass_count - allNative.macro_all_pass_count, allCompiled.n)} over all ${allCompiled.n} tasks. On the other ${subset.n} tasks they were ${native.macro_all_pass_count} and ${compiled.macro_all_pass_count}, or ${points(compiled.macro_all_pass_count - native.macro_all_pass_count, subset.n)}.`;
+}
+
+/**
  * What the run's own failure counters say the page cannot claim.
  *
  * Generated from the counters rather than written once and left behind: an adapter failure means
@@ -661,5 +689,7 @@ export function gdpPdfFailureNotes(run: GdpPdfReport = gdpPdfReport()): string[]
       );
     }
   }
+  const split = gdpPdfMissingPacketNote(run);
+  if (split) notes.push(split);
   return notes;
 }
