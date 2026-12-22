@@ -65,7 +65,11 @@ export async function keyboardWalk(page: Page, max = 250): Promise<KeyboardResul
         // Off screen and still scrolling: wait. Off screen and the page has stopped: that is a finding.
         // On screen is read once the scroll has settled too: the next Tab pressed into a smooth scroll still
         // in flight is one WebKit answers by not scrolling to the next stop at all (a walk artefact, not the page).
-        if ((onScreen && steady >= 1) || steady >= 6 || performance.now() - started > 2500) done();
+        // Off screen needs a longer steady run (~450ms, was ~180ms): on a loaded runner a smooth scroll can start
+        // later than 180ms after Tab, and an unstarted scroll looks the same as a page that never scrolled
+        // (PR #561 run 50887383248, /explore @1440 last link). A page that really does not scroll still reports
+        // after the wait; the 2500ms cap is unchanged.
+        if ((onScreen && steady >= 1) || steady >= 15 || performance.now() - started > 2500) done();
         else setTimeout(poll, 30);
       };
       setTimeout(poll, 16);
