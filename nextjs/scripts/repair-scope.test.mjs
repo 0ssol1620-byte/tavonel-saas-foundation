@@ -4134,6 +4134,16 @@ test('affected retrieval-hosting admission: the hosted adapters, the trust label
   }
 });
 
+test('affected api-reference-payload admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/lib/api-reference-payload.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['api-reference-payload'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['api-reference-payload'], ['lib/api-reference-payload.test.ts'], []], path);
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
+  }
+});
+
 test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 packing, local PPR/link expansion and their direct importer suites select the retrieval-sota owner', () => {
   const unitFiles = ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts',
     'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts',
