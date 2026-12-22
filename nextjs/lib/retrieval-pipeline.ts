@@ -26,7 +26,7 @@ import {
   assertSotaWiringConfig, bm25List, chunkChannel, claimChannel, dateChannel, entityChannel, exactList,
   expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, pickDistinctSourceAnchors,
   resolveDistinctSourceAnchorsConfig, resolveLinkExpansionConfig, resolveMultihopConfig, resolvePackingConfig, resolvePprConfig,
-  resolveQueryHygieneConfig, resolveSessionChannelsConfig, resolveSourceOneConfig, selectDiverseMmr,
+  resolveQueryHygieneConfig, resolveRerankerFusionConfig, resolveSessionChannelsConfig, resolveSourceOneConfig, selectDiverseMmr,
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
@@ -45,6 +45,7 @@ import {
 } from "./locomo-chunk-context";
 import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
 import { selectOneUnitPerSession } from "./session-unit-selection";
+import { fuseRerankerRrf1 } from "./reranker-fusion";
 import { buildLocalPprChannel, runC1LocalPprDetailed } from "./local-ppr";
 import { buildExpansionLinks, expandLinksOneCte, linkExpansionFactsFromUnits } from "./link-expansion";
 import {
@@ -606,6 +607,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const packing = sota ? resolvePackingConfig(sota.packing) : null;
   const semanticAnchorK = packing?.anchorCount ?? SOTA_SEMANTIC_ANCHOR_K;
   const distinctSourceAnchors = sota ? resolveDistinctSourceAnchorsConfig(sota.distinctSourceAnchors) : null;
+  const rerankerFusion = sota ? resolveRerankerFusionConfig(sota.rerankerFusion) : null;
   const multihop = sota ? resolveMultihopConfig(sota.multihop) : null;
   const pprConfig = sota ? resolvePprConfig(sota.ppr) : null;
   const linkExpansionConfig = sota ? resolveLinkExpansionConfig(sota.linkExpansion) : null;
@@ -1174,12 +1176,16 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     || sotaDiagnostics.bridgeRounds > 0
   );
 
+  // Policy rrf1 (sota.rerankerFusion): only the first-pass head is reranked and fused (the measured K); the rest follows in first-pass order.
+  const firstPassIds = fusedTop.map((item) => item.id).filter((id) => unitById.has(id));
+  const rerankedHead = rerankerFusion ? new Set(firstPassIds.slice(0, rerankerFusion.depth)) : null;
+
   if (input.reranker) {
     const outcome = await rerankWithFallback(
       input.reranker,
       concept.retrievalQuery,
       fusedTop
-        .filter((item) => unitById.has(item.id))
+        .filter((item) => unitById.has(item.id) && (rerankedHead === null || rerankedHead.has(item.id)))
         .map((item) => {
           const unit = unitById.get(item.id);
           return {
@@ -1227,7 +1233,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     // Post-rerank RRF (k=60): fuse the cross-encoder ranking with all active SOTA/base
     // channels so strong multi-signal evidence from BM25/Exact/Chunk/Claim/Entity/Date/Multihop
     // genuinely lifts new top-K candidates instead of being overwritten by cross-encoder order alone.
-    if (sota && rerankerApplied && hasSotaSignal) {
+    // Not under rrf1: that policy fuses the single first-pass rank with the reranker rank itself (below), which is the measured arm.
+    if (sota && rerankerApplied && hasSotaSignal && !rerankerFusion) {
       const rerankerList = toRankedList(orderedIds);
       const postRerankFused = fuseMultiSignalChannels(
         { ...fusionInput, reranker: rerankerList },
@@ -1250,6 +1257,20 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     degradations.push("reranker not applied: no reranker configured");
     orderedIds = fusedTop.filter((item) => unitById.has(item.id)).map((item) => item.id);
     semanticAnchorIds = pickSemanticAnchors(orderedIds);
+  }
+
+  // Policy rrf1: equal-weight RRF of the first-pass rank and the reranker rank over the head, ahead of the one-unit-per-session cut.
+  // A reranker that did not run leaves the plain first-pass order (and says so); it never leaves a truncated candidate list.
+  if (rerankerFusion) {
+    if (rerankerApplied) {
+      orderedIds = fuseRerankerRrf1(firstPassIds, orderedIds, rerankerFusion.depth);
+    } else {
+      orderedIds = firstPassIds;
+      degradations.push("sota reranker fusion skipped: reranker not applied");
+    }
+    semanticAnchorIds = pickSemanticAnchors(orderedIds);
+    sotaDiagnostics!.rerankerFusionApplied = rerankerApplied;
+    sotaDiagnostics!.rerankerFusionDepth = Math.min(rerankerFusion.depth, firstPassIds.length);
   }
 
   // A provider call can take time. Recheck before releasing context after reranking.

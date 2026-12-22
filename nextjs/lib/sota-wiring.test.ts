@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { expandedTokens } from "./lexical-tokens";
 import {
   assertSotaWiringConfig, bm25List, boostTitleMentions, dateChannel, exactList, extractExactTerms, linkTitleMentions, resolveLinkExpansionConfig, resolveMultihopConfig,
-  pickDistinctSourceAnchors, resolveDistinctSourceAnchorsConfig, resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveSessionChannelsConfig, resolveSourceOneConfig, SOTA_FUSION_WEIGHTS, sotaActive, sotaNeedsPool,
+  pickDistinctSourceAnchors, resolveDistinctSourceAnchorsConfig, resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveRerankerFusionConfig, resolveSessionChannelsConfig, resolveSourceOneConfig, SOTA_FUSION_WEIGHTS, sotaActive, sotaNeedsPool,
 } from "./sota-wiring";
 import { QUERY_HYGIENE_DEFAULT } from "./query-hygiene";
 import { SESSION_CHANNELS_DEFAULT } from "./session-channels";
@@ -679,5 +679,46 @@ describe("oneUnitPerSession (final selection rule, default OFF)", () => {
     for (const oneUnitPerSession of [undefined, false]) expect(sotaActive({ oneUnitPerSession })).toBe(false);
     expect(sotaActive({ oneUnitPerSession: true })).toBe(true);
     expect(sotaNeedsPool({ oneUnitPerSession: true })).toBe(false);
+  });
+});
+
+describe("rerankerFusion (policy rrf1, default OFF, only with oneUnitPerSession)", () => {
+  it("resolves to null when absent or false, and to the measured depth 30 for true or an empty object", () => {
+    expect(resolveRerankerFusionConfig(undefined)).toBeNull();
+    expect(resolveRerankerFusionConfig(false)).toBeNull();
+    expect(resolveRerankerFusionConfig(true)).toEqual({ depth: 30 });
+    expect(resolveRerankerFusionConfig({})).toEqual({ depth: 30 });
+    expect(resolveRerankerFusionConfig({ depth: 20 })).toEqual({ depth: 20 });
+  });
+
+  it("accepts a boolean or { depth } next to oneUnitPerSession: true", () => {
+    for (const rerankerFusion of [true, false, {}, { depth: 2 }, { depth: 30 }, { depth: 200 }]) {
+      expect(assertSotaWiringConfig({ oneUnitPerSession: true, rerankerFusion })).toEqual({ oneUnitPerSession: true, rerankerFusion });
+    }
+  });
+
+  it("rerankerFusion: false needs no oneUnitPerSession; any enabled form without it fails closed", () => {
+    expect(assertSotaWiringConfig({ rerankerFusion: false })).toEqual({ rerankerFusion: false });
+    for (const rerankerFusion of [true, {}, { depth: 10 }]) {
+      for (const rest of [{}, { oneUnitPerSession: false }]) {
+        expect(() => assertSotaWiringConfig({ ...rest, rerankerFusion })).toThrow(/rerankerFusion requires oneUnitPerSession: true/);
+      }
+    }
+  });
+
+  it("rejects malformed values and unknown keys instead of silently measuring another arm", () => {
+    for (const bad of ["rrf1", 1, null, []]) {
+      expect(() => assertSotaWiringConfig({ oneUnitPerSession: true, rerankerFusion: bad })).toThrow(/rerankerFusion must be a boolean or an object/);
+    }
+    expect(() => assertSotaWiringConfig({ oneUnitPerSession: true, rerankerFusion: { policy: "rrf2" } })).toThrow(/rerankerFusion: unknown key policy/);
+    for (const depth of [1, 0, -5, 201, 2.5, "30", Number.NaN]) {
+      expect(() => assertSotaWiringConfig({ oneUnitPerSession: true, rerankerFusion: { depth } })).toThrow(/depth must be an integer between 2 and 200/);
+    }
+    expect(() => assertSotaWiringConfig({ oneUnitPerSession: true, rerankerFusions: true })).toThrow(/unknown key rerankerFusions/);
+  });
+
+  it("is not a switch of its own: it neither activates the arm nor needs the hydrated pool", () => {
+    expect(sotaActive({ rerankerFusion: true })).toBe(false);
+    expect(sotaNeedsPool({ oneUnitPerSession: true, rerankerFusion: true })).toBe(false);
   });
 });
