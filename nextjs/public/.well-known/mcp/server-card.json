@@ -3,7 +3,7 @@
   "serverInfo": {
     "name": "com.tavonel/tavonel",
     "title": "Tavonel",
-    "version": "0.1.3",
+    "version": "0.1.4",
     "description": "Tavonel compiles scattered documents into a verified, citable knowledge World. The remote MCP endpoint serves twenty-three read-only tools live: nine core reads plus fourteen extension reads.",
     "websiteUrl": "https://tavonel.com/developers",
     "icons": [

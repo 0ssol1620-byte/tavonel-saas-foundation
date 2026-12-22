@@ -204,6 +204,21 @@ describe("each tool makes the request it declares", () => {
     expect(result.text).toContain("doc-1");
   });
 
+  it("sends no storage key and no workspaceId in list_sources (O-11)", async () => {
+    const storageKeys = ["sanitizedKey", "ocrJsonKey", "cdrReceiptKey", "ocrReviewKey"];
+    const kept = {
+      documentId: "doc-1", versionKey: "v-1", sanitizedSize: 10, sanitizedObservedAt: "2026-12-22T00:00:00.000Z", ocrJsonSize: 20,
+      hasOcrJson: true, processingState: "operator_review", ocrReviewReasonCode: "SOURCE_VERSION_AMBIGUOUS", refusal: { reasonCode: "X" },
+    };
+    const partial = { documentIds: ["doc-2"], truncated: false };
+    const row = { ...kept, ...Object.fromEntries(storageKeys.map((key) => [key, `immutable/ws-secret/${key}`])), workspaceId: "ws-secret" };
+    const { handle } = server({ "/api/v1/documents": { code: "OK", workspaceId: "ws-secret", documents: [row], partial } });
+    const result = await callTool(handle, "list_sources", {});
+    expect(result.isError).toBe(false);
+    for (const hidden of [...storageKeys, "workspaceId", "immutable/", "ws-secret"]) expect(result.text).not.toContain(hidden);
+    expect(JSON.parse(result.text)).toEqual({ code: "OK", documents: [kept], partial });
+  });
+
   it("asks a question as a body, because a question does not belong in a URL", async () => {
     const { handle, calls } = server({ "*": { code: "OK", answer: { abstained: false } } });
     await callTool(handle, "ask_world", { collectionId: COLLECTION, question: "What does revision C change?" });
