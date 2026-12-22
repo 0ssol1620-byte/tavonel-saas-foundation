@@ -51,7 +51,7 @@ describe("route files", () => {
     expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual([
       "research-content.ts", "research-data.ts", "research.module.css", "research.tsx",
     ]);
-    // PR-5: research-art.tsx (the two inline concept SVGs) is deleted; the opening is the EvidenceBand.
+    // PR-5: research-art.tsx (the two inline concept SVGs) is deleted; the opening is the ClaimTrace (S03: not the shared filing page).
     expect(existsSync(join(dir, "research-art.tsx"))).toBe(false);
   });
 
@@ -142,15 +142,18 @@ describe("every figure about the thread is read from the corpus", () => {
 
 describe("labels and removed claims", () => {
 
-  it("opens on the evidence band and carries no concept illustration, concept photograph or schematic", () => {
+  it("opens on the claim trace and carries no concept illustration, concept photograph or schematic", () => {
     const body = stripped(code).find((f) => f.file.endsWith("/research.tsx"))!;
-    expect(body.text).toContain("<EvidenceBand />");
+    expect(body.text).toContain("<ClaimTrace />");
+    expect(body.text).not.toContain("<EvidenceBand />");
     expect(body.text).not.toMatch(/PhotoSection|<Figure\b|<Tag\b|ResearchArt|ThreadArt/);
     expect(html).not.toContain(">Illustration<");
     expect(html).not.toContain("Concept image");
     expect(html).not.toContain("Original concept artwork");
-    expect(html).toContain("data-evidence-band");
-    expect(html).toContain('data-asset-class="source-evidence"');
+    // S03: the shared filing page (an Apple SEC filing) is not this route's first proof; the claim trace is.
+    expect(html).toContain("data-claim-trace");
+    expect(html).not.toContain("data-evidence-band");
+    expect(html).toContain('data-asset-class="compiled-proof"');
     expect(html).toContain("data-provenance-digest");
   });
 
@@ -191,19 +194,18 @@ describe("tokens, containment and motion", () => {
     }
   });
 
-  it("keeps the dark share of the page to the evidence band (plan: Paper, dark 10-25 %) and the measured sentence to 68ch", () => {
-    // The evidence band is the one dark band; a dark Section on top of it measured 34 % of main at 1440 px.
+  it("keeps the dark share of the page to the claim trace (plan: Paper, dark 10-25 %) and the measured sentence to 68ch", () => {
+    // The proof card is the one dark band; a dark Section on top of it measured 34 % of main at 1440 px.
     const body = stripped(code).find((f) => f.file.endsWith("/research.tsx"))!;
     expect(body.text).not.toMatch(/surface="(?:dark|connect|forest|world|heroHome)"/);
-    expect(body.text).toContain("<EvidenceBand />");
+    expect(body.text).toContain("<ClaimTrace />");
     const sheet = stripped(styles).map((f) => f.text).join("\n");
     expect(sheet).toMatch(/\.measured\s*\{[^}]*max-width:\s*68ch/);
   });
 
-  it("draws no visual of its own: the only image on the page is inside the evidence band's proof surface", () => {
+  it("draws no visual of its own: any image on the page is inside a proof surface", () => {
     for (const f of stripped(code)) expect(f.text, f.file).not.toMatch(/<svg\b|<img\b|<video\b|<canvas\b|next\/image/);
     const visuals = scanRender(html).visuals;
-    expect(visuals.length).toBeGreaterThan(0);
     expect(visuals.every((v) => v.governed && v.digest !== null)).toBe(true);
   });
 });

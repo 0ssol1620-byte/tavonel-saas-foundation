@@ -1,4 +1,4 @@
-import { EvidenceBand } from "@/components/v34/bands/evidence-band";
+import { ControlRevisionDiff } from "@/components/v34/bands/control-revision-diff";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { Bridge } from "@/components/v34/ui/bridge";
@@ -42,7 +42,7 @@ export function EngineeringBody() {
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </div>
         }
-        foot={<EvidenceBand />}
+        foot={<ControlRevisionDiff />}
       />
 
       <Section
