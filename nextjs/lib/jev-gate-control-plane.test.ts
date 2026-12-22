@@ -2,7 +2,8 @@ import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   completeGateDispatch, dailyWindowUtc, estimateJevDocumentReserveMicro,
-  estimateJevReserveMicro, evaluateAdmission, GATE_CONTEXT_HEADER,
+  estimateJevReserveMicro, estimatePostocrReserveMicro, evaluateAdmission, GATE_CONTEXT_HEADER,
+  maxPostocrCalls, POSTOCR_CONTEXT_ENV, postocrContextEnabled,
   GATE_CONTEXT_MODES, GATE_SIGNATURE_HEADER, gateReceiptRows, JEV_GATE_OFF,
   parseGateReceipts, prepareGateDispatch, settleAmountFromReceipts,
   settleAmountFromUsage, signGateContext, verifyGateContext,
@@ -742,5 +743,113 @@ describe("completeGateDispatch", () => {
       receiptsRecorded: 0, receiptsRefused: true,
     });
     expect(calls).toEqual(["settle:425"]);
+  });
+});
+
+describe("J03 post-OCR context keys (default off)", () => {
+  const BASE_KEYS = ["mode", "profile", "maxPages", "capReservationId", "expiresAt"];
+  const J03_KEYS = ["private", "sensitive", "postocrMaxCalls"];
+  const decode = (headers: Record<string, string>) =>
+    JSON.parse(Buffer.from(headers[GATE_CONTEXT_HEADER], "base64url").toString("utf8")) as Record<string, unknown>;
+
+  async function prepare(config: JevGateConfig, over: Record<string, unknown> = {}) {
+    const fake = fakeStore(config);
+    const plan = await prepareGateDispatch({ store: fake.store, ...PREPARE, ...over });
+    if (plan.kind !== "gate") throw new Error("expected a gate plan");
+    return { ...fake, plan };
+  }
+  const receipts = (n: number, over: Partial<WorkerGateReceipt> = {}) =>
+    Array.from({ length: n }, (_, i) => pageReceipt(i, { capReservationId: "res-1", ...over }));
+  async function complete(gateReceipts: unknown, enabled?: boolean) {
+    const { store, calls } = fakeStore(ON);
+    const result = await completeGateDispatch({
+      store, workspaceKey: WS, documentId: "doc-1", operationKey: "op-1", capReservationId: "res-1",
+      reservedMicro: 100_000, gateReceipts, responseSha256: null,
+      ...(enabled === undefined ? {} : { postocrContextEnabled: enabled }),
+    });
+    return { result, calls };
+  }
+
+  it("is enabled only by the exact string true", () => {
+    expect(postocrContextEnabled({})).toBe(false);
+    for (const value of ["", "1", "TRUE", "true ", "false"]) {
+      expect(postocrContextEnabled({ [POSTOCR_CONTEXT_ENV]: value })).toBe(false);
+    }
+    expect(postocrContextEnabled({ [POSTOCR_CONTEXT_ENV]: "true" })).toBe(true);
+  });
+
+  it("flag off: emits exactly the five keys an older worker accepts, and reserves as before", async () => {
+    for (const over of [{}, { postocrContextEnabled: false }]) {
+      const { plan, reserves } = await prepare(ON, over);
+      expect(Object.keys(decode(plan.headers))).toEqual(BASE_KEYS);
+      expect(reserves[0].amountMicro).toBe(estimateJevDocumentReserveMicro({
+        textBytesPerBatch: PREPARE.textBytesPerBatch, pageCount: PREPARE.pageCount,
+      }));
+      expect(reserves[0].metadata).not.toHaveProperty("postocr_max_calls");
+    }
+  });
+
+  it("flag on, shadow: signs the three keys and adds the J03 dollars to the reservation", async () => {
+    const off = await prepare(ON);
+    const { plan, reserves } = await prepare(ON, { postocrContextEnabled: true });
+    expect(Object.keys(decode(plan.headers))).toEqual([...BASE_KEYS, ...J03_KEYS]);
+    expect(decode(plan.headers)).toMatchObject({ private: false, sensitive: false, postocrMaxCalls: 4 });
+    expect(reserves[0].amountMicro - off.reserves[0].amountMicro).toBe(estimatePostocrReserveMicro(10));
+    expect(reserves[0].metadata.postocr_max_calls).toBe(4);
+    expect(verifyGateContext(SECRET, BINDING, plan.headers, NOW)).toEqual(plan.context);
+  });
+
+  it("flag on, canary: stays the five-key context and reservation", async () => {
+    const off = await prepare(CANARY_CONFIG);
+    const { plan, reserves } = await prepare(CANARY_CONFIG, { postocrContextEnabled: true });
+    expect(Object.keys(decode(plan.headers))).toEqual(BASE_KEYS);
+    expect(reserves[0].amountMicro).toBe(off.reserves[0].amountMicro);
+  });
+
+  it("flag on: a non-public source reserves nothing and gets no context", async () => {
+    for (const sensitivity of ["private", "sensitive", "unknown"] as const) {
+      const { store, reserves } = fakeStore(ON);
+      const plan = await prepareGateDispatch({
+        store, ...PREPARE, facts: { ...FACTS, sensitivity }, postocrContextEnabled: true,
+      });
+      expect(plan.kind).toBe("champion");
+      expect(reserves).toHaveLength(0);
+    }
+  });
+
+  it("sizes calls and dollars in batches of six with one re-ask pass", () => {
+    expect([1, 2, 6, 7, 200].map(maxPostocrCalls)).toEqual([1, 2, 2, 4, 68]);
+    expect(estimatePostocrReserveMicro(1)).toBe(2 * 417);
+    expect(estimatePostocrReserveMicro(6)).toBe(2 * 2433);
+    expect(estimatePostocrReserveMicro(7)).toBe(2 * (2433 + 417));
+    expect(estimatePostocrReserveMicro(200)).toBe(162_218);
+    expect(() => estimatePostocrReserveMicro(0)).toThrow(RangeError);
+  });
+
+  it("refuses mistyped J03 keys when signing", () => {
+    const context = {
+      mode: "shadow" as const, profile: "CORE-8" as const, maxPages: 1,
+      capReservationId: "res-1", expiresAt: Math.floor(NOW.getTime() / 1000) + 60,
+    };
+    for (const bad of [{ private: "false" }, { sensitive: 0 }, { postocrMaxCalls: -1 }, { postocrMaxCalls: 1.5 }]) {
+      expect(() => signGateContext(SECRET, BINDING, { ...context, ...bad } as typeof context)).toThrow(RangeError);
+    }
+  });
+
+  it("settles measured CORE-8 spend plus the J03 upper bound for scored pages", async () => {
+    const off = await complete(receipts(2));
+    const on = await complete(receipts(2), true);
+    expect(off.result).not.toHaveProperty("postocrBookedMicro");
+    expect(on.result.postocrBookedMicro).toBe(estimatePostocrReserveMicro(2));
+    expect(on.result.settledMicro).toBe(off.result.settledMicro + estimatePostocrReserveMicro(2));
+    expect(on.calls).toContain(`settle:${on.result.settledMicro}`);
+    expect(on.result.reserveUnderrun).toBe(false);
+  });
+
+  it("books no J03 amount for canary receipts, and never adds to a full-reserve settle", async () => {
+    const canary = await complete(receipts(2, { mode: "canary" }), true);
+    expect(canary.result.postocrBookedMicro).toBe(0);
+    const refused = await complete([{ junk: true }], true);
+    expect(refused.result).toMatchObject({ settledMicro: 100_000, postocrBookedMicro: 0, usageMissing: true });
   });
 });

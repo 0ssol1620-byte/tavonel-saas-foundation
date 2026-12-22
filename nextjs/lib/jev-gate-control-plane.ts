@@ -26,7 +26,9 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
   (workers/foundation-ocr-gpu/app.py parse_gate_context +
   gate_context_signature, jev_gate.py receipts; worker is canonical):
     x-tavonel-ocr-gate-context: base64url(JSON context), context keys
-      exactly {mode, profile, maxPages, capReservationId, expiresAt} --
+      {mode, profile, maxPages, capReservationId, expiresAt}, plus the
+      optional J03 keys {private, sensitive, postocrMaxCalls} only behind
+      POSTOCR_CONTEXT_ENV (see below) --
       mode "shadow" or "canary" (GATE_CONTEXT_MODES; the OCR worker as
       landed in JEVCANARY fd939872 still accepts "shadow" only and
       refuses "canary" with GATE_MODE_UNSUPPORTED),
@@ -178,6 +180,24 @@ export function estimateJevDocumentReserveMicro(input: { textBytesPerBatch: numb
   return total;
 }
 
+/*
+  J03 upper bound for a document of pageCount pages: every page sent once and
+  re-asked once, at the same per-image token cap as CORE-8. The J03 question
+  text is not counted; the image cap's headroom is what covers it.
+*/
+export function estimatePostocrReserveMicro(pageCount: number): number {
+  if (!Number.isSafeInteger(pageCount) || pageCount < 1) {
+    throw new RangeError("estimatePostocrReserveMicro: pageCount >= 1 required");
+  }
+  let onePass = 0;
+  for (let done = 0; done < pageCount; done += POSTOCR_PAGES_PER_CALL) {
+    onePass += estimateJevReserveMicro({
+      textBytes: 0, imageCount: Math.min(POSTOCR_PAGES_PER_CALL, pageCount - done),
+    });
+  }
+  return 2 * onePass;
+}
+
 export type SettleAmount = {
   settledMicro: number;
   usageMissing: boolean;
@@ -214,9 +234,36 @@ export const GATE_RECEIPT_SCHEMA = "tavonel.jev_gate_receipt.v1" as const;
 /* Worker limits (app.py GATE_CONTEXT_MAX_TTL_SECONDS / reservation regex). */
 const GATE_CONTEXT_MAX_TTL_SECONDS = 3600;
 const CAP_RESERVATION_ID = /^[A-Za-z0-9_-]{1,128}$/;
+/* The last three are optional J03 keys (see POSTOCR_CONTEXT_ENV): an older worker refuses a context that has them. */
 const GATE_CONTEXT_KEYS: ReadonlySet<string> = new Set([
   "mode", "profile", "maxPages", "capReservationId", "expiresAt",
+  "private", "sensitive", "postocrMaxCalls",
 ]);
+
+/*
+  J03 post-OCR triage keys (worker jev_postocr_shadow.py). Default OFF: only
+  TAVONEL_JEV_POSTOCR_CONTEXT_ENABLED === "true" emits them. The control plane
+  cannot detect a worker's version, and a worker without J03 support refuses
+  the whole context (GATE_CONTEXT_INVALID, CORE-8 included), so set it only
+  after every reader instance accepts these keys, and unset it before rolling
+  a worker back. Design: docs/JEV_J03_CONTROL_PLANE_KEYS.md.
+*/
+export const POSTOCR_CONTEXT_ENV = "TAVONEL_JEV_POSTOCR_CONTEXT_ENABLED";
+/** jev_postocr.py MAX_PAGES_PER_REQUEST. */
+export const POSTOCR_PAGES_PER_CALL = 6;
+
+export function postocrContextEnabled(env: Readonly<Record<string, string | undefined>>): boolean {
+  return env[POSTOCR_CONTEXT_ENV] === "true";
+}
+
+/*
+  One pass over every page plus one re-ask pass, in batches. Never above
+  pageCount: the worker refuses the whole context when postocrMaxCalls
+  exceeds its page limit (a one-page document therefore gets no re-ask).
+*/
+export function maxPostocrCalls(pageCount: number): number {
+  return Math.min(pageCount, 2 * Math.ceil(pageCount / POSTOCR_PAGES_PER_CALL));
+}
 
 /*
   The signed context exactly as the worker parses it. There is no
@@ -231,7 +278,26 @@ export type GateContext = {
   maxPages: number;
   capReservationId: string | null;
   expiresAt: number;
+  private?: boolean;
+  sensitive?: boolean;
+  postocrMaxCalls?: number;
 };
+
+function optionalContextKeysValid(c: { private?: unknown; sensitive?: unknown; postocrMaxCalls?: unknown }): boolean {
+  return (c.private === undefined || typeof c.private === "boolean")
+    && (c.sensitive === undefined || typeof c.sensitive === "boolean")
+    && (c.postocrMaxCalls === undefined
+      || (Number.isSafeInteger(c.postocrMaxCalls) && (c.postocrMaxCalls as number) >= 0));
+}
+
+/* Absent stays absent, so a context without J03 keys serializes byte-for-byte as before. */
+function optionalContextKeys(c: Pick<GateContext, "private" | "sensitive" | "postocrMaxCalls">) {
+  return {
+    ...(c.private === undefined ? {} : { private: c.private }),
+    ...(c.sensitive === undefined ? {} : { sensitive: c.sensitive }),
+    ...(c.postocrMaxCalls === undefined ? {} : { postocrMaxCalls: c.postocrMaxCalls }),
+  };
+}
 
 function base64url(bytes: Buffer): string {
   return bytes.toString("base64").replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
@@ -259,7 +325,8 @@ export function signGateContext(
   if (!isGateContextMode(context.mode) || context.profile !== GATE_PROFILE
       || !Number.isSafeInteger(context.maxPages) || context.maxPages < 0
       || (context.capReservationId !== null && !CAP_RESERVATION_ID.test(context.capReservationId))
-      || !Number.isSafeInteger(context.expiresAt) || context.expiresAt <= 0) {
+      || !Number.isSafeInteger(context.expiresAt) || context.expiresAt <= 0
+      || !optionalContextKeysValid(context)) {
     throw new RangeError("signGateContext: context is outside the gate contract");
   }
   const ordered: GateContext = {
@@ -268,6 +335,7 @@ export function signGateContext(
     maxPages: context.maxPages,
     capReservationId: context.capReservationId,
     expiresAt: context.expiresAt,
+    ...optionalContextKeys(context),
   };
   const contextB64 = base64url(Buffer.from(JSON.stringify(ordered), "utf8"));
   return {
@@ -314,7 +382,8 @@ export function verifyGateContext(
         && (typeof c.capReservationId !== "string" || !CAP_RESERVATION_ID.test(c.capReservationId)))
       || !Number.isSafeInteger(c.expiresAt)
       || (c.expiresAt as number) <= nowSeconds
-      || (c.expiresAt as number) > nowSeconds + GATE_CONTEXT_MAX_TTL_SECONDS) {
+      || (c.expiresAt as number) > nowSeconds + GATE_CONTEXT_MAX_TTL_SECONDS
+      || !optionalContextKeysValid(c)) {
     return null;
   }
   return {
@@ -323,6 +392,7 @@ export function verifyGateContext(
     maxPages: c.maxPages as number,
     capReservationId: (c.capReservationId as string | null | undefined) ?? null,
     expiresAt: c.expiresAt as number,
+    ...optionalContextKeys(c as Pick<GateContext, "private" | "sensitive" | "postocrMaxCalls">),
   };
 }
 
@@ -1289,6 +1359,8 @@ export async function prepareGateDispatch(input: {
   reservationTtlSeconds?: number;
   /** TAVONEL_JEV_GATEWAY_SUMMARY_ENABLED: also reserve the extra PAGEFLAGS calls (max_calls). */
   gatewaySummaryEnabled?: boolean;
+  /** TAVONEL_JEV_POSTOCR_CONTEXT_ENABLED: reserve the J03 calls and sign the three J03 keys (shadow only). */
+  postocrContextEnabled?: boolean;
 }): Promise<GateDispatchPlan> {
   const config = await input.store.readConfig(input.workspaceKey);
   const admission = evaluateAdmission(input.workspaceKey, config, input.facts);
@@ -1331,6 +1403,10 @@ export async function prepareGateDispatch(input: {
     }
     maxExtraCalls = maxGatewayCalls(input.pageCount);
   }
+  // J03 runs on shadow contexts only; canary keeps the 5-key context and reservation.
+  const postocr = input.postocrContextEnabled === true && admission.mode === "shadow";
+  const postocrMaxCalls = postocr ? maxPostocrCalls(input.pageCount) : 0;
+  if (postocr) amountMicro += estimatePostocrReserveMicro(input.pageCount);
   const { windowStart, windowEnd } = dailyWindowUtc(input.now);
   const expiresAt = new Date(
     input.now.getTime() + reservationTtlSeconds * 1000,
@@ -1350,6 +1426,7 @@ export async function prepareGateDispatch(input: {
     metadata: {
       page_count: input.pageCount, mode: admission.mode,
       ...(input.gatewaySummaryEnabled === true ? { gateway_max_calls: maxExtraCalls } : {}),
+      ...(postocr ? { postocr_max_calls: postocrMaxCalls } : {}),
     },
   });
   if (!reserved.ok || !reserved.reservationId) {
@@ -1380,6 +1457,8 @@ export async function prepareGateDispatch(input: {
     maxPages: input.pageCount,
     capReservationId: reserved.reservationId,
     expiresAt: contextExpiresAt,
+    // Admission has already required sensitivity "public", so both facts are false here.
+    ...(postocr ? { private: false, sensitive: false, postocrMaxCalls } : {}),
   };
   let headers: Record<string, string>;
   try {
@@ -1410,6 +1489,8 @@ export type GateDispatchCompletion = {
   /** Flag ON only. Null = summary accepted (or none sent); else the typed refusal. */
   gatewayCode?: string | null;
   gatewaySpendMicro?: number;
+  /** J03 flag ON only: the upper bound added to the settle (not measured spend). */
+  postocrBookedMicro?: number;
 };
 
 /*
@@ -1444,6 +1525,8 @@ export async function completeGateDispatch(input: {
   gatewaySummaryEnabled?: boolean;
   gatewaySummary?: unknown;
   gatewayMode?: unknown;
+  /** Flag ON only: book the J03 upper bound, because J03 spend never comes back from the worker. */
+  postocrContextEnabled?: boolean;
 }): Promise<GateDispatchCompletion> {
   const receipts = parseGateReceipts(input.gateReceipts);
   const foreignReservation = receipts !== null && receipts.some(
@@ -1506,6 +1589,20 @@ export async function completeGateDispatch(input: {
       amount.reserveUnderrun = amount.settledMicro > input.reservedMicro;
     }
   }
+  /*
+    J03 runs after the response and writes its spend to the worker ledger only, so it is booked at its upper
+    bound for the pages it may send: the shadow pages CORE-8 SCORED. Unknown spend already holds the full
+    reserve, which includes J03.
+  */
+  let postocrBookedMicro = 0;
+  if (input.postocrContextEnabled === true && receipts !== null && !amount.usageMissing) {
+    const scored = receipts.filter((r) => r.mode === "shadow" && r.state === "SCORED").length;
+    if (scored > 0) {
+      postocrBookedMicro = estimatePostocrReserveMicro(scored);
+      amount.settledMicro += postocrBookedMicro;
+      amount.reserveUnderrun = amount.settledMicro > input.reservedMicro;
+    }
+  }
   const servedModels = new Set(
     (receipts ?? []).map((receipt) => receipt.servedModelId)
       .filter((model): model is string => model !== null));
@@ -1521,6 +1618,7 @@ export async function completeGateDispatch(input: {
     receiptsRecorded, receiptsRefused,
     ...(input.chunk || input.chunkRefusal ? { chunkCode } : {}),
     ...(input.gatewaySummaryEnabled === true ? { gatewayCode, gatewaySpendMicro } : {}),
+    ...(input.postocrContextEnabled === true ? { postocrBookedMicro } : {}),
   };
 }
 
