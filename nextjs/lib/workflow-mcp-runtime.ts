@@ -7,6 +7,8 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
 import { authorizeFoundationSessionProduct } from "./self-service-trial";
 import { getWorkspaceMembership } from "./workspace-membership";
 import { createApprovalService, type ApprovalService } from "./workflow-mcp-approval";
+import { createDefaultPolicyEpochReader } from "./compile-job-ledger-production";
+import type { PolicyEpochReader } from "./workspace-policy-epoch";
 import { createSourceCatalog, type SourceCatalog } from "./workflow-mcp-sources";
 import { createSqlAuditSink, type AuditSink } from "./workflow-mcp-audit";
 import { createDurableCompile } from "./workflow-mcp-compile";
@@ -92,6 +94,11 @@ export type BuildRuntimeInput = {
   limiter?: RateLimiter | null;
   /** What the approval screen may say about each bound source. Absent or null: the screen is not shown (no blind approval). Production passes the real intake tables. */
   sources?: SourceCatalog | null;
+  /**
+   * The WORKSPACE policy epoch (W35-08d reader), the one source of truth for what an approval is bound to and what the worker compares it with.
+   * Required, no default: the approval screen (page, CSRF, bind) and the creation path both read it. Production: createDefaultPolicyEpochReader, no cache.
+   */
+  policyEpoch: PolicyEpochReader;
 };
 
 /** The whole graph over one database port. Used by production (PostgREST) and by the tests (PGlite), so both run the same code. */
@@ -100,8 +107,8 @@ export function buildWorkflowMcpRuntime(input: BuildRuntimeInput): Exclude<Workf
   const durable = createDurableState(rpc);
   const audit = input.audit === undefined ? createSqlAuditSink(rpc) : input.audit;
   const limiter = input.limiter === undefined ? createSqlRateLimiter(rpc) : input.limiter;
-  const compile = createDurableCompile({ ledger: durable.ledger, tombstones: durable.tombstones, store: input.store, jobs: input.jobs, now, connectorViewerEnabled: input.connectorViewerEnabled });
-  const approvals = createApprovalService({ key, now, ledger: durable.ledger, tombstones: durable.tombstones, audit, limiter, sources: input.sources ?? null, env: input.env });
+  const compile = createDurableCompile({ ledger: durable.ledger, tombstones: durable.tombstones, store: input.store, jobs: input.jobs, now, connectorViewerEnabled: input.connectorViewerEnabled, policyEpoch: input.policyEpoch });
+  const approvals = createApprovalService({ key, now, ledger: durable.ledger, tombstones: durable.tombstones, audit, limiter, sources: input.sources ?? null, env: input.env, policyEpoch: input.policyEpoch });
   const unreachable = async (): Promise<never> => { throw new Error("WORKFLOW_IN_MEMORY_APPROVALS_UNREACHABLE"); };
   return {
     key, approvals, audit, limiter,
@@ -133,6 +140,8 @@ export function getWorkflowMcpRuntime(): WorkflowMcpRuntime {
   const runtime = buildWorkflowMcpRuntime({
     key: workflowSealingKey(root), rpc, now: () => Date.now(), identity: liveIdentityDeps(), jobs: createCompileJobPort(), store: defaultJobStorePort,
     connectorViewerEnabled: googleDriveViewerLinkEnabled,
+    // No cache: the epoch is read live at every page, approval and creation (same as the worker). A missing Supabase configuration answers null.
+    policyEpoch: createDefaultPolicyEpochReader({ cacheMs: 0 }),
     sources: createSourceCatalog(async (path, init) => {
       try { return await supabaseAdminRequest(config, path, init); } catch { return null; }
     }),

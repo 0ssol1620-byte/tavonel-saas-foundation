@@ -7,6 +7,7 @@ import type { TombstoneKind } from "./compile-job-ledger-sql";
 import { envelope, type WorkflowEnvelope, type WorkflowPrincipal } from "./workflow-mcp";
 import type { WorkflowJobPort } from "./workflow-mcp-jobs";
 import { approvalRevocationRef } from "./workflow-mcp-durable";
+import type { PolicyEpochReader } from "./workspace-policy-epoch";
 
 /*
   W35-03b (R5/R8): request_compile, get_job_status and request_cancel over W35-08's job authority and W35-08b's SQL ledger.
@@ -37,14 +38,35 @@ export const tokenOfReceipt = (receipt: string) => `${TOKEN_PREFIX}${receipt.sli
 export const clientKeyOf = (principal: WorkflowPrincipal, key: string): string =>
   createHash("sha256").update(`workflow-compile\n${principal.workspaceKey}\n${principal.userId}\n${key}`).digest("hex");
 
-/** One principal's authority port: the epoch is the one just verified live, source access is the same preflight the compile route runs. */
-export function principalAuthority(principal: WorkflowPrincipal, jobs: Pick<WorkflowJobPort, "checkSources">): AuthorityPort {
+/**
+ * One principal's authority port for the CREATION of a job.
+ *
+ * - policyEpoch (W35-08e, R1): the WORKSPACE's epoch from the W35-08d reader, read live on every call, only for the principal's own
+ *   workspace (any other key: null). The same number space the compile worker compares an approval with. The principal's
+ *   authorizationRevision is the MEMBER's revision; it is NOT an epoch and is used here for nothing but the request's liveness field.
+ *   A reader that fails or throws answers null (the controller then answers AUTHORITY_UNAVAILABLE and creates nothing).
+ * - sourceAccess (W35-08e, R5): answers BEFORE a job exists (`jobId: null`), which the worker's database check
+ *   (`sourceAccessFromDatabase`, it judges a job that exists) deliberately cannot. It is the compile route's own preflight for this
+ *   person and these documents (intake set, customer-data gate, connector viewer access). FAIL CLOSED: anything but the one creation
+ *   question (a job id given, another phase, no documents, another workspace or actor) is not answered "allow"; an unknown answer
+ *   (store down, check threw) is "unavailable", never "allow". Once the job exists the worker asks its own database check at every unit.
+ */
+export function principalAuthority(principal: WorkflowPrincipal, jobs: Pick<WorkflowJobPort, "checkSources">, readPolicyEpoch: PolicyEpochReader): AuthorityPort {
   return {
-    policyEpoch: async (workspaceKey) => (workspaceKey === principal.workspaceKey ? principal.authorizationRevision : null),
+    policyEpoch: async (workspaceKey) => {
+      if (workspaceKey !== principal.workspaceKey) return null;
+      try { return await readPolicyEpoch(workspaceKey); } catch { return null; }
+    },
     sourceAccess: async (ctx) => {
       if (ctx.workspaceKey !== principal.workspaceKey || ctx.actor !== principal.userId) return "deny";
-      const checked = await jobs.checkSources(principal, ctx.documentIds);
-      return checked.ok ? "allow" : checked.retryable ? "unavailable" : "deny";
+      if (ctx.jobId !== null || ctx.phase !== "before_source_read") return "unavailable";
+      if (ctx.documentIds.length === 0) return "deny";
+      try {
+        const checked = await jobs.checkSources(principal, ctx.documentIds);
+        return checked.ok ? "allow" : checked.retryable ? "unavailable" : "deny";
+      } catch {
+        return "unavailable";
+      }
     },
   };
 }
@@ -56,6 +78,8 @@ export type DurableCompileDeps = {
   jobs: Pick<WorkflowJobPort, "checkSources">;
   now: () => number;
   connectorViewerEnabled: () => boolean;
+  /** The workspace policy epoch (W35-08d reader). The same reader the approval screen binds with and the worker compares with. No default. */
+  policyEpoch: PolicyEpochReader;
 };
 export type CompileRequest = { approvalReceiptId: string; planDigest: string; quoteId: string; idempotencyKey: string };
 export type DurableCompilePort = {
@@ -73,7 +97,7 @@ const REFUSAL_CODES: Record<string, string> = {
 
 export function createDurableCompile(deps: DurableCompileDeps): DurableCompilePort {
   const authorityFor = (principal: WorkflowPrincipal) =>
-    createJobAuthority({ ledger: deps.ledger, store: deps.store, authority: principalAuthority(principal, deps.jobs), now: deps.now });
+    createJobAuthority({ ledger: deps.ledger, store: deps.store, authority: principalAuthority(principal, deps.jobs, deps.policyEpoch), now: deps.now });
 
   /** The approval row the ledger holds for this receipt, or null (also null for another person's or another workspace's: no oracle). */
   async function approvalFor(principal: WorkflowPrincipal, tokenHash: string): Promise<ApprovedBinding | null> {

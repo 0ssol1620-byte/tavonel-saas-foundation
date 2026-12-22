@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- test code reads untyped JSON-RPC bodies */
 import { describe, expect, it } from "vitest";
 import { handleWorkflowRpc } from "./workflow-mcp-tools";
-import { DOC_A, DOC_B, JOB_ID, OTHER_USER, USER, WS, call, makeDeps, principal, structured } from "./workflow-mcp-testkit";
+import { DOC_A, DOC_B, JOB_ID, OTHER_USER, USER, WORKSPACE_EPOCH, WS, call, makeDeps, principal, structured } from "./workflow-mcp-testkit";
 
 const who = (over = {}) => principal(over);
 const planArgs = (over = {}) => ({ purpose: "Support wiki for the help desk", mode: "hosted", scope_handles: [DOC_A, DOC_B], ...over });
@@ -187,12 +187,29 @@ describe("request_compile: approved request -> job port (against the adapter con
     expect(body).toMatchObject({ state: "refused", code });
     expect(harness.fake.calls.enqueue).toHaveLength(0);
   });
-  it("refuses once the policy epoch moved (membership or role changed since approval)", async () => {
+  it("refuses once the WORKSPACE policy epoch moved (membership or role changed since approval)", async () => {
+    const harness = await planned();
+    const receipt = await approved(harness);
+    harness.epochs.bump(WS);
+    const body = structured(await handleWorkflowRpc(harness.deps, who(), call("request_compile", compileArgs(harness, receipt))));
+    expect(body).toMatchObject({ state: "refused", code: "POLICY_EPOCH_CHANGED", policy_epoch: 7 });
+    expect(harness.fake.calls.enqueue).toHaveLength(0);
+  });
+  it("W35-08e: the member's own revision is not an epoch: it moving alone refuses nothing, the workspace epoch is what is compared", async () => {
     const harness = await planned();
     const receipt = await approved(harness);
     const body = structured(await handleWorkflowRpc(harness.deps, who({ authorizationRevision: 8 }), call("request_compile", compileArgs(harness, receipt))));
-    expect(body).toMatchObject({ state: "refused", code: "POLICY_EPOCH_CHANGED", policy_epoch: 8 });
+    expect(body).toMatchObject({ state: "accepted", code: "COMPILE_ACCEPTED" });
+  });
+  it("W35-08e: an epoch that cannot be read refuses (unavailable, retryable) and spends nothing", async () => {
+    const harness = await planned();
+    const receipt = await approved(harness);
+    harness.epochs.outage();
+    const body = structured(await handleWorkflowRpc(harness.deps, who(), call("request_compile", compileArgs(harness, receipt))));
+    expect(body).toMatchObject({ state: "unavailable", code: "AUTHORITY_UNAVAILABLE", retryable: true });
     expect(harness.fake.calls.enqueue).toHaveLength(0);
+    harness.epochs.outage(false);
+    expect(structured(await handleWorkflowRpc(harness.deps, who(), call("request_compile", compileArgs(harness, receipt))))).toMatchObject({ state: "accepted" });
   });
   it("refuses an expired approval", async () => {
     const harness = await planned();
@@ -340,7 +357,7 @@ describe("request_compile: a failure after the job exists never creates a second
   });
   it("a crash between reserve and enqueue (the effect never ran) also never frees the approval by time", async () => {
     const h = await setup();
-    await h.deps.approvals.reserve(h.receipt, { workspaceKey: WS, userId: USER, planDigest: h.planDigest, quoteId: "quote-1", policyEpoch: 7, now: h.now() });
+    await h.deps.approvals.reserve(h.receipt, { workspaceKey: WS, userId: USER, planDigest: h.planDigest, quoteId: "quote-1", policyEpoch: WORKSPACE_EPOCH, now: h.now() });
     h.advance(10 * SECOND);
     const body = structured(await handleWorkflowRpc(h.deps, who(), call("request_compile", h.args)));
     expect(body).toMatchObject({ state: "refused", code: "APPROVAL_CONSUMED" });

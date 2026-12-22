@@ -1,4 +1,4 @@
--- Rollback for 20261201200000_v35_workspace_policy_epoch (W35-08d). The timestamp is provisional, like the migration's.
+-- Rollback for 20261221150200_v35_workspace_policy_epoch (W35-08d). The timestamp is provisional, like the migration's.
 --
 -- Not a migration: run by hand, as one transaction, after the site is on a build that no longer registers the epoch reader and with
 -- TAVONEL_COMPILE_LEDGER_MODE=off (W35-08c_ROLLBACK_AND_CANARY.md). Dropping the table loses the numbers, and re-applying the migration starts every

@@ -11,6 +11,7 @@ import type { RateLimiter } from "./workflow-mcp-ratelimit";
 import { WORKFLOW_RATE_CLASSES, bucketOf } from "./workflow-mcp-ratelimit";
 import type { TombstoneKind } from "./compile-job-ledger-sql";
 import type { SourceCatalog, SourceMeta } from "./workflow-mcp-sources";
+import type { PolicyEpochReader } from "./workspace-policy-epoch";
 
 /*
   W35-03b (R6): the TRUSTED approval of an effectful workflow step. It happens only here, on a first-party page the signed-in person
@@ -19,7 +20,8 @@ import type { SourceCatalog, SourceMeta } from "./workflow-mcp-sources";
 
   What the person sees and decides, all from the server's own records (the sealed plan the model received, never the model's words):
   the exact purpose, the mode, the number of sources and their ids, the quote (units, id, digest), the cost cap they choose (never
-  below the quote), how long the approval lasts, and the permissions epoch it is bound to. Approve spends nothing; it only writes one
+  below the quote), how long the approval lasts, and the WORKSPACE policy epoch it is bound to (W35-08e: the W35-08d reader's number, the same one
+  the compile worker compares at every unit; read once for the page and once for the approval, never the member's authorization_revision). Approve spends nothing; it only writes one
   approval row. The row is one use, bound to plan + quote + scope + cap + destination + epoch + person + expiry (W35-08 bindApproval /
   issueApproval / verifyApprovalUse), and the receipt id is shown once and stored only as a hash.
 
@@ -31,6 +33,8 @@ import type { SourceCatalog, SourceMeta } from "./workflow-mcp-sources";
 
 export type ApprovalSession = { userId: string; workspaceKey: string; role: string; authorizationRevision: number; accessSource?: string };
 export type ApprovalFailure = { ok: false; status: number; code: string; retryAfterSeconds?: number };
+/** How long a person is told to wait when the workspace epoch cannot be read (503 AUTHORITY_UNAVAILABLE is retryable). */
+export const AUTHORITY_RETRY_AFTER_SECONDS = 5;
 
 /** Units a source costs in a quote. A workflow-local quoting rule (estimate_compile is not_supported); the commerce mapping is W35-17's. */
 export const WORKFLOW_UNITS_PER_DOCUMENT = 10;
@@ -70,6 +74,12 @@ export type ApprovalDeps = {
   sources?: SourceCatalog | null;
   limiter?: RateLimiter | null;
   env?: Readonly<Record<string, string | undefined>>;
+  /**
+   * W35-08e (R1): the WORKSPACE policy epoch, the one number the compile worker compares an approval with at every unit (W35-08d reader).
+   * Read ONCE per page and ONCE per approval. null (any failure) refuses with AUTHORITY_UNAVAILABLE: no page, no CSRF token, no approval.
+   * The member's authorization_revision is never an epoch here; it only proves the member is still who the session says (CSRF `r`).
+   */
+  policyEpoch: PolicyEpochReader;
 };
 
 const fail = (status: number, code: string, extra: Partial<ApprovalFailure> = {}): ApprovalFailure => ({ ok: false, status, code, ...extra });
@@ -77,15 +87,23 @@ const fail = (status: number, code: string, extra: Partial<ApprovalFailure> = {}
 export function createApprovalService(deps: ApprovalDeps) {
   const { key, now, ledger } = deps;
 
-  const csrfToken = (session: ApprovalSession, subject: string): string => `${CSRF_PREFIX}${sealClaims(CSRF_PURPOSE, {
-    v: 1, u: session.userId, w: session.workspaceKey, a: session.authorizationRevision, s: subject, j: randomBytes(9).toString("base64url"),
+  /** `a` is the WORKSPACE epoch the page was rendered at (0 on the session token, which binds no approval); `r` is the member's revision (liveness only). */
+  const csrfToken = (session: ApprovalSession, subject: string, epoch: number): string => `${CSRF_PREFIX}${sealClaims(CSRF_PURPOSE, {
+    v: 2, u: session.userId, w: session.workspaceKey, r: session.authorizationRevision, a: epoch, s: subject, j: randomBytes(9).toString("base64url"),
     exp: Math.floor(now() / 1000) + CSRF_TTL_SECONDS,
   }, key)}`;
-  function csrfValid(session: ApprovalSession, subject: string, token: unknown): boolean {
-    if (typeof token !== "string" || !token.startsWith(CSRF_PREFIX)) return false;
+  /** Sealed by us, for this person, workspace, membership revision and subject, not expired. Returns its claims (the epoch is the caller's to compare). */
+  function csrfClaims(session: ApprovalSession, subject: string, token: unknown): Record<string, unknown> | null {
+    if (typeof token !== "string" || !token.startsWith(CSRF_PREFIX)) return null;
     const c = unsealClaims(CSRF_PURPOSE, token.slice(CSRF_PREFIX.length), key);
-    return !!c && c.v === 1 && c.u === session.userId && c.w === session.workspaceKey && c.a === session.authorizationRevision && c.s === subject
-      && typeof c.exp === "number" && c.exp * 1000 > now();
+    return c && c.v === 2 && c.u === session.userId && c.w === session.workspaceKey && c.r === session.authorizationRevision && c.s === subject
+      && typeof c.exp === "number" && c.exp * 1000 > now() ? c : null;
+  }
+  /** The workspace epoch, read ONCE by the caller. null (reader failed, no row, malformed) is a refusal the caller returns as is. */
+  async function readEpoch(session: ApprovalSession): Promise<number | ApprovalFailure> {
+    let epoch: number | null = null;
+    try { epoch = await deps.policyEpoch(session.workspaceKey); } catch { epoch = null; }
+    return typeof epoch === "number" && Number.isSafeInteger(epoch) && epoch >= 1 ? epoch : fail(503, "AUTHORITY_UNAVAILABLE", { retryAfterSeconds: AUTHORITY_RETRY_AFTER_SECONDS });
   }
 
   /** Who may approve: a signed-in owner or admin of a workspace in the cohort, on a paid plan. */
@@ -128,6 +146,9 @@ export function createApprovalService(deps: ApprovalDeps) {
       const plan = planFor(session, planId);
       if (!plan.ok) return plan;
       const { claims } = plan;
+      // ONE read: the number shown, the number the CSRF token carries and (in approve) the number bound are this value.
+      const epoch = await readEpoch(session);
+      if (typeof epoch !== "number") return epoch;
       const quote = quoteFor(claims.pd, claims.d.length);
       // The sources come from the sealed plan's own ids and the person's own workspace: nothing else in the request can name one.
       const described = deps.sources ? await deps.sources.describe(session.workspaceKey, claims.d) : null;
@@ -144,8 +165,8 @@ export function createApprovalService(deps: ApprovalDeps) {
           planDigest: claims.pd, mode: claims.m, purpose: plan.purpose, sourceCount: claims.d.length, documentIds: [...claims.d],
           planExpiresAt: new Date(claims.exp * 1000).toISOString(), quote,
           costCap: { min: quote.units, max: quote.units * COST_CAP_MAX_MULTIPLE, suggested: quote.units },
-          ttlSecondsOptions: APPROVAL_TTL_OPTIONS_SECONDS, policyEpoch: session.authorizationRevision, workspaceKey: session.workspaceKey,
-          csrf: csrfToken(session, claims.pd), scopes: ["compile:request"],
+          ttlSecondsOptions: APPROVAL_TTL_OPTIONS_SECONDS, policyEpoch: epoch, workspaceKey: session.workspaceKey,
+          csrf: csrfToken(session, claims.pd, epoch), scopes: ["compile:request"],
         },
       };
     },
@@ -153,7 +174,7 @@ export function createApprovalService(deps: ApprovalDeps) {
     /** A token for the actions that name no plan (revoke). */
     async session(session: ApprovalSession): Promise<{ ok: true; csrf: string } | ApprovalFailure> {
       const blocked = gate(session) ?? await limited(session);
-      return blocked ?? { ok: true, csrf: csrfToken(session, "session") };
+      return blocked ?? { ok: true, csrf: csrfToken(session, "session", 0) };
     },
 
     /**
@@ -167,7 +188,12 @@ export function createApprovalService(deps: ApprovalDeps) {
       const plan = planFor(session, input.planId);
       if (!plan.ok) return plan;
       const { claims } = plan;
-      if (!csrfValid(session, claims.pd, input.csrf)) return fail(403, "CSRF_INVALID");
+      // ONE read per approval. The token must have been issued at exactly this epoch (page = bind), and this same value is what gets bound.
+      const epoch = await readEpoch(session);
+      if (typeof epoch !== "number") return epoch;
+      const issued = csrfClaims(session, claims.pd, input.csrf);
+      if (!issued) return fail(403, "CSRF_INVALID");
+      if (issued.a !== epoch) return fail(409, "POLICY_EPOCH_CHANGED");
       const ttl = input.ttlSeconds;
       if (typeof ttl !== "number" || !APPROVAL_TTL_OPTIONS_SECONDS.includes(ttl as never)) return fail(400, "APPROVAL_TTL_INVALID");
       const quote = quoteFor(claims.pd, claims.d.length);
@@ -177,7 +203,7 @@ export function createApprovalService(deps: ApprovalDeps) {
       const nowMs = now();
       const bound = bindApproval({
         plan: { planDigest: claims.pd, quotedUnits: quote.units, destination: `workflow-compile:${claims.pd.slice(7, 23)}`, workspaceKey: session.workspaceKey, documentIds: claims.d, state: "AWAITING_APPROVAL" },
-        session: { actorUserId: session.userId, policyEpoch: session.authorizationRevision, nowMs },
+        session: { actorUserId: session.userId, policyEpoch: epoch, nowMs },
         decision: { granted: true, costCapUnits: cap, ttlMs: Math.min(ttl * 1000, APPROVAL_MAX_TTL_MS) },
         modelInput: input.modelInput,
       });
@@ -202,7 +228,8 @@ export function createApprovalService(deps: ApprovalDeps) {
       if (blocked) return blocked;
       const plan = planFor(session, input.planId);
       if (!plan.ok) return plan;
-      if (!csrfValid(session, plan.claims.pd, input.csrf)) return fail(403, "CSRF_INVALID");
+      // A denial binds nothing: it needs a token this person was given for this plan, not a current epoch (and it works while the reader is down).
+      if (!csrfClaims(session, plan.claims.pd, input.csrf)) return fail(403, "CSRF_INVALID");
       if (!await auditRequired(deps.audit, { event: "approval_denied", workspaceKey: session.workspaceKey, actor: session.userId, state: "refused", code: "APPROVAL_DENIED", ref: createHash("sha256").update(plan.claims.pd).digest("hex").slice(0, 32) })) {
         return fail(503, "WORKFLOW_AUDIT_UNAVAILABLE");
       }
@@ -213,7 +240,8 @@ export function createApprovalService(deps: ApprovalDeps) {
     async revoke(session: ApprovalSession, input: { receiptId: unknown; csrf: unknown }): Promise<{ ok: true; alreadyUsed: boolean } | ApprovalFailure> {
       const blocked = gate(session) ?? await limited(session);
       if (blocked) return blocked;
-      if (!csrfValid(session, "session", input.csrf)) return fail(403, "CSRF_INVALID");
+      // Taking an approval back must always work: it needs no epoch, so a reader that is down never traps a person's approval.
+      if (!csrfClaims(session, "session", input.csrf)) return fail(403, "CSRF_INVALID");
       const receipt = input.receiptId;
       if (typeof receipt !== "string" || !new RegExp(`^${RECEIPT_PREFIX}[A-Za-z0-9_-]{32,64}$`).test(receipt)) return fail(400, "APPROVAL_INVALID");
       const hash = approvalTokenHash(tokenOfReceipt(receipt));

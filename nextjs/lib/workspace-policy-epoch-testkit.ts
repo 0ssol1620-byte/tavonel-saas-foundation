@@ -10,8 +10,8 @@ import { type PolicyEpochReader, type PolicyEpochRpcClient, POLICY_EPOCH_RPC } f
   reader over any SQL connection (PGlite, or the psql session of the optional real-PostgreSQL suites).
 */
 
-export const EPOCH_UP = resolve(import.meta.dirname, "../../supabase/migrations/20261201200000_v35_workspace_policy_epoch.sql");
-export const EPOCH_DOWN = resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261201200000-v35-workspace-policy-epoch.sql");
+export const EPOCH_UP = resolve(import.meta.dirname, "../../supabase/migrations/20261221150200_v35_workspace_policy_epoch.sql");
+export const EPOCH_DOWN = resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261221150200-v35-workspace-policy-epoch.sql");
 export const MEMBERSHIP_UP = resolve(import.meta.dirname, "../../supabase/migrations/20260920110000_workspace_membership_control_plane.sql");
 
 /** Supabase's `auth.users` is not part of this repository's migrations; the membership migration reads id, email, created_at and raw_user_meta_data of it. */

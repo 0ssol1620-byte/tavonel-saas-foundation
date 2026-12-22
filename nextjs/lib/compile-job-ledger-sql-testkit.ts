@@ -26,10 +26,10 @@ import { checkLedgerInvariants } from "./compile-job-v35-invariants";
   ledger so one generator drives the in-memory port and the SQL port.
 */
 
-export const MIGRATION_UP = resolve(import.meta.dirname, "../../supabase/migrations/20261130100000_v35_job_ledger.sql");
-export const MIGRATION_DOWN = resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261130100000-v35-job-ledger.sql");
-export const MIGRATION_OPS_UP = resolve(import.meta.dirname, "../../supabase/migrations/20261201100000_v35_operation_approvals.sql");
-export const MIGRATION_OPS_DOWN = resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261201100000-v35-operation-approvals.sql");
+export const MIGRATION_UP = resolve(import.meta.dirname, "../../supabase/migrations/20261221150000_v35_job_ledger.sql");
+export const MIGRATION_DOWN = resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261221150000-v35-job-ledger.sql");
+export const MIGRATION_OPS_UP = resolve(import.meta.dirname, "../../supabase/migrations/20261221150100_v35_operation_approvals.sql");
+export const MIGRATION_OPS_DOWN = resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261221150100-v35-operation-approvals.sql");
 export const LEDGER_TABLES = ["foundation_job_approvals", "foundation_job_intents", "foundation_job_client_keys", "foundation_job_ledger_entries", "foundation_job_tombstones"] as const;
 
 /** What the SQL helpers need from a database: PGlite satisfies it; so does the psql session of the optional real-PostgreSQL suite. */

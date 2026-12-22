@@ -137,8 +137,9 @@ export function verifyApprovalUse<B extends OperationBinding = ApprovalBinding>(
   if (!record) return { ok: false, code: "APPROVAL_UNKNOWN" };
   if (record.binding.schema !== schema) return { ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: ["schema"] };
   const fields = new Set([...Object.keys(record.binding), ...Object.keys(presented)]);
-  // by VALUE, not by reference: a binding extended with a list (the workflow approval carries documentIds) is a different array instance after any store round trip
-  const same = (x: unknown, y: unknown) => x === y || (typeof x === "object" && typeof y === "object" && x !== null && y !== null && canonical(x) === canonical(y));
+  // By VALUE for an object or an array (W35-08e): a consumer's extra field may be a list (the Workflow MCP's documentIds) and each ledger transaction
+  // holds its own copy of the stored record, so `!==` never matched. A changed, added or removed element or field still differs, and the digest is checked below.
+  const same = (a: unknown, b: unknown) => a === b || (typeof a === "object" && a !== null && typeof b === "object" && b !== null && Array.isArray(a) === Array.isArray(b) && canonical(a) === canonical(b));
   const changed = [...fields].filter((field) => !same((presented as Record<string, unknown>)[field], (record.binding as Record<string, unknown>)[field]));
   if (changed.length > 0 || bindingDigest(presented) !== record.bindingDigest) {
     return { ok: false, code: "APPROVAL_BINDING_MISMATCH", changed };
