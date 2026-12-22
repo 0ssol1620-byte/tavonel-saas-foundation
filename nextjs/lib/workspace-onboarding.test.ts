@@ -7,6 +7,7 @@ import {
   deriveOnboardingSteps,
   deriveWorkspaceMode,
   deriveWorkspaceState,
+  isAiConnectionVerified,
   judgeTrialSelection,
   lastAiRequest,
   trialAllowanceLine,
@@ -245,6 +246,33 @@ describe("onboarding steps", () => {
     // An activated, answerable World is not a connection: nothing has read it yet.
     expect(connect({ hasGroundedAnswer: true })).toBe(false);
     expect(connect({ hasAiConnection: true })).toBe(true);
+  });
+
+  it("W02: completes Connect to AI only from a verified request receipt, so the checklist can reach 6/6", () => {
+    const receipt = lastAiRequest({ remoteMcpKeys: [{ lastUsedAt: "2026-12-20T10:00:00Z" }], truncated: { remoteMcpKeys: false } });
+    const keyOnly = lastAiRequest({ remoteMcpKeys: [{ lastUsedAt: null }], truncated: { remoteMcpKeys: false } });
+    expect(isAiConnectionVerified(receipt, 3)).toBe(true);
+    // A key that has never been used, a cut-short listing, a failed read and a read in flight are not a connection.
+    expect(isAiConnectionVerified(keyOnly, 3)).toBe(false);
+    expect(isAiConnectionVerified(lastAiRequest({ remoteMcpKeys: [{ lastUsedAt: "2026-12-20T10:00:00Z" }], truncated: { remoteMcpKeys: true } }), 3)).toBe(false);
+    expect(isAiConnectionVerified("unconfirmed", 3)).toBe(false);
+    expect(isAiConnectionVerified("checking", 3)).toBe(false);
+    expect(isAiConnectionVerified(null, 3)).toBe(false);
+    expect(isAiConnectionVerified({ lastUsedAt: "not-a-date" }, 3)).toBe(false);
+    // Nothing is active, so there is no knowledge for the request to have read.
+    expect(isAiConnectionVerified(receipt, null)).toBe(false);
+
+    const steps = deriveOnboardingSteps(input({
+      documentCount: 2, hasCandidate: true, activeRevision: 3, hasGroundedAnswer: true,
+      hasAiConnection: isAiConnectionVerified(receipt, 3),
+    }));
+    expect(steps.filter((step) => step.done)).toHaveLength(6);
+  });
+
+  it("W02: the page no longer hardcodes the connection to false", () => {
+    const page = readFileSync(new URL("../app/workspace/page.tsx", import.meta.url), "utf8");
+    expect(page).not.toMatch(/hasAiConnection:\s*(false|aiConnectionTaken)\b/);
+    expect(page).toMatch(/hasAiConnection:\s*isAiConnectionVerified\(/);
   });
 
   it("holds Review open while anything is still outstanding", () => {

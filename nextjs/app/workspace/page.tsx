@@ -90,6 +90,7 @@ import {
   deriveOnboardingSteps,
   deriveWorkspaceState,
   aiLastRequestSentence,
+  isAiConnectionVerified,
   judgeTrialSelection,
   lastAiRequest,
   trialAllowanceLine,
@@ -396,6 +397,13 @@ export default function WorkspacePage() {
   const aiRequestReadable = accessSource === "owner" || accessSource === "paid" || (accessSource === "trial" && trialAiAccess);
   const [aiLastRequest, setAiLastRequest] = useState<AiLastRequest | "unconfirmed" | "checking" | null>(null);
   useEffect(() => { setAiLastRequest(null); }, [surface, accessSource, trialAiAccess]);
+  /*
+    W02. The checklist's "Connect to AI" is a receipt, not a click: it completes only from a Developers
+    listing read that carries a `lastUsedAt`. It is kept apart from `aiLastRequest` so leaving the Connect
+    screen (which clears that read) does not un-complete a connection that was already confirmed.
+  */
+  const [aiReceipt, setAiReceipt] = useState<AiLastRequest | null>(null);
+  useEffect(() => { setAiReceipt(null); }, [accessSource, trialAiAccess]);
   const checkAiLastRequest = async () => {
     setAiLastRequest("checking");
     const read = await (async () => {
@@ -407,6 +415,7 @@ export default function WorkspacePage() {
       return response.ok ? lastAiRequest(await response.json().catch(() => null)) : null;
     })().catch(() => null);
     setAiLastRequest(read ?? "unconfirmed");
+    if (read?.lastUsedAt) setAiReceipt(read);
   };
   const [busy, setBusy] = useState(false);
   const corpusFollowRef = useRef<AbortController | null>(null);
@@ -713,9 +722,6 @@ export default function WorkspacePage() {
     return () => controller.abort();
   }, [collectionResult?.collectionId, collectionResult?.manifestDigest, reviewLedgerEpoch]);
   const [downloading, setDownloading] = useState(false);
-  // A setup guide or downloaded package is not proof of a working external AI connection.
-  // Keep the success state false until an authenticated consumer receipt can establish it.
-  const aiConnectionTaken = false;
   const [billingAccount, setBillingAccount] = useState<BillingAccount | null>(null);
   const [billingBusy, setBillingBusy] = useState(false);
   /** undefined until billing is read; null when the notice store was unavailable. */
@@ -3320,7 +3326,7 @@ export default function WorkspacePage() {
     compileJobState: compileJob?.state ?? null,
     blockedSourceCount: compileJob?.blocked.length ?? 0,
     hasGroundedAnswer: askResult?.status === "grounded",
-    hasAiConnection: aiConnectionTaken,
+    hasAiConnection: isAiConnectionVerified(aiReceipt, activeWorld?.revision ?? null),
     accessFailureSentence: accessFailure,
   };
   const workspaceState = deriveWorkspaceState(workspaceStateInput);

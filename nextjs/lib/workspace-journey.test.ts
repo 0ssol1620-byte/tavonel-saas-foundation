@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PURPOSES, deriveJourney, parsePurpose, type JourneyInput } from "./workspace-journey";
+import { PURPOSES, compileStopped, deriveJourney, parsePurpose, type JourneyInput } from "./workspace-journey";
 
 const base: JourneyInput = {
   customerDataAccess: "open", inventoryState: "ready", documentCount: 0, readyDocumentCount: 0,
@@ -50,5 +50,41 @@ describe("workspace journey", () => {
     expect(parsePurpose("retired-niche")).toBeNull();
     expect(parsePurpose(null)).toBeNull();
     expect(byId({ purpose: parsePurpose("retired-niche") }).intent).toBe("current");
+  });
+
+  describe("W03: a stopped compile is not Processing", () => {
+    const started = { purpose: "other" as const, documentCount: 2 };
+    it("shows a failed or cancelled run as failed, never as the current Processing step", () => {
+      for (const compileJobState of ["failed", "cancelled"] as const) {
+        const s = byId({ ...started, compileJobState });
+        expect(s.preflight).toBe("done");
+        expect(s.processing).toBe("failed");
+        expect(Object.values(s)).not.toContain("current");
+        expect(s["first-world"]).toBe("todo");
+      }
+    });
+    it("treats a terminal error code as stopped even when the job state is not loaded", () => {
+      expect(byId({ ...started, compileErrorCode: "COMPILE_TIMEOUT" }).processing).toBe("failed");
+    });
+    it("surfaces the failure even before a purpose is chosen, leaving Choose a purpose as the one current step", () => {
+      const s = byId({ documentCount: 2, compileJobState: "failed" });
+      expect(s.processing).toBe("failed");
+      expect(s.intent).toBe("current");
+    });
+    it("keeps a live run Now and a finished one Done", () => {
+      expect(byId({ ...started, compileJobState: "structuring" }).processing).toBe("current");
+      expect(byId({ ...started, hasCandidate: true, compileJobState: "ready" }).processing).toBe("done");
+    });
+    it("lets a standing candidate win over an older stopped run", () => {
+      expect(compileStopped({ hasCandidate: true, compileJobState: "failed", compileErrorCode: "X" })).toBe(false);
+      expect(byId({ ...started, hasCandidate: true, compileJobState: "failed" }).processing).toBe("done");
+    });
+    it("says Stopped in words in the guide, and the guide offers the retry first", async () => {
+      const { readFileSync } = await import("node:fs");
+      const src = readFileSync(new URL("../components/workspace-getting-started.tsx", import.meta.url), "utf8");
+      expect(src).toContain('failed: "Stopped');
+      expect(src).toContain('role="alert"');
+      expect(src).toContain('stop.state === "failed"');
+    });
   });
 });
