@@ -895,7 +895,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
           onFocusCapture={holdClaimCycle}
           onBlurCapture={releaseClaimCycleOnBlur}
         >
-          {claim ? claim.panel : <p className={styles.claimIdle} aria-hidden="true">A Claim opens the page it was read from, here.</p>}
+          {claim ? claim.panel : <p className={styles.claimIdle} aria-hidden="true">Select a Claim to see the page it was read from.</p>}
           <div className={styles.claimText} aria-live="polite" aria-atomic="true">
             {claim ? (
               <>

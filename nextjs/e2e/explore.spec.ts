@@ -421,8 +421,12 @@ test("an object with many regions is walked with previous and next", async ({ pa
     The counter says how many regions this browser was sent and, when the compiler bound more
     than that, how many it bound. §24 bounds the payload; it does not get to shrink the number.
   */
+  // The act opens on the previewed region, not necessarily the first: walk back to the start.
+  await expect(group.getByText(/^Region \d+ of \d+( shown · \d+ compiled)?$/)).toBeVisible();
+  const previous = group.getByRole("button", { name: "← Previous" });
+  for (let step = 0; step < 100 && await previous.isEnabled(); step += 1) await previous.click();
   await expect(group.getByText(/^Region 1 of \d+( shown · \d+ compiled)?$/)).toBeVisible();
-  await expect(group.getByRole("button", { name: "← Previous" })).toBeDisabled();
+  await expect(previous).toBeDisabled();
   await group.getByRole("button", { name: "Next →" }).click();
   await expect(group.getByText(/^Region 2 of \d+( shown · \d+ compiled)?$/)).toBeVisible();
   await expect(group.getByRole("button", { name: "← Previous" })).toBeEnabled();

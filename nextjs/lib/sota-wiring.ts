@@ -1,6 +1,8 @@
 import { normalizeBm25Tokens, tokens } from "./lexical-tokens";
+import { FIGURE_SHEET_BONUS_FRACTION, figureReferenceTokens, isNumeralDense } from "./figure-reference";
 import type { ResolvedSourceOneConfig, SourceOneConfig } from "./lexical-source-one";
 import { QUERY_HYGIENE_DEFAULT, type QueryHygieneTiers } from "./query-hygiene";
+import { SESSION_CHANNELS_DEFAULT, SESSION_CHANNEL_WEIGHTS, type SessionChannelsTiers } from "./session-channels";
 import { extractExactTerms, type ExactTermsPlan } from "./exact-terms";
 import {
   dateRangesOverlap,
@@ -12,6 +14,7 @@ import {
   type DateRange,
 } from "./relative-date";
 import { expandTemporalWindows } from "./temporal-anchor";
+import { RERANKER_FUSION_DEFAULT_DEPTH } from "./reranker-fusion";
 import type { RankedList } from "./rank-fusion";
 import {
   ANCHOR_PACKING_ANCHOR_K,
@@ -104,6 +107,12 @@ import {
                 BEFORE synonym expansion and gain morphology variants (the index is unstemmed). Query-side only, no
                 recompile; `true` = QUERY_HYGIENE_DEFAULT, an object overrides single tiers. No env variable.
 
+    sessionChannels Session-level channels (session-channels.ts), pool-local: aggregate = session aggregation RRF channel
+                (R2), hop = session-graph hop, an additive score boost on the fused ranking that never demotes a seed
+                session (R3), evidence = per-session evidence unit by user-turn idf coverage (R4), depth = session-first
+                reader window (R5). `true` = R2 + R3 + R4; an object overrides single tiers and limits (hopBoost 0..1).
+                No env variable. Offline replay numbers of the LSA/dense replay do NOT carry over.
+
   Not here: valid_from / valid_to (design C3/C4). There is no stored validity data, the knowledge-update
   policy is an OPEN decision (design section 7, item 4), and `valid_at` still answers 422.
 */
@@ -167,6 +176,14 @@ export type SotaPackingConfig = {
   windowToBudget?: boolean;
 };
 
+/** Opt-in: fuse the first-pass order with the reranker order (policy `rrf1`) ahead of the one-unit-per-session cut. */
+export type SotaRerankerFusionConfig = {
+  /** First-pass candidates that are reranked and fused (integer 2..200). Default: 30 (the offline study's K). */
+  depth?: number;
+};
+
+export type ResolvedSotaRerankerFusionConfig = Required<SotaRerankerFusionConfig>;
+
 /** windowToBudget stays absent from the resolved config unless it was set, so resolved configs of existing callers are unchanged. */
 export type ResolvedSotaPackingConfig = Required<Omit<SotaPackingConfig, "windowToBudget">> & { windowToBudget?: boolean };
 
@@ -196,6 +213,9 @@ export type SotaSourceOneConfig = SourceOneConfig;
 
 /** Per-tier overrides on top of QUERY_HYGIENE_DEFAULT (stop + frame + variants). */
 export type SotaQueryHygieneConfig = Partial<QueryHygieneTiers>;
+
+/** Per-tier overrides on top of SESSION_CHANNELS_DEFAULT (aggregate + hop + evidence; depth off). */
+export type SotaSessionChannelsConfig = Partial<SessionChannelsTiers>;
 
 export type SotaWiringConfig = {
   bm25?: boolean;
@@ -264,6 +284,11 @@ export type SotaWiringConfig = {
    */
   queryHygiene?: boolean | SotaQueryHygieneConfig;
   /**
+   * Opt-in session-level channels (R2 aggregation, R3 hop, R4 evidence unit, R5 session-first window), pool-local.
+   * `true` = SESSION_CHANNELS_DEFAULT (R2 + R3 + R4); an object overrides single tiers and limits.
+   */
+  sessionChannels?: boolean | SotaSessionChannelsConfig;
+  /**
    * Opt-in (default OFF) final-selection rule: keep only the best-ranked unit of each session (document) in
    * the top-K and fill the remaining slots with skipped same-session units only when fewer distinct sessions
    * exist than slots. It replaces the MMR / plain top-K tail (MMR is not run, as in the measured control); the
@@ -273,6 +298,17 @@ export type SotaWiringConfig = {
    * real BGE-M3): All@5 33 -> 37 of 50 (projection 88.5% -> 89.9%, see session-unit-selection.ts); small sample.
    */
   oneUnitPerSession?: boolean;
+  /**
+   * Opt-in (default OFF), conversational/memory retrieval only; REQUIRES `oneUnitPerSession: true` (the measured
+   * policy ends in that cut, and the reranker alone as the final order was worse than none). Policy `rrf1`: only
+   * the first `depth` first-pass candidates are sent to the reranker, then the first-pass rank and the reranker
+   * rank are reciprocal-rank-fused with equal weight (k = 60); candidates past `depth` follow in first-pass order.
+   * It replaces the post-rerank multi-channel RRF (reranker weight 1.5), which is a different, unmeasured policy.
+   * Without a working reranker nothing is reordered and a degradation is recorded. Offline LME-S 500 projection
+   * (K = 30, all 84 base misses + 100 seeded passes, no paid calls): 446 -> 462 (bge-reranker-base) / 467
+   * (MiniLM-L-12, English only) of 500, 453 for the session rule alone; see reranker-fusion.ts. `true` = defaults.
+   */
+  rerankerFusion?: boolean | SotaRerankerFusionConfig;
 };
 
 /** Resolve boolean shorthand or object sourceOne config into explicit switches (null when absent, false, or all switches off). */
@@ -282,6 +318,16 @@ export function resolveSourceOneConfig(raw: SotaWiringConfig["sourceOne"]): Reso
     ? { roleAware: true, frameStrip: true }
     : { roleAware: raw.roleAware === true, frameStrip: raw.frameStrip === true };
   return resolved.roleAware || resolved.frameStrip ? resolved : null;
+}
+
+/**
+ * Resolve boolean shorthand or tier overrides into concrete session-channel tiers. Null when absent, false, or when
+ * every tier ends up off (an object that only switches tiers off is the base pipeline).
+ */
+export function resolveSessionChannelsConfig(raw: SotaWiringConfig["sessionChannels"]): SessionChannelsTiers | null {
+  if (raw === undefined || raw === false) return null;
+  const tiers: SessionChannelsTiers = raw === true ? { ...SESSION_CHANNELS_DEFAULT } : { ...SESSION_CHANNELS_DEFAULT, ...raw };
+  return tiers.aggregate || tiers.hop || tiers.evidence || tiers.depth ? tiers : null;
 }
 
 /** Resolve boolean shorthand or tier overrides into concrete query-hygiene tiers (null when absent or false). */
@@ -316,6 +362,13 @@ export function resolvePackingConfig(raw: SotaWiringConfig["packing"]): Resolved
     anchorCount: raw.anchorCount ?? ANCHOR_PACKING_ANCHOR_K,
     ...(raw.windowToBudget !== undefined ? { windowToBudget: raw.windowToBudget } : {}),
   };
+}
+
+/** Resolve boolean shorthand or object reranker-fusion config with defaults applied (null when absent or false). */
+export function resolveRerankerFusionConfig(raw: SotaWiringConfig["rerankerFusion"]): ResolvedSotaRerankerFusionConfig | null {
+  if (raw === undefined || raw === false) return null;
+  const config: SotaRerankerFusionConfig = raw === true ? {} : raw;
+  return { depth: config.depth ?? RERANKER_FUSION_DEFAULT_DEPTH };
 }
 
 /** Resolve boolean shorthand or object distinct-source-anchor config (null when absent or false). */
@@ -391,16 +444,21 @@ export const SOTA_FUSION_WEIGHTS = Object.freeze({
   bridgeHop: 0.5, // a hop is a partial restatement, not an independent source (mirrors FACET_FUSION_WEIGHT)
   ppr: 0.5,
   linkExpansion: 0.5,
+  session: SESSION_CHANNEL_WEIGHTS.session,
   reranker: 1.5,
 });
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-const KNOWN_KEYS = new Set(["bm25", "titleMention", "titleLink", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "distinctSourceAnchors", "channelLimit", "multihop", "ppr", "linkExpansion", "sourceOne", "queryHygiene", "oneUnitPerSession"]);
+const KNOWN_KEYS = new Set(["bm25", "titleMention", "titleLink", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "distinctSourceAnchors", "channelLimit", "multihop", "ppr", "linkExpansion", "sourceOne", "queryHygiene", "sessionChannels", "oneUnitPerSession", "rerankerFusion"]);
 const KNOWN_SOURCE_ONE_KEYS = new Set(["roleAware", "frameStrip"]);
 const KNOWN_QUERY_HYGIENE_KEYS = new Set(["stop", "frame", "temporal", "numbers", "risky", "variants"]);
+const SESSION_CHANNEL_BOOLEAN_KEYS: readonly string[] = ["aggregate", "hop", "evidence", "depth"];
+const SESSION_CHANNEL_INTEGER_BOUNDS: Readonly<Record<string, readonly [number, number]>> = { sessionLimit: [1, 100], hopSeeds: [1, 10], windowSessions: [1, 20] };
+const SESSION_CHANNEL_HOP_BOOST_MAX = 1;
 const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
 const KNOWN_PACKING_KEYS = new Set(["tokenBudget", "tauMin", "duplicateCosineThreshold", "anchorCount", "windowToBudget"]);
 const KNOWN_DISTINCT_SOURCE_ANCHOR_KEYS = new Set(["scanDepth"]);
+const KNOWN_RERANKER_FUSION_KEYS = new Set(["depth"]);
 const KNOWN_MULTIHOP_KEYS = new Set(["decompose", "bridgeHop", "graphDepth2", "maxExtraRounds", "perRoundUnitBudget"]);
 const KNOWN_PPR_KEYS = new Set(["damping", "passageWeight", "topK", "maxEntitySeeds", "synonymyThreshold", "cooccurrenceCap"]);
 const KNOWN_LINK_EXPANSION_KEYS = new Set(["maxHops", "hopDecay", "semanticThreshold", "semanticTopK", "temporalSigmaHours", "cooccurrenceCap", "maxLinksPerNode"]);
@@ -462,6 +520,20 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
     if (distinct.scanDepth !== undefined && (typeof distinct.scanDepth !== "number" || !Number.isInteger(distinct.scanDepth) || distinct.scanDepth < 1 || distinct.scanDepth > 200)) {
       throw new Error("SotaWiringConfig.distinctSourceAnchors.scanDepth must be an integer between 1 and 200");
     }
+  }
+  if (config.rerankerFusion !== undefined && typeof config.rerankerFusion !== "boolean") {
+    const fusion = config.rerankerFusion as Record<string, unknown> | null;
+    if (typeof fusion !== "object" || fusion === null || Array.isArray(fusion)) {
+      throw new Error("SotaWiringConfig.rerankerFusion must be a boolean or an object");
+    }
+    for (const key of Object.keys(fusion)) if (!KNOWN_RERANKER_FUSION_KEYS.has(key)) throw new Error(`SotaWiringConfig.rerankerFusion: unknown key ${key}`);
+    if (fusion.depth !== undefined && (typeof fusion.depth !== "number" || !Number.isInteger(fusion.depth) || fusion.depth < 2 || fusion.depth > 200)) {
+      throw new Error("SotaWiringConfig.rerankerFusion.depth must be an integer between 2 and 200");
+    }
+  }
+  // Fail closed: `rrf1` was only ever measured as "fuse, then one unit per session". Fusion without the cut is a different, unmeasured arm.
+  if (config.rerankerFusion !== undefined && config.rerankerFusion !== false && config.oneUnitPerSession !== true) {
+    throw new Error("SotaWiringConfig.rerankerFusion requires oneUnitPerSession: true");
   }
   if (config.dates !== undefined) {
     const anchor = (config.dates as { anchorDate?: unknown } | null)?.anchorDate;
@@ -548,18 +620,38 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
       if (hygiene[key] !== undefined && typeof hygiene[key] !== "boolean") throw new Error(`SotaWiringConfig.queryHygiene.${key} must be a boolean`);
     }
   }
+  if (config.sessionChannels !== undefined && typeof config.sessionChannels !== "boolean") {
+    const session = config.sessionChannels as Record<string, unknown> | null;
+    if (typeof session !== "object" || session === null || Array.isArray(session)) throw new Error("SotaWiringConfig.sessionChannels must be a boolean or an object");
+    for (const key of Object.keys(session)) {
+      const bounds = SESSION_CHANNEL_INTEGER_BOUNDS[key];
+      const isBooleanKey = SESSION_CHANNEL_BOOLEAN_KEYS.includes(key);
+      if (!isBooleanKey && bounds === undefined && key !== "hopBoost") throw new Error(`SotaWiringConfig.sessionChannels: unknown key ${key}`);
+      const value = session[key];
+      if (value === undefined) continue;
+      if (isBooleanKey && typeof value !== "boolean") throw new Error(`SotaWiringConfig.sessionChannels.${key} must be a boolean`);
+      if (key === "hopBoost" && !(typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= SESSION_CHANNEL_HOP_BOOST_MAX)) {
+        throw new Error(`SotaWiringConfig.sessionChannels.hopBoost must be a number between 0 and ${SESSION_CHANNEL_HOP_BOOST_MAX}`);
+      }
+      if (bounds && !(typeof value === "number" && Number.isInteger(value) && value >= bounds[0] && value <= bounds[1])) {
+        throw new Error(`SotaWiringConfig.sessionChannels.${key} must be an integer between ${bounds[0]} and ${bounds[1]}`);
+      }
+    }
+  }
   return config as SotaWiringConfig;
 }
 
 /** True when any switch asks for a list that needs the hydrated pool text. */
 export function sotaNeedsPool(config: SotaWiringConfig): boolean {
   const m = resolveMultihopConfig(config.multihop);
+  const session = resolveSessionChannelsConfig(config.sessionChannels);
   return config.bm25 === true || config.exact === true || config.dates !== undefined
     || config.chunk === true || config.claim === true || config.entity === true
     || m?.bridgeHop === true
     || config.ppr === true || (typeof config.ppr === "object" && config.ppr !== null)
     || config.linkExpansion === true || (typeof config.linkExpansion === "object" && config.linkExpansion !== null)
-    || resolveSourceOneConfig(config.sourceOne)?.roleAware === true;
+    || resolveSourceOneConfig(config.sourceOne)?.roleAware === true
+    || session?.aggregate === true || session?.hop === true;
 }
 
 export type PoolUnit = { id: string; text: string; referenceDate?: string };
@@ -578,11 +670,18 @@ export function bm25List(
   units: readonly PoolUnit[],
   titleMention = false,
   titleLink?: { question: string },
+  /**
+   * When set, figure labels in this question ("FIG. 1") become matchable `fig<id>` terms and numeral-dense drawing
+   * sheets that carry the label tie the best match (figure-reference.ts). Omitted: scoring is unchanged.
+   */
+  figureQuestion?: string,
 ): RankedList {
   const normalizedQuery = normalizeBm25Tokens(queryTokens);
   const fallbackMode = normalizedQuery.length === 0;
-  const terms = [...new Set(fallbackMode ? queryTokens : normalizedQuery)];
+  const figureTerms = figureQuestion ? figureReferenceTokens(figureQuestion) : [];
+  const terms = [...new Set([...(fallbackMode ? queryTokens : normalizedQuery), ...figureTerms])];
   if (terms.length === 0 || units.length === 0) return [];
+  const figureTermSet = new Set(figureTerms);
   const docs = units.map((unit) => {
     const counts = new Map<string, number>();
     let length = 0;
@@ -591,7 +690,16 @@ export function bm25List(
       counts.set(token, (counts.get(token) ?? 0) + 1);
       length += 1;
     }
-    return { id: unit.id, counts, length };
+    let carriesFigure = false;
+    if (figureTerms.length > 0) {
+      const dense = isNumeralDense(unitTokens);
+      for (const token of figureReferenceTokens(unit.text)) {
+        counts.set(token, (counts.get(token) ?? 0) + 1);
+        length += 1;
+        if (dense && figureTermSet.has(token)) carriesFigure = true;
+      }
+    }
+    return { id: unit.id, counts, length, carriesFigure };
   });
   const averageLength = docs.reduce((sum, doc) => sum + doc.length, 0) / docs.length || 1;
   const documentFrequency = new Map(terms.map((term) => [term, docs.filter((doc) => doc.counts.has(term)).length]));
@@ -604,8 +712,12 @@ export function bm25List(
       const idf = Math.log(1 + (docs.length - n + 0.5) / (n + 0.5));
       score += idf * ((frequency * (BM25_K1 + 1)) / (frequency + BM25_K1 * (1 - BM25_B + BM25_B * (doc.length / averageLength))));
     }
-    return { id: doc.id, score };
+    return { id: doc.id, score, carriesFigure: doc.carriesFigure };
   }).filter((entry) => entry.score > 0);
+  if (figureTerms.length > 0) {
+    const best = scored.reduce((max, entry) => Math.max(max, entry.score), 0);
+    for (const entry of scored) if (entry.carriesFigure) entry.score += FIGURE_SHEET_BONUS_FRACTION * best;
+  }
   scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   // titleLink supersedes titleMention: it is the same idea with additive promotion, so the two never stack.
   const ordered = titleLink ? linkTitleMentions(scored, units, titleLink.question)
@@ -798,6 +910,10 @@ export type SotaDiagnostics = {
   mmrDeferredCount: number;
   /* Present only when `oneUnitPerSession` was requested: same-session duplicates used only to fill slots (0 = pure one-per-session). */
   oneUnitPerSessionBackfilled?: number;
+  /* Present only when `rerankerFusion` was requested: true when the reranker ran and `rrf1` reordered the first-pass head, false when it was skipped (no or failed reranker). */
+  rerankerFusionApplied?: boolean;
+  /* Present only when `rerankerFusion` was requested: how many first-pass candidates were sent to the reranker and fused. */
+  rerankerFusionDepth?: number;
   expandedPoolCount: number;
   /* Source 1 shaping diagnostics; present only when `sourceOne` was requested (integers/booleans, never text). */
   sourceOneFrameStripped?: boolean;
@@ -810,6 +926,13 @@ export type SotaDiagnostics = {
   packingDroppedByTauMin?: number;
   packingDroppedByDuplicate?: number;
   packingDroppedByBudget?: number;
+  /* Session-channel diagnostics (integers only); present only when `sessionChannels` was requested. */
+  sessionAggregateCount?: number;
+  sessionMatchedCount?: number;
+  sessionHopCount?: number;
+  sessionHopSeedCount?: number;
+  sessionEvidenceSwaps?: number;
+  sessionWindowSessions?: number;
   /** Units cut to a budget window (packing.windowToBudget); present only when that rule is on. */
   packingWindowedCount?: number;
 };
@@ -826,6 +949,7 @@ export function sotaActive(config: SotaWiringConfig): boolean {
     || config.oneUnitPerSession === true
     || resolveSourceOneConfig(config.sourceOne) !== null
     || resolveQueryHygieneConfig(config.queryHygiene) !== null
+    || resolveSessionChannelsConfig(config.sessionChannels) !== null
     || m?.decompose === true || m?.bridgeHop === true || m?.graphDepth2 === true;
 }
 

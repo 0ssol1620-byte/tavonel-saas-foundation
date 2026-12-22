@@ -1,5 +1,5 @@
 import type { Route } from "next";
-import { COMPILE_MAX_DOCUMENTS, CORPUS_MAX_DOCUMENTS, PER_FILE_LIMIT_SENTENCE } from "@/lib/compile-limits";
+import { CORPUS_RUN_SENTENCE, PER_FILE_LIMIT_SENTENCE } from "@/lib/compile-limits";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
 import { sharedAcceptedLimitationLabels } from "../../../../../shared/capabilityManifest";
@@ -105,11 +105,53 @@ export const TABLE = {
   ] satisfies readonly CompareRow[],
 } as const;
 
+export interface CompareStep {
+  readonly label: string;
+  /** `candidate` is not active yet, `gate` is a person's approval, `active` is what follows it. */
+  readonly kind?: "candidate" | "gate" | "active";
+}
+
+export interface CompareLane {
+  readonly column: CompareColumn;
+  /** Set on the two category lanes, so a path that varies by product never reads as a fact about one. */
+  readonly hedge?: string;
+  readonly steps: readonly CompareStep[];
+}
+
+/** The same three paths as the table's first two rows and approval row, drawn as steps. */
+export const LANES: { readonly label: string; readonly paths: readonly CompareLane[] } = {
+  label: "The three paths, step by step",
+  paths: [
+    {
+      column: "upload",
+      hedge: "typically",
+      steps: [{ label: "A file or a few" }, { label: "Prompt context" }, { label: "Written answer" }],
+    },
+    {
+      column: "rag",
+      hedge: "typically",
+      steps: [{ label: "Documents" }, { label: "Chunks or triples, indexed" }, { label: "Closest passages" }, { label: "Answer" }],
+    },
+    {
+      column: "tavonel",
+      steps: [
+        { label: "Sources" },
+        { label: "Compile" },
+        { label: "Candidate, inactive", kind: "candidate" },
+        { label: "A person approves", kind: "gate" },
+        { label: "Active World", kind: "active" },
+        { label: "Read-only MCP / HTTP API", kind: "active" },
+        { label: "Snippet · page · bbox", kind: "active" },
+      ],
+    },
+  ],
+};
+
 /** What the reader should not assume, from the limits the product already states elsewhere. */
 export const LIMITS = {
   eyebrow: "What we do not claim",
   title: "The limits, said plainly.",
-  lead: `These are the limits the product already documents. Up to ${CORPUS_MAX_DOCUMENTS} sources per run, compiled in parts of ${COMPILE_MAX_DOCUMENTS}. Nothing on this page adds to them.`,
+  lead: `These are the limits the product already documents. ${CORPUS_RUN_SENTENCE} Nothing on this page adds to them.`,
   items: [
     { title: "Length of a file", text: PER_FILE_LIMIT_SENTENCE },
     {

@@ -21,7 +21,7 @@ export function TrustDisclosures({
   return (
     <>
       <h2 id={headingId}>{heading}</h2>
-      <div className="status-list">
+      <div className="status-list trust-resources">
         {rows.map((row) => (
           <article key={row.id} data-disclosure-id={row.id} data-state={row.status}>
             <span>{PUBLIC_DISCLOSURE_STATUS_LABEL[row.status]}</span>

@@ -143,10 +143,13 @@ describe("what the register keeps from the prototype", () => {
     }
   });
 
-  it("renders the evidence band in the hero foot, before the support split, and draws no art of its own", () => {
-    expect(at("data-evidence-band")).toBeGreaterThan(-1);
-    expect(at("data-evidence-band")).toBeLessThan(at(SUPPORT.title));
+  it("renders the control revision diff in the hero foot, before the support split, and draws no art of its own", () => {
+    // S03: not the shared filing page; /engineering's first proof is a standards revision.
+    expect(at("data-control-revision")).toBeGreaterThan(-1);
+    expect(at("data-control-revision")).toBeLessThan(at(SUPPORT.title));
+    expect(html).not.toContain("data-evidence-band");
+    expect(html).toContain('data-asset-class="compiled-proof"');
     expect(code.map((x) => x.f).filter((f) => f.endsWith("-art.tsx"))).toEqual([]);
-    expect(code.find((x) => x.f === "engineering.tsx")!.text).toMatch(/foot=\{<EvidenceBand \/>\}/);
+    expect(code.find((x) => x.f === "engineering.tsx")!.text).toMatch(/foot=\{<ControlRevisionDiff \/>\}/);
   });
 });

@@ -125,6 +125,9 @@
     text-decoration-thickness: 1px;
     text-underline-offset: 3px;
     white-space: nowrap;
+    /* "Pricing" measured 37px wide on a phone: inline-block so min-width applies, 44px touch floor. */
+    display: inline-block;
+    min-width: 44px;
   }
 }
 
@@ -162,4 +165,32 @@
     border-color: var(--v34-d-error);
     background: transparent;
   }
+}
+
+/*
+  S56 P1-B, /trust: the document map, the state bars and the compact resource rows. Deep ground only, on the
+  --v34-d-* palette and the status names the page already re-points to it. No mint here: it marks an approval gate.
+*/
+@layer overrides {
+  .trust-map { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 12px; margin: 8px 0 14px; }
+  .trust-map-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .trust-map .trust-map-label { margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--v34-d-hair-16); color: var(--v34-d-ink); font-weight: 600; }
+  .page .scene.doc.policy-page .trust-map .tiles { grid-template-columns: minmax(0, 1fr); margin: 0; }
+  .page .scene.doc.policy-page .trust-map .tiles > .tile { min-width: 0; overflow-wrap: break-word; }
+
+  .provision-bars { display: grid; gap: 8px; margin: 4px 0 18px; padding: 0; list-style: none; }
+  .provision-bars li { display: grid; grid-template-columns: 7.5rem 2.5ch minmax(0, 1fr); align-items: center; gap: 10px; color: var(--v34-d-ink); font-size: 13px; }
+  .provision-bar-count { text-align: right; font-variant-numeric: tabular-nums; }
+  .provision-bar-track { display: block; height: 12px; }
+  .provision-bar-fill { display: block; box-sizing: border-box; height: 100%; }
+  .provision-bars [data-token="verified"] .provision-bar-fill { background: var(--verified); }
+  .provision-bars [data-token="changed"] .provision-bar-fill { background: var(--changed); }
+  .provision-bars [data-token="reused"] .provision-bar-fill { border: 1px dashed var(--reused); }
+
+  .page .scene.doc.policy-page .status-list.trust-resources { grid-template-columns: minmax(0, 1fr); }
+  .page .scene.doc.policy-page .status-list.trust-resources > article { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; padding: 14px 18px; }
+  .status-list.trust-resources article > span { min-width: 9rem; margin: 0; }
+  .status-list.trust-resources article > h3 { flex: 1; margin: 0; }
+  .status-list.trust-resources article > p { flex-basis: 100%; }
+  .status-list.trust-resources article > p.fine { flex-basis: auto; margin-left: auto; }
 }

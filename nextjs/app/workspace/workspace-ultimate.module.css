@@ -32,6 +32,8 @@
 .workspaceIdentity { display: flex; align-items: center; gap: 10px; padding: 8px 18px; color: var(--text-hi); }
 .topStatus small { color: var(--text-lo); font: 500 12px var(--f-sans); letter-spacing: .06em; }
 .workspaceIdentity strong, .topStatus b { color: var(--text-hi); font-size: 14px; font-weight: 500; }
+/* The top bar's mark is the home link below 1024px (the rail brand is hidden there): a 44px target around the 20px glyph. */
+.identityMark { flex: none; width: 44px; height: 44px; display: grid; place-items: center; margin-inline: -12px 0; color: inherit; border-radius: var(--r-inst, 6px); }
 .topStatus { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; padding: 8px 16px; text-align: left; }
 
 .topStatus b { font-variant-numeric: tabular-nums; }
@@ -108,18 +110,29 @@
   the marketing site, so it is the top bar's decorative copy that folds.
 */
 @media (min-width: 1024px) {
-  .workspaceIdentity > svg { display: none; }
+  .identityMark { display: none; }
 }
 
 /* 1024–1279: icon rail with a short label under each icon. */
 @media (max-width: 1279px) {
   .shell { --ultimate-rail: 64px; }
   .rail { padding: 12px 6px; }
-  .brand { width: 36px; height: 36px; margin: 0 auto 14px; }
+  .brand { width: 44px; height: 44px; margin: 0 auto 14px; }
   .nav button { grid-template-columns: 1fr; justify-items: center; gap: 4px; min-height: 52px; padding: 6px 2px; font-size: 12px; text-align: center; }
   .nav button b { position: absolute; margin: -26px 0 0 26px; }
   .railFooter button { padding: 6px 4px; font-size: 12px; text-align: center; }
   .commandButton { min-width: 0; }
+}
+/*
+  The More panel lives inside <nav>, so every `.nav button` rule below 1280px reaches its rows: the
+  icon-over-label stack of the icon rail (1024-1279) and of the bottom bar (below 1024). The panel's
+  own row rules sit in workspace-no1.css's `overrides` layer, and an unlayered rule beats a layered
+  one whatever its specificity, so they cannot win it back. Restore the row here, unlayered and one
+  class heavier: icon, label, badge on one line, left aligned -- the row the 240px rail draws at 1280+.
+*/
+@media (max-width: 1279px) {
+  .nav :global(.one-path-more-panel) button { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; justify-items: stretch; justify-content: normal; gap: 10px; min-height: 44px; padding: 8px 10px; font-size: 14px; text-align: left; }
+  .nav :global(.one-path-more-panel) button b { position: static; margin: 0; }
 }
 /* Below 1024: the rail becomes a fixed bottom bar and the top bar drops its identity column. */
 @media (max-width: 1023px) {

@@ -24,7 +24,6 @@ const link = (key: V34RouteKey, kicker: string, title: string, text: string): So
 
 export const HERO = {
   eyebrow: "Solutions",
-  figure: "A cited answer from the public sample, compiled from repository-owned synthetic PDFs about a fictional appliance.",
 } as const;
 
 export const ROLES = {

@@ -331,7 +331,7 @@
   align-self: stretch;
   margin: 0;
   padding: 16px;
-  border: 1px dashed var(--v34-world-line);
+  border: 1px solid var(--v34-world-line-quiet);
   border-radius: 6px;
   color: var(--v34-hero-muted);
   background-color: var(--v34-world);

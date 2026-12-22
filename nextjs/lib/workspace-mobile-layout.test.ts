@@ -129,4 +129,18 @@ describe("workspace mobile layout contract", () => {
     const rules = polish.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(rules).not.toContain("button[title^=");
   });
+
+  it("keeps the top-left TAVONEL mark a home link at every width, with a 44px target", () => {
+    // Below 1024px the rail's brand is display:none, so the top bar's mark is the only way out to `/`.
+    expect(shell).toMatch(/<Link href="\/" className=\{styles\.identityMark\} aria-label="TAVONEL home"><Logomark size=\{20\} \/><\/Link>/);
+    expect(shell).toMatch(/<Link href="\/" className=\{styles\.brand\} aria-label="TAVONEL home">/);
+    const rules = shellCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(rules).toMatch(/\.identityMark \{[^}]*width: 44px; height: 44px;/);
+    // From 1024px the rail brand is the link, so the top bar's copy folds: one "TAVONEL home" per width, never two.
+    const desktop = rules.slice(rules.indexOf("@media (min-width: 1024px)"));
+    expect(desktop.slice(0, desktop.indexOf("}") + 1)).toContain(".identityMark { display: none; }");
+    // The rail brand keeps a 44px target in the icon-rail band too.
+    const iconRail = rules.slice(rules.indexOf("@media (max-width: 1279px)"), rules.indexOf("@media (max-width: 1023px)"));
+    expect(iconRail).toContain(".brand { width: 44px; height: 44px;");
+  });
 });

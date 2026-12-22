@@ -26,11 +26,14 @@ import {
   assertSotaWiringConfig, bm25List, chunkChannel, claimChannel, dateChannel, entityChannel, exactList,
   expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, pickDistinctSourceAnchors,
   resolveDistinctSourceAnchorsConfig, resolveLinkExpansionConfig, resolveMultihopConfig, resolvePackingConfig, resolvePprConfig,
-  resolveQueryHygieneConfig, resolveSourceOneConfig, selectDiverseMmr,
+  resolveQueryHygieneConfig, resolveRerankerFusionConfig, resolveSessionChannelsConfig, resolveSourceOneConfig, selectDiverseMmr,
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
 import { anchorPackingTokenCost, selectAnchorPacked, windowTextToTokens } from "./anchor-packing";
+import {
+  applySessionHopBoost, composeSessionFirstWindow, questionAsksAboutAssistant, repickEvidenceUnits, sessionAggregateList, sessionHopSimilarity, sessionKeyOf,
+} from "./session-channels";
 import { pickAspectWinners } from "./aspect-winners";
 import { compactUnitForBudget } from "./unit-compaction";
 import { normalizeMarkdownTablesForReader } from "./table-normalization";
@@ -42,6 +45,7 @@ import {
 } from "./locomo-chunk-context";
 import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
 import { selectOneUnitPerSession } from "./session-unit-selection";
+import { fuseRerankerRrf1 } from "./reranker-fusion";
 import { buildLocalPprChannel, runC1LocalPprDetailed } from "./local-ppr";
 import { buildExpansionLinks, expandLinksOneCte, linkExpansionFactsFromUnits } from "./link-expansion";
 import {
@@ -603,9 +607,11 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const packing = sota ? resolvePackingConfig(sota.packing) : null;
   const semanticAnchorK = packing?.anchorCount ?? SOTA_SEMANTIC_ANCHOR_K;
   const distinctSourceAnchors = sota ? resolveDistinctSourceAnchorsConfig(sota.distinctSourceAnchors) : null;
+  const rerankerFusion = sota ? resolveRerankerFusionConfig(sota.rerankerFusion) : null;
   const multihop = sota ? resolveMultihopConfig(sota.multihop) : null;
   const pprConfig = sota ? resolvePprConfig(sota.ppr) : null;
   const linkExpansionConfig = sota ? resolveLinkExpansionConfig(sota.linkExpansion) : null;
+  const sessionTiers = sota ? resolveSessionChannelsConfig(sota.sessionChannels) : null;
   const decomposition = multihop?.decompose && !projection ? decomposeQuestion(question) : null;
   const subQuestions = decomposition && decomposition.kind !== "single" ? decomposition.subQuestions : [];
   if (multihop && (multihop.decompose || multihop.bridgeHop) && projection) {
@@ -775,6 +781,10 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       expandedPoolCount: 0,
       ...(sourceOne?.frameStrip ? { sourceOneFrameStripped: lexicalSearchTokens.join(" ") !== searchTokens.join(" ") } : {}),
       ...(sourceOne?.roleAware ? { sourceOneRoleReordered: 0 } : {}),
+      ...(sessionTiers ? {
+        sessionAggregateCount: 0, sessionMatchedCount: 0, sessionHopCount: 0, sessionHopSeedCount: 0,
+        sessionEvidenceSwaps: 0, sessionWindowSessions: 0,
+      } : {}),
       ...(packing ? {
         packingApplied: false,
         packingSelectedCount: 0,
@@ -1032,7 +1042,11 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       if (list.length > 0) { fusionInput.linkExpansion = list; fusionWeights.linkExpansion = SOTA_FUSION_WEIGHTS.linkExpansion; }
     }
     if (sota.bm25) {
-      const list = bm25List(sotaQueryTokens, poolUnits, sota.titleMention, sota.titleLink ? { question } : undefined).slice(0, sotaChannelLimit);
+      // First-stage shaping for this channel only (chunk/claim keep sotaQueryTokens): heading tokens of the statements the
+      // question names, and figure labels made matchable. Both are inert unless the question names a statement or cites a
+      // figure, so any other question scores exactly as before.
+      const bm25QueryTokens = concept.statementTokens.length > 0 ? [...sotaQueryTokens, ...concept.statementTokens] : sotaQueryTokens;
+      const list = bm25List(bm25QueryTokens, poolUnits, sota.titleMention, sota.titleLink ? { question } : undefined, question).slice(0, sotaChannelLimit);
       sotaDiagnostics!.bm25Count = list.length;
       if (list.length > 0) { fusionInput.bm25 = list; fusionWeights.bm25 = SOTA_FUSION_WEIGHTS.bm25; }
     }
@@ -1069,11 +1083,35 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       sotaDiagnostics!.entityCount = list.length;
       if (list.length > 0) { fusionInput.entity = list; fusionWeights.entity = SOTA_FUSION_WEIGHTS.entity; }
     }
+    if (sessionTiers?.aggregate) {
+      // Session aggregation channel (session-channels.ts R2) reads the pool only; user turns are scored unless the
+      // question asks what the assistant said.
+      const sessionUnits = poolUnits.map((unit) => ({ id: unit.id, text: unit.text, documentId: unit.documentId }));
+      const aggregate = sessionAggregateList(sotaQueryTokens, sessionUnits, { userOnly: !questionAsksAboutAssistant(question), sessionLimit: sessionTiers.sessionLimit });
+      sotaDiagnostics!.sessionAggregateCount = aggregate.list.length;
+      sotaDiagnostics!.sessionMatchedCount = aggregate.matchedSessionCount;
+      if (aggregate.list.length > 0) { fusionInput.session = aggregate.list; fusionWeights.session = SOTA_FUSION_WEIGHTS.session; }
+    }
     fused = fuseMultiSignalChannels(fusionInput, {
       k: sotaRrfK,
       perChannelLimit: Math.max(sotaChannelLimit, candidateLimit),
       weights: fusionWeights,
     });
+    if (sessionTiers?.hop) {
+      // Session hop (R3) is an additive score boost on the fused ranking, seeded by its own top sessions. It never
+      // adds a list and never touches a seed session, so it cannot demote one.
+      const sessionUnits = poolUnits.map((unit) => ({ id: unit.id, text: unit.text, documentId: unit.documentId }));
+      const keyOfUnit = new Map(sessionUnits.map((unit) => [unit.id, sessionKeyOf(unit)]));
+      const hop = sessionHopSimilarity(
+        sessionUnits,
+        fused.map((item) => ({ id: item.id, score: item.fusedScore })),
+        { userOnly: !questionAsksAboutAssistant(question), hopSeeds: sessionTiers.hopSeeds },
+      );
+      const boosted = applySessionHopBoost(fused, hop, (id) => keyOfUnit.get(id), { hopBoost: sessionTiers.hopBoost });
+      sotaDiagnostics!.sessionHopSeedCount = hop.seedSessionCount;
+      sotaDiagnostics!.sessionHopCount = boosted.boostedUnitCount;
+      fused = boosted.fused;
+    }
   }
 
   // Text is fetched once, here, for only the fused survivors -- ranking ran on IDs alone,
@@ -1142,12 +1180,16 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     || sotaDiagnostics.bridgeRounds > 0
   );
 
+  // Policy rrf1 (sota.rerankerFusion): only the first-pass head is reranked and fused (the measured K); the rest follows in first-pass order.
+  const firstPassIds = fusedTop.map((item) => item.id).filter((id) => unitById.has(id));
+  const rerankedHead = rerankerFusion ? new Set(firstPassIds.slice(0, rerankerFusion.depth)) : null;
+
   if (input.reranker) {
     const outcome = await rerankWithFallback(
       input.reranker,
       concept.retrievalQuery,
       fusedTop
-        .filter((item) => unitById.has(item.id))
+        .filter((item) => unitById.has(item.id) && (rerankedHead === null || rerankedHead.has(item.id)))
         .map((item) => {
           const unit = unitById.get(item.id);
           return {
@@ -1195,7 +1237,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     // Post-rerank RRF (k=60): fuse the cross-encoder ranking with all active SOTA/base
     // channels so strong multi-signal evidence from BM25/Exact/Chunk/Claim/Entity/Date/Multihop
     // genuinely lifts new top-K candidates instead of being overwritten by cross-encoder order alone.
-    if (sota && rerankerApplied && hasSotaSignal) {
+    // Not under rrf1: that policy fuses the single first-pass rank with the reranker rank itself (below), which is the measured arm.
+    if (sota && rerankerApplied && hasSotaSignal && !rerankerFusion) {
       const rerankerList = toRankedList(orderedIds);
       const postRerankFused = fuseMultiSignalChannels(
         { ...fusionInput, reranker: rerankerList },
@@ -1218,6 +1261,20 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     degradations.push("reranker not applied: no reranker configured");
     orderedIds = fusedTop.filter((item) => unitById.has(item.id)).map((item) => item.id);
     semanticAnchorIds = pickSemanticAnchors(orderedIds);
+  }
+
+  // Policy rrf1: equal-weight RRF of the first-pass rank and the reranker rank over the head, ahead of the one-unit-per-session cut.
+  // A reranker that did not run leaves the plain first-pass order (and says so); it never leaves a truncated candidate list.
+  if (rerankerFusion) {
+    if (rerankerApplied) {
+      orderedIds = fuseRerankerRrf1(firstPassIds, orderedIds, rerankerFusion.depth);
+    } else {
+      orderedIds = firstPassIds;
+      degradations.push("sota reranker fusion skipped: reranker not applied");
+    }
+    semanticAnchorIds = pickSemanticAnchors(orderedIds);
+    sotaDiagnostics!.rerankerFusionApplied = rerankerApplied;
+    sotaDiagnostics!.rerankerFusionDepth = Math.min(rerankerFusion.depth, firstPassIds.length);
   }
 
   // A provider call can take time. Recheck before releasing context after reranking.
@@ -1430,6 +1487,37 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     picked = mmrResult.selectedIds.map((unitId) => eligibleById.get(unitId)!);
   } else {
     picked = eligible.slice(0, contextLimit);
+  }
+  /*
+    Session evidence selection (sota.sessionChannels evidence / depth, session-channels.ts R4/R5): the unit shown for a
+    selected session is the one whose user turns cover the most question terms, and with depth the window is the best
+    unit of each of the first sessions followed by their second and third units. Anchor packing owns a token budget and
+    compacted texts, so it is left alone (reported as a degradation) rather than swapped under its budget.
+  */
+  if (sessionTiers && (sessionTiers.evidence || sessionTiers.depth)) {
+    if (activePacking) {
+      degradations.push("sota session evidence selection skipped: anchor packing active");
+    } else {
+      const sessionCandidates = eligible.map((candidate) => {
+        const unit = unitById.get(candidate.unitId);
+        return { id: candidate.unitId, text: unit?.text ?? "", documentId: unit?.documentId };
+      });
+      const pickedBefore = picked.map((candidate) => candidate.unitId);
+      let pickedAfter = pickedBefore;
+      if (sessionTiers.depth) {
+        const window = composeSessionFirstWindow(question, searchTokens, pickedBefore, sessionCandidates, {
+          limit: contextLimit,
+          windowSessions: sessionTiers.windowSessions,
+        });
+        pickedAfter = window.ids;
+        sotaDiagnostics!.sessionWindowSessions = window.sessionCount;
+      } else {
+        const repicked = repickEvidenceUnits(question, searchTokens, pickedBefore, sessionCandidates);
+        pickedAfter = repicked.ids;
+        sotaDiagnostics!.sessionEvidenceSwaps = repicked.swapped;
+      }
+      picked = pickedAfter.map((unitId) => eligibleById.get(unitId)!);
+    }
   }
   // The cut is the last unit selected by rank, captured BEFORE chronological packing:
   // packet order answers "in what order should the reader read this?", not "who was last

@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { expandedTokens } from "./lexical-tokens";
 import {
   assertSotaWiringConfig, bm25List, boostTitleMentions, dateChannel, exactList, extractExactTerms, linkTitleMentions, resolveLinkExpansionConfig, resolveMultihopConfig,
-  pickDistinctSourceAnchors, resolveDistinctSourceAnchorsConfig, resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveSourceOneConfig, sotaActive, sotaNeedsPool,
+  pickDistinctSourceAnchors, resolveDistinctSourceAnchorsConfig, resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveRerankerFusionConfig, resolveSessionChannelsConfig, resolveSourceOneConfig, SOTA_FUSION_WEIGHTS, sotaActive, sotaNeedsPool,
 } from "./sota-wiring";
 import { QUERY_HYGIENE_DEFAULT } from "./query-hygiene";
+import { SESSION_CHANNELS_DEFAULT } from "./session-channels";
 
 describe("assertSotaWiringConfig fails closed", () => {
   it("accepts an empty object and every documented switch", () => {
@@ -179,6 +180,46 @@ describe("assertSotaWiringConfig fails closed", () => {
     expect(sotaNeedsPool({ ppr: { damping: 0.5 } })).toBe(true);
     expect(sotaNeedsPool({ linkExpansion: true })).toBe(true);
     expect(sotaNeedsPool({ linkExpansion: { maxHops: 1 } })).toBe(true);
+  });
+});
+
+describe("bm25List figure-label shaping", () => {
+  const prose = (id: string, text: string) => ({ id, text });
+  const sheet = { id: "sheet", text: "FIG. 1 10 12 14 16 18 20 22 24 26 28 30 32" };
+  const body = [
+    prose("body1", "The brake pedal acts on the master cylinder through a rod in the brake system of the vehicle"),
+    prose("body2", "The brake pedal is depressed by the driver and the master cylinder pressure rises"),
+    prose("body3", "The wheels are fitted with brake units described in the specification"),
+  ];
+  const tokens = ["brake", "pedal", "master", "cylinder"];
+  const figureQuestion = "In FIG. 1, what numerals label the brake pedal and master cylinder?";
+
+  it("without figureQuestion the scoring is exactly the legacy scoring (a numeral-only sheet matches nothing)", () => {
+    const units = [sheet, ...body];
+    expect(bm25List(tokens, units, false, undefined, undefined)).toEqual(bm25List(tokens, units));
+    expect(bm25List(tokens, units).find((entry) => entry.id === "sheet")).toBeUndefined();
+  });
+
+  it("a figure label in the question makes the numeral-dense drawing sheet that carries it retrievable, ranked first", () => {
+    const list = bm25List(tokens, [sheet, ...body], false, undefined, figureQuestion);
+    expect(list[0]).toEqual({ id: "sheet", rank: 1 });
+    expect(list.map((entry) => entry.id)).toEqual(expect.arrayContaining(["body1", "body2"]));
+  });
+
+  it("does not promote a sheet that carries a different figure, nor a prose unit that merely cites the figure", () => {
+    const otherSheet = { id: "other", text: "FIG. 2 10 12 14 16 18 20 22 24 26 28 30 32" };
+    const citing = prose("citing", "As shown in FIG. 1 the brake pedal and the master cylinder are joined");
+    const units = [otherSheet, citing, ...body];
+    const list = bm25List(tokens, units, false, undefined, figureQuestion);
+    expect(list.find((entry) => entry.id === "other")).toBeUndefined();
+    // The citing prose unit gets no sheet bonus: relative to the other prose units it keeps the order it had without figure terms.
+    const proseOrder = (ranked: Array<{ id: string }>) => ranked.map((entry) => entry.id).filter((id) => id !== "other");
+    expect(proseOrder(list)).toEqual(proseOrder(bm25List(tokens, units)));
+  });
+
+  it("a question without a figure label is unaffected by figureQuestion", () => {
+    const units = [sheet, ...body];
+    expect(bm25List(["brake", "pedal"], units, false, undefined, "What does the brake pedal act on?")).toEqual(bm25List(["brake", "pedal"], units));
   });
 });
 
@@ -450,6 +491,64 @@ describe("queryHygiene switch", () => {
   });
 });
 
+describe("sessionChannels switch", () => {
+  it("is OFF by default: absent, false and an object that switches every tier off resolve to null and leave sota inactive", () => {
+    expect(resolveSessionChannelsConfig(undefined)).toBeNull();
+    expect(resolveSessionChannelsConfig(false)).toBeNull();
+    expect(resolveSessionChannelsConfig({ aggregate: false, hop: false, evidence: false })).toBeNull();
+    expect(sotaActive({})).toBe(false);
+    expect(sotaActive({ sessionChannels: false })).toBe(false);
+    expect(sotaActive({ sessionChannels: { aggregate: false, hop: false, evidence: false } })).toBe(false);
+  });
+
+  it("true is R2 + R3 + R4 with R5 (depth) off; an object overrides single tiers and limits", () => {
+    expect(resolveSessionChannelsConfig(true)).toEqual(SESSION_CHANNELS_DEFAULT);
+    expect(SESSION_CHANNELS_DEFAULT).toMatchObject({ aggregate: true, hop: true, evidence: true, depth: false });
+    expect(resolveSessionChannelsConfig({ depth: true, hopSeeds: 4 })).toEqual({ ...SESSION_CHANNELS_DEFAULT, depth: true, hopSeeds: 4 });
+    expect(resolveSessionChannelsConfig({ aggregate: false, hop: false, evidence: false, depth: true })).toMatchObject({ depth: true });
+    expect(sotaActive({ sessionChannels: true })).toBe(true);
+    expect(sotaActive({ sessionChannels: { depth: true } })).toBe(true);
+  });
+
+  it("only R2 and R3 need the hydrated pool; R4 and R5 work on the units the pipeline hydrates anyway", () => {
+    expect(sotaNeedsPool({ sessionChannels: true })).toBe(true);
+    expect(sotaNeedsPool({ sessionChannels: { aggregate: true, hop: false, evidence: false } })).toBe(true);
+    expect(sotaNeedsPool({ sessionChannels: { hop: true, aggregate: false, evidence: false } })).toBe(true);
+    expect(sotaNeedsPool({ sessionChannels: { aggregate: false, hop: false, evidence: true } })).toBe(false);
+    expect(sotaNeedsPool({ sessionChannels: { aggregate: false, hop: false, evidence: false, depth: true } })).toBe(false);
+  });
+
+  it("accepts documented shapes and fails closed on malformed ones", () => {
+    const full = { sessionChannels: { aggregate: true, hop: false, evidence: true, depth: true, sessionLimit: 10, hopSeeds: 2, hopBoost: 0.4, windowSessions: 3 } };
+    expect(assertSotaWiringConfig(full)).toEqual(full);
+    expect(assertSotaWiringConfig({ sessionChannels: true })).toEqual({ sessionChannels: true });
+    for (const bad of [
+      { sessionChannels: "on" },
+      { sessionChannels: null },
+      { sessionChannels: [] },
+      { sessionChannels: { rerank: true } },
+      { sessionChannels: { hop: 1 } },
+      { sessionChannels: { sessionLimit: 0 } },
+      { sessionChannels: { sessionLimit: 101 } },
+      { sessionChannels: { hopSeeds: 11 } },
+      { sessionChannels: { hopSeeds: 1.5 } },
+      { sessionChannels: { hopBoost: -0.1 } },
+      { sessionChannels: { hopBoost: 1.5 } },
+      { sessionChannels: { hopBoost: "0.2" } },
+      { sessionChannels: { hopBoost: Number.NaN } },
+      { sessionChannels: { windowSessions: 21 } },
+      { sessionChannels: { windowSessions: "5" } },
+    ]) expect(() => assertSotaWiringConfig(bad)).toThrow();
+  });
+
+  it("registers the R2 RRF weight at 0.5; R3 (hop) is an additive boost, not an RRF list, so it has no fusion weight", () => {
+    expect(SOTA_FUSION_WEIGHTS.session).toBe(0.5);
+    expect("sessionHop" in SOTA_FUSION_WEIGHTS).toBe(false);
+    expect(resolveSessionChannelsConfig({ hopBoost: 0.4 })?.hopBoost).toBe(0.4);
+    expect(resolveSessionChannelsConfig(true)?.hopBoost).toBe(SESSION_CHANNELS_DEFAULT.hopBoost);
+  });
+});
+
 describe("linkTitleMentions (opt-in titleLink)", () => {
   const rank = (ids: string[], top = 10) => ids.map((id, i) => ({ id, score: top - i }));
   const order = (list: readonly { id: string }[]) => list.map((entry) => entry.id);
@@ -620,5 +719,46 @@ describe("oneUnitPerSession (final selection rule, default OFF)", () => {
     for (const oneUnitPerSession of [undefined, false]) expect(sotaActive({ oneUnitPerSession })).toBe(false);
     expect(sotaActive({ oneUnitPerSession: true })).toBe(true);
     expect(sotaNeedsPool({ oneUnitPerSession: true })).toBe(false);
+  });
+});
+
+describe("rerankerFusion (policy rrf1, default OFF, only with oneUnitPerSession)", () => {
+  it("resolves to null when absent or false, and to the measured depth 30 for true or an empty object", () => {
+    expect(resolveRerankerFusionConfig(undefined)).toBeNull();
+    expect(resolveRerankerFusionConfig(false)).toBeNull();
+    expect(resolveRerankerFusionConfig(true)).toEqual({ depth: 30 });
+    expect(resolveRerankerFusionConfig({})).toEqual({ depth: 30 });
+    expect(resolveRerankerFusionConfig({ depth: 20 })).toEqual({ depth: 20 });
+  });
+
+  it("accepts a boolean or { depth } next to oneUnitPerSession: true", () => {
+    for (const rerankerFusion of [true, false, {}, { depth: 2 }, { depth: 30 }, { depth: 200 }]) {
+      expect(assertSotaWiringConfig({ oneUnitPerSession: true, rerankerFusion })).toEqual({ oneUnitPerSession: true, rerankerFusion });
+    }
+  });
+
+  it("rerankerFusion: false needs no oneUnitPerSession; any enabled form without it fails closed", () => {
+    expect(assertSotaWiringConfig({ rerankerFusion: false })).toEqual({ rerankerFusion: false });
+    for (const rerankerFusion of [true, {}, { depth: 10 }]) {
+      for (const rest of [{}, { oneUnitPerSession: false }]) {
+        expect(() => assertSotaWiringConfig({ ...rest, rerankerFusion })).toThrow(/rerankerFusion requires oneUnitPerSession: true/);
+      }
+    }
+  });
+
+  it("rejects malformed values and unknown keys instead of silently measuring another arm", () => {
+    for (const bad of ["rrf1", 1, null, []]) {
+      expect(() => assertSotaWiringConfig({ oneUnitPerSession: true, rerankerFusion: bad })).toThrow(/rerankerFusion must be a boolean or an object/);
+    }
+    expect(() => assertSotaWiringConfig({ oneUnitPerSession: true, rerankerFusion: { policy: "rrf2" } })).toThrow(/rerankerFusion: unknown key policy/);
+    for (const depth of [1, 0, -5, 201, 2.5, "30", Number.NaN]) {
+      expect(() => assertSotaWiringConfig({ oneUnitPerSession: true, rerankerFusion: { depth } })).toThrow(/depth must be an integer between 2 and 200/);
+    }
+    expect(() => assertSotaWiringConfig({ oneUnitPerSession: true, rerankerFusions: true })).toThrow(/unknown key rerankerFusions/);
+  });
+
+  it("is not a switch of its own: it neither activates the arm nor needs the hydrated pool", () => {
+    expect(sotaActive({ rerankerFusion: true })).toBe(false);
+    expect(sotaNeedsPool({ oneUnitPerSession: true, rerankerFusion: true })).toBe(false);
   });
 });

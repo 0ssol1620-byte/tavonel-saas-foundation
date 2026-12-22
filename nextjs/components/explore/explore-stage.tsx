@@ -35,6 +35,7 @@ import EvidenceAct from "./evidence-act";
 import ChangeAct from "./change-act";
 import AskOverlay from "./ask-overlay";
 import { ExploreSelectionContext, createExploreSelectionStore, type ExploreSelectionActions } from "./selection-store";
+import { defaultRegionId, resolveEvidenceOwner } from "@/lib/explore-entry-proof";
 import { applySelectionToUrl, exploreViewFromQuery, objectIdFromQuery, type ExploreView } from "@/lib/explore-selection";
 import { useDialogFocus } from "@/components/world-visual/use-dialog-focus";
 import type { ExploreProofExchange } from "@/lib/explore-proof-journey";
@@ -234,7 +235,8 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   const selectNode = useCallback(
     (id: string) => {
       const node = model.nodes.find((item) => item.id === id);
-      const first = node?.evidenceRefs[0];
+      // The region the World previews for this object, so the preview and the opened page agree (E01).
+      const first = node ? defaultRegionId(node, model.evidence) : null;
       store.setState(first ? { selectedId: id, evidenceId: first } : { selectedId: id });
       setCited(null);
       trackExploreProgress("object");
@@ -246,7 +248,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
       applySelectionToUrl(url, { objectId: id, evidenceId: null });
       if (url.href !== window.location.href) window.history.replaceState(null, "", url);
     },
-    [model.nodes, store],
+    [model.evidence, model.nodes, store],
   );
 
   const openNode = useCallback(
@@ -254,12 +256,13 @@ export default function ExploreStage({ access, model, layout, change, answers, t
       selectNode(id);
       trackFunnel("explore_evidence_opened", { from: "object" });
       enter(narrow ? "object_focus" : "evidence");
-      const first = model.nodes.find((item) => item.id === id)?.evidenceRefs[0] ?? null;
+      const picked = model.nodes.find((item) => item.id === id);
+      const first = picked ? defaultRegionId(picked, model.evidence) : null;
       const url = new URL(window.location.href);
       applySelectionToUrl(url, { objectId: id, evidenceId: first });
       if (url.href !== window.location.href) window.history.replaceState(null, "", url);
     },
-    [enter, model.nodes, narrow, selectNode],
+    [enter, model.evidence, model.nodes, narrow, selectNode],
   );
 
   // The object a region is opened under: a Claim that holds it if one shipped, else any holder.
@@ -361,14 +364,16 @@ export default function ExploreStage({ access, model, layout, change, answers, t
       owner that holds it, so the source sheet never opens under an object it does not belong to.
       Either half missing is the unavailable state, not a nearby passage.
     */
-    const owner = asked !== null && found === asked ? ownerOf(found) : undefined;
+    const objectParam = objectIdFromQuery(query.get("object"), model.nodes);
+    // E03: the object the link names keeps the region when it holds it; only otherwise the default owner.
+    const owner = asked !== null && found === asked ? resolveEvidenceOwner(model.nodes, found, objectParam) : undefined;
     const region = owner ? found ?? undefined : undefined;
     /*
       X-05. `?evidence=` and `?object=` may both be present; the region wins (it names the exact
       passage, and its owner is the object shown beside it). `?object=` alone selects an object --
       on the World act when no act is named -- and `?view=` picks Globe, Graph or Table.
     */
-    const askedObject = asked === null ? objectIdFromQuery(query.get("object"), model.nodes) : null;
+    const askedObject = asked === null ? objectParam : null;
     const actParam = query.get("act");
     const requested: ExploreAct =
       asked !== null ? "evidence" : actParam === null && askedObject ? "world" : actFromQuery(actParam ?? undefined);
@@ -381,7 +386,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
       const node = model.nodes.find((item) => item.id === askedObject);
       store.setState({
         selectedId: askedObject,
-        evidenceId: node?.evidenceRefs[0] ?? store.getState().evidenceId,
+        evidenceId: (node ? defaultRegionId(node, model.evidence) : null) ?? store.getState().evidenceId,
         view: restoredView,
       });
     } else {
@@ -391,7 +396,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     setAct(requested);
     setSettled(true);
     return { requested, region };
-  }, [model.evidence, model.nodes, ownerOf, store]);
+  }, [model.evidence, model.nodes, store]);
 
   useEffect(() => {
     const { requested, region } = restoreFromUrl();

@@ -1,7 +1,9 @@
 import FileOrRouteLink from "@/components/file-or-route-link";
 import {
+  TRUST_PROVISION_STATES,
   TRUST_PROVISION_STATE_LABEL,
   TRUST_PROVISION_STATE_TOKEN,
+  TRUST_PROVISIONS,
   trustProvisionCounts,
   trustProvisionsByState,
   type TrustProvision,
@@ -67,6 +69,18 @@ export default function TrustProvisions({
         order a security review asks for it. {counts.provided} in place · {counts.roadmap} on the
         roadmap · {counts.not_provided} absent.
       </p>
+      {/* One bar per state, sized from the same counts. Plain boxes: the word and the number carry it. */}
+      <ul className="provision-bars">
+        {TRUST_PROVISION_STATES.map((state) => (
+          <li key={state} data-token={TRUST_PROVISION_STATE_TOKEN[state]}>
+            <span className="provision-bar-label">{TRUST_PROVISION_STATE_LABEL[state]}</span>
+            <span className="provision-bar-count">{counts[state]}</span>
+            <span className="provision-bar-track" aria-hidden="true">
+              <span className="provision-bar-fill" style={{ width: `${(counts[state] / TRUST_PROVISIONS.length) * 100}%` }} />
+            </span>
+          </li>
+        ))}
+      </ul>
       {/*
         The wrapper carries the scroll, not the table: `display: block` on a table takes its row
         and column semantics with it. At 360px `.docs-table:has(td[data-label])` stacks each row

@@ -6,7 +6,8 @@ import { assertSotaWiringConfig, type SotaDiagnostics, type SotaWiringConfig } f
   collection; unset, empty, misspelled, wrongly cased or unknown values are OFF. That is the pipeline that
   ran before this file existed, byte for byte (retrieval-sota-flag-off.test.ts pins it).
 
-    TAVONEL_SOTA_RETRIEVAL_PROFILE      off (default) | docs-v1 | memory-v1
+    TAVONEL_SOTA_RETRIEVAL_PROFILE      off (default) | docs-v1 | memory-v1 | auto
+    TAVONEL_SOTA_RETRIEVAL_MEMORY_COLLECTIONS  collections:<id>,...  (auto only: these get memory-v1, rest docs-v1)
     TAVONEL_SOTA_RETRIEVAL_COLLECTIONS  collections:<id>,<id>,...  (exact ids)   | all  (docs-v1 only)
 
   Why there are two profiles and why they never share a scope:
@@ -31,6 +32,12 @@ import { assertSotaWiringConfig, type SotaDiagnostics, type SotaWiringConfig } f
 
 export const SOTA_RETRIEVAL_PROFILE_ENV = "TAVONEL_SOTA_RETRIEVAL_PROFILE";
 export const SOTA_RETRIEVAL_COLLECTIONS_ENV = "TAVONEL_SOTA_RETRIEVAL_COLLECTIONS";
+/**
+ * Profile `auto` only: collection ids (`collections:<id>,<id>`) that hold CONVERSATIONAL content and therefore get
+ * memory-v1. Every other collection gets docs-v1. There is no stored collection type to read this from, so the
+ * operator declares it here; an unlisted conversational collection merely gets the safe document profile.
+ */
+export const SOTA_RETRIEVAL_MEMORY_COLLECTIONS_ENV = "TAVONEL_SOTA_RETRIEVAL_MEMORY_COLLECTIONS";
 
 export type SotaRetrievalProfileName = "docs-v1" | "memory-v1";
 
@@ -95,8 +102,23 @@ export function resolveSotaRetrievalGate(
   env: Readonly<Record<string, string | undefined>>,
   collectionId: string,
 ): SotaRetrievalGate | null {
-  const profile = profileName((env[SOTA_RETRIEVAL_PROFILE_ENV] ?? "").trim());
-  if (profile === null || collectionId === "") return null;
+  const configured = (env[SOTA_RETRIEVAL_PROFILE_ENV] ?? "").trim();
+  // C1 default ON: an unset (or empty) profile is `auto` over every collection. `off` is the kill switch, and any
+  // other value (misspelled, wrongly cased) is still OFF.
+  const rawProfile = configured === "" ? "auto" : configured;
+  if (collectionId === "") return null;
+  if (rawProfile === "auto") {
+    // docs-v1 unless the operator listed this id as conversational; the scope variable still has to admit it.
+    const scopeRaw = (env[SOTA_RETRIEVAL_COLLECTIONS_ENV] ?? "").trim();
+    const autoScope = parseScope(configured === "" && scopeRaw === "" ? "all" : scopeRaw);
+    if (autoScope === null || (autoScope !== "all" && !autoScope.includes(collectionId))) return null;
+    const memoryScope = parseScope((env[SOTA_RETRIEVAL_MEMORY_COLLECTIONS_ENV] ?? "").trim());
+    const memory = memoryScope !== null && memoryScope !== "all" && memoryScope.includes(collectionId);
+    const picked: SotaRetrievalProfileName = memory ? "memory-v1" : "docs-v1";
+    return { profile: picked, sota: structuredClone(PROFILES[picked]) as SotaWiringConfig };
+  }
+  const profile = profileName(rawProfile);
+  if (profile === null) return null;
   const scope = parseScope((env[SOTA_RETRIEVAL_COLLECTIONS_ENV] ?? "").trim());
   if (scope === null) return null;
   if (scope === "all") {

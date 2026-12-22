@@ -261,6 +261,24 @@
 .workflow .flowStep span { flex: 0 0 24px; font-size: 13px; color: var(--text-mid); }
 .workflow .flowStep h3 { margin: 0; font-size: 17px; line-height: 1.4; color: var(--text-hi); }
 
+/* The five steps as one rail: a square node per step, joined by a line. */
+.workflow .flow .flowStep, .workflow .flow .flowStep:last-child { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: start; column-gap: 16px; row-gap: 4px; padding: 0 0 28px; border: 0; }
+.workflow .flow .flowStep:last-child { padding-bottom: 0; }
+.workflow .flowStep span { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--v34-d-hair-16); }
+.flow .flowStep:not(:last-child)::after { content: ""; position: absolute; top: 32px; bottom: 0; left: 16px; border-left: 1px solid var(--v34-d-ink-3); }
+.workflow .flow .flowStep h3 { padding-top: 4px; }
+.workflow .flow .flowStep[data-flow-mark="branch"] span { color: var(--v34-d-ink-2); }
+.flowNote { grid-column: 2; margin: 0; color: var(--text-mid); font-size: 13px; line-height: 1.5; }
+/* Mint: a person's approval. The note says it in words and the node turns into a diamond outline. */
+.workflow .flowStep[data-flow-mark="gate"] span { border-color: var(--v34-d-signal); color: var(--v34-d-signal); outline: 1px solid var(--v34-d-signal); outline-offset: 2px; }
+.flow .flowStep[data-flow-mark="gate"] .flowNote { color: var(--v34-d-signal); font-weight: 650; }
+/* A path back and a branch are dashed: neither is simply the next step. */
+.workflow .flowStep[data-flow-mark="return"] span, .workflow .flowStep[data-flow-mark="branch"] span { border-style: dashed; }
+.flow .flowStep:has(+ [data-flow-mark="return"])::after { border-left-style: dashed; }
+/* The branch leaves step 02, not the step printed above it, so no line runs into it from there. */
+.flow .flowStep:has(+ [data-flow-mark="branch"])::after { content: none; }
+.workflow .flow .flowStep[data-flow-mark="branch"] { margin-left: 24px; }
+
 .workflowProof { min-width: 0; display: grid; gap: 18px; padding: 24px 0 0; border-top: 2px solid var(--verified); color: var(--text-hi); scroll-margin-top: calc(var(--chrome-header-height, 64px) + 20px); }
 .proofLabel { margin: 0; color: var(--verified); font-size: 14px; line-height: 1.5; }
 .workflowProof figure { margin: 0; }

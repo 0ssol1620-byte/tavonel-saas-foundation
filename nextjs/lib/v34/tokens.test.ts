@@ -820,3 +820,16 @@ describe("the keyboard focus ring on the deep ground (DESIGN_MASTER_V3 21: 2px, 
     expect(scoped.length, scoped.join("\n")).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe("the site footer links keep a 44px touch target in both axes", () => {
+  /* S55 mobile audit: /world, /docs, /api, /billing and Terms measured 24-39px wide at 390/412px. */
+  const footerCss = stripComments(readFileSync(join(v34Dir, "shell/site-footer.module.css"), "utf8"));
+
+  it("floors .link at 44px wide and 44px tall without centring the text off the column edge", () => {
+    const rule = /\n\.link\s*\{([^}]*)\}/.exec(footerCss);
+    expect(rule).not.toBeNull();
+    expect(rule![1]).toMatch(/min-width:\s*44px/);
+    expect(rule![1]).toMatch(/min-height:\s*44px/);
+    expect(rule![1]).not.toMatch(/justify-content:\s*center/);
+  });
+});

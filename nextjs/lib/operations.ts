@@ -45,8 +45,12 @@ export const LEGAL_EFFECTIVE_DATE = "2026-08-30";
   /subprocessors drop the "delete call carries no ZDR assurance" sentence and say so. The line about
   what Mistral's terms allow the account to opt out of stays until the provider confirms in writing
   that ZDR also excludes training use.
+
+  2026-12-22: /privacy gains "MCP and external AI host connectors": a connection creates a revocable
+  `tvnl_mcp_` key listed under Workspace > Developers, tool results go to the AI host the user chose, and
+  that host's own terms govern what it does with them.
 */
-export const LEGAL_LAST_UPDATED = "2026-12-21";
+export const LEGAL_LAST_UPDATED = "2026-12-22";
 
 /*
   SD-07. One draft label, on every legal document, until counsel signs it off.

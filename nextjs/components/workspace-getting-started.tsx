@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Check, ChevronDown, CircleHelp } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import type { OnboardingStep } from "@/lib/workspace-onboarding";
-import type { JourneyStep, Purpose } from "@/lib/workspace-journey";
+import type { JourneyState, JourneyStep, Purpose } from "@/lib/workspace-journey";
 import type { WorkspaceSurface } from "@/components/workspace-ultimate-shell";
 import WorkspacePurposePicker from "@/components/workspace-purpose-picker";
 
@@ -19,6 +19,15 @@ type Props = {
   purpose?: Purpose | null;
   onPurpose?: (purpose: Purpose) => void;
   onOpenStep?: (surface: WorkspaceSurface) => void;
+};
+
+/** The words for a journey step's state. "failed" is written out, never left to colour or to "Now". */
+export const JOURNEY_STATE_LABEL: Record<JourneyState, string> = {
+  done: "Done",
+  current: "Now",
+  todo: "To do",
+  unavailable: "Not available",
+  failed: "Stopped \u2014 retry",
 };
 
 const DISMISSED_KEY = "tavonel.workspace.getting-started.dismissed.v1";
@@ -37,6 +46,7 @@ export default function WorkspaceGettingStarted({
   const [open, setOpen] = useState(false);
   const guideId = useId();
   const completed = steps.filter((step) => step.done).length;
+  const stoppedStep = journey?.find((stop) => stop.state === "failed") ?? null;
 
   useEffect(() => {
     if (!autoOpenEligible) return;
@@ -80,13 +90,22 @@ export default function WorkspaceGettingStarted({
             ) : null}
           </div>
 
+          {/* W03: a run that stopped is said first, above the rail, with the retry as the primary action. */}
+          {stoppedStep ? (
+            <div className="workspace-journey-alert" role="alert" data-state="failed">
+              <strong>{stoppedStep.title} stopped.</strong>{" "}
+              <span>The last compile did not finish, so it is not counted as processing and nothing was activated. Open the run, then retry.</span>
+              <button type="button" onClick={() => onOpenStep?.(stoppedStep.surface)}>Open the stopped run</button>
+            </div>
+          ) : null}
+
           {journey ? (
             <ol className="workspace-journey-rail" aria-label="Journey">
               {journey.map((stop) => (
-                <li key={stop.id} aria-current={stop.state === "current" ? "step" : undefined} data-state={stop.state}>
+                <li key={stop.id} aria-current={stop.state === "current" || stop.state === "failed" ? "step" : undefined} data-state={stop.state}>
                   <button type="button" disabled={stop.state === "unavailable"} onClick={() => onOpenStep?.(stop.surface)}>
                     {stop.step}. {stop.title}
-                    <small> {stop.state === "done" ? "Done" : stop.state === "current" ? "Now" : stop.state === "unavailable" ? "Not available" : "To do"}</small>
+                    <small> {JOURNEY_STATE_LABEL[stop.state]}</small>
                   </button>
                 </li>
               ))}

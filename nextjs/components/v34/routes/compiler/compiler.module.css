@@ -7,9 +7,9 @@
 
 /* ---- formats ---------------------------------------------------------------------------- */
 
-.stats {
-  max-width: 34rem;
-  margin-bottom: 28px;
+/* A diagram above the words that say the same thing. */
+.figure {
+  margin: 0 0 32px;
 }
 
 .after {

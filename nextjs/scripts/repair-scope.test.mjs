@@ -3842,6 +3842,21 @@ test('affected Explore sample label test selects its own suite', () => {
   const map=affectedMap([affectedRecord('M',[path])]);
   assert.deepEqual([map.failures,map.groups,map.unitFiles],[[],['explore-sample-labels'],['lib/explore-sample-labels.test.ts']]);
 });
+test('affected workspace More panel rows spec: the one changed spec is a Product QA claim at 1440 and selects no Repair browser row', () => {
+  const path='nextjs/e2e/workspace-more-panel-rows.spec.ts';
+  assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['workspace-more-panel-rows-spec']);
+  const map=v34Map([affectedRecord('A',[path],'000000')]);
+  assert.deepEqual([map.failures,map.groups,map.unitFiles,map.browserFiles],[[],['workspace-more-panel-rows-spec'],[],[]]);
+  assert.deepEqual(map.externalChecks.map(check=>[check.file,check.runner.project]),[['e2e/workspace-more-panel-rows.spec.ts','1440']]);
+  assert.match(map.externalChecks[0].status,/^claim read at head/);
+  assert.throws(()=>planBrowserRuns(['e2e/workspace-more-panel-rows.spec.ts'],false),/No reviewed Playwright project mapping/);
+});
+test('affected workspace More panel rows unit test selects its own suite', () => {
+  const path='nextjs/lib/workspace-more-panel-rows.test.ts';
+  assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['workspace-more-panel-rows-unit']);
+  const map=affectedMap([affectedRecord('A',[path],'000000')]);
+  assert.deepEqual([map.failures,map.groups,map.unitFiles],[[],['workspace-more-panel-rows-unit'],['lib/workspace-more-panel-rows.test.ts']]);
+});
 test('affected Explore admission: each of the eleven exact paths selects explore-answer, the five suites, one browser suite and fresh native debt', () => {
   const owners=AFFECTED_GROUPS.filter(owner=>owner.group==='explore-answer');
   assert.equal(owners.length,1);const [owner]=owners;
@@ -3998,7 +4013,7 @@ test('affected Explore admission: planBrowserRuns maps the Explore spec only to 
 });
 test('affected Explore admission: unknown siblings, bad spellings, bad modes and unknown rename endpoints refuse', () => {
   for (const path of ['nextjs/components/explore/ask-overlay.test.tsx','nextjs/components/explore/other.tsx','nextjs/components/explore/evidence-workbench.module.css','nextjs/components/explore/index.ts',
-    'nextjs/components/explore/evidence-workbench.test.ts','nextjs/components/Explore/ask-overlay.tsx','nextjs/lib/explore-sample.ts.bak','nextjs/lib/explore-samples.ts','nextjs/lib/explore-sample.tsx','nextjs/lib/explore-entry-proof.ts',
+    'nextjs/components/explore/evidence-workbench.test.ts','nextjs/components/Explore/ask-overlay.tsx','nextjs/lib/explore-sample.ts.bak','nextjs/lib/explore-samples.ts','nextjs/lib/explore-sample.tsx',
     'nextjs/lib/explore-story.spec.ts','nextjs/lib/explore.ts','nextjs/e2e/explore-extra.spec.ts','nextjs/e2e/explore.spec.tsx','nextjs/app/explore/page.tsx','lib/explore-sample.ts','nextjs/nextjs/lib/explore-story.ts']) {
     if (assertUxProgramEndpoint(path)) continue;
     const map=affectedMap([affectedRecord('M',[path])]);
@@ -4093,6 +4108,16 @@ test('affected brand-mark admission: the 1024 directory logo raster selects bran
   }
 });
 
+test('affected billing-hub admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/components/v34/routes/billing/billing.module.css', 'nextjs/components/v34/routes/billing/billing.tsx', 'nextjs/lib/v34/billing-hub.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['billing-hub'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['billing-hub'], ['lib/v34/billing-hub.test.ts'], []], path);
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
+  }
+});
+
 test('affected retrieval-hosting admission: the hosted adapters, the trust label and the registry select one owner', () => {
   const unitFiles = ['lib/document-content-trust.test.ts', 'lib/embedder-adapter-cloudflare.test.ts',
     'lib/reranker-adapter-cloudflare.test.ts', 'lib/retrieval-registry-cutover.test.ts',
@@ -4119,11 +4144,21 @@ test('affected retrieval-hosting admission: the hosted adapters, the trust label
   }
 });
 
+test('affected api-reference-payload admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/lib/api-reference-payload.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['api-reference-payload'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['api-reference-payload'], ['lib/api-reference-payload.test.ts'], []], path);
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
+  }
+});
+
 test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 packing, local PPR/link expansion and their direct importer suites select the retrieval-sota owner', () => {
   const unitFiles = ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts',
     'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts',
-    'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts',
-    'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/session-unit-selection.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'];
+    'lib/reranker-fusion.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts',
+    'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/session-channels.test.ts', 'lib/session-unit-selection.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'];
   for (const path of ['nextjs/lib/lexical-tokens.ts', 'nextjs/lib/lexical-tokens.test.ts', 'nextjs/lib/sota-fusion.ts',
     'nextjs/lib/sota-fusion.test.ts', 'nextjs/lib/retrieval-sota-ablation-dry.test.ts',
     'nextjs/lib/anchor-packing.ts', 'nextjs/lib/anchor-packing.test.ts',
@@ -4131,7 +4166,9 @@ test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 
     'nextjs/lib/link-expansion.ts', 'nextjs/lib/link-expansion.test.ts',
     'nextjs/lib/lexical-source-one.ts', 'nextjs/lib/lexical-source-one.test.ts',
     'nextjs/lib/query-hygiene.ts', 'nextjs/lib/query-hygiene.test.ts',
-    'nextjs/lib/session-unit-selection.ts', 'nextjs/lib/session-unit-selection.test.ts']) {
+    'nextjs/lib/session-channels.ts', 'nextjs/lib/session-channels.test.ts',
+    'nextjs/lib/session-unit-selection.ts', 'nextjs/lib/session-unit-selection.test.ts',
+    'nextjs/lib/reranker-fusion.ts', 'nextjs/lib/reranker-fusion.test.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-sota'], path);
   }
   const map = affectedMap([affectedRecord('M', ['nextjs/lib/lexical-tokens.ts'])]);
@@ -4143,6 +4180,7 @@ test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 
     'nextjs/lib/link-expansion.ts.bak', 'nextjs/lib/link-expansion.tsx', 'nextjs/lib/link-expansion-extra.ts',
     'nextjs/lib/lexical-source-one.ts.bak', 'nextjs/lib/lexical-source-one.tsx', 'nextjs/lib/lexical-source-one-extra.ts',
     'nextjs/lib/query-hygiene.ts.bak', 'nextjs/lib/query-hygiene.tsx', 'nextjs/lib/query-hygiene-extra.ts',
+    'nextjs/lib/session-channels.ts.bak', 'nextjs/lib/session-channels.tsx', 'nextjs/lib/session-channels-extra.ts',
     'nextjs/lib/session-unit-selection.ts.bak', 'nextjs/lib/session-unit-selection.tsx', 'nextjs/lib/session-unit-selection-extra.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
     const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
@@ -8284,13 +8322,13 @@ test('affected durable worker contract has one existing compile owner and keeps 
 
 // Regression for exact024 source-admission failures. No product/browser execution in these selector tests.
 import { PUBLIC_MARKETING_AFFECTED_PATHS, PUBLIC_MARKETING_AFFECTED_UNIT_FILES, PUBLIC_MARKETING_AFFECTED_BROWSER_FILES, MARKETING_TOOLING_POSTIMAGES } from './repair-scope.mjs';
-const reviewedMarketingPaths = ["docs/gtm/CLAIMS_REGISTRY.yaml", "nextjs/app/arena/page.tsx", "nextjs/app/benchmarks/benchmarks.module.css", "nextjs/app/benchmarks/gdp-pdf/gdp-pdf.module.css", "nextjs/app/benchmarks/gdp-pdf/page.tsx", "nextjs/app/changelog/page.tsx", "nextjs/app/contact/page.tsx", "nextjs/app/demo/page.tsx", "nextjs/app/enterprise/page.tsx", "nextjs/app/error.tsx", "nextjs/app/evaluation/opengraph-image.tsx", "nextjs/app/evidence/page.tsx", "nextjs/app/explore/opengraph-image.tsx", "nextjs/app/explore/page.tsx", "nextjs/app/how-it-works/opengraph-image.tsx", "nextjs/app/how-it-works/page.tsx", "nextjs/app/integrations/opengraph-image.tsx", "nextjs/app/integrations/page.tsx", "nextjs/app/knowledge-compiler/opengraph-image.tsx", "nextjs/app/knowledge-compiler/page.tsx", "nextjs/app/ko/contact/page.tsx", "nextjs/app/ko/evaluation/opengraph-image.tsx", "nextjs/app/ko/pricing/opengraph-image.tsx", "nextjs/app/ko/pricing/page.tsx", "nextjs/app/ko/pricing/pricing.module.css", "nextjs/app/landing-v2.css", "nextjs/app/layout.tsx", "nextjs/app/login/layout.tsx", "nextjs/app/not-found.tsx", "nextjs/app/paper-product.css", "nextjs/app/product/compiled-world/opengraph-image.tsx", "nextjs/app/product/compiled-world/page.tsx", "nextjs/app/product/continuous-knowledge/continuous-knowledge.module.css", "nextjs/app/product/continuous-knowledge/opengraph-image.tsx", "nextjs/app/product/continuous-knowledge/page.tsx", "nextjs/app/product/document-understanding/opengraph-image.tsx", "nextjs/app/product/document-understanding/page.tsx", "nextjs/app/product/knowledge-compiler/page.tsx", "nextjs/app/product/opengraph-image.tsx", "nextjs/app/product/page.tsx", "nextjs/app/reproducibility/page.tsx", "nextjs/app/research/page.tsx", "nextjs/app/resources/opengraph-image.tsx", "nextjs/app/resources/resources.module.css", "nextjs/app/security/page.tsx", "nextjs/app/sitemap.ts", "nextjs/app/solutions/page.tsx", "nextjs/app/solutions/solutions.module.css", "nextjs/app/sources/page.tsx", "nextjs/app/status/page.tsx", "nextjs/app/terms/page.tsx", "nextjs/app/trust/page.tsx", "nextjs/app/wanted-sans-korean.css", "nextjs/components/demo-version-diff.module.css", "nextjs/components/evaluation-page.module.css", "nextjs/components/evidence/region-highlight.module.css", "nextjs/components/explore/evidence-workbench.module.css", "nextjs/components/explore/explore-frame-canvas.tsx", "nextjs/components/explore/explore-frame.module.css", "nextjs/components/explore/explore-frame.tsx", "nextjs/components/explore/explore-stage.module.css", "nextjs/components/font-outline-probe.tsx", "nextjs/components/knowledge-compiler-diagram.module.css", "nextjs/components/knowledge-compiler-diagram.tsx", "nextjs/components/landing-v2/hero-statement.tsx", "nextjs/components/landing-v2/hero-still.tsx", "nextjs/components/landing-v2/home-measurement.tsx", "nextjs/components/landing-v2/product-capture.tsx", "nextjs/components/landing-v2/scenes/recompile.module.css", "nextjs/components/landing-v2/scenes/recompile.tsx", "nextjs/components/landing-v2/scenes/start.module.css", "nextjs/components/landing-v2/scenes/start.tsx", "nextjs/components/landing-v2/scenes/trust.module.css", "nextjs/components/landing-v2/scenes/trust.tsx", "nextjs/components/landing-v2/source-first-home.module.css", "nextjs/components/landing-v2/source-inspection-film.tsx", "nextjs/components/marketing-consent.module.css", "nextjs/components/marketing-story.module.css", "nextjs/components/mobile-primary-nav.tsx", "nextjs/components/policy-layout.tsx", "nextjs/components/pricing-plan-overview.module.css", "nextjs/components/public-package-proof.tsx", "nextjs/components/public-page-shell.tsx", "nextjs/components/public-proof-registry.module.css", "nextjs/components/public-proof-registry.tsx", "nextjs/components/public-site-chrome.module.css", "nextjs/components/public-site-chrome.tsx", "nextjs/components/signed-product-demo.module.css", "nextjs/components/site-nav/desktop-primary-nav.tsx", "nextjs/components/vercel-collector.tsx", "nextjs/components/world-diff-sample.tsx", "nextjs/components/world-recompile-timeline.tsx", "nextjs/e2e/benchmarks.spec.ts", "nextjs/e2e/brand-tokens.spec.ts", "nextjs/e2e/compiler-contract.spec.ts", "nextjs/e2e/detail-integrity.spec.ts", "nextjs/e2e/dialog-focus-audit.spec.ts", "nextjs/e2e/evidence-first.spec.ts", "nextjs/e2e/explore-guided-entry.spec.ts", "nextjs/e2e/failure-states-audit.spec.ts", "nextjs/e2e/film-line-stability.spec.ts", "nextjs/e2e/hero-four-stage-restoration.spec.ts", "nextjs/e2e/hero-home-responsive.spec.ts", "nextjs/e2e/home-evidence-line.spec.ts", "nextjs/e2e/home-source-routes.spec.ts", "nextjs/e2e/landing-hero-mobile.spec.ts", "nextjs/e2e/launch-qa-accessibility.spec.ts", "nextjs/e2e/launch-qa-mobile-nav.spec.ts", "nextjs/e2e/marketing-consent.spec.ts", "nextjs/e2e/marketing-story.spec.ts", "nextjs/e2e/mobile-landing.spec.ts", "nextjs/e2e/premium-craft.spec.ts", "nextjs/e2e/pricing-plan-overview.spec.ts", "nextjs/e2e/production-hardening.spec.ts", "nextjs/e2e/public-composition.spec.ts", "nextjs/e2e/public-layout-balance.spec.ts", "nextjs/e2e/public-package-proof.spec.ts", "nextjs/e2e/site-alignment.spec.ts", "nextjs/e2e/site-chrome-v2.spec.ts", "nextjs/e2e/site-nav.spec.ts", "nextjs/e2e/solutions-workflows.spec.ts", "nextjs/e2e/sources.spec.ts", "nextjs/e2e/support/overflow.ts", "nextjs/e2e/templates.spec.ts", "nextjs/e2e/type-scale.spec.ts", "nextjs/e2e/ultimate-blueprint.spec.ts", "nextjs/e2e/ux-polish.spec.ts", "nextjs/e2e/visual-continuity.spec.ts", "nextjs/e2e/visual-refinement.spec.ts", "nextjs/lib/benchmark-registry.test.ts", "nextjs/lib/benchmark-registry.ts", "nextjs/lib/brand-copy.test.ts", "nextjs/lib/brand-tokens.test.ts", "nextjs/lib/continuous-knowledge-page.test.ts", "nextjs/lib/evidence-regions.test.ts", "nextjs/lib/funnel-events.ts", "nextjs/lib/hero-phone-mode.ts", "nextjs/lib/landing-v2-hero-statement.test.ts", "nextjs/lib/landing-v2-motion.test.ts", "nextjs/lib/landing-v2-recompile.test.ts", "nextjs/lib/landing-v2-recompile.ts", "nextjs/lib/landing-v2-start.test.ts", "nextjs/lib/landing-v2-tokens.test.ts", "nextjs/lib/landing-v2-trust.test.ts", "nextjs/lib/marketing-consent-reveal.test.ts", "nextjs/lib/marketing-story.test.ts", "nextjs/lib/og-card-frame.test.ts", "nextjs/lib/product-left-column.test.ts", "nextjs/lib/production-posture.test.ts", "nextjs/lib/seo-surface.test.ts", "nextjs/lib/site-nav-model.test.ts", "nextjs/lib/site-navigation.ts", "nextjs/lib/solution-proof-sample.test.ts", "nextjs/lib/visual-refinement.test.ts", "nextjs/playwright.config.ts", "nextjs/public/film/source-inspection/desktop.webm", "nextjs/public/film/source-inspection/desktop.webp", "nextjs/public/film/source-inspection/en.vtt", "nextjs/public/film/source-inspection/ko.vtt", "nextjs/public/film/source-inspection/manifest.json", "nextjs/public/film/source-inspection/mobile.webm", "nextjs/public/film/source-inspection/mobile.webp", "nextjs/public/llms.txt"];
+const reviewedMarketingPaths = ["docs/gtm/CLAIMS_REGISTRY.yaml", "nextjs/app/arena/page.tsx", "nextjs/app/benchmarks/benchmarks.module.css", "nextjs/app/benchmarks/gdp-pdf/gdp-pdf.module.css", "nextjs/app/benchmarks/gdp-pdf/page.tsx", "nextjs/app/benchmarks/lme-chart.module.css", "nextjs/app/benchmarks/lme-chart.tsx", "nextjs/app/changelog/page.tsx", "nextjs/app/contact/page.tsx", "nextjs/app/demo/page.tsx", "nextjs/app/enterprise/page.tsx", "nextjs/app/error.tsx", "nextjs/app/evaluation/opengraph-image.tsx", "nextjs/app/evidence/page.tsx", "nextjs/app/explore/opengraph-image.tsx", "nextjs/app/explore/page.tsx", "nextjs/app/how-it-works/opengraph-image.tsx", "nextjs/app/how-it-works/page.tsx", "nextjs/app/integrations/opengraph-image.tsx", "nextjs/app/integrations/page.tsx", "nextjs/app/knowledge-compiler/opengraph-image.tsx", "nextjs/app/knowledge-compiler/page.tsx", "nextjs/app/ko/contact/page.tsx", "nextjs/app/ko/evaluation/opengraph-image.tsx", "nextjs/app/ko/pricing/opengraph-image.tsx", "nextjs/app/ko/pricing/page.tsx", "nextjs/app/ko/pricing/pricing.module.css", "nextjs/app/landing-v2.css", "nextjs/app/layout.tsx", "nextjs/app/login/layout.tsx", "nextjs/app/not-found.tsx", "nextjs/app/paper-product.css", "nextjs/app/product/compiled-world/opengraph-image.tsx", "nextjs/app/product/compiled-world/page.tsx", "nextjs/app/product/continuous-knowledge/continuous-knowledge.module.css", "nextjs/app/product/continuous-knowledge/opengraph-image.tsx", "nextjs/app/product/continuous-knowledge/page.tsx", "nextjs/app/product/document-understanding/opengraph-image.tsx", "nextjs/app/product/document-understanding/page.tsx", "nextjs/app/product/knowledge-compiler/page.tsx", "nextjs/app/product/opengraph-image.tsx", "nextjs/app/product/page.tsx", "nextjs/app/reproducibility/page.tsx", "nextjs/app/research/page.tsx", "nextjs/app/resources/opengraph-image.tsx", "nextjs/app/resources/resources.module.css", "nextjs/app/security/page.tsx", "nextjs/app/sitemap.ts", "nextjs/app/solutions/page.tsx", "nextjs/app/solutions/solutions.module.css", "nextjs/app/sources/page.tsx", "nextjs/app/status/page.tsx", "nextjs/app/terms/page.tsx", "nextjs/app/trust/page.tsx", "nextjs/app/wanted-sans-korean.css", "nextjs/components/demo-version-diff.module.css", "nextjs/components/evaluation-page.module.css", "nextjs/components/evidence/region-highlight.module.css", "nextjs/components/explore/evidence-workbench.module.css", "nextjs/components/explore/explore-frame-canvas.tsx", "nextjs/components/explore/explore-frame.module.css", "nextjs/components/explore/explore-frame.tsx", "nextjs/components/explore/explore-stage.module.css", "nextjs/components/font-outline-probe.tsx", "nextjs/components/knowledge-compiler-diagram.module.css", "nextjs/components/knowledge-compiler-diagram.tsx", "nextjs/components/landing-v2/hero-statement.tsx", "nextjs/components/landing-v2/hero-still.tsx", "nextjs/components/landing-v2/home-measurement.tsx", "nextjs/components/landing-v2/product-capture.tsx", "nextjs/components/landing-v2/scenes/recompile.module.css", "nextjs/components/landing-v2/scenes/recompile.tsx", "nextjs/components/landing-v2/scenes/start.module.css", "nextjs/components/landing-v2/scenes/start.tsx", "nextjs/components/landing-v2/scenes/trust.module.css", "nextjs/components/landing-v2/scenes/trust.tsx", "nextjs/components/landing-v2/source-first-home.module.css", "nextjs/components/landing-v2/source-inspection-film.tsx", "nextjs/components/marketing-consent.module.css", "nextjs/components/marketing-story.module.css", "nextjs/components/mobile-primary-nav.tsx", "nextjs/components/policy-layout.tsx", "nextjs/components/pricing-plan-overview.module.css", "nextjs/components/public-package-proof.tsx", "nextjs/components/public-page-shell.tsx", "nextjs/components/public-proof-registry.module.css", "nextjs/components/public-proof-registry.tsx", "nextjs/components/public-site-chrome.module.css", "nextjs/components/public-site-chrome.tsx", "nextjs/components/signed-product-demo.module.css", "nextjs/components/site-nav/desktop-primary-nav.tsx", "nextjs/components/vercel-collector.tsx", "nextjs/components/world-diff-sample.tsx", "nextjs/components/world-recompile-timeline.tsx", "nextjs/e2e/benchmarks.spec.ts", "nextjs/e2e/brand-tokens.spec.ts", "nextjs/e2e/compiler-contract.spec.ts", "nextjs/e2e/detail-integrity.spec.ts", "nextjs/e2e/dialog-focus-audit.spec.ts", "nextjs/e2e/evidence-first.spec.ts", "nextjs/e2e/explore-guided-entry.spec.ts", "nextjs/e2e/failure-states-audit.spec.ts", "nextjs/e2e/film-line-stability.spec.ts", "nextjs/e2e/hero-four-stage-restoration.spec.ts", "nextjs/e2e/hero-home-responsive.spec.ts", "nextjs/e2e/home-evidence-line.spec.ts", "nextjs/e2e/home-source-routes.spec.ts", "nextjs/e2e/landing-hero-mobile.spec.ts", "nextjs/e2e/launch-qa-accessibility.spec.ts", "nextjs/e2e/launch-qa-mobile-nav.spec.ts", "nextjs/e2e/marketing-consent.spec.ts", "nextjs/e2e/marketing-story.spec.ts", "nextjs/e2e/mobile-landing.spec.ts", "nextjs/e2e/premium-craft.spec.ts", "nextjs/e2e/pricing-plan-overview.spec.ts", "nextjs/e2e/production-hardening.spec.ts", "nextjs/e2e/public-composition.spec.ts", "nextjs/e2e/public-layout-balance.spec.ts", "nextjs/e2e/public-package-proof.spec.ts", "nextjs/e2e/site-alignment.spec.ts", "nextjs/e2e/site-chrome-v2.spec.ts", "nextjs/e2e/site-nav.spec.ts", "nextjs/e2e/solutions-workflows.spec.ts", "nextjs/e2e/sources.spec.ts", "nextjs/e2e/support/overflow.ts", "nextjs/e2e/templates.spec.ts", "nextjs/e2e/type-scale.spec.ts", "nextjs/e2e/ultimate-blueprint.spec.ts", "nextjs/e2e/ux-polish.spec.ts", "nextjs/e2e/visual-continuity.spec.ts", "nextjs/e2e/visual-refinement.spec.ts", "nextjs/lib/benchmark-registry.test.ts", "nextjs/lib/benchmark-registry.ts", "nextjs/lib/brand-copy.test.ts", "nextjs/lib/brand-tokens.test.ts", "nextjs/lib/continuous-knowledge-page.test.ts", "nextjs/lib/evidence-regions.test.ts", "nextjs/lib/funnel-events.ts", "nextjs/lib/hero-phone-mode.ts", "nextjs/lib/landing-v2-hero-statement.test.ts", "nextjs/lib/landing-v2-motion.test.ts", "nextjs/lib/landing-v2-recompile.test.ts", "nextjs/lib/landing-v2-recompile.ts", "nextjs/lib/landing-v2-start.test.ts", "nextjs/lib/landing-v2-tokens.test.ts", "nextjs/lib/landing-v2-trust.test.ts", "nextjs/lib/lme-competitor-chart.test.ts", "nextjs/lib/lme-competitor-chart.ts", "nextjs/lib/marketing-consent-reveal.test.ts", "nextjs/lib/marketing-story.test.ts", "nextjs/lib/og-card-frame.test.ts", "nextjs/lib/product-left-column.test.ts", "nextjs/lib/production-posture.test.ts", "nextjs/lib/seo-surface.test.ts", "nextjs/lib/site-nav-model.test.ts", "nextjs/lib/site-navigation.ts", "nextjs/lib/solution-proof-sample.test.ts", "nextjs/lib/visual-refinement.test.ts", "nextjs/playwright.config.ts", "nextjs/public/film/source-inspection/desktop.webm", "nextjs/public/film/source-inspection/desktop.webp", "nextjs/public/film/source-inspection/en.vtt", "nextjs/public/film/source-inspection/ko.vtt", "nextjs/public/film/source-inspection/manifest.json", "nextjs/public/film/source-inspection/mobile.webm", "nextjs/public/film/source-inspection/mobile.webp", "nextjs/public/llms.txt"];
 const marketingMap = (records, overrides = {}) => buildAffectedMap({headSha:affectedHeadSha, records,
   headHasFile:path=>existsSync(resolve(process.cwd(),'..',path)),
   readHeadFile:path=>readFileSync(resolve(process.cwd(),'..',path),'utf8'), ...overrides});
-test('affected published024 marketing admission: all 163 explicit endpoints retain executing checks and fresh native debt', () => {
+test('affected published024 marketing admission: all 167 explicit endpoints retain executing checks and fresh native debt', () => {
   assert.deepEqual(PUBLIC_MARKETING_AFFECTED_PATHS,reviewedMarketingPaths);
-  assert.equal(PUBLIC_MARKETING_AFFECTED_PATHS.length,163);
+  assert.equal(PUBLIC_MARKETING_AFFECTED_PATHS.length,167);
   const endpoints=[...reviewedMarketingPaths,...Object.keys(MARKETING_TOOLING_POSTIMAGES)];
   const map=marketingMap(endpoints.map(path=>affectedRecord('M',[path])));
   assert.deepEqual(map.failures,[]); assert.deepEqual(map.unmappedPaths,[]);
@@ -8521,6 +8559,16 @@ test('affected p4 follow-ups owner: four exact paths select four direct suites a
   const productQa = launch.slice(launch.indexOf('\n  product-qa-shard:\n'), launch.indexOf('\n  lighthouse:\n'));
   assert.ok(productQa.includes('run: node scripts/launch-qa/rsc-leak-probe.mjs --reuse-build'));
   assert.ok(productQa.indexOf('rsc-leak-probe.mjs') > productQa.indexOf('pnpm exec playwright test'));
+});
+
+test('affected route-diagrams admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/components/v34/routes/compiler/compiler-diagrams-art.tsx', 'nextjs/components/v34/routes/platform/platform-diagrams-art.tsx', 'nextjs/components/v34/ui/diagram.module.css', 'nextjs/components/v34/ui/diagram.tsx', 'nextjs/lib/v34/route-diagrams.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['route-diagrams'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['route-diagrams'], ['lib/v34/proof-surface-crawl.test.ts', 'lib/v34/route-diagrams.test.ts', 'lib/v34/routes-compiler.test.ts', 'lib/v34/routes-platform.test.ts'], []], path);
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
+  }
 });
 
 // Phase 4 follow-ups (g), N-3: the docs owner's browser suite carries R1 for the docs routes. The owner cannot select
@@ -9189,7 +9237,7 @@ const V34_OWNER_PINS = Object.freeze([
   ['v34-shell', 52, '614268bc3656f4dd', 23, '21eb9fb399a9a589', ['e2e/contrast-zoom-audit.spec.ts', 'e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
   ['v34-route-registry', 6, '65af104d1ff748b6', 55, '669eeeff28aeda73', ['e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
   ['v34-world', 30, '8d3b99b7906bb04e', 23, 'd50a1bcfb6ae00e4', ['e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
-  ['v34-route-bodies', 281, '4c3f8f81198b353e', 61, 'f0a7f958e96ba44b', ['e2e/contrast-zoom-audit.spec.ts', 'e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
+  ['v34-route-bodies', 282, 'f67569641709d4fe', 62, '9ecf45911edadca2', ['e2e/contrast-zoom-audit.spec.ts', 'e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
   ['v34-guard-suites', 16, 'e9430ba0f32b1570', 17, 'c4552d42b0d607c1', ['e2e/contrast-zoom-audit.spec.ts'], {}],
   ['korean-surface-removal', 7, '5a0ac5aad8981bd9', 7, 'da5472447e57fca6', ['e2e/launch-qa-accessibility.spec.ts'], {}],
   ['proposals-library', 18, '5fbfdcd64fff1ba7', 11, 'bc7f290839aedeb5', [], { 'e2e/change-proposals.spec.ts': V34_CHANGE_PROPOSALS_CLAIM }],
@@ -9276,8 +9324,8 @@ const V34_OWNER_PINS = Object.freeze([
   ['knowledge-steward-patch', 5, 'a443daa6a639c031', 5, '861d433bcec282a1', [], {}],
   ['global-collection-compile', 3, '665c195e8d63757a', 2, '0a2d088b46946481', [], {}],
   ['router-shadow', 16, 'bac5896b55ca70a1', 6, '2ab03a27475ed998', [], {}],
-  // jev-gate-control-plane (A1 prep + K2): the control plane, the single-dispatch handler, its internal route and their two suites (5 paths, 2 suites).
-  ['jev-gate-control-plane', 5, '3f579701b213a527', 2, 'c6e3af13a49b2ca4', [], {}],
+  // jev-gate-control-plane (A1 prep + K2): the control plane, the single-dispatch handler, its internal route and their two suites (5 paths, 2 suites), plus the two gateway suites (7 paths, 4 suites).
+  ['jev-gate-control-plane', 7, 'c93cff80539cec90', 4, '21f6d9b23302cd97', [], {}],
   ['workspace-payer-entitlement', 1, 'fa1ec06bdaef5790', 1, 'fa1ec06bdaef5790', [], {}],
   ['agent-u37-matrix', 3, '1f8805f3cee8877d', 2, 'f01b1f3aeedd2c5f', [], {}],
   // WO-WS-5: the workspace's World picture (adapter, component, sheet and the one suite that reads them).
@@ -9298,6 +9346,24 @@ const v34AllPaths = () => [...Object.values(V34_PROGRAM_AFFECTED_OWNERS).flatMap
 const v34Executed = map => map.unitFiles.length + map.browserFiles.length + map.databaseTests.length;
 const DB_HARNESS_SUITES = ['scripts/db/agent-grant-race.test.mjs', 'scripts/db/connector-acl-race.test.mjs', 'scripts/db/database-restore-drill.test.mjs', 'scripts/db/job-lease-race.test.mjs',
   'scripts/db/local-cluster.test.mjs', 'scripts/db/member-scope-race.test.mjs', 'scripts/db/migration-redefinition-guard.test.mjs', 'scripts/db/plan-allowance-race.test.mjs', 'scripts/db/run-sql-tests.test.mjs', 'scripts/db/world-transition-race.test.mjs'];
+test('affected marketing-caching-note admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/docs/marketing-page-caching.md']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['marketing-caching-note'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['marketing-caching-note'], ['lib/seo-surface.test.ts'], []], path);
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
+  }
+});
+
+test('affected marketing-edge-cache admission: the guard selects itself and near neighbours stay unmapped', () => {
+  const path = 'nextjs/lib/marketing-edge-cache.test.ts';
+  const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+    [[], [], ['marketing-edge-cache'], ['lib/marketing-edge-cache.test.ts'], []]);
+  assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), []);
+});
+
 test('affected v34 program owners: every owner keeps its exact paths, at least one executed suite and its external claims', () => {
   assert.deepEqual(Object.keys(V34_PROGRAM_AFFECTED_OWNERS), V34_OWNER_PINS.map(([group]) => group));
   for (const [group, pathCount, pathDigest, unitCount, unitDigest, browsers, external] of V34_OWNER_PINS) {
@@ -9620,6 +9686,16 @@ test('affected v34 harness owners: the database and V34 harness paths each selec
   // The local cluster and the pgTAP subset are not exercised by the affected SQL lane, so database-contract does not take them.
   assert.equal(AFFECTED_GROUPS.find(o => o.group === 'database-contract').match.test('nextjs/scripts/db/pgtap-subset.sql'), false);
 });
+test('affected login-next admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/lib/login-next.ts', 'nextjs/lib/login-next.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['login-next'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['login-next'], ['lib/login-next.test.ts', 'lib/recipe-intent.test.ts'], []], path);
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
+  }
+});
+
 // WO-TRAIN-2: channel-install.test.mjs groups its cases in describe blocks, so its TAP plan counts top-level entries (6) while
 // "# tests" counts every case (31). The Node runner accepts such a report only when every top-level entry is ok and their count is
 // the plan; a flat report (suites 0) keeps the old rule, plan equal to tests.
@@ -10845,6 +10921,22 @@ test('browser shards: the gate requires all four manifests, records them additiv
   const { browserShards, ...rest } = passed.receipt.executedChecks;
   const bare = buildRepairReceipt(plan, { headSha: plan.headSha, executedChecks: rest });
   assert.deepEqual({ ...passed.receipt, executedChecks: rest }, { ...bare, executedChecks: rest });
+});
+
+import { ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS, ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected ask-claim-grounding-j10 owner: 4 exact paths select 3 direct suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['lib/ask-claim-shadow.test.ts', 'lib/ask-claim-shadow.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-claim-verify.ts'];
+  const suites = ['lib/ask-claim-shadow.test.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-sota-reader.test.ts'];
+  assert.deepEqual([[...ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS], [...ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES]], [paths, suites]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test('nextjs/' + path)).map(o => o.group), ['ask-claim-grounding-j10'], path);
+    const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['ask-claim-grounding-j10'], [], suites, [], []], path);
+  }
+  for (const adjacent of ['nextjs/lib/ask-claim.ts', 'nextjs/lib/ask-claim-verify.tsx', 'lib/ask-claim-verify.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
 });
 
 // V35 Foundation owners (INTEGRATION-FND): one finite owner per step of the stack, restated independently of the exported constants.

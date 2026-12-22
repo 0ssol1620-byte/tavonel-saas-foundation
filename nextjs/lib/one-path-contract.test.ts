@@ -318,8 +318,13 @@ describe("approved one-path experience", () => {
   });
   it("never records guide opening or package download as external connection success", () => {
     const page = text("app/workspace/page.tsx");
-    expect(page).toContain("const aiConnectionTaken = false;");
+    // W02: the connection is no longer hardcoded false, but it is still never set by a click or a download:
+    // only a Developers-listing read that carries a lastUsedAt (a real AI request) sets the receipt.
+    expect(page).not.toContain("const aiConnectionTaken = false;");
     expect(page).not.toContain("setAiConnectionTaken(true)");
+    expect(page).toContain("hasAiConnection: isAiConnectionVerified(aiReceipt, activeWorld?.revision ?? null)");
+    expect(page.match(/setAiReceipt\((?!null)/g) ?? []).toHaveLength(1);
+    expect(page).toContain("if (read?.lastUsedAt) setAiReceipt(read);");
     expect(text("components/workspace-use-with-ai.tsx")).toContain("An external AI connection has not been verified");
   });
   it("retains cost approval, automatic durable compile and human activation boundaries", () => {

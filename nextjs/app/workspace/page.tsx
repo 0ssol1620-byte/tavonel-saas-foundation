@@ -17,6 +17,7 @@ import { compiledWorldReadyNotice, failureSentence, isSizeLimitFailure, noEntiti
 import { askAbstentionCopy, askSourceCopy, CITED_EVIDENCE_NOT_IN_PACKET, EVIDENCE_EXCEEDS_ANSWER_LIMIT, qualifyAskWorldModel, resolveCitationRegion } from "@/lib/workspace-ask-copy";
 import type { DocumentListItem } from "@/lib/immutable-keys";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { loginUrlForWorkspace } from "@/lib/login-next";
 import { OWNER_ACCESS_ACTIVE_SENTENCE, useCheckout, type NoticeTone } from "@/lib/use-checkout";
 import { billingCardHeading, type BillingStatusAccount, type EntitlementWaitResult } from "@/lib/entitlement-wait";
 import { formatCount, formatTimestamp } from "@/lib/format";
@@ -90,6 +91,7 @@ import {
   deriveOnboardingSteps,
   deriveWorkspaceState,
   aiLastRequestSentence,
+  isAiConnectionVerified,
   judgeTrialSelection,
   lastAiRequest,
   trialAllowanceLine,
@@ -396,6 +398,13 @@ export default function WorkspacePage() {
   const aiRequestReadable = accessSource === "owner" || accessSource === "paid" || (accessSource === "trial" && trialAiAccess);
   const [aiLastRequest, setAiLastRequest] = useState<AiLastRequest | "unconfirmed" | "checking" | null>(null);
   useEffect(() => { setAiLastRequest(null); }, [surface, accessSource, trialAiAccess]);
+  /*
+    W02. The checklist's "Connect to AI" is a receipt, not a click: it completes only from a Developers
+    listing read that carries a `lastUsedAt`. It is kept apart from `aiLastRequest` so leaving the Connect
+    screen (which clears that read) does not un-complete a connection that was already confirmed.
+  */
+  const [aiReceipt, setAiReceipt] = useState<AiLastRequest | null>(null);
+  useEffect(() => { setAiReceipt(null); }, [accessSource, trialAiAccess]);
   const checkAiLastRequest = async () => {
     setAiLastRequest("checking");
     const read = await (async () => {
@@ -407,6 +416,7 @@ export default function WorkspacePage() {
       return response.ok ? lastAiRequest(await response.json().catch(() => null)) : null;
     })().catch(() => null);
     setAiLastRequest(read ?? "unconfirmed");
+    if (read?.lastUsedAt) setAiReceipt(read);
   };
   const [busy, setBusy] = useState(false);
   const corpusFollowRef = useRef<AbortController | null>(null);
@@ -713,9 +723,6 @@ export default function WorkspacePage() {
     return () => controller.abort();
   }, [collectionResult?.collectionId, collectionResult?.manifestDigest, reviewLedgerEpoch]);
   const [downloading, setDownloading] = useState(false);
-  // A setup guide or downloaded package is not proof of a working external AI connection.
-  // Keep the success state false until an authenticated consumer receipt can establish it.
-  const aiConnectionTaken = false;
   const [billingAccount, setBillingAccount] = useState<BillingAccount | null>(null);
   const [billingBusy, setBillingBusy] = useState(false);
   /** undefined until billing is read; null when the notice store was unavailable. */
@@ -1273,9 +1280,14 @@ export default function WorkspacePage() {
           /workspace URL while its canonical, title and description all named /login, so the URL
           and the page identity diverged and the back button was unpredictable. Carrying the
           destination makes the hop a redirect with a stated return rather than a dead end.
+
+          W01 (Red-Team P1): that destination was the literal `/workspace` for every workspace
+          route, so a deep link lost its path and query on the way in. It is now the page the
+          visitor actually asked for; `loginUrlForWorkspace` accepts only a same-origin
+          `/workspace...` path and falls back to `/workspace` for anything else.
         */
         setSession("anonymous");
-        window.location.replace("/login?next=/workspace");
+        window.location.replace(loginUrlForWorkspace(window.location.pathname, window.location.search));
         return;
       }
       setSession("signed-in");
@@ -3320,7 +3332,7 @@ export default function WorkspacePage() {
     compileJobState: compileJob?.state ?? null,
     blockedSourceCount: compileJob?.blocked.length ?? 0,
     hasGroundedAnswer: askResult?.status === "grounded",
-    hasAiConnection: aiConnectionTaken,
+    hasAiConnection: isAiConnectionVerified(aiReceipt, activeWorld?.revision ?? null),
     accessFailureSentence: accessFailure,
   };
   const workspaceState = deriveWorkspaceState(workspaceStateInput);

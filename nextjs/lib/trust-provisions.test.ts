@@ -322,3 +322,15 @@ describe("the new tables sit in a horizontal-scroll frame at 360px", () => {
     expect(css).toMatch(/@media \(max-width: 620px\)[\s\S]{0,4000}\.sample-frame-grid \{ grid-template-columns: minmax\(0, 1fr\)/);
   });
 });
+
+/* S55 mobile audit: the "Pricing" source link measured 37x44 at 390/412px. An inline anchor ignores
+   min-width, so the rule must make it inline-block and floor it at 44px. */
+describe("the provision source link keeps a 44px-wide touch target on a phone", () => {
+  it("is inline-block with min-width: 44px", () => {
+    const css = readFileSync(resolve(root, "app/tavonel-trust.css"), "utf8");
+    const rule = /\.provision-source\s*\{([^}]*)\}/.exec(css);
+    expect(rule).not.toBeNull();
+    expect(rule![1]).toMatch(/display:\s*inline-block/);
+    expect(rule![1]).toMatch(/min-width:\s*44px/);
+  });
+});

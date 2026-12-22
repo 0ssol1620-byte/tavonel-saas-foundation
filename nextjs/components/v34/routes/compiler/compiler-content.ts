@@ -62,12 +62,8 @@ export const FORMATS = {
   eyebrow: "What it reads",
   title: "Every accepted format, in one table.",
   lead: `Each accepted file is sanitized to PDF and read with OCR. What the compile receives is ${keptList}.`,
-  stats: [
-    { label: "Accepted formats", value: census.accepted },
-    { label: "Fields kept per region", value: census.preserved },
-  ],
   label: "Formats the compiler reads",
-  caption: `Limits every accepted format shares: ${sharedAcceptedLimitationLabels().join("; ")}.`,
+  caption: `${census.accepted.toLocaleString("en-US")} accepted formats. Limits every one of them shares: ${sharedAcceptedLimitationLabels().join("; ")}.`,
   columns: ["Format", "Source type", "Support", "How it is read"],
   rows: rows.map((row) => [
     row.extensions.map((extension) => extension.toUpperCase()).join(" / "),
@@ -82,6 +78,7 @@ export const STAGES = {
   eyebrow: "From a page to a record",
   title: "Four stages, one direction.",
   lead: "Each stage hands the next one something you can inspect.",
+  figure: "The stages in order, with what each hands on.",
   items: [
     {
       title: "Sanitize",
@@ -108,6 +105,7 @@ export const REGION = {
   lead: "A record reaches the page it was read from through its evidence. Open the evidence view to see a region beside its page.",
   link: { href: to("evidence"), label: "Inspect evidence →" },
   label: "What one region carries",
+  figure: "Plain text on the left; a compiled region, tied to the page it was read from, on the right.",
   items: [
     { term: "Source version", text: "The sha256 of the bytes that were read, rather than a filename." },
     { term: "Page", text: "The numbered page of that version." },

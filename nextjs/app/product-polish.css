@@ -325,8 +325,7 @@
 .docs-copy-reserve { grid-area: 1 / 1; }
 
 /*
-  BQ-102. The error catalogue's filter. It sits directly above its table, so the two read as one
-  block rather than as a stray input on a documentation page.
+  BQ-102. The error catalogue's filter: one box over every code group on the page.
 */
 .docs-table-filter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 24px 0 12px; max-width: 30rem; }
 .docs-table-filter label { font-size: 12px; font-weight: 500; letter-spacing: .04em; color: var(--text-mid); }
@@ -343,6 +342,19 @@
 /* No focus rule here: the input is an ordinary control and the global `:focus-visible` ring in
    `app/tavonel.css` is already exactly what this file used to restate. */
 .docs-table-filter p { margin: 0; min-height: 1.4em; }
+
+/* The code groups on /docs/errors: closed until asked for, so a phone scrolls 14 rows and not 457 cards. */
+.docs-code-group > summary {
+  min-height: 44px;
+  padding: 11px 12px;
+  border: 1px solid var(--hairline-hi);
+  border-radius: var(--r-inst);
+  color: var(--text-hi);
+  font: 500 14px/1.4 var(--f-sans);
+  cursor: pointer;
+}
+/* The filter hides a group with no match along with its heading and summary paragraph. */
+.docs-body :is(h2, p, details)[hidden] { display: none; }
 
 /*
   And the row it hides stays hidden on a phone.

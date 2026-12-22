@@ -32,7 +32,7 @@ export type MistralOcrEnv = {
   TAVONEL_OCR_PROVIDER?: string;
   /** Dashboard-only secret. Required when the provider is `mistral`. */
   MISTRAL_API_KEY?: string;
-  /** Defaults to `mistral-ocr-4`; the model W36-08 admitted. */
+  /** Defaults to `mistral-ocr-4-1`, the version-explicit ID of the OCR 4 model W36-08 admitted. */
   MISTRAL_OCR_MODEL?: string;
   /** Defaults to `https://api.mistral.ai/v1`. */
   MISTRAL_OCR_API_BASE?: string;
@@ -55,7 +55,7 @@ export function ocrReaderProvider(env: Pick<MistralOcrEnv, "TAVONEL_OCR_PROVIDER
   throw new MistralOcrConfigError("TAVONEL_OCR_PROVIDER must be reader or mistral");
 }
 
-export const MISTRAL_OCR_MODEL_DEFAULT = "mistral-ocr-4";
+export const MISTRAL_OCR_MODEL_DEFAULT = "mistral-ocr-4-1";
 export const MISTRAL_OCR_API_BASE_DEFAULT = "https://api.mistral.ai/v1";
 export const MISTRAL_OCR_TIMEOUT_MS_DEFAULT = 85_000;
 /** The worker plans reads up to this many pages (`ocr.ts` MAX_RANGE_DOCUMENT_PAGES). */

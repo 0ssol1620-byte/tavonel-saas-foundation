@@ -276,6 +276,26 @@
   white-space: nowrap;
 }
 
+/*
+  E1. Five controls of three kinds (two text links, two outlined buttons, the arrow) used to wrap
+  inside one flex line, so where the line broke depended on label widths to the pixel: the arrow
+  fell alone onto a second row at 412-430px and shared one with "Technical details" at 360-390px.
+  A phone gets two fixed rows instead. Row 1: the site links and the arrow. Row 2: MCP and
+  Technical details in equal halves. Four equal tracks keep the links' 3/4 span wider than the
+  longest pair of labels down to 320px, so no label width can move a control between rows.
+*/
+@media (max-width: 430px) {
+  .headTools {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+  .siteLinks { grid-column: 1 / 4; justify-content: flex-start; }
+  .close { grid-column: 4; grid-row: 1; justify-self: end; }
+  .mcpButton { grid-column: 1 / 3; }
+  .technicalButton { grid-column: 3 / 5; }
+}
+
 .mcpModal {
   position: fixed;
   inset: 6vh 50% auto auto;

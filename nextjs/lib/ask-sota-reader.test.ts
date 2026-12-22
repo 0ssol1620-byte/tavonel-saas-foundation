@@ -166,3 +166,37 @@ describe("Ask reader opt-in", () => {
     expect(provider).not.toHaveBeenCalled();
   });
 });
+
+describe("Ask claim grounding shadow (J10)", () => {
+  const run = async (mode?: string) => {
+    if (mode) vi.stubEnv("TAVONEL_ASK_CLAIM_VERIFY_MODE", mode);
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const response = await post(on);
+    const lines = info.mock.calls.map((call) => String(call[0])).filter((text) => text.includes("tavonel.ask_claim_shadow.v1"));
+    info.mockRestore();
+    return { status: response.status, body: await response.json(), lines };
+  };
+
+  it("off by default: no line; shadow: one line and the same response", async () => {
+    flagOn();
+    const off = await run();
+    // A Response body is read once, so the second request needs its own.
+    provider.mockResolvedValue(Response.json({ choices: [{ finish_reason: "stop", message: {
+      content: JSON.stringify({ status: "answered", answer: "Ninety days.", citations: ["E1"] }),
+    } }] }));
+    const shadow = await run("shadow");
+    expect(off.lines).toEqual([]);
+    expect(shadow.status).toBe(off.status);
+    expect(shadow.body).toEqual(off.body);
+    expect(shadow.lines).toHaveLength(1);
+    expect(JSON.parse(shadow.lines[0]!)).toMatchObject({ evidenceCount: 1, claims: 1, escalate: 1, modelStage: "NOT_CONFIGURED" });
+    expect(shadow.lines[0]).not.toContain("Ninety");
+    expect(provider).toHaveBeenCalledTimes(2); // the reader only, once per request
+  });
+
+  it("a failed reader writes no line", async () => {
+    flagOn();
+    provider.mockResolvedValue(new Response("", { status: 500 }));
+    expect((await run("shadow")).lines).toEqual([]);
+  });
+});

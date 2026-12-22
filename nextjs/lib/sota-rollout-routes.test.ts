@@ -105,11 +105,16 @@ afterEach(() => {
 });
 
 describe.each(["ask", "search"] as const)("%s route", (endpoint) => {
-  it("off by default: the pipeline input has no `sota` property and nothing is logged", async () => {
+  it("default ON (C1): unset env hands docs-v1 to the pipeline and logs an integer-only line", async () => {
+    expect((await routes[endpoint]()).status).toBe(200);
+    expect(pipelineInput().sota).toEqual({ bm25: true, exact: true, chunk: true, claim: true, entity: true, titleLink: true });
+    expect(sotaLines()).toHaveLength(1);
+  });
+
+  it("off when switched off or misconfigured: the pipeline input has no `sota` property and nothing is logged", async () => {
     const cases: Array<[string | undefined, string | undefined]> = [
-      [undefined, undefined],
+      ["off", undefined],
       ["docs-v1", undefined],
-      [undefined, "all"],
       ["off", "all"],
       ["docs-v1", "ALL"],
       ["docs-v1", `collections:${OTHER}`],

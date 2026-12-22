@@ -102,11 +102,11 @@ function Endpoint({ endpoint, id }: { endpoint: DocsEndpoint; id?: string }) {
       {endpoint.requestExample ? <CodeBlock label="Request body" body={endpoint.requestExample} /> : null}
       <div className="table-scroll">
       <table className="docs-table">
-        <thead><tr><th>Status</th><th>Response</th></tr></thead>
+        <thead><tr><th data-nowrap="">Status</th><th>Response</th></tr></thead>
         <tbody>
           {endpoint.responses.map((response) => (
             <tr key={response.status}>
-              <td data-label="Status"><code>{response.status}</code></td>
+              <td data-label="Status" data-nowrap=""><code>{response.status}</code></td>
               <td data-label="Response">{withMarks(response.description)}</td>
             </tr>
           ))}
@@ -160,15 +160,10 @@ function Block({ block, endpoints, id }: { block: DocsBlock; endpoints: Map<stri
     case "snippets":
       // One figure with a tab per language, the same control the endpoint blocks use.
       return <DocsSnippet snippets={block.items.map((item) => ({ ...item }))} />;
-    case "table":
-      return (
-        <>
-          {/*
-            BQ-102. The filter sits immediately before the table's scroll wrapper because that is
-            how it finds it: it walks its own `nextElementSibling` and queries the rows out of it,
-            so nothing has to pass an id around and the two cannot point at different tables.
-          */}
-          {block.filterLabel ? <DocsTableFilter label={block.filterLabel} /> : null}
+    case "table-filter":
+      return <DocsTableFilter label={block.label} />;
+    case "table": {
+      const table = (
           <div className="table-scroll">
           <table className="docs-table">
             <thead><tr>{block.head.map((cell, index) => <th key={cell} data-nowrap={block.nowrapCols?.includes(index) ? "" : undefined}>{cell}</th>)}</tr></thead>
@@ -196,8 +191,15 @@ function Block({ block, endpoints, id }: { block: DocsBlock; endpoints: Map<stri
             </tbody>
           </table>
           </div>
-        </>
       );
+      // Rows stay server-rendered inside the closed disclosure, so every code is in the HTML.
+      return block.collapsible ? (
+        <details className="docs-code-group" data-code-group="">
+          <summary>{block.collapsible}: {block.rows.length} codes</summary>
+          {table}
+        </details>
+      ) : table;
+    }
     case "diagram":
       return (
         <div className="stack">

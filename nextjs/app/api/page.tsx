@@ -14,7 +14,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { PublicPageShell } from "@/components/public-page-shell";
 import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
-import { DocsCopyButton } from "@/components/docs-copy-button";
+import { CopyWhenOpen } from "@/components/docs/copy-when-open";
 import { DocsSnippet } from "@/components/docs-snippet";
 import { KeylessTryIt } from "@/components/docs/keyless-try-it";
 import { GuideMedia } from "@/components/guide/guide-media";
@@ -149,7 +149,7 @@ function Operation({ endpoint }: { endpoint: ReferenceEndpoint }) {
               <summary className={styles.label}>Example response</summary>
               <figure className="docs-code">
                 {/* The caption names the status rather than repeating the summary above it. */}
-                <figcaption><span>{response.status}</span><DocsCopyButton value={response.example} /></figcaption>
+                <figcaption><span>{response.status}</span><CopyWhenOpen /></figcaption>
                 <pre tabIndex={0} role="group" aria-label={`Example ${response.status} response`}><code><CodeTokens body={response.example} /></code></pre>
               </figure>
             </details>

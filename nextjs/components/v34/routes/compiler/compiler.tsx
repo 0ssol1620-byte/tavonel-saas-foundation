@@ -5,15 +5,16 @@ import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
-import { CorpusStats } from "@/components/v34/ui/corpus-stats";
 import { createWorldAction } from "@/components/v34/ui/create-world";
 import { FinalCta } from "@/components/v34/ui/final-cta";
+import { Figure } from "@/components/v34/ui/figure";
 import { Hero } from "@/components/v34/ui/hero";
 import { RecordCard } from "@/components/v34/ui/record-card";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
 import { Section } from "@/components/v34/ui/section";
 import { surfaceClass } from "@/components/v34/ui/surface";
 import { Tag } from "@/components/v34/ui/tag";
+import { RegionArt, StagesArt } from "./compiler-diagrams-art";
 import { BRIDGE, FINAL, FORMATS, HERO, REGION, SOURCES, STAGES } from "./compiler-content";
 import s from "./compiler.module.css";
 
@@ -41,9 +42,6 @@ export function CompilerBody() {
       />
 
       <Section surface="deep" eyebrow={FORMATS.eyebrow} title={FORMATS.title} lead={FORMATS.lead}>
-        <div className={s.stats}>
-          <CorpusStats stats={FORMATS.stats} />
-        </div>
         <ScrollTable label={FORMATS.label} caption={FORMATS.caption} columns={FORMATS.columns} rows={FORMATS.rows} density="compact" />
         <p className={s.after}>
           <Link className={s.textLink} href={FORMATS.link.href} prefetch={false}>{FORMATS.link.label}</Link>
@@ -51,6 +49,9 @@ export function CompilerBody() {
       </Section>
 
       <Section surface="deep" eyebrow={STAGES.eyebrow} title={STAGES.title} lead={STAGES.lead}>
+        <div className={s.figure}>
+          <Figure framed={false} art={<StagesArt />} caption={STAGES.figure} />
+        </div>
         <ol className={s.stages}>
           {STAGES.items.map((item, index) => (
             <li key={item.title} className={s.stage}>
@@ -80,6 +81,9 @@ export function CompilerBody() {
           </div>
         }
       >
+        <div className={s.figure}>
+          <Figure framed={false} art={<RegionArt />} caption={REGION.figure} />
+        </div>
         <Link className={s.textLink} href={REGION.link.href} prefetch={false}>{REGION.link.label}</Link>
       </Section>
 
