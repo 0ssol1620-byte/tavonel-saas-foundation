@@ -17,4 +17,4 @@
 .note { color: var(--text-mid); font-size: var(--t-3, 14px); margin-top: 14px; }
 
 /* Touch target: panel links stay at least 44 px tall on a 412 px screen (WCAG 2.5.5 / §20). */
-.panel :is(a.btn, button.btn) { display: inline-flex; align-items: center; min-height: 44px; }
+.panel :is(a:global(.btn), button:global(.btn)) { display: inline-flex; align-items: center; min-height: 44px; }
