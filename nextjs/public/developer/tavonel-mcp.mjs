@@ -390,6 +390,17 @@ export function renderContextPacketDelivery(packet, options = {}) {
  */
 export const READ_ONLY_TOOL_ANNOTATIONS = Object.freeze({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });
 
+/*
+  O-11: what of one source row reaches an AI host. The HTTP route also returns `workspaceId` and the storage keys
+  (`sanitizedKey`, `ocrJsonKey`, `cdrReceiptKey`, `ocrReviewKey`); the web app uses them, no tool here takes one back.
+  An allowlist, so a field added to the route later is not sent until it is named here.
+*/
+const SOURCE_FIELDS = ["documentId", "versionKey", "sanitizedSize", "sanitizedObservedAt", "ocrJsonSize", "hasOcrJson", "processingState", "ocrReviewReasonCode", "refusal"];
+
+function publicSourceList({ code, documents, partial }) {
+  return { code, documents: documents.map((row) => Object.fromEntries(SOURCE_FIELDS.filter((field) => field in row).map((field) => [field, row[field]]))), partial };
+}
+
 /**
  * Every tool, and the exact request it makes.
  *
@@ -406,6 +417,7 @@ export const TOOLS = [
       "Read-only: it never uploads, changes or deletes a document.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     request: () => ({ method: "GET", path: "/api/v1/documents" }),
+    select: publicSourceList,
   },
   {
     name: "list_worlds",

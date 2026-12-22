@@ -21,7 +21,7 @@ blocked.
   is added, and nothing relies on `www` (which 308s to the apex).
 - **Server draft** — `server.json` at the repository root, `$schema`
   `https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json`,
-  name `com.tavonel/tavonel`, title `Tavonel`, version `0.1.3` (it carries the page-seal v2_2 `icons` added in 0.1.2 -- `https://tavonel.com/brand/page-seal-v22-1024.png`, `-128.png` and `.svg`; the npm package it lists is also 0.1.3). The
+  name `com.tavonel/tavonel`, title `Tavonel`, version `0.1.4` (it carries the page-seal v2_2 `icons` added in 0.1.2 -- `https://tavonel.com/brand/page-seal-v22-1024.png`, `-128.png` and `.svg`; the npm package it lists is also 0.1.4). The
   description is 78 characters, under the 100-character limit.
 
 ## The private key — where it lives, and only that
@@ -80,7 +80,7 @@ no redirect, and a body identical to the proof file.
 
 `server.json` carries one `packages` entry and one `remotes` entry:
 
-- `packages`: the npm package `tavonel-mcp` 0.1.3 (stdio); 0.1.0 has been on
+- `packages`: the npm package `tavonel-mcp` 0.1.4 (stdio); 0.1.0 has been on
   npm since 2026-12-10. The registry lists it as `com.tavonel/tavonel`.
 - `remotes`: a `streamable-http` entry for the public read-only endpoint
   `https://tavonel.com/api/mcp`, in the only shape the 2025-12-11 schema defines

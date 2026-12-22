@@ -77,7 +77,7 @@ verdicts, never response content.
 
 ## MCP Registry
 
-`package.json` carries `"mcpName": "com.tavonel/tavonel"` and version `0.1.3`,
+`package.json` carries `"mcpName": "com.tavonel/tavonel"` and version `0.1.4`,
 matching the `server.json` entry. Publish the package to npm first, then
 publish the registry entry with `mcp-publisher` — the registry verifies the
 `mcpName` inside the published tarball, and the versions must match exactly.
