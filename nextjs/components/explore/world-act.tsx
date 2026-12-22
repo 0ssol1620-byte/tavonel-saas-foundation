@@ -31,7 +31,7 @@ import { previewObjectId } from "@/lib/explore-selection";
 import { useAmbientMotion } from "./use-ambient-motion";
 import styles from "./explore-stage.module.css";
 import { EXPLORE_COPY } from "@/lib/explore-story";
-import { chooseExploreEntryProof } from "@/lib/explore-entry-proof";
+import { chooseObjectEvidence } from "@/lib/explore-entry-proof";
 import type { VisualLayout, VisualState, VisualWorldModel } from "@/lib/visual-world-model";
 
 const KIND_CHIP: Record<string, string> = {
@@ -81,10 +81,11 @@ export default function WorldAct({
   }, [drawn]);
   const spotlight = selected ?? (previewId ? nodeById.get(previewId) ?? null : null) ?? fields[0] ?? drawn[0] ?? null;
   const spotIndex = spotlight ? fields.findIndex((node) => node.id === spotlight.id) : -1;
-  const spotRegions = spotlight
-    ? model.evidence.filter((item) => spotlight.evidenceRefs.includes(item.id))
-    : [];
-  const region = chooseExploreEntryProof(spotRegions, []) ?? spotRegions[0] ?? null;
+  /*
+    The same region `openEvidence` opens (E01) and whether it states the object (E02): one choice,
+    shared with the stage, so the preview page and the opened page cannot differ.
+  */
+  const { region, support } = spotlight ? chooseObjectEvidence(spotlight, model.evidence) : { region: null, support: "document" as const };
   const relations = selectedId
     ? model.edges
       .filter((edge) => edge.from === selectedId || edge.to === selectedId)
@@ -220,6 +221,9 @@ export default function WorldAct({
                   <span><FileText size={14} aria-hidden="true" />{region.form ?? region.filename}</span>
                   <span>Page {region.page}</span>
                 </div>
+                {support === "document" ? (
+                  <p className={styles.hint} data-support="document">Document-level link, not a passage naming this object</p>
+                ) : null}
                 <div className={styles.cropBox} data-spotlight-crop="">
                   {cropText ? <p>{cropText}</p> : <p>{region.filename}</p>}
                 </div>

@@ -21,7 +21,7 @@
 
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import SourceSheet from "@/components/world-visual/source-sheet";
-import { chooseExploreEntryProof } from "@/lib/explore-entry-proof";
+import { chooseObjectEvidence, regionSupportsObject } from "@/lib/explore-entry-proof";
 import { STATE_WORD } from "./parallel-view";
 import styles from "./explore-stage.module.css";
 import { EXPLORE_COPY, revisionOf, sheetRegions, type ExploreChangeView, type ExploreRevision } from "@/lib/explore-story";
@@ -84,8 +84,10 @@ export default function EvidenceAct({
   */
   const sheet = sheetRegions(regions, walk);
   const active = sheet.find((item) => item.id === evidenceId)
-    ?? chooseExploreEntryProof(regions, [])
+    ?? chooseObjectEvidence(node, model.evidence).region
     ?? regions[0];
+  // E02: only a passage that states the object is direct evidence; anything else is a document-level link.
+  const direct = active ? regionSupportsObject(node, active) : false;
   const revision = revisionOf(change, node.id);
   /*
     E7. Previous/next walk the answer's cited regions while the open passage is one of them, and the
@@ -195,7 +197,11 @@ export default function EvidenceAct({
             {active.form ?? active.filename} · page {active.page}
           </p>
         ) : null}
-        {active ? <p className={styles.evidenceLead}>{EXPLORE_COPY.evidenceLead}</p> : null}
+        {active ? (
+          <p className={styles.evidenceLead} data-support={direct ? "direct" : "document"}>
+            {direct ? EXPLORE_COPY.evidenceLead : EXPLORE_COPY.documentLevelLead}
+          </p>
+        ) : null}
         {active ? (
           <SourceSheet regions={sheet} activeId={active.id} onSelectRegion={onSelectRegion} spotlight />
         ) : (
