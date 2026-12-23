@@ -7,9 +7,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
   `reserve_foundation_compute_v3` does.
 */
 
-const WORKSPACE = "pilot-969dc192daa24119";
-const USER = "969dc192-daa2-4119-a5d9-9a7621f171a1";
-
 type Hold = {
   reservation_id: string; document_id: string; state: string; billing_source: string;
   reserved_credits: number; settled_credits: number | null; expires_at: string;
