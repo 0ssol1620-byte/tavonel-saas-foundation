@@ -2,7 +2,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { COMPILE_STATES, type CompileJob, type CompileJobResult, type CompileState, compileIdempotencyKey } from "./compile-job-store";
+import { COMPILE_STATES, type CompileJob, type CompileJobResult, type CompileState, compileApprovedPlanIdempotencyKey, compileIdempotencyKey } from "./compile-job-store";
 import type { JobStorePort } from "./compile-job-v35";
 import { checkLedgerInvariants } from "./compile-job-v35-invariants";
 import { auditLedger } from "./compile-job-ledger-sql-audit";
@@ -65,13 +65,13 @@ class MiniStore {
   port(): JobStorePort {
     return {
       enqueue: async (input) => {
-        const key = compileIdempotencyKey(input.workspaceKey, input.documentIds);
+        const key = (input.approvedPlan ? compileApprovedPlanIdempotencyKey : compileIdempotencyKey)(input.workspaceKey, input.documentIds);
         const existing = this.byKey.get(key);
         if (existing) return { ok: true as const, value: { jobId: existing, state: this.jobs.get(existing)!.state, created: false } };
         const jobId = `cjob-${String(this.nextId++).padStart(32, "0")}`;
         this.jobs.set(jobId, { jobId, workspaceKey: input.workspaceKey, createdByUserId: input.createdByUserId, authorizationRevision: input.authorizationRevision,
           documentIds: [...new Set(input.documentIds)], state: "preflight", collectionId: null, errorCode: null, blocked: [], blockedResolution: null,
-          documentsTotal: input.documentIds.length, documentsReady: 0, corpusId: null, batchIndex: null, batchCount: null, createdAt: new Date().toISOString(), updatedAt: this.stamp(), settledAt: null } as CompileJob);
+          documentsTotal: input.documentIds.length, documentsReady: 0, corpusId: null, batchIndex: null, batchCount: null, createdAt: new Date().toISOString(), updatedAt: this.stamp(), settledAt: null, ...(input.approvedPlan ? { approvedPlan: true as const } : {}) } as CompileJob);
         this.byKey.set(key, jobId);
         return { ok: true as const, value: { jobId, state: "preflight" as const, created: true } };
       },

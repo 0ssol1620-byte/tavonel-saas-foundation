@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
-  W35-08c review: the bypass paths and the production wiring, at the routes.
+  W35-08c: the ledger gate at the routes and the production wiring.
 
-  With TAVONEL_COMPILE_LEDGER_MODE=enforce the two routes that create or run a compile WITHOUT an approved plan refuse (409,
-  stable code, after authentication); the cron route configures the ledger before the batch and a wiring that fails only
-  costs the batch its ledger (the worker then compiles nothing). Off (and shadow, for the two bypass routes) the routes are
-  what they were.
+  The two web UI routes create or run a compile without an approved plan, so TAVONEL_COMPILE_LEDGER_MODE does not touch them in any
+  mode (the ledger gates approved-plan jobs only, in the worker). The cron route configures the ledger before the batch and a wiring
+  that fails only costs the batch its ledger (the worker then compiles no approved-plan job).
 */
 
 const FLAG = "TAVONEL_COMPILE_LEDGER_MODE";
@@ -59,60 +58,21 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); configureCompileRunLedger(null); });
 
-describe("POST /api/collections/compile (the synchronous compile has no job, so it has no cap)", () => {
-  it("enforce: 409 COMPILE_JOB_REQUIRED after authentication, nothing compiled", async () => {
-    vi.stubEnv(FLAG, "enforce");
-    const response = await syncCompile(post({ documentIds: DOCS }));
-    expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ code: "COMPILE_JOB_REQUIRED" });
-    expect(h.runCompile).not.toHaveBeenCalled();
-    expect(h.authorize).toHaveBeenCalledTimes(1);
-  });
-
-  it("enforce: an unauthenticated caller still gets the authentication answer, a trial still gets 402 (the gate is after both)", async () => {
-    vi.stubEnv(FLAG, "enforce");
-    h.authorize.mockResolvedValueOnce({ ok: false, code: "AUTH_REQUIRED", status: 401 });
-    expect((await syncCompile(post({ documentIds: DOCS }))).status).toBe(401);
-    h.authorize.mockResolvedValueOnce({ ok: true, principal: { ...principal, accessSource: "trial" } });
-    expect((await syncCompile(post({ documentIds: DOCS }))).status).toBe(402);
-  });
-
-  it("off, shadow and an unset flag: the route is untouched (it goes on to read the body)", async () => {
-    for (const value of [undefined, "", "off", "shadow"]) {
+describe.each([["POST /api/collections/compile", syncCompile], ["POST /api/compile-jobs", createJob]] as const)("%s (web UI, no approved plan)", (_name, route) => {
+  it("every ledger mode, a typo included: no ledger refusal, the route goes on to read the body", async () => {
+    for (const value of [undefined, "", "off", "shadow", "enforce", "true"]) {
       vi.unstubAllEnvs();
       if (value !== undefined) vi.stubEnv(FLAG, value);
-      const response = await syncCompile(post("{not json"));
+      const response = await route(post("{not json"));
       expect(response.status, String(value)).toBe(400);
       expect(await response.json()).toEqual({ code: "INVALID_JSON" });
     }
   });
 
-  it("an unrecognised value is enforce here too (a typo never opens the bypass)", async () => {
-    vi.stubEnv(FLAG, "true");
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect((await syncCompile(post({ documentIds: DOCS }))).status).toBe(409);
-  });
-});
-
-describe("POST /api/compile-jobs (a job created here is unknown to the ledger: no cap, no charge)", () => {
-  it("enforce: 409 COMPILE_JOB_APPROVED_PLAN_REQUIRED after authentication, nothing enqueued", async () => {
+  it("enforce: authentication still answers first", async () => {
     vi.stubEnv(FLAG, "enforce");
-    const response = await createJob(post({ documentIds: DOCS }));
-    expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ code: "COMPILE_JOB_APPROVED_PLAN_REQUIRED" });
-    expect(h.enqueueSingle).not.toHaveBeenCalled();
-    expect(h.enqueueCorpus).not.toHaveBeenCalled();
     h.authorize.mockResolvedValueOnce({ ok: false, code: "AUTH_REQUIRED", status: 401 });
-    expect((await createJob(post({ documentIds: DOCS }))).status).toBe(401);
-  });
-
-  it("off, shadow and an unset flag: the route is untouched (it goes on to read the body)", async () => {
-    for (const value of [undefined, "off", "shadow"]) {
-      vi.unstubAllEnvs();
-      if (value !== undefined) vi.stubEnv(FLAG, value);
-      const response = await createJob(post("{not json"));
-      expect(response.status, String(value)).toBe(400);
-    }
+    expect((await route(post({ documentIds: DOCS }))).status).toBe(401);
   });
 });
 

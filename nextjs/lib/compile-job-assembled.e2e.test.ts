@@ -1,7 +1,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { COMPILE_STATES, type CompileJob, type CompileJobResult, type CompileState, compileIdempotencyKey } from "./compile-job-store";
+import { COMPILE_STATES, type CompileJob, type CompileJobResult, type CompileState, compileApprovedPlanIdempotencyKey, compileIdempotencyKey } from "./compile-job-store";
 import type { JobStorePort } from "./compile-job-v35";
 import { checkLedgerInvariants } from "./compile-job-v35-invariants";
 import { auditLedger } from "./compile-job-ledger-sql-audit";
@@ -48,13 +48,13 @@ class MiniStore {
   port(): JobStorePort {
     return {
       enqueue: async (input) => {
-        const key = compileIdempotencyKey(input.workspaceKey, input.documentIds);
+        const key = (input.approvedPlan ? compileApprovedPlanIdempotencyKey : compileIdempotencyKey)(input.workspaceKey, input.documentIds);
         const existing = this.byKey.get(key);
         if (existing) return { ok: true as const, value: { jobId: existing, state: this.jobs.get(existing)!.state, created: false } };
         const jobId = `cjob-${String(this.nextId++).padStart(32, "0")}`;
         this.jobs.set(jobId, { jobId, workspaceKey: input.workspaceKey, createdByUserId: input.createdByUserId, authorizationRevision: input.authorizationRevision,
           documentIds: [...new Set(input.documentIds)], state: "preflight", collectionId: null, errorCode: null, blocked: [], blockedResolution: null,
-          documentsTotal: input.documentIds.length, documentsReady: 0, corpusId: null, batchIndex: null, batchCount: null, createdAt: new Date().toISOString(), updatedAt: this.stamp(), settledAt: null } as CompileJob);
+          documentsTotal: input.documentIds.length, documentsReady: 0, corpusId: null, batchIndex: null, batchCount: null, createdAt: new Date().toISOString(), updatedAt: this.stamp(), settledAt: null, ...(input.approvedPlan ? { approvedPlan: true as const } : {}) } as CompileJob);
         this.byKey.set(key, jobId);
         return { ok: true as const, value: { jobId, state: "preflight" as const, created: true } };
       },
@@ -431,9 +431,9 @@ for (const make of BACKENDS) describe(`the assembled compile money path (enforce
       await expect(turnOf(job)).rejects.toThrow("killed");
       expect((await turnOf(job)).note).toBe("compiled");
       return { incur: full(job.docs.length), store: "ready", unit: "accepted", candidate: true, settled: true, released: 0, held: null }; } },
-    { name: "a job the ledger does not know, enforce: refused, no compile, no ledger row", run: async (job) => {
+    { name: "an approved-plan job the ledger does not know, enforce: refused, no compile, no ledger row", run: async (job) => {
       const orphanDocs = [doc(700_000 + job.i)]; h.group.mockReturnValue(orphanDocs.map(ready));
-      const made = await mini.port().enqueue({ workspaceKey: job.ws, documentIds: orphanDocs, createdByUserId: ACTOR_ID, authorizationRevision: 3 } as never);
+      const made = await mini.port().enqueue({ workspaceKey: job.ws, documentIds: orphanDocs, createdByUserId: ACTOR_ID, authorizationRevision: 3, approvedPlan: true } as never);
       const unboundId = (made as { value: { jobId: string } }).value.jobId;
       const entries = await totalEntries(backend.admin);
       compileOk(job); const turn = await runCompileJobTurn(mini.row(unboundId));
@@ -444,9 +444,9 @@ for (const make of BACKENDS) describe(`the assembled compile money path (enforce
       // the bound job of this lifecycle is not run here: it is stopped by its person, which settles it
       await job.ctl.cancelJob({ principal: ACTOR_ID, jobId: job.jobId! });
       return { incur: 0, store: "cancelled", unit: null, candidate: false, settled: true, released: full(job.docs.length) }; } },
-    { name: "a job the ledger does not know, shadow: observed only, runs as before", run: async (job) => {
+    { name: "an approved-plan job the ledger does not know, shadow: observed only, runs as before", run: async (job) => {
       const orphanDocs = [doc(700_000 + job.i)]; h.group.mockReturnValue(orphanDocs.map(ready));
-      const made = await mini.port().enqueue({ workspaceKey: job.ws, documentIds: orphanDocs, createdByUserId: ACTOR_ID, authorizationRevision: 3 } as never);
+      const made = await mini.port().enqueue({ workspaceKey: job.ws, documentIds: orphanDocs, createdByUserId: ACTOR_ID, authorizationRevision: 3, approvedPlan: true } as never);
       const unboundId = (made as { value: { jobId: string } }).value.jobId;
       vi.stubEnv(FLAG, "shadow"); log.mockClear(); const entries = await totalEntries(backend.admin);
       h.runCompile.mockImplementation(async () => compiled(orphanDocs, MANIFEST(800_000 + job.i)));
@@ -454,6 +454,16 @@ for (const make of BACKENDS) describe(`the assembled compile money path (enforce
       expect(log.mock.calls.map((c) => String(c[0])).some((l) => l.includes('"compile_ledger_shadow"') && l.includes('"refuse_unbound"') && l.includes(unboundId))).toBe(true);
       expect(await totalEntries(backend.admin)).toBe(entries); expect(await intentOf(backend.admin, unboundId)).toBeNull();
       vi.stubEnv(FLAG, "enforce"); await job.ctl.cancelJob({ principal: ACTOR_ID, jobId: job.jobId! });
+      return { incur: 0, store: "cancelled", unit: null, candidate: false, settled: true, released: full(job.docs.length) }; } },
+    { name: "a web UI job, enforce: compiles as before, not one ledger call", run: async (job) => {
+      const orphanDocs = [doc(700_000 + job.i)]; h.group.mockReturnValue(orphanDocs.map(ready));
+      const made = await mini.port().enqueue({ workspaceKey: job.ws, documentIds: orphanDocs, createdByUserId: ACTOR_ID, authorizationRevision: 3 } as never);
+      const uiId = (made as { value: { jobId: string } }).value.jobId;
+      net.calls = [];
+      h.runCompile.mockImplementation(async () => compiled(orphanDocs, MANIFEST(800_000 + job.i)));
+      expect((await runCompileJobTurn(mini.row(uiId))).note).toBe("compiled");
+      expect(net.calls).toEqual([]);
+      await job.ctl.cancelJob({ principal: ACTOR_ID, jobId: job.jobId! });
       return { incur: 0, store: "cancelled", unit: null, candidate: false, settled: true, released: full(job.docs.length) }; } },
     { name: "a job the ledger does not know, off: untouched, not one ledger call", run: async (job) => {
       const orphanDocs = [doc(700_000 + job.i)]; h.group.mockReturnValue(orphanDocs.map(ready));

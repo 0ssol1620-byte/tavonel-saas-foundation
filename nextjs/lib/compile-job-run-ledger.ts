@@ -23,9 +23,10 @@ import type { JobAuthority } from "./compile-job-v35";
     off      (default; unset or empty) none of this runs, the worker is the original worker, byte for byte.
     shadow   the ledger is only READ and what enforce would have done is logged; the worker behaves as when off.
              For staging canaries: it never opens a unit, never charges, never refuses.
-    enforce  a job the ledger knows is gated; a job the ledger does NOT know is refused (never run uncapped: it may be a
-             creation that died between the enqueue and the bind, and the client's retry binds it); with no authority
-             configured, or a ledger that cannot be read, nothing is compiled and nothing is charged.
+    enforce  only a job created from an approved plan (`job.approvedPlan`) is gated. Such a job the ledger does NOT know is
+             refused (never run uncapped: it may be a creation that died between the enqueue and the bind, and the client's
+             retry binds it); with no authority configured, or a ledger that cannot be read, it is not compiled and nothing is
+             charged. Every other job (web UI and the other legacy lanes) runs as with the mode off: the ledger is never asked.
   Any other non-empty value is treated as enforce and says so once: a typo must never turn a money control off.
 
   What a unit costs. \`unitsPerDocument\` credits for each document of the run (the Workflow MCP quotes 10 per document).
@@ -97,7 +98,7 @@ export type PreflightStop = { code: string; retryable: boolean; unbound: boolean
  */
 export async function preflightRun(job: CompileJob): Promise<PreflightStop | null> {
   const mode = compileLedgerMode();
-  if (mode === "off") return null;
+  if (mode === "off" || !job.approvedPlan) return null;
   const config = configured;
   if (mode === "shadow") {
     if (!config) { console.error(JSON.stringify({ event: "compile_ledger_shadow_unconfigured" })); return null; }
@@ -119,7 +120,7 @@ export async function preflightRun(job: CompileJob): Promise<PreflightStop | nul
 
 /** After the lease: the ledger decides (cap, hold, cancel, permission) and opens the unit. Never throws; a refusal is a stop gate. */
 export async function openRunUnit(job: CompileJob): Promise<RunGate> {
-  if (compileLedgerMode() !== "enforce") return { mode: "legacy" };
+  if (compileLedgerMode() !== "enforce" || !job.approvedPlan) return { mode: "legacy" };
   const config = configured;
   if (!config) return { mode: "stop", code: "LEDGER_NOT_CONFIGURED", retryable: false };
   const phase = await phaseOf(config, job.jobId);

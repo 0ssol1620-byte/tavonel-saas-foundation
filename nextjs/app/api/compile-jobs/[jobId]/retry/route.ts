@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { admitCompile } from "@/lib/compile-admission";
 import { enqueueCompileJob, isTerminalCompileState, readCompileJob } from "@/lib/compile-job-store";
 import { isRetryableCompileFailure } from "@/lib/compile-job-retry";
+import { compileLedgerEnforced } from "@/lib/compile-job-run-ledger";
 import { memberSourcesRefusal } from "@/lib/member-source-scope";
 import { authorizeFoundationRequest } from "@/lib/developer-auth";
 import { googleDriveViewerLinkEnabled } from "@/lib/connector-oauth";
@@ -57,6 +58,10 @@ export async function POST(request: Request, context: { params: Promise<{ jobId:
   if (scopeRefusal) return NextResponse.json({ code: scopeRefusal.code }, { status: scopeRefusal.status, headers: HEADERS });
 
   const failed = existing.value;
+  // A rerun is a new job outside the ledger: for a job created from an approved plan it would be a compile past the approved cap.
+  if (failed.approvedPlan && compileLedgerEnforced()) {
+    return NextResponse.json({ code: "COMPILE_JOB_APPROVED_PLAN_REQUIRED" }, { status: 409, headers: HEADERS });
+  }
   if (failed.state !== "failed") {
     // ready/cancelled: the result stands. Anything else is still running, and retrying a
     // running job would start a second compile of the same documents.

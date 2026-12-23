@@ -122,7 +122,7 @@ describe("preflightRun with the flag off never touches the ledger (the direct gu
     const run = await import("./compile-job-run-ledger");
     const jobPhase = vi.fn(async () => ({ phase: "open" as const, candidateDigest: null }));
     run.configureCompileRunLedger({ authority: { jobPhase } as never, unitsPerDocument: 10 });
-    const job = { jobId: "cjob-00000000000000000000000000000001" } as never;
+    const job = { jobId: "cjob-00000000000000000000000000000001", approvedPlan: true } as never;
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     for (const value of [undefined, "", "off"]) {
       vi.unstubAllEnvs(); if (value !== undefined) vi.stubEnv("TAVONEL_COMPILE_LEDGER_MODE", value);

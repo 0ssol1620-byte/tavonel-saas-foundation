@@ -110,6 +110,8 @@ export type CompileJob = {
   createdAt: string;
   updatedAt: string;
   settledAt: string | null;
+  /** Set only on a job created from an approved Workflow plan (compileApprovedPlanIdempotencyKey): the only jobs the job ledger gates. */
+  approvedPlan?: true;
 };
 
 export type CompileJobEvent = {
@@ -240,6 +242,18 @@ export function compileRerunIdempotencyKey(workspaceKey: string, documentIds: re
   return createHash("sha256").update(`compile-identity/2\nrerun\n${workspaceKey}\n${followsJobId}\n${canonical}`).digest("hex");
 }
 
+/**
+ * The identity of a job created from an approved Workflow plan (W35-08), and the durable mark that it is one.
+ *
+ * The compile ledger gates these jobs and no others, and the mark has to exist from the insert: a creation that dies between
+ * the enqueue and the ledger bind leaves a row the ledger does not know, and it must still not run uncapped. Its own
+ * namespace also keeps a legacy compile of the same documents from sharing the row, in either direction.
+ */
+export function compileApprovedPlanIdempotencyKey(workspaceKey: string, documentIds: readonly string[]) {
+  const canonical = [...new Set(documentIds)].sort().join("\n");
+  return createHash("sha256").update(`compile-identity/2\napproved-plan\n${workspaceKey}\n${canonical}`).digest("hex");
+}
+
 function fail(code: CompileJobFailure) {
   return { ok: false as const, code };
 }
@@ -307,6 +321,7 @@ type CompileJobRow = {
   created_at: string;
   updated_at: string;
   settled_at: string | null;
+  idempotency_key?: string;
 };
 
 function parseBlocked(value: unknown): CompileBlocker[] {
@@ -343,6 +358,8 @@ function toJob(row: CompileJobRow): CompileJob | null {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     settledAt: row.settled_at,
+    ...(Array.isArray(row.document_ids) && row.idempotency_key === compileApprovedPlanIdempotencyKey(row.workspace_key, row.document_ids)
+      ? { approvedPlan: true as const } : {}),
   };
 }
 
@@ -402,6 +419,8 @@ export async function enqueueCompileJob(input: {
   globalCollection?: boolean;
   /* A person-approved re-run of the set, following this settled job (compileRerunIdempotencyKey). Never with a corpus. */
   rerunOfJobId?: string;
+  /* Set only by the job ledger's creation from an approved plan. Never with a corpus or a re-run. */
+  approvedPlan?: true;
 }): Promise<CompileJobResult<{ jobId: string; state: CompileState; created: boolean }>> {
   if (!WORKSPACE_KEY.test(input.workspaceKey)) return fail("COMPILE_JOB_SCOPE_INVALID");
   if (!UUID.test(input.createdByUserId)) return fail("COMPILE_JOB_SCOPE_INVALID");
@@ -418,9 +437,12 @@ export async function enqueueCompileJob(input: {
     : undefined;
 
   if (input.rerunOfJobId !== undefined && (input.corpus || input.globalCollection || !COMPILE_JOB_ID.test(input.rerunOfJobId))) return fail("COMPILE_JOB_SCOPE_INVALID");
-  const idempotencyKey = input.rerunOfJobId !== undefined
-    ? compileRerunIdempotencyKey(input.workspaceKey, documentIds, input.rerunOfJobId)
-    : compileIdempotencyKey(input.workspaceKey, documentIds, slot);
+  if (input.approvedPlan && (input.corpus || input.globalCollection || input.rerunOfJobId !== undefined)) return fail("COMPILE_JOB_SCOPE_INVALID");
+  const idempotencyKey = input.approvedPlan
+    ? compileApprovedPlanIdempotencyKey(input.workspaceKey, documentIds)
+    : input.rerunOfJobId !== undefined
+      ? compileRerunIdempotencyKey(input.workspaceKey, documentIds, input.rerunOfJobId)
+      : compileIdempotencyKey(input.workspaceKey, documentIds, slot);
 
   const capacity = await workspaceCompileCapacity(input.workspaceKey, idempotencyKey);
   if (!capacity.ok) return capacity;
