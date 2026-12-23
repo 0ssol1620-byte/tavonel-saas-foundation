@@ -721,8 +721,10 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     const server = json("server.json");
     expect(pkg.name).toBe("tavonel-mcp");
     expect(server.packages[0]).toMatchObject({ registryType: "npm", identifier: pkg.name, version: pkg.version });
+    // The docs name what npm serves, which trails the repository version until that is published.
+    const npmLatest = "0.1.4";
     const text = await sectionText("mcp");
-    expect(text).toContain(`\`${pkg.name}\` (${pkg.version}, npm's latest since 2026-12-23; 0.1.0 published 2026-12-10)`);
+    expect(text).toContain(`\`${pkg.name}\` (${npmLatest}, npm's latest since 2026-12-23; 0.1.0 published 2026-12-10)`);
     expect(text).toContain("**Known fault in 0.1.4:**");
     expect(text).toContain(`npx -y ${pkg.name}`);
     expect(text).toContain(server.name);

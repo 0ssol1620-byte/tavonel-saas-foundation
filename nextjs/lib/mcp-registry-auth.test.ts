@@ -15,10 +15,10 @@ import { describe, expect, it } from "vitest";
 
   server.json lists the tavonel-mcp npm package (stdio transport) because
   the package exists in this repo under packages/tavonel-mcp and is
-  published to npm as tavonel-mcp@0.1.4 (npm latest since 2026-12-23)
+  published to npm (latest is 0.1.4; the manifests here are 0.1.5, not yet published)
   (the registry holds com.tavonel/tavonel 0.1.0 without remotes, 0.1.1,
   the entry that adds them, and 0.1.2, the entry that adds the
-  page-seal v2_2 `icons`; this file is 0.1.4).
+  page-seal v2_2 `icons`; this file is 0.1.5).
   It also lists one `remotes` entry, the public
   read-only endpoint at /api/mcp, in the only shape the 2025-12-11 schema
   defines (type and url). The remotes test pins that entry and that the
@@ -72,7 +72,7 @@ describe("the server.json registry entry", () => {
     expect(doc.name).toBe("com.tavonel/tavonel");
     expect(doc.title).toBe("Tavonel");
     // 0.1.2 is already in the registry, which refuses a repeated version.
-    expect(doc.version).toBe("0.1.4");
+    expect(doc.version).toBe("0.1.5");
   });
 
   it("describes the server in at most 100 characters", () => {
@@ -125,7 +125,7 @@ describe("the server.json registry entry", () => {
     // The stdio server ships as packages/tavonel-mcp. The entry must stay
     // consistent with the package manifest: the same version, and the
     // manifest's mcpName must match server.json's name, or the registry
-    // rejects the listing. npm's latest is 0.1.4 (2026-12-23); this file is only
+    // rejects the listing. npm's latest is 0.1.4, so publish 0.1.5 there first; this file is only
     // the source of the next registry publish.
     const doc = server();
     const packages = doc.packages as Array<Record<string, unknown>>;
@@ -133,12 +133,12 @@ describe("the server.json registry entry", () => {
       {
         registryType: "npm",
         identifier: "tavonel-mcp",
-        version: "0.1.4",
+        version: "0.1.5",
         transport: { type: "stdio" },
       },
     ]);
     const pkg = npmPackage();
-    // packages[].version is the npm version and follows the package manifest; not the entry version, though both are 0.1.4 here.
+    // packages[].version is the npm version and follows the package manifest; not the entry version, though both are 0.1.5 here.
     expect(packages[0].version).toBe(pkg.version);
     expect(pkg.mcpName).toBe(doc.name);
   });

@@ -269,4 +269,15 @@ describe("developer distribution", () => {
     const imports = [...sample.matchAll(/^(?:import|from) ([a-z_.0-9]+)/gm)].map((match) => match[1].split(".")[0]);
     expect([...new Set(imports)].sort()).toEqual(["__future__", "argparse", "base64", "hashlib", "json", "sys", "urllib"]);
   });
+
+  // npm 0.1.4 shipped the \u0085 escape in this class as the two characters ^E, so delivered text lost every E and ^.
+  it.each(["../public/developer/tavonel-mcp.mjs", "../../packages/tavonel-mcp/tavonel-mcp.mjs"])("splits delivered text on line breaks only: %s", (path) => {
+    const source = readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+    const pattern = /^const DELIVERY_SPLIT = \/(.*)\/;\r?$/m.exec(source)![1];
+    expect(pattern).not.toContain("\x05");
+    expect(pattern).not.toContain("^E");
+    const split = new RegExp(pattern);
+    expect("Total EBITDA ^".split(split)).toEqual(["Total EBITDA ^"]);
+    expect("a\u0085b".split(split)).toEqual(["a", "b"]);
+  });
 });
