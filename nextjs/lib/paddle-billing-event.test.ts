@@ -238,9 +238,42 @@ describe("Paddle billing event projection", () => {
       id: `adj_${"a".repeat(26)}`,
       transaction_id: `txn_${"t".repeat(26)}`,
       action: adjustmentAction,
+      type: "full",
       status: "approved",
     }), env)).toMatchObject({ action: "reversal", transactionId: `txn_${"t".repeat(26)}` });
   });
+
+  const adjustment = (extra: Record<string, unknown>) => parsePaddleBillingAction(body("adjustment.created", {
+    id: `adj_${"a".repeat(26)}`,
+    transaction_id: `txn_${"t".repeat(26)}`,
+    action: "refund",
+    status: "approved",
+    ...extra,
+  }), env);
+
+  it("reverses a whole-line refund that Paddle labels partial at the top level", () => {
+    expect(adjustment({ type: "partial", items: [{ type: "full" }] })).toMatchObject({ action: "reversal" });
+  });
+
+  it.each([
+    ["a partial refund", { type: "partial", items: [{ type: "partial", amount: "100" }] }],
+    ["a partial credit", { action: "credit", type: "partial" }],
+    ["a partial chargeback warning", { action: "chargeback_warning", type: "partial" }],
+    ["one full and one partial item", { items: [{ type: "full" }, { type: "partial" }] }],
+    ["an adjustment that states no scope", {}],
+  ])("sends %s to manual review instead of reversing and holding", (_name, extra) => {
+    expect(adjustment(extra)).toMatchObject({
+      action: "ignored", reason: "adjustment_partial_manual_review",
+      adjustmentId: `adj_${"a".repeat(26)}`, transactionId: `txn_${"t".repeat(26)}`,
+    });
+  });
+
+  it.each(["credit_reverse", "chargeback_reverse", "chargeback_warning_reverse"])(
+    "sends %s to manual review, because nothing lifts the hold by itself",
+    (action) => {
+      expect(adjustment({ action, type: "full" })).toMatchObject({ action: "ignored", reason: "adjustment_undone_manual_review" });
+    },
+  );
 
   it("does not reverse rejected or reversal adjustments automatically", () => {
     expect(parsePaddleBillingAction(body("adjustment.updated", {

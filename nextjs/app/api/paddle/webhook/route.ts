@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { applyFoundationBillingAction, quarantineFoundationBillingEnvelope } from "@/lib/billing-store";
 import { recordServerFunnel } from "@/lib/funnel-events";
+import { alertBillingQuarantine } from "@/lib/operations-alert-triggers";
 import { readBillingSecret } from "@/lib/billing-secrets";
 import { parsePaddleBillingAction } from "@/lib/paddle-billing-event";
 import { verifyPaddleSignature } from "@/lib/paddle-webhook";
@@ -52,7 +53,24 @@ export async function POST(request: Request) {
       const quarantined = await quarantineFoundationBillingEnvelope(action);
       if (!quarantined.ok) return NextResponse.json({ code: quarantined.code }, { status: 503, headers });
       console.error("foundation_billing_envelope_quarantined", { eventType: action.eventType, reason: action.reason });
+      await alertBillingQuarantine({
+        eventId: action.eventId, eventType: action.eventType, reason: action.reason,
+        paid: action.eventType === "transaction.completed",
+      });
       return NextResponse.json({ code: "EVENT_QUARANTINED", eventId: action.eventId, reason: action.reason }, { status: 200, headers });
+    }
+    if (action.eventType.startsWith("adjustment.") && action.adjustmentId) {
+      console.error("foundation_billing_adjustment_review_required", { eventType: action.eventType, reason: action.reason });
+      const delivery = await alertBillingQuarantine({
+        eventId: action.eventId, eventType: action.eventType, reason: action.reason, paid: true,
+        transactionId: action.transactionId, adjustmentId: action.adjustmentId,
+      });
+      // No ledger table accepts an adjustment rejection, so the alert is the only notice: a failed
+      // post asks Paddle to redeliver. An unconfigured receiver cannot be fixed by retrying.
+      if (!delivery.ok && delivery.code === "ALERT_DELIVERY_FAILED") {
+        return NextResponse.json({ code: "BILLING_REVIEW_ALERT_UNDELIVERED" }, { status: 503, headers });
+      }
+      return NextResponse.json({ code: "EVENT_REVIEW_REQUIRED", eventId: action.eventId, reason: action.reason }, { status: 200, headers });
     }
     return NextResponse.json({ code: "EVENT_IGNORED", eventId: action.eventId, reason: action.reason }, { status: 200, headers });
   }
@@ -73,6 +91,10 @@ export async function POST(request: Request) {
       // redeliver after the bootstrap; the first refusal remains in the private review ledger.
       return NextResponse.json({ code: "EVENT_DEPENDENCY_PENDING", eventId: action.eventId }, { status: 503, headers });
     }
+    await alertBillingQuarantine({
+      eventId: action.eventId, eventType: action.eventType, reason,
+      paid: action.action === "purchase" || action.action === "allowance",
+    });
     return NextResponse.json({ code: "EVENT_QUARANTINED", eventId: action.eventId, reason }, { status: 200, headers });
   }
   /*

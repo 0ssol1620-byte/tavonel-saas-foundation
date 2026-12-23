@@ -94,7 +94,7 @@ function buildScenario(seed: number, baseIso: string): { all: Planned[]; deliver
     const occurred_at = new Date(baseMs + op.t * 1000).toISOString();
     let data: Record<string, unknown>;
     if (op.action === "reversal") {
-      data = { id: op.adjustment, transaction_id: op.txn, action: "refund", status: "approved" };
+      data = { id: op.adjustment, transaction_id: op.txn, action: "refund", type: "full", status: "approved" };
     } else {
       const binding = signedBinding(baseIso, op.nonce, op.offer as BillingOfferCode);
       if (flaw === "binding") binding.tavonel_binding = "0".repeat(64);
