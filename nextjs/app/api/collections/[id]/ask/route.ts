@@ -39,7 +39,7 @@ import { checkConnectorSourceAccessForViewer } from "@/lib/connector-source-acce
 import {
   decideMemberProjection, memberProjectionMode, projectionShadowFields, recordProjectionShadow, type ProjectionDecision,
 } from "@/lib/member-projection";
-import { admitsDerivedCustomerData, DERIVED_DATA_REFUSED } from "@/lib/derived-data-admission";
+import { derivedCustomerDataRefusal } from "@/lib/derived-data-admission";
 import {
   attemptedRetrievalModelRoles,
   attemptedRetrievalModelRolesOnFailure,
@@ -266,7 +266,8 @@ async function answerQuestion(
     });
     if (!persisted.ok) return { status: 503, body: { code: persisted.code } };
     return {
-      status: pipeline.code === "RETRIEVAL_QUESTION_INVALID" ? 400 : 503,
+      status: pipeline.code === "RETRIEVAL_QUESTION_INVALID" ? 400
+        : pipeline.code === "CUSTOMER_SOURCE_ORIGIN_UNPROVEN" ? 409 : 503,
       body: { code: pipeline.code },
     };
   }
@@ -452,8 +453,10 @@ async function ask(request: Request, context: { params: Promise<{ id: string }> 
     if (!sourceAccess.ok) return NextResponse.json({ code: sourceAccess.code }, {
       status: sourceAccess.code === "CONNECTOR_SOURCE_ACCESS_DENIED" ? 403 : 503, headers: NO_STORE,
     });
-    if (!await admitsDerivedCustomerData(workspaceKey, documentIds)) {
-      return NextResponse.json({ code: DERIVED_DATA_REFUSED }, { status: 403, headers: NO_STORE });
+    const derivedRefusal = await derivedCustomerDataRefusal(workspaceKey, documentIds);
+    if (derivedRefusal) {
+      const { status, ...body } = derivedRefusal;
+      return NextResponse.json(body, { status, headers: NO_STORE });
     }
     // The allowance, before retrieval. A replay ran no retrieval and was counted when it was answered.
     if (!lease.replay) {
@@ -524,8 +527,10 @@ async function ask(request: Request, context: { params: Promise<{ id: string }> 
     });
     // A cached answer is derived content too: a release or grant revoked since it was
     // computed refuses it.
-    if (!await admitsDerivedCustomerData(workspaceKey, documentIds)) {
-      return NextResponse.json({ code: DERIVED_DATA_REFUSED }, { status: 403, headers: NO_STORE });
+    const derivedRefusal = await derivedCustomerDataRefusal(workspaceKey, documentIds);
+    if (derivedRefusal) {
+      const { status, ...body } = derivedRefusal;
+      return NextResponse.json(body, { status, headers: NO_STORE });
     }
     const authorizedAtRelease = await revalidateFoundationAuthorization(request, auth.principal, "ask:read", "observer");
     if (!authorizedAtRelease.ok) return NextResponse.json({ code: authorizedAtRelease.code }, {

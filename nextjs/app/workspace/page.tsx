@@ -13,7 +13,7 @@ import WorldExplorer from "@/components/world-explorer";
 import { FileText, ShieldCheck, UploadCloud } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { activationPolicy, type ActivationCapability } from "@/lib/activation-policy";
-import { compiledWorldReadyNotice, failureSentence, isSizeLimitFailure, noEntitiesNote, offersUpgrade, pageLocale, REVIEW_REQUIRED_ACTIVATION_NOTE, reviewPackageNotice } from "@/lib/workspace-failure-copy";
+import { compiledWorldReadyNotice, failureSentence, isSizeLimitFailure, noEntitiesNote, offersUpgrade, originUnprovenCopy, pageLocale, REVIEW_REQUIRED_ACTIVATION_NOTE, reviewPackageNotice } from "@/lib/workspace-failure-copy";
 import { askAbstentionCopy, askSourceCopy, CITED_EVIDENCE_NOT_IN_PACKET, EVIDENCE_EXCEEDS_ANSWER_LIMIT, qualifyAskWorldModel, resolveCitationRegion } from "@/lib/workspace-ask-copy";
 import type { DocumentListItem } from "@/lib/immutable-keys";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
@@ -1959,6 +1959,8 @@ export default function WorkspacePage() {
         state?: string;
         code?: string;
         message?: string;
+        /* CUSTOMER_SOURCE_ORIGIN_UNPROVEN: the selected files with no provable origin. */
+        documentIds?: string[];
         corpusId?: string;
         batchCount?: number;
         partsEnqueued?: number;
@@ -2006,6 +2008,10 @@ export default function WorkspacePage() {
     }
     if (!response.ok || !json.jobId) {
       if (json.code === "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE") setCustomerDataAccess("closed");
+      if (json.code === "CUSTOMER_SOURCE_ORIGIN_UNPROVEN" && json.documentIds?.length) {
+        setNotice(originUnprovenCopy(json.documentIds.map((id) => displayName(id, names)), pageLocale()));
+        return;
+      }
       setNotice(json.message ?? `Compile could not be started. ${failureSentence(json.code, response.status)}`);
       return;
     }

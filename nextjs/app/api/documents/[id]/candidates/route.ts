@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { authorizeFoundationProduct } from "@/lib/billing-product-access";
 import { checkConnectorSourceAccessForViewer } from "@/lib/connector-source-access";
-import { admitsDerivedCustomerData, DERIVED_DATA_REFUSED } from "@/lib/derived-data-admission";
+import { derivedCustomerDataRefusal } from "@/lib/derived-data-admission";
 import { resolveActingWorkspace, revalidateActingWorkspace } from "@/lib/acting-workspace";
 import { getRequestUser } from "@/lib/foundation-pilot";
 import { DOCUMENT_ID_PATTERN, groupImmutableDocuments, isOcrJsonKey, selectCurrentDocumentVersions } from "@/lib/immutable-keys";
@@ -51,8 +51,10 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   });
   // OCR output is derived content; check before reading it from R2.
   // The original source route stays open on refusal.
-  if (!await admitsDerivedCustomerData(membership.workspaceId, [id])) {
-    return NextResponse.json({ code: DERIVED_DATA_REFUSED }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  const derivedRefusal = await derivedCustomerDataRefusal(membership.workspaceId, [id]);
+  if (derivedRefusal) {
+    const { status, ...body } = derivedRefusal;
+    return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
   }
   // The whole ocr.json is returned in one response, so it is read no larger than one response
   // can carry: a bigger document is a named 413 here, not a platform 500 after the read.

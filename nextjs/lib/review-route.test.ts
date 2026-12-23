@@ -22,6 +22,7 @@ vi.mock("@/lib/member-source-scope", () => ({
 }));
 vi.mock("@/lib/derived-data-admission", () => ({
   admitsDerivedCustomerData: admitsDerived,
+  derivedCustomerDataRefusal: async (...args: unknown[]) => (await (admitsDerived as (...a: unknown[]) => unknown)(...args)) ? null : { code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" as const, status: 403 as const },
   DERIVED_DATA_REFUSED: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE",
 }));
 

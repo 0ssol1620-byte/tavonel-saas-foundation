@@ -32,7 +32,8 @@ let rows: Map<string, Record<string, unknown>>;
 let storeThrows: unknown = null;
 
 vi.mock("@/lib/connector-source-access", () => ({ checkConnectorSourceAccessForViewer: checkAccess }));
-vi.mock("@/lib/derived-data-admission", () => ({ admitsDerivedCustomerData: admitsDerived }));
+vi.mock("@/lib/derived-data-admission", () => ({ admitsDerivedCustomerData: admitsDerived,
+  derivedCustomerDataRefusal: async (...args: unknown[]) => (await (admitsDerived as (...a: unknown[]) => unknown)(...args)) ? null : { code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" as const, status: 403 as const } }));
 vi.mock("@/lib/world-read-model", () => ({ loadWorldReadModel: loadModel }));
 vi.mock("@/lib/collection-storage", () => ({ loadPreferredCollectionCandidate: loadCandidate }));
 vi.mock("@/lib/r2-objects", () => ({ putWorkspaceCollectionCandidate: putCandidate, listImmutableWorkspaceObjects: vi.fn() }));

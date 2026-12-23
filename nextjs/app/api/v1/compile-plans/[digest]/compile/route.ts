@@ -97,7 +97,7 @@ export async function POST(request: Request, context: { params: Promise<{ digest
     workspaceKey: auth.principal.workspaceKey, userId: auth.principal.userId, documentIds: current.value.plan.documentIds,
     trial: auth.principal.accessSource === "trial",
   });
-  if (!admission.ok) return refuse(admission.code, admission.status);
+  if (!admission.ok) return refuse(admission.code, admission.status, { documentIds: admission.documentIds });
 
   const enqueued = await enqueueCompileJob({
     workspaceKey: auth.principal.workspaceKey,
