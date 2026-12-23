@@ -25,7 +25,7 @@ def _down(_payload):
 
 
 def _ok(answers, **over):
-    return {"model": "sionic-ai/jev-omni", "answers": answers, "usage": {"input_tokens": 400}, **over}
+    return {"model": "mistral-small-2603", "answers": answers, "usage": {"input_tokens": 400}, **over}
 
 
 def _unsure_then_500():
@@ -60,7 +60,7 @@ def test_flagged_page_is_never_sent(flag):
 
 
 @pytest.mark.parametrize("over,code", [
-    ({"model": "sionic-ai/jev-omni-next"}, "W3_MODEL_ID_MISMATCH"),
+    ({"model": "mistral-small-2603-next"}, "W3_MODEL_ID_MISMATCH"),
     ({"model": None}, "W3_MODEL_ID_MISMATCH"),
     ({"usage": {"input_tokens": 299}}, "W3_IMAGE_NOT_ATTACHED"),
     ({"usage": {}}, "W3_IMAGE_NOT_ATTACHED"),

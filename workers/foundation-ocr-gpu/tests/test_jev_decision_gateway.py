@@ -19,7 +19,7 @@ import jev_decision_gateway as gw
 SHA = "a" * 64
 ON = {gw.ENV_ENABLED: "true"}
 PIN = {
-    "model_id": "sionic-ai/jev-omni", "response_model": "sionic-ai/jev-omni-2026-12", "prompt_sha256": SHA,
+    "model_id": "mistral-small-2603", "response_model": "mistral-small-2603-2026-12", "prompt_sha256": SHA,
     "schema_sha256": "b" * 64,
     "price_snapshot": {"date": "2026-12-17", "revision": "fixture-1", "prompt_usd_per_token": "0.0000000126",
                        "completion_usd_per_token": "0.000000050"},

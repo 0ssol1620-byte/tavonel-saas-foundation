@@ -42,7 +42,8 @@ def envs(tmp_path: Path, *, gateway: bool = True) -> dict[str, str]:
 @pytest.fixture
 def provider(monkeypatch):
     fake = Provider()
-    monkeypatch.setenv("TAVONEL_JEV_OPENGATEWAY_API_KEY", "fixture-key")
+    monkeypatch.setenv("TAVONEL_JEV_PROVIDER", "mistral")
+    monkeypatch.setenv("MISTRAL_API_KEY", "fixture-key")
     for name in (shadow.ENV_FLAG, shadow.ENV_LEDGER, shadow.ENV_GATEWAY, shadow.ENV_GATEWAY_LEDGER):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(jev_gate, "post_decisions", fake)
@@ -75,13 +76,13 @@ def test_success_books_one_row_and_a_summary(provider, tmp_path) -> None:
     assert scheduled and provider.calls == ["pageflags"]
     (row,) = call_rows(rows)
     assert (row["state"], row["calls"], row["maxCalls"], row["callOutcome"]) == ("DECIDED", 1, 1, "OK")
-    assert row["inputTokens"] == 500 and row["spendMicroUsd"] == 7  # ceil(500 * 0.0000000126 * 1e6)
+    assert row["inputTokens"] == 500 and row["spendMicroUsd"] == 75  # ceil(500 * 0.00000015 * 1e6)
     assert row["capReservationId"] == "res-1" and row["executedRoute"] == row["championRoute"] == "native"
     assert row["placement"] == "PAGEFLAGS-12" and row["batchPageIndexes"] == [0]
     assert pf[0]["state"] == "SCORED"
     summary = rows[-1]
     assert summary["schemaVersion"] == pfg.SUMMARY_SCHEMA and summary["extraCalls"] == 1
-    assert summary["extraSpendMicroUsd"] == 7 and summary["capReservationCoversExtraCalls"] is False
+    assert summary["extraSpendMicroUsd"] == 75 and summary["capReservationCoversExtraCalls"] is False
 
 
 def test_provider_error_books_an_attempt_with_zero_spend(monkeypatch, provider, tmp_path) -> None:
@@ -109,7 +110,7 @@ def test_http_error_keeps_the_reported_tokens(monkeypatch, provider, tmp_path) -
     monkeypatch.setattr(jev_gate, "post_decisions", lambda payload, **k: (500, {"usage": {"input_tokens": 90}}, 3))
     _, pf, rows = run(tmp_path)
     (row,) = call_rows(rows)
-    assert (row["callOutcome"], row["inputTokens"], row["spendMicroUsd"]) == ("HTTP_500", 90, 2)
+    assert (row["callOutcome"], row["inputTokens"], row["spendMicroUsd"]) == ("HTTP_500", 90, 14)
     assert pf[0]["reasonCodes"] == ["W36_GATE_HTTP_500"]
 
 
@@ -161,7 +162,7 @@ def test_more_calls_than_the_reservation_covers_is_error_overspend(provider) -> 
     pre = gw.pre_call(request, GW_ENV)
     decision = gated.book(pre, request, pages, (gw.Usage(100), gw.Usage(100)), "OK")
     assert decision.state == "ERROR_OVERSPEND" and rows[0]["state"] == "ERROR_OVERSPEND"
-    assert (rows[0]["calls"], rows[0]["maxCalls"], rows[0]["spendMicroUsd"]) == (2, 1, 3)  # booked, not hidden
+    assert (rows[0]["calls"], rows[0]["maxCalls"], rows[0]["spendMicroUsd"]) == (2, 1, 30)  # booked, not hidden
 
 
 def test_a_failed_ledger_write_loses_neither_the_result_nor_the_pageflags_row(provider, tmp_path) -> None:

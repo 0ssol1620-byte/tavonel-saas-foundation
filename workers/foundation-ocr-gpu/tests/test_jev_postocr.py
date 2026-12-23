@@ -55,7 +55,7 @@ def _answers(slot_probs: list[dict[str, float]]):
             answers[f"p{slot}__{qid}"] = {
                 "probabilities": {"yes": probs.get(qid, 0.0), "no": 1 - probs.get(qid, 0.0)}
             }
-    return {"model": "sionic-ai/jev-omni", "answers": answers,
+    return {"model": "mistral-small-2603", "answers": answers,
             "usage": {"input_tokens": 1234 * len(slot_probs)}}
 
 
@@ -310,7 +310,7 @@ def test_select_pages_check_error_not_selected_and_no_audit_draw():
 
 
 # A body that passes the model and token-floor checks, so only the answers are at fault.
-CONTRACT = {"model": "sionic-ai/jev-omni", "usage": {"input_tokens": 400}}
+CONTRACT = {"model": "mistral-small-2603", "usage": {"input_tokens": 400}}
 
 
 def test_empty_200_is_incomplete_not_scored_accept():

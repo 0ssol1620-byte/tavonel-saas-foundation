@@ -245,7 +245,6 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
   ["api.runpod.ai", "RunPod"],
   ["api.runpod.io", "RunPod"],
   ["api.mistral.ai", "Mistral AI"],
-  ["apis.opengateway.ai", "OpenGateway"],
   ["api.anthropic.com", "Anthropic"],
   ["paddle.com", "Paddle"],
   ["api.resend.com", "Resend"],
@@ -271,6 +270,8 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
   // Public benchmark citation links on /benchmarks only: a visitor opens them, no customer data is sent to them.
   ...["hindsight.ai", "honcho.dev", "supermemory.ai", "getzep.com"].map((suffix) => [suffix, NOT_A_PROCESSOR] as const),
 ];
+// Rows kept while a deployed build can still reach a provider the code no longer names. Delete with the row.
+const WITHDRAWING: ReadonlySet<string> = new Set(["OpenGateway"]);
 // Providers whose host is configured by environment variable and never typed in the code, so the scan below cannot see them.
 const ENV_ONLY_OWNERS: ReadonlySet<string> = new Set(["Sentry"]);
 // Providers listed before any code calls them, so that notice comes first.
@@ -306,19 +307,20 @@ describe("/subprocessors names every provider the code can send customer data to
   it("lists exactly the providers the code reaches, once each", () => {
     const owners = new Set(ORIGIN_OWNERS.map(([, owner]) => owner).filter((owner) => owner !== NOT_A_PROCESSOR));
     expect(new Set(rows).size).toBe(rows.length);
-    expect([...rows].sort()).toEqual([...owners].sort());
+    expect([...rows].sort()).toEqual([...owners, ...WITHDRAWING].sort());
   });
 
   it("finds no external origin in the runtime code without an owner", () => {
     const origins = runtimeOrigins();
     expect(origins.size, "the scan must see the code it guards").toBeGreaterThan(20);
     expect(origins.has("api.resend.com") && origins.has("cohlugjzf0dk9i.api.runpod.ai")).toBe(true);
-    expect(origins.get("apis.opengateway.ai"), "the scan must reach the Python workers").toContain("jev_gate.py");
+    expect(origins.get("api.mistral.ai"), "the scan must reach the worker tree").toBeDefined();
+    expect(origins.has("apis.opengateway.ai"), "no runtime code may name the withdrawn provider").toBe(false);
     const unowned = [...origins].filter(([host]) => ownerOf(host) === null).map(([host, file]) => `${host} (${file})`);
     expect(unowned, "add a /subprocessors row, or a reason it receives no customer data").toEqual([]);
     // And no row survives the code that reached it.
     const reached = new Set([...origins.keys()].map(ownerOf));
-    expect(rows.filter((row) => !reached.has(row) && !ENV_ONLY_OWNERS.has(row) && !ANNOUNCED_OWNERS.has(row))).toEqual([]);
+    expect(rows.filter((row) => !reached.has(row) && !ENV_ONLY_OWNERS.has(row) && !ANNOUNCED_OWNERS.has(row) && !WITHDRAWING.has(row))).toEqual([]);
   });
 
   it("does not let a new provider pass as a known one", () => {
