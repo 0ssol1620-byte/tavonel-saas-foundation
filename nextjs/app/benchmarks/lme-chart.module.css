@@ -1,9 +1,8 @@
 /*
-  The LongMemEval-S dot plot. Tokens from app/tavonel.css only; no colour is invented.
+  The LongMemEval-S tables. Tokens from app/tavonel.css only; no colour is invented.
 
-  Mint is --verified and means "measured here". The vendors' own figures are neutral text tones,
-  so the one hue on the chart is the one thing we measured. Status is a dot and a written label,
-  not a stripe: nothing here has a side border.
+  Mint is --verified and means "measured here". The vendors' own figures are neutral text tones.
+  Status is a written label, not a stripe: nothing here has a side border.
 */
 .figure {
   margin: 0;
@@ -46,6 +45,15 @@
 .table tbody {
   display: block;
 }
+.groupTitle {
+  display: block;
+  padding: 14px 18px 8px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-hi);
+  border-bottom: 1px solid var(--hairline);
+}
 .srOnly {
   position: absolute;
   width: 1px;
@@ -63,9 +71,6 @@
   padding: 11px 18px;
   border-bottom: 1px solid var(--hairline);
 }
-.table tr:last-child {
-  border-bottom: 0;
-}
 .ours {
   background: var(--verified-deep);
 }
@@ -78,6 +83,14 @@
   font-weight: 500;
   font-size: 14px;
   color: var(--text-hi);
+}
+.name a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .name small {
   font-size: 12px;
@@ -99,69 +112,24 @@
   color: var(--verified);
 }
 
-.plot {
-  display: block;
-  min-width: 0;
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-mid);
 }
-.track {
-  position: relative;
-  display: block;
-  height: 14px;
-}
-.track::before {
-  content: "";
-  position: absolute;
-  inset: 6px 0 auto;
-  height: 1px;
-  background: var(--hairline-hi);
-}
-.dot {
-  position: absolute;
-  top: 1px;
-  left: var(--x);
-  width: 12px;
-  height: 12px;
-  margin-left: -6px;
-  border-radius: 50%;
-  box-sizing: border-box;
-}
-.reported .dot {
-  background: var(--g1);
-  border: 2px solid var(--text-lo);
-}
-.ours .dot {
-  background: var(--verified);
-  border: 2px solid var(--verified-deep);
-  outline: 1px solid var(--verified);
-}
-
-.table tfoot {
-  display: block;
-}
-.table tfoot tr {
-  padding-top: 4px;
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-.axisGap {
-  grid-column: 1 / span 2;
-}
-.axis {
-  position: relative;
-  display: block;
-  height: 18px;
-  font-family: var(--f-mono);
-  font-size: 12px;
-  color: var(--text-lo);
-}
-.axis span {
-  position: absolute;
-  left: var(--x);
-  transform: translateX(-50%);
+.detail b {
+  font-weight: 500;
+  color: var(--text-hi);
 }
 
 .fine {
-  margin: 6px 18px 0;
+  margin: 10px 18px 14px;
+  max-width: 76ch;
+  overflow-wrap: anywhere;
   font-size: 12px;
   line-height: 1.6;
   color: var(--text-lo);
@@ -171,16 +139,11 @@
   gap: 8px;
   margin: 12px 18px 0;
   padding: 12px 0 0;
-  border-top: 1px solid var(--hairline);
   list-style: none;
   font-size: 12.5px;
   line-height: 1.65;
   color: var(--text-mid);
   max-width: 76ch;
-}
-.notes b {
-  color: var(--text-hi);
-  font-weight: 500;
 }
 
 @media (max-width: 640px) {
@@ -188,13 +151,7 @@
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 6px 12px;
   }
-  .plot {
+  .detail {
     grid-column: 1 / -1;
-  }
-  .axisGap {
-    display: none;
-  }
-  .table tfoot tr {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
