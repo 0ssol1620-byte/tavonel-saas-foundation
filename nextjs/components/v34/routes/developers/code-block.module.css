@@ -4,8 +4,10 @@
   (--v34-d-ink-3) and the string (--v34-d-signal) each clear 4.5:1.
 */
 
+/* align-content: beside a taller sample the figure is stretched by its grid row, and the block stays at the top. */
 .block {
   display: grid;
+  align-content: start;
   gap: 8px;
   min-width: 0;
   margin: 0;
@@ -41,7 +43,9 @@
   font-size: var(--v34-small);
   line-height: 1.65;
   tab-size: 2;
-  white-space: pre;
+  white-space: pre-wrap;
+  /* break-word, not anywhere: a URL or string moves to the next line whole before it is ever cut. */
+  overflow-wrap: break-word;
 }
 
 .string {
@@ -54,13 +58,10 @@
   color: var(--v34-d-ink-3);
 }
 
-/*
-  On a phone a long line wraps inside the block instead of scrolling: the lines stay readable, and
-  nothing sits half-clipped under the edge of the region.
-*/
+/* On a phone the type and padding step down so the request URL fits on one line. */
 @media (max-width: 650px) {
   .pre {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    padding: 14px 12px;
+    font-size: var(--v34-eyebrow);
   }
 }

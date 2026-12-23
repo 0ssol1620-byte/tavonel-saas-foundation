@@ -107,6 +107,11 @@ export function DocsSearch() {
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
+  // The server cannot know the keyboard, so it names Ctrl+K and an Apple device corrects it after mount.
+  const [shortcut, setShortcut] = useState("Ctrl+K");
+  useEffect(() => {
+    if (/Mac|iPhone|iPad/.test(navigator.platform)) setShortcut("⌘K");
+  }, []);
   const field = useRef<HTMLInputElement>(null);
   const links = useRef<Array<HTMLAnchorElement | null>>([]);
   const trimmed = query.trim().toLowerCase();
@@ -214,7 +219,7 @@ export function DocsSearch() {
             ? `${matched.length} ${matched.length === 1 ? "section" : "sections"}`
             : ""}
         </span>
-        {trimmed.length >= 2 ? null : <kbd className="docs-search-hint" aria-hidden="true">⌘K</kbd>}
+        {trimmed.length >= 2 ? null : <kbd className="docs-search-hint" aria-hidden="true">{shortcut}</kbd>}
       </label>
       {trimmed.length >= 2 ? (
         <div className="docs-search-results">
