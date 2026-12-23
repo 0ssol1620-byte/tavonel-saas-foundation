@@ -1,73 +1,73 @@
 WEBVTT
 
 1
-00:00.000 --> 00:10.848
+00:00.000 --> 00:10.582
 First, the analytics notice: No thanks.
 
 2
-00:10.848 --> 00:17.291
+00:10.582 --> 00:17.604
 A public sample World that opens without signing up: a read-only sample compiled from Apple's public SEC filings.
 
 3
-00:17.291 --> 00:23.230
+00:17.604 --> 00:24.073
 Prepared retrieval results from this artifact. Free-form AI queries are not running in this public demo.
 
 4
-00:23.230 --> 00:27.238
+00:24.073 --> 00:28.079
 Pick one of the prepared questions.
 
 5
-00:27.238 --> 00:34.935
+00:28.079 --> 00:36.460
 The answer is a source passage chosen by retrieval. Under it, the page says it is a quotation, not an independently checked conclusion.
 
 6
-00:34.935 --> 00:40.698
+00:36.460 --> 00:42.068
 Each excerpt names its source file and page. Choosing a row opens that page.
 
 7
-00:40.698 --> 00:44.929
+00:42.068 --> 00:46.666
 The source page opens, with the region the excerpt came from marked on it.
 
 8
-00:44.929 --> 00:50.517
+00:46.666 --> 00:52.760
 The source version is pinned by its content hash, and each piece of evidence has a permanent link.
 
 9
-00:50.517 --> 00:57.940
-The evidence inspector opens a topic beside a page of its filing, and labels it a document-level link rather than direct evidence.
+00:52.760 --> 00:59.404
+The evidence inspector opens the filing on the cited page, and says this exact source region supports it.
 
 10
-00:57.940 --> 01:05.834
+00:59.404 --> 01:07.516
 Previous steps back through the regions this answer cites, one at a time.
 
 11
-01:05.834 --> 01:12.759
+01:07.516 --> 01:14.487
 Change sets the World built from the annual filing beside the same World after later filings arrived.
 
 12
-01:12.759 --> 01:16.770
+01:14.487 --> 01:18.490
 Each filing that arrived is shown with its source page.
 
 13
-01:16.770 --> 01:24.532
+01:18.490 --> 01:26.932
 The comparison runs object by object and counts rebuilt and unchanged identities separately. It is a comparison recorded in this sample.
 
 14
-01:24.532 --> 01:28.541
+01:26.932 --> 01:30.941
 A page with no region carries nothing in this World.
 
 15
-01:28.541 --> 01:34.262
+01:30.941 --> 01:36.404
 The Evidence page shows every region a World read from one page.
 
 16
-01:34.262 --> 01:38.886
+01:36.404 --> 01:41.442
 Each region carries a locator: its page, its box coordinates and the source hash.
 
 17
-01:38.886 --> 01:45.113
+01:41.442 --> 01:47.444
 Open this region in the sample takes the same region back into the sample.
 
 18
-01:45.113 --> 01:53.160
+01:47.444 --> 01:55.320
 Signing in creates your workspace. Compiling your own sources opens once its owner accepts the processing terms.

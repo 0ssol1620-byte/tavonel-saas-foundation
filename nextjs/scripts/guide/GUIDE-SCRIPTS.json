@@ -20,7 +20,7 @@
         { "id": "g1-rows", "ko": "발췌마다 출처 파일과 페이지가 붙습니다. 행을 고르면 그 페이지가 열립니다.", "en": "Each excerpt names its source file and page. Choosing a row opens that page." },
         { "id": "g1-region", "ko": "원문 페이지가 열리고, 발췌가 나온 영역이 표시됩니다.", "en": "The source page opens, with the region the excerpt came from marked on it." },
         { "id": "g1-version", "ko": "출처 버전은 콘텐츠 해시로 고정됩니다. 근거마다 고정 링크도 있습니다.", "en": "The source version is pinned by its content hash, and each piece of evidence has a permanent link." },
-        { "id": "g1-inspector", "ko": "근거 인스펙터는 주제 하나를 그 공시의 페이지와 함께 엽니다. 문서 수준 연결이며 직접 근거가 아니라고 표시합니다.", "en": "The evidence inspector opens a topic beside a page of its filing, and labels it a document-level link rather than direct evidence." },
+        { "id": "g1-inspector", "ko": "근거 인스펙터는 공시 문서를 인용한 페이지에서 열고, 바로 이 원문 영역이 근거라고 표시합니다.", "en": "The evidence inspector opens the filing on the cited page, and says this exact source region supports it." },
         { "id": "g1-step", "ko": "이전 버튼을 누르면 이 답이 인용한 영역을 하나씩 거슬러 봅니다.", "en": "Previous steps back through the regions this answer cites, one at a time." },
         { "id": "g1-change", "ko": "변경 탭은 연간 공시로 만든 World와, 이후 공시가 들어온 뒤의 같은 World를 나란히 둡니다.", "en": "Change sets the World built from the annual filing beside the same World after later filings arrived." },
         { "id": "g1-arrived", "ko": "들어온 공시마다 출처 페이지가 함께 보입니다.", "en": "Each filing that arrived is shown with its source page." },

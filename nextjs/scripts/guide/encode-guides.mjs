@@ -93,7 +93,7 @@ for (const [guide, spec] of Object.entries(GUIDES)) {
         "-c:v", "libx264", "-profile:v", "baseline", "-preset", "slow", "-crf", String(crf),
         "-pix_fmt", "yuv420p", "-r", "25", "-movflags", "+faststart", "-an", mp4,
       ]);
-      if (variant !== "desktop" || statSync(mp4).size <= DESKTOP_MAX || crf >= 34) break;
+      if (variant !== "desktop" || statSync(mp4).size <= DESKTOP_MAX || crf >= 38) break;
       crf += 2;
     }
     const info = probe(mp4);
