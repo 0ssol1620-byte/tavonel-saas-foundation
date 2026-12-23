@@ -143,8 +143,9 @@ describe("the old drafts are archived everywhere they are reachable", () => {
     // WO-LF-0 changed /privacy's deletion paragraph (local-folder agent) on 2026-11-27, and the
     // 2026-12-10 change names Mistral's OCR API as the reader and dates the notice to it, and the
     // 2026-12-21 change states that Zero Data Retention is active and the PDF is sent inline to /v1/ocr.
-    // The 2026-12-22 change adds the MCP and external AI host connectors section to /privacy.
-    expect(LEGAL_LAST_UPDATED).toBe("2026-12-22");
+    // The 2026-12-22 change adds the MCP and external AI host connectors section to /privacy, and the
+    // 2026-12-23 change names the OpenGateway shadow evaluation leg under International processing.
+    expect(LEGAL_LAST_UPDATED).toBe("2026-12-23");
     expect(LEGAL_DRAFT_NOTICE).not.toContain("Draft v1");
     expect(LEGAL_DRAFT_NOTICE).toContain("versioned self-service terms and processing addendum");
   });
@@ -227,7 +228,7 @@ describe("/privacy, /trust and /refunds state the same terms", () => {
 /*
   WO-SUBPROC-1. /subprocessors names every provider the code can send customer data to.
 
-  Every external origin written in the Foundation's runtime code and the CDR worker is either a row
+  Every external origin written in the Foundation's runtime code, the CDR worker and the OCR workers is either a row
   on the page or carries a reason it receives no customer data. A new provider module therefore
   fails here until someone decides which it is. Origins read only from environment variables (the
   OCR and retrieval endpoints, the OAuth secret broker, the operations alert webhook) are invisible
@@ -244,6 +245,7 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
   ["api.runpod.ai", "RunPod"],
   ["api.runpod.io", "RunPod"],
   ["api.mistral.ai", "Mistral AI"],
+  ["apis.opengateway.ai", "OpenGateway"],
   ["paddle.com", "Paddle"],
   ["api.resend.com", "Resend"],
   // Read from SENTRY_DSN only (lib/sentry-server.ts writes no host), so see ENV_ONLY_OWNERS below.
@@ -258,6 +260,8 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
   ["dropbox.com", "Dropbox"],
   ["graph.microsoft.com", "Microsoft OneDrive and SharePoint"],
   ["login.microsoftonline.com", "Microsoft OneDrive and SharePoint"],
+  // Model weights a worker downloads; nothing of a customer's is uploaded.
+  ["www.modelscope.cn", NOT_A_PROCESSOR],
   // Documentation links the Connect host-setup builders print as sources: a person opens them, no customer data is sent to them.
   ...["cursor.com", "claude.com", "claude.ai", "help.openai.com", "learn.chatgpt.com"].map((host) => [host, NOT_A_PROCESSOR] as const),
   ...["tavonel.com", "schema.org", "w3.org", "rfc-editor.org", "csrc.nist.gov", "arxiv.org", "doi.org", "github.com",
@@ -272,11 +276,13 @@ const ownerOf = (host: string) =>
 function runtimeOrigins(): Map<string, string> {
   const repo = resolve(import.meta.dirname, "..", "..");
   const roots = ["nextjs/app", "nextjs/lib", "nextjs/components", "nextjs/middleware.ts",
-    "quarantine-sidecar/foundation-cdr-worker/src", "quarantine-sidecar/foundation-cdr-worker/wrangler.jsonc"];
+    "quarantine-sidecar/foundation-cdr-worker/src", "quarantine-sidecar/foundation-cdr-worker/wrangler.jsonc", "workers"];
   const files = roots.flatMap((root) => {
     const path = join(repo, root);
     return statSync(path).isFile() ? [path] : readdirSync(path, { recursive: true }).map((name) => join(path, String(name)));
-  }).filter((file) => /\.(ts|tsx|mjs|js|jsonc)$/.test(file) && !/\.(test|spec)\.|[\\/](__tests__|node_modules)[\\/]/.test(file));
+  }).filter((file) => /\.(ts|tsx|mjs|js|jsonc|py)$/.test(file) && !/\.(test|spec)\.|[\\/](__tests__|node_modules)[\\/]/.test(file)
+    // Python tests sit in tests/ or are named test_*.py.
+    && !/[\\/](tests[\\/].*|test_[^\\/]*)\.py$/.test(file));
   const hosts = new Map<string, string>();
   for (const file of files) {
     for (const match of readFileSync(file, "utf8").matchAll(/https?:\/\/([a-z0-9*.-]+\.[a-z]{2,})/gi)) {
@@ -302,6 +308,7 @@ describe("/subprocessors names every provider the code can send customer data to
     const origins = runtimeOrigins();
     expect(origins.size, "the scan must see the code it guards").toBeGreaterThan(20);
     expect(origins.has("api.resend.com") && origins.has("cohlugjzf0dk9i.api.runpod.ai")).toBe(true);
+    expect(origins.get("apis.opengateway.ai"), "the scan must reach the Python workers").toContain("jev_gate.py");
     const unowned = [...origins].filter(([host]) => ownerOf(host) === null).map(([host, file]) => `${host} (${file})`);
     expect(unowned, "add a /subprocessors row, or a reason it receives no customer data").toEqual([]);
     // And no row survives the code that reached it.
@@ -311,7 +318,7 @@ describe("/subprocessors names every provider the code can send customer data to
 
   it("does not let a new provider pass as a known one", () => {
     for (const host of ["api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com", "o123.ingest.notsentry.example.net",
-      "notsentry.io", "notpaddle.com", "runpod.ai.attacker.net"]) {
+      "notsentry.io", "notpaddle.com", "apis.opengateway.ai.attacker.net", "runpod.ai.attacker.net"]) {
       expect(ownerOf(host), host).toBeNull();
     }
   });
