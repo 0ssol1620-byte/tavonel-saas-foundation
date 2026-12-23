@@ -47,7 +47,7 @@ export const PROOF_TRACE = {
   sourceLabel: "Source",
   citeLabel: "Cited to",
   locatorLabel: "Locator",
-  locatorText: "Page and region, as a bbox1000 box in per mille of the page.",
+  locatorText: "NIST's Summary of Changes for this release, first page. Page and region, as a bbox1000 box in per mille of the page.",
 } as const;
 
 /**

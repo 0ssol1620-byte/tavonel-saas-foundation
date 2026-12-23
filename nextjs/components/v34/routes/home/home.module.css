@@ -834,7 +834,7 @@
   font-weight: 600;
 }
 
-/* The locator: a crisp crop of a real public source page, one line marked by a mint box (bbox1000 region). */
+/* The locator: a crisp crop of a real public source page, one table row marked by a mint box (bbox1000 region). */
 .locator {
   display: flex;
   flex-direction: column;
@@ -862,13 +862,13 @@
   border-radius: 5px;
 }
 
-/* The cited line: 11% from the crop's left, 27% from its top, 76% x 17% of it. */
+/* The cited row: 8% from the crop's left, 71.5% from its top, 84% x 27.5% of it. */
 .locatorBox {
   position: absolute;
-  left: 11%;
-  top: 27%;
-  width: 76%;
-  height: 17%;
+  left: 8%;
+  top: 71.5%;
+  width: 84%;
+  height: 27.5%;
   border: 1px solid var(--v34-lime);
   border-radius: 3px;
   background: var(--v34-mint-wash);

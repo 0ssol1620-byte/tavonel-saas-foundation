@@ -4774,9 +4774,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('world-graph-field-counts', /^nextjs\/lib\/world-graph(?:\.test)?\.ts$/,
     { unitFiles: ['lib/explore-sample.test.ts', 'lib/solution-proof-sample.test.ts', 'lib/world-graph.test.ts'] }),
   // Home proof-trace locator crop (PR #587): the snippet record and the committed source-page crop it names.
-  // Product UI, so never nativeReuse; the home route suites render it.
+  // Product UI, so never nativeReuse; the home route suites render it. The retired NACA name stays so its removal is owned.
   affectedGroup('v34-home-locator-snippet',
-    /^nextjs\/(?:lib\/v34\/proof-locator-snippet\.ts|public\/proof-collection\/snippets\/naca-rm-l50c03-p001-title\.webp)$/,
+    /^nextjs\/(?:lib\/v34\/proof-locator-snippet\.ts|public\/proof-collection\/snippets\/(?:nist-sp800-53-r520-changes-p001-sa24|naca-rm-l50c03-p001-title)\.webp)$/,
     { unitFiles: ['lib/v34/home-bands.test.ts', 'lib/v34/home-page.test.ts', 'lib/v34/proof-surface-crawl.test.ts', 'lib/v34/route-bodies.test.ts'] }),
   // P0 dark unification (2026-12-21, PR #527): the two endpoints that move onto the one dark ground
   // (#0b1012) and had no owner. app/auth/callback/layout.tsx declares the callback's viewport themeColor
