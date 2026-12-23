@@ -4042,7 +4042,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // own five program fixtures (DATABASE_CONTRACT_DATABASE_TESTS), which this activation does not extend.
   // Product API behavior, so never nativeReuse.
   affectedGroup('w36-11-workflow-server',
-    /^(?:nextjs\/app\/api\/v1\/(?:compile-plans|ontology\/questions)(?:\/[^/]+)*\/route(?:\.test)?\.ts|nextjs\/lib\/agent-mcp-tools-workflow-v36(?:\.test)?\.ts)$/,
+    /^(?:nextjs\/app\/api\/v1\/(?:compile-plans|ontology\/questions)(?:\/[^/]+)*\/route(?:\.test)?\.ts|nextjs\/lib\/agent-mcp-tools-workflow-v36(?:\.test)?\.ts|nextjs\/lib\/compile-admission\.ts)$/,
     { unitFiles: ['lib/v36/compile-plan.test.ts', 'lib/v36/compile-plan-receipt.test.ts', 'lib/v36/compile-routes.test.ts',
       'lib/v36/compile-plan-store.test.ts', 'lib/v36/compile-plan-route.test.ts', 'lib/v36/compile-plan-approve-route.test.ts',
       'lib/v36/compile-plan-compile-route.test.ts', 'lib/v36/ontology-question-route.test.ts', 'lib/v36/ontology-answer-route.test.ts',

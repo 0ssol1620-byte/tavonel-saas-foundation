@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
+import { admitCompile } from "@/lib/compile-admission";
 import { COMPILE_MAX_DOCUMENTS } from "@/lib/compile-limits";
 import {
-  compileIdempotencyKey,
   enqueueCompileJob,
   enqueueCorpusCompile,
   listWorkspaceCompileJobs,
@@ -9,15 +9,10 @@ import {
 } from "@/lib/compile-job-store";
 import { CORPUS_MAX_DOCUMENTS, judgeCorpusSet, needsCorpusCompile } from "@/lib/corpus-batching";
 import { authorizeFoundationRequest } from "@/lib/developer-auth";
-import { checkConnectorSourceAccessForViewer } from "@/lib/connector-source-access";
 import { googleDriveViewerLinkEnabled } from "@/lib/connector-oauth";
-import { canAdmitCustomerSource } from "@/lib/customer-data-admission";
-import { readCustomerSourceScope } from "@/lib/customer-source-scope";
 import { readBoundedJson } from "@/lib/enterprise-http";
 import { recordServerFunnel } from "@/lib/funnel-events";
 import { DOCUMENT_ID_PATTERN } from "@/lib/immutable-keys";
-import { checkTrialCompileCapacity } from "@/lib/self-service-trial";
-import { assertFoundationIntakeCompileSet } from "@/lib/compute-reservation";
 import { compileLedgerEnforced } from "@/lib/compile-job-run-ledger";
 
 export const dynamic = "force-dynamic";
@@ -75,52 +70,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const intakeSet = await assertFoundationIntakeCompileSet({ workspaceKey: auth.principal.workspaceKey, userId: auth.principal.userId, documentIds });
-  if (!intakeSet.ok) return NextResponse.json({ code: intakeSet.code }, { status: intakeSet.status, headers: HEADERS });
-
-  // Do not enqueue work the compiler must later reject for a missing or revoked receipt.
-  let sourceScope: "direct_upload" | "connector" = "direct_upload";
-  if (process.env.TAVONEL_CUSTOMER_DATA_GATE_VERSION === "v2") {
-    const source = await readCustomerSourceScope(auth.principal.workspaceKey, documentIds);
-    if (!source.ok) return NextResponse.json({ code: source.code }, { status: 503, headers: HEADERS });
-    sourceScope = source.scope;
-  }
-  if (!await canAdmitCustomerSource(auth.principal.workspaceKey, sourceScope)) {
-    return NextResponse.json({ code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" }, { status: 403, headers: HEADERS });
-  }
-
-  // A deleted or suspended source would be refused by the worker anyway, but a queued job for it
-  // also holds its deletion inventory open ("not quiescent") until the job is terminal.
-  const sourceAccess = await checkConnectorSourceAccessForViewer(
-    auth.principal.workspaceKey, documentIds, auth.principal.userId,
-  );
-  if (!sourceAccess.ok) {
-    return NextResponse.json({ code: sourceAccess.code }, {
-      status: sourceAccess.code === "CONNECTOR_SOURCE_ACCESS_DENIED" ? 403 : 503, headers: HEADERS,
-    });
-  }
+  const admission = await admitCompile({
+    workspaceKey: auth.principal.workspaceKey, userId: auth.principal.userId, documentIds,
+    trial: auth.principal.accessSource === "trial",
+  });
+  if (!admission.ok) return NextResponse.json({ code: admission.code }, { status: admission.status, headers: HEADERS });
   // The processing actor is the authenticated requester, and the membership epoch is durable.
   // The enqueue RPC also captures connector binding and ACL evidence transactionally; this
   // preflight is only an early rejection and is never the worker's authority.
-
-  // The evaluation includes one Compiled World. A retry of the exact same document set must
-  // remain idempotent rather than becoming "World #2", so the capacity check is given the same
-  // identity the enqueue function will use. The free file cap is three, therefore an evaluation
-  // never reaches the corpus path below.
-  if (auth.principal.accessSource === "trial") {
-    const capacity = await checkTrialCompileCapacity(
-      auth.principal.workspaceKey,
-      auth.principal.userId,
-      compileIdempotencyKey(auth.principal.workspaceKey, documentIds),
-    );
-    if (!capacity.ok) {
-      return NextResponse.json({ code: capacity.code }, { status: 503, headers: HEADERS });
-    }
-    if (!capacity.allowed) {
-      // TRIAL_WORLD_LIMIT_REACHED, or TRIAL_COMPILE_ATTEMPTS_EXHAUSTED once its compiles nobody can activate are spent.
-      return NextResponse.json({ code: capacity.code }, { status: 402, headers: HEADERS });
-    }
-  }
 
   if (needsCorpusCompile(documentIds.length)) {
     const corpus = await enqueueCorpusCompile({

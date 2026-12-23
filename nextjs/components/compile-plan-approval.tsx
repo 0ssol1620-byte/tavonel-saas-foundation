@@ -147,12 +147,16 @@ export default function CompilePlanApproval({ digest }: { digest: string }) {
             <div><dt>State</dt><dd data-testid="compile-plan-state">{stateWord(plan.state)}</dd></div>
             <div><dt>Covers</dt><dd>{plan.document_count} {plan.document_count === 1 ? "document" : "documents"} in {plan.collection_id}</dd></div>
             <div><dt>Cost estimate</dt><dd data-testid="compile-plan-cost">{money(plan.cost_interval)}</dd></div>
-            <div><dt>Your cap</dt><dd>{money(plan.budget_cap)}</dd></div>
+            <div><dt>Requested cap</dt><dd>{money(plan.budget_cap)}</dd></div>
             <div><dt>Eligible routes</dt><dd>{plan.eligible_routes.map((route) => `${route.routeId} (${route.provider}, ${route.region})`).join(", ") || "none"}</dd></div>
             <div><dt>Expires</dt><dd data-testid="compile-plan-expiry">{instant(plan.expires_at)}{plan.expired ? " · expired" : ""}</dd></div>
             <div><dt>Policy epoch</dt><dd>{plan.policy_epoch}</dd></div>
             <div><dt>Plan digest</dt><dd className={s.digest} data-testid="compile-plan-digest">{plan.plan_digest}</dd></div>
           </dl>
+          <p className={s.note} data-testid="compile-plan-cost-basis">
+            The estimate uses the route card&apos;s declared rate and is not tied to billing. The requested cap was set by whoever
+            prepared this plan; it is not an enforced billing limit.
+          </p>
 
           {approvable ? (
             <div className={s.actions}>

@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   guard, scopeRefusal, sourcesRefusal, activeWorld, freshness, readJob, readSequence, accessCheck,
-  insertPlan, readPlan, bindPlan, enqueueJob, insertQuestion, listQuestions,
+  insertPlan, readPlan, bindPlan, enqueueJob, insertQuestion, listQuestions, admit,
 } = vi.hoisted(() => ({
   guard: vi.fn(), scopeRefusal: vi.fn(), sourcesRefusal: vi.fn(), activeWorld: vi.fn(), freshness: vi.fn(), readJob: vi.fn(), readSequence: vi.fn(),
   accessCheck: vi.fn(), insertPlan: vi.fn(), readPlan: vi.fn(), bindPlan: vi.fn(), enqueueJob: vi.fn(),
-  insertQuestion: vi.fn(), listQuestions: vi.fn(),
+  insertQuestion: vi.fn(), listQuestions: vi.fn(), admit: vi.fn(),
 }));
+
+vi.mock("@/lib/customer-data-admission", () => ({ canAdmitCustomerSource: admit }));
 
 vi.mock("@/lib/member-source-scope", () => ({
   memberCollectionScopeRefusal: scopeRefusal,
@@ -66,6 +68,7 @@ beforeEach(() => {
   process.env.TAVONEL_COMPILE_ROUTE_CARD = CARD;
   scopeRefusal.mockResolvedValue(null);
   accessCheck.mockResolvedValue({ ok: true });
+  admit.mockResolvedValue(true);
   readJob.mockResolvedValue({ ok: true, value: {
     jobId: JOB, workspaceKey: WORKSPACE, state: "running", collectionId: COLLECTION, documentsTotal: 3, documentsReady: 1,
     documentIds: ["11111111-1111-4111-8111-111111111111"], blocked: [], blockedResolution: null,
@@ -293,6 +296,20 @@ describe("request_compile", () => {
       workspaceKey: WORKSPACE, createdByUserId: PRINCIPAL.userId, documentIds: [DOC_A, DOC_B],
     }));
     expect(bindPlan).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts nothing when the approved documents would be refused on direct submission", async () => {
+    const stored = storedPlan();
+    readPlan.mockResolvedValue({ ok: true, value: stored });
+    const request = () => requestTool.handler(context, {
+      planDigest: stored.planDigest, approvalReceipt: receiptFor(stored.planDigest), idempotencyKey: "client-key-0003",
+    });
+    admit.mockResolvedValueOnce(false);
+    expect(await request()).toMatchObject({ ok: false, code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" });
+    accessCheck.mockResolvedValueOnce({ ok: false, code: "CONNECTOR_SOURCE_ACCESS_DENIED" });
+    expect(await request()).toMatchObject({ ok: false, code: "NOT_FOUND" });
+    expect(enqueueJob).not.toHaveBeenCalled();
+    expect(bindPlan).not.toHaveBeenCalled();
   });
 
   it("answers the job a repeated request already started instead of starting a second one", async () => {
