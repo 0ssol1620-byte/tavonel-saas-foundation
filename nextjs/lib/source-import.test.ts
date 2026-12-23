@@ -11,6 +11,15 @@ const canAdmitCustomerSource = vi.fn<(...args: any[]) => Promise<boolean>>();
 const captureGoogleDriveUserAcl = vi.fn<(...args: any[]) => Promise<any>>();
 const recordGoogleDriveSourceAclCaptureFailure = vi.fn<(...args: any[]) => Promise<any>>();
 const recordGoogleDriveSourceAclSnapshot = vi.fn<(...args: any[]) => Promise<any>>();
+/** What the reservation fit reads when the full hold is refused. Empty means the read fails. */
+const ledger = vi.hoisted(() => ({ rows: {} as Record<string, unknown[]> }));
+vi.mock("./supabase-admin", () => ({
+  readSupabaseAdminConfig: () => ({ url: "https://project.supabase.co", serviceRoleKey: "s".repeat(40) }),
+  supabaseAdminRequest: async (_config: unknown, path: string) => {
+    const rows = ledger.rows[path.replace("/rest/v1/", "").split("?")[0]!];
+    return rows ? Response.json(rows) : Response.json({}, { status: 500 });
+  },
+}));
 vi.mock("./connector-binding-store", () => ({ readConnectorLatestBinding, recordConnectorDocumentBinding }));
 vi.mock("./customer-data-admission", () => ({ canAdmitCustomerSource }));
 vi.mock("./google-drive-acl-capture", () => ({ captureGoogleDriveUserAcl }));
@@ -38,6 +47,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  ledger.rows = {};
   vi.stubEnv("TAVONEL_GOOGLE_VIEWER_LINK_ENABLED", "true");
   canAdmitCustomerSource.mockResolvedValue(true);
   captureGoogleDriveUserAcl.mockResolvedValue({ principals: [{ kind: "user", principalId: "drive-id", permission: "read" }], snapshotSha256: `sha256:${"a".repeat(64)}` });
@@ -289,5 +299,53 @@ describe("source import replay safety", () => {
     expect(outcome.ok).toBe(true);
     expect(confirmFoundationIntake).toHaveBeenCalledOnce();
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("an imported PDF on an account with less than the page ceiling", () => {
+  const trialRefusal = "TRIAL_PAGE_LIMIT_EXCEEDED";
+  const paidRefusal = "GPU_CREDITS_REQUIRED";
+  /** Refuses any hold above `pagesLeft`, as the ledger does. */
+  const onLedger = (pagesLeft: number, code: string) => reserveFoundationCompute.mockImplementation(async (v) =>
+    v.estimatedPages <= pagesLeft ? { ok: true, result: {} } : { ok: false, code });
+  const held = () => reserveFoundationCompute.mock.calls.map(([v]) => v.estimatedPages);
+  const importOnePagePdf = async () => {
+    reserveFoundationIntake.mockResolvedValue({ ok: true, result: { idempotentReplay: false, confirmed: false } });
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      new Response(init?.method === "PUT" || String(input).startsWith("https://r2.example") ? null : new Uint8Array([1, 2, 3])));
+    const result = await importSourceObject({ workspaceKey: "pilot-acme01", userId: "11111111-1111-4111-8111-111111111111",
+      connectionId: "22222222-2222-4222-8222-222222222222", provider: "google_drive", accessToken: "access", target: {},
+      signer: { accountId: "a", bucket: "b", accessKeyId: "k", secretAccessKey: "s" }, fetcher: withGoogleMetadata(fetcher as unknown as typeof fetch) },
+    { nativeId: "file", name: "one-page.pdf", revision: "1", mimeType: "application/pdf", sizeBytes: 3, modifiedAt: null, kind: "file" });
+    return { result, fetcher };
+  };
+
+  it("free evaluation: holds the 50 pages it has, and uploads", async () => {
+    ledger.rows = { foundation_trial_policy: [{ page_limit: 50 }], foundation_compute_reservations: [] };
+    onLedger(50, trialRefusal);
+    expect((await importOnePagePdf()).result.ok).toBe(true);
+    expect(held()).toEqual([200, 50]);
+    expect(confirmFoundationIntake).toHaveBeenCalledOnce();
+  });
+
+  it("paid balance under 200 pages: holds the whole balance", async () => {
+    ledger.rows = { foundation_billing_accounts: [{ credit_balance: 40 }], foundation_compute_reservations: [] };
+    onLedger(10, paidRefusal);
+    expect((await importOnePagePdf()).result.ok).toBe(true);
+    expect(held()).toEqual([200, 10]);
+  });
+
+  it.each([
+    ["a hold is in flight", { foundation_billing_accounts: [{ credit_balance: 40 }], foundation_compute_reservations: [{ reservation_id: "h", state: "reserved", expires_at: "2999-01-01T00:00:00Z", reserved_credits: 800 }] }],
+    ["under one page is left", { foundation_billing_accounts: [{ credit_balance: 3 }], foundation_compute_reservations: [] }],
+    ["what is left cannot be read", {}],
+  ])("keeps the refusal and sends nothing when %s", async (_name, rows) => {
+    ledger.rows = rows;
+    onLedger(0, paidRefusal);
+    const { result, fetcher } = await importOnePagePdf();
+    expect(result).toEqual({ ok: false, nativeId: "file", code: paidRefusal });
+    expect(held()).toEqual([200]);
+    expect(presignFoundationQuarantinePut).not.toHaveBeenCalled();
+    expect(fetcher.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { reserveFoundationCompute } from "./compute-reservation";
+import { reserveUploadCompute } from "./compute-reservation-fit";
 import { canAdmitCustomerSource } from "./customer-data-admission";
 import { reservationPageCeiling } from "./usage-pricing";
 import { oauthSourceDownloadRequest, type OAuthSourceItem, type OAuthSourceTarget } from "./connector-oauth-adapters";
@@ -185,13 +185,15 @@ export async function importSourceObject(context: ImportContext, item: OAuthSour
     return { ok: true, nativeId: item.nativeId, ...identity, filename: descriptor.filename };
   }
 
-  const compute = await reserveFoundationCompute({
+  // Same reservation rule as the upload route: the documented page ceiling for a source whose
+  // format states no page count, never one page and never a byte-derived fact -- or, where the
+  // account has less than that, everything it has left. No provider page count is claimed.
+  const compute = await reserveUploadCompute({
     workspaceKey: context.workspaceKey,
     documentId,
     userId: context.userId,
-    // Same reservation rule as the upload route: the documented page ceiling for a source whose
-    // format states no page count, never one page and never a byte-derived fact.
-    estimatedPages: reservationPageCeiling({ bytes: bytes.byteLength, mimeType: descriptor.mimeType }),
+    ceilingPages: reservationPageCeiling({ bytes: bytes.byteLength, mimeType: descriptor.mimeType }),
+    claimedPages: 1,
   });
   if (!compute.ok) return { ok: false, nativeId: item.nativeId, code: compute.code };
 

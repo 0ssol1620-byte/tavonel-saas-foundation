@@ -7,7 +7,8 @@ import { connectPlansEnabled } from "./connect/connect-flags";
 import { NO_STORE, connectNotFound, connectRefusal, connectStoreRefusal } from "./connect/connect-http";
 import { isAcceptedConsentTextVersion } from "./connect/consent-versions";
 import type { PlanItem } from "./connect/plan-quote";
-import { reserveFoundationCompute, settleFoundationCompute } from "./compute-reservation";
+import { settleFoundationCompute } from "./compute-reservation";
+import { reserveUploadCompute } from "./compute-reservation-fit";
 import { canAdmitCustomerSource } from "./customer-data-admission";
 import { readBoundedJson } from "./enterprise-http";
 import { readIngestPlan, parseConsents, type IngestFailure, type StoredPlan } from "./ingest-plans";
@@ -36,7 +37,7 @@ import { intakePricingFingerprint, quoteIntakeFile, type IntakeFileQuote } from 
     6. the approval still covers what is being sent: the approved items' own maximum credits, bytes and files do not pass what the
        approval charged the envelope, and the grant has not gone past its own limits.
   Only then does a call that spends (the capability) go on to: the sent size equal to the planned size (ITEM_CHANGED), the price still the
-  one quoted (INTAKE_PRICE_STALE), the customer-data gate, an admission and a compute reservation that are exactly the item's quote, and
+  one quoted (INTAKE_PRICE_STALE), the customer-data gate, an admission and a compute reservation that are the item's quote (or, for a file nobody counted, what the account has left under it), and
   -- last, because a revoke may land at any point before -- the grant read again before a URL is signed.
 
   Idempotency (T-24): the document id is derived from (grant, plan, item), so the same item is the same document and the ledger's own
@@ -231,7 +232,12 @@ export async function createUploadCapability(principal: BridgePrincipal, input: 
   if (admission.result.confirmed === true) return refuse("UPLOAD_ALREADY_STORED", 409);
   const unconfirmed = admission.result.confirmed === false;
 
-  const compute = await reserveFoundationCompute({ workspaceKey: principal.workspaceKey, documentId, userId: principal.userId, estimatedPages: quote.approvedMaxPages });
+  // Only a file with no usable count may be held below its quote, and never below the count the Bridge claimed.
+  const uncounted = quote.pageBasis === "unknown";
+  const compute = await reserveUploadCompute({
+    workspaceKey: principal.workspaceKey, documentId, userId: principal.userId, ceilingPages: quote.approvedMaxPages,
+    claimedPages: uncounted ? item.claimedPages ?? 1 : quote.approvedMaxPages,
+  });
   if (!compute.ok) {
     await undo(principal.workspaceKey, documentId, { compute: false, admissionUnconfirmed: unconfirmed }, compute.code);
     if (ALLOWANCE_CODES.has(compute.code)) return refuse("NEEDS_ALLOWANCE", 402, "allowance_used", { requote: "new_plan" });
@@ -239,7 +245,10 @@ export async function createUploadCapability(principal: BridgePrincipal, input: 
     return refuse(compute.code, status);
   }
   // The reservation must be the item's own quote and no more: the envelope was charged these maxima at the person's approval.
-  if (compute.result.reservedCredits !== quote.reservedCredits || compute.result.maximumCredits !== quote.maximumCredits) {
+  // An uncounted file's hold may be smaller (fitted to what the account has left), never larger.
+  const { reservedCredits, maximumCredits } = compute.result;
+  if (reservedCredits > quote.reservedCredits || maximumCredits > quote.maximumCredits
+    || (!uncounted && (reservedCredits !== quote.reservedCredits || maximumCredits !== quote.maximumCredits))) {
     await undo(principal.workspaceKey, documentId, { compute: true, admissionUnconfirmed: unconfirmed }, "RESERVATION_OUTSIDE_APPROVAL");
     return refuse("ENVELOPE_EXCEEDED", 409, "reservation_differs");
   }
