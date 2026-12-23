@@ -3,7 +3,8 @@ import { activationPolicy } from "@/lib/activation-policy";
 import { readBoundedJson } from "@/lib/enterprise-http";
 import { authorizeFoundationRequest } from "@/lib/developer-auth";
 import { uploadConnectionRefusal } from "@/lib/developer-store";
-import { reserveFoundationCompute, reserveFoundationIntakeApprovedFile, readFoundationIntakeApproval } from "@/lib/compute-reservation";
+import { reserveFoundationIntakeApprovedFile, readFoundationIntakeApproval } from "@/lib/compute-reservation";
+import { reserveUploadCompute } from "@/lib/compute-reservation-fit";
 import { canAdmitCustomerSource } from "@/lib/customer-data-admission";
 import { releaseFoundationIntake, reserveFoundationIntake } from "@/lib/intake-admission";
 import { validateQualifiedDocumentInput } from "@/lib/qualified-input";
@@ -269,8 +270,9 @@ async function legacyCapability(request: Request, input: {
     bytes: requestedBytes,
     mimeType: input.normalizedMimeType,
   });
-  const clientEstimate = typeof input.estimatedPages === "number" && Number.isSafeInteger(input.estimatedPages)
-    && input.estimatedPages >= 1 ? input.estimatedPages : serverEstimate;
+  const claimedPages = typeof input.estimatedPages === "number" && Number.isSafeInteger(input.estimatedPages)
+    && input.estimatedPages >= 1 ? input.estimatedPages : null;
+  const clientEstimate = claimedPages ?? serverEstimate;
   const reservationPages = Math.max(serverEstimate, clientEstimate);
   /*
     A counted file over the page ceiling is refused here, before a URL or a reservation exists.
@@ -335,11 +337,13 @@ async function legacyCapability(request: Request, input: {
       },
     );
   }
-  const compute = await reserveFoundationCompute({
+  // The ceiling hold, or where the account has less than that, all it has left (never the claim).
+  const compute = await reserveUploadCompute({
     workspaceKey: workspaceId,
     documentId,
     userId: input.userId,
-    estimatedPages: reservationPages,
+    ceilingPages: reservationPages,
+    claimedPages: claimedPages ?? 1,
   });
   if (!compute.ok) {
     // No upload URL is issued, so an admission not yet confirmed would only hold a trial file slot

@@ -20,6 +20,8 @@ vi.mock("@/lib/supabase-admin", () => ({
   supabaseAdminRequest: async (_config: unknown, path: string, init: RequestInit = {}) => {
     const name = path.replace(/^\/rest\/v1\/rpc\//, "");
     const body = JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>;
+    // Writes are what these cases count; the fit's reads (compute-reservation-fit.ts) get the 404 below.
+    if (name.startsWith("/")) return Response.json({ code: "PGRST205" }, { status: 404 });
     mocks.calls.push({ name, body });
     const soon = new Date(Date.now() + 5 * 60_000).toISOString();
     if (name === "reserve_foundation_intake_admission") {
