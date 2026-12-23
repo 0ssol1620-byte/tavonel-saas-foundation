@@ -8,7 +8,7 @@ export const DEMO_SOURCE_PAGE = {
   width: 595,
   height: 842,
   /** The part of the page that carries text; the rest of the sheet is empty. */
-  crop: { x: 48, y: 48, width: 440, height: 188 },
+  crop: { x: 52, y: 48, width: 402, height: 188 },
   lines: [
     { x: 66, baseline: 80, size: 13, text: "Scheduled maintenance for feedwater pump FP-200," },
     { x: 66, baseline: 95, size: 13, text: "revision C." },
@@ -23,12 +23,16 @@ export const DEMO_SOURCE_PAGE = {
 
 export type DemoSourcePage = typeof DEMO_SOURCE_PAGE;
 
-/** The cited bbox (thousandths of the page) as an SVG rectangle in page points, with a hair of padding. */
+/**
+ * The cited bbox (thousandths of the page) as an SVG rectangle in page points, padded. The 8pt at
+ * the sides keeps the outline clear of the text on a phone, where the drawing is under half size:
+ * e2e/overlap-audit.spec.ts wants more than 2 CSS px.
+ */
 export function markRect(page: DemoSourcePage, [left, top, right, bottom]: readonly [number, number, number, number]) {
   return {
-    x: (left * page.width) / 1000 - 3,
+    x: (left * page.width) / 1000 - 8,
     y: (top * page.height) / 1000,
-    width: ((right - left) * page.width) / 1000 + 6,
+    width: ((right - left) * page.width) / 1000 + 16,
     height: ((bottom - top) * page.height) / 1000 + 3,
   };
 }
