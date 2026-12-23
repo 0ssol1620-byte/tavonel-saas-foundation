@@ -142,7 +142,7 @@ describe("the required trust answers are on the page", () => {
     ["credential handling", "service credentials remain on trusted server boundaries"],
     ["audit", "sensitive administration events are recorded"],
     ["source access", "suspended, deleted or cannot be verified is refused"],
-    ["training on customer data", "not used to train shared models"],
+    ["training on customer data", "does not use your documents to train shared models"],
     ["human activation", "cannot silently replace the active World"],
     ["failure semantics", "protected action is refused rather than treated as successful"],
     ["controlled review", "architecture, control evidence and questionnaire responses"],

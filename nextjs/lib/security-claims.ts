@@ -21,6 +21,6 @@
  * stay on /subprocessors and /privacy, which maintain them.
  */
 export const TRAINING_DATA_CLAIM = {
-  label: "Your data is not training data",
-  body: "Your documents are not used to train shared models. Models read your sources only to compile your World. An external OCR provider reads a sanitized version of each document, and its terms allow it to use API input to improve its models unless the account opts out; the Subprocessors page names the provider.",
+  label: "TAVONEL does not train on your documents",
+  body: "TAVONEL does not use your documents to train shared models. Within TAVONEL, models read your sources only to compile your World. An external OCR provider reads a sanitized version of each document, and its terms allow it to use API input to improve its models unless the account opts out; the Subprocessors page names the provider.",
 } as const;

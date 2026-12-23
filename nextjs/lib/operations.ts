@@ -54,6 +54,10 @@ export const LEGAL_EFFECTIVE_DATE = "2026-08-30";
   for allow-listed evaluation workspaces only, the RunPod reader sends page images of the sanitized PDF
   to OpenGateway's API (model `sionic-ai/jev-omni`) for page-type classification, and /subprocessors lists
   OpenGateway as a processor (PR #593, founder approved 2026-12-23).
+
+  2026-12-23: the /privacy title and the short training-data sentences on other pages name TAVONEL as the
+  one that does not train, because no saved record shows the Mistral account opted out of the training
+  use its terms allow. ZDR is a retention commitment and is not cited as that record.
 */
 export const LEGAL_LAST_UPDATED = "2026-12-23";
 
