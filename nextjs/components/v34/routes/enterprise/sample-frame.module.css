@@ -67,7 +67,7 @@
   justify-content: space-between;
 }
 
-.wire i {
+.line {
   display: block;
   height: 3px;
   border-radius: 2px;
@@ -75,14 +75,14 @@
   color: var(--v34-d-ink);
 }
 
-.wire i:first-child {
+.line:first-child {
   width: 62%;
   height: 6px;
 }
 
-.wire i:nth-child(5),
-.wire i:nth-child(10),
-.wire i:last-child {
+.line:nth-child(5),
+.line:nth-child(10),
+.line:last-child {
   width: 46%;
 }
 

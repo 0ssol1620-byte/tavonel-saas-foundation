@@ -57,7 +57,7 @@ export function SampleFrame({ demo, caption, lens = "answer", pageText }: {
               ) : (
                 <>
                   <span className={s.wire} aria-hidden="true">
-                    {Array.from({ length: WIRE_LINES }, (_, index) => <i key={index} />)}
+                    {Array.from({ length: WIRE_LINES }, (_, index) => <i key={index} className={s.line} />)}
                   </span>
                   {region === null ? null : <span className={s.region} style={region} />}
                 </>

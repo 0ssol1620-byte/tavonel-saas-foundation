@@ -396,7 +396,7 @@
 .docs-search-field { color: var(--text-mid); }
 .docs-search-field:focus-within { outline: 2px solid var(--verified); outline-offset: 2px; }
 .docs-search-field input:focus-visible { outline-width: 0; }
-.docs-search-hint { flex: none; font-family: var(--f-mono); font-size: 11px; white-space: nowrap; }
+.docs-search-hint { flex: none; font-family: var(--f-mono); font-size: 12px; white-space: nowrap; }
 /* A touch screen has no shortcut to name. */
 @media (hover: none) { .docs-search-hint { display: none; } }
 
