@@ -8470,14 +8470,14 @@ test('OCR v3 admission owns exactly the seven newly encountered endpoints and se
   assert.deepEqual(oldOwner.map(owner => owner.group), ['compile-source-observations']);
 });
 
-test('affected enablement owner: fifty-four exact paths select nineteen direct suites and four browser suites; neighbours stay unmapped', async () => {
+test('affected enablement owner: fifty-five exact paths select nineteen direct suites and four browser suites; neighbours stay unmapped', async () => {
   const { ENABLEMENT_AFFECTED_PATHS: paths, ENABLEMENT_AFFECTED_UNIT_FILES: units, ENABLEMENT_AFFECTED_BROWSER_FILES: exportedBrowsers } = await import('./repair-scope.mjs');
   const suites = ['lib/benchmark-registry.test.ts', 'lib/benchmarks-page.test.ts', 'lib/brand-copy.test.ts', 'lib/brand-tokens.test.ts', 'lib/changelog.test.ts', 'lib/cookbook-content.test.ts', 'lib/copy-trust-guard.test.ts', 'lib/design-tokens.test.ts', 'lib/developer-snippets.test.ts', 'lib/docs-content.test.ts', 'lib/docs-navigation.test.ts', 'lib/guide-content.test.ts', 'lib/keyless-read.test.ts', 'lib/keyless-try-it.test.ts', 'lib/product-claims-sync.test.ts', 'lib/resources-hub.test.ts', 'lib/seo-surface.test.ts', 'lib/site-nav-model.test.ts', 'lib/trust-page-answers.test.ts'];
   // Phase 4 follow-ups (DELTA-REVIEW-2026-10-19 N-3): a change to only components/guide/* or app/product-polish.css selects
   // the /guide template rule, the token sweep and its unit twin, the keyless try-it and the p4 spec.
   const browsers = ['e2e/brand-tokens.spec.ts', 'e2e/keyless-try-it.spec.ts', 'e2e/p4-followups.spec.ts', 'e2e/templates.spec.ts'];
   assert.deepEqual([...exportedBrowsers], browsers);
-  assert.equal(paths.length, 54);
+  assert.equal(paths.length, 55);
   assert.deepEqual([...units], suites);
   assert.deepEqual(paths.filter(path => path.startsWith('public/guide/')).length, 25);
   for (const path of paths) {

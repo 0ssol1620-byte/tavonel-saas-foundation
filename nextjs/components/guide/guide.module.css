@@ -17,3 +17,34 @@
    by 21px (FOLLOW-UPS review NB-1). min-height gives the 44px target; the pair is reset here, as `.dev-actions` does on
    /developers. */
 .where a { min-height: 44px; display: inline-flex; align-items: center; padding-block: 0; margin-block: 0; }
+
+/*
+  The chapter index is flat, so it drops the docs rail's 20px between groups: with it the list was 940px in a
+  780px rail at 1440x900 and the last chapter was cut off. On a shorter window it still scrolls, and a fade at the
+  foot says so. The first layer is the ground painted over the fade; it scrolls with the list (`local`), so the
+  fade shows only while there is more below.
+*/
+.toc.toc > li + li { margin-top: 0; }
+@media (min-width: 1080px) {
+  .rail.rail {
+    scrollbar-width: thin;
+    scrollbar-color: var(--hairline-hi) transparent;
+    background:
+      linear-gradient(transparent, var(--v34-paper) 60%) bottom / 100% 48px no-repeat local,
+      linear-gradient(transparent, var(--v34-step-bg)) bottom / 100% 32px no-repeat;
+  }
+}
+
+/* The chapter being read (guide-toc-spy.tsx): the docs rail's current-page look, on a location. */
+.toc.toc a[aria-current="location"] { color: var(--text-hi); font-weight: 650; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+
+/* A shell line wider than a phone: the same fade on the right edge of the code block, gone at the end of the line. */
+.chapter.chapter pre {
+  background-image:
+    linear-gradient(to right, transparent, var(--v34-forest) 60%),
+    linear-gradient(to right, transparent, var(--v34-rule-dark));
+  background-position: right, right;
+  background-size: 48px 100%, 28px 100%;
+  background-repeat: no-repeat;
+  background-attachment: local, scroll;
+}
