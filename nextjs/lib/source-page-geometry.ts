@@ -13,6 +13,17 @@ export function sourceRectStyle(rect: SourceRect) {
   return { left: `${rect[0] / 10}%`, top: `${rect[1] / 10}%`,
     width: `${(rect[2] - rect[0]) / 10}%`, height: `${(rect[3] - rect[1]) / 10}%` };
 }
+/*
+  Display allowance below a compiled box, in per-mille of page height. The sample extractor ends a
+  box at the last line's baseline (the first run's, when runs are merged), so descenders and a
+  slightly lower run fall outside it. Only the drawn highlight grows: the compiled coordinates, the
+  ledger and the World digests stay as they are.
+*/
+export const HIGHLIGHT_DESCENT = 6;
+export function highlightStyle(rect: SourceRect) {
+  if (!validSourceRect(rect)) return null;
+  return sourceRectStyle([rect[0], rect[1], rect[2], Math.min(1000, rect[3] + HIGHLIGHT_DESCENT)]);
+}
 export function publicPdfPath(href: string): string | null {
   const path = href.split('#', 1)[0];
   return /^\/explore-sample\/[a-z0-9][a-z0-9-]*\.pdf$/.test(path) ? path : null;

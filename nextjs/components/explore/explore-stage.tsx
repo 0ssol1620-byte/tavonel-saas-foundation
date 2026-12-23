@@ -265,12 +265,13 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     [enter, model.evidence, model.nodes, narrow, selectNode],
   );
 
-  // The object a region is opened under: a Claim that holds it if one shipped, else any holder.
+  // The object a region is opened under: the same rule a restored link follows.
   const ownerOf = useCallback(
-    (regionId: string) =>
-      model.nodes.find((node) => node.kind === "Claim" && node.evidenceRefs.includes(regionId)) ??
-      model.nodes.find((node) => node.evidenceRefs.includes(regionId)),
-    [model.nodes],
+    (regionId: string) => {
+      const region = model.evidence.find((item) => item.id === regionId);
+      return region ? resolveEvidenceOwner(model.nodes, region) : undefined;
+    },
+    [model.evidence, model.nodes],
   );
 
   const openRegion = useCallback(
@@ -366,7 +367,8 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     */
     const objectParam = objectIdFromQuery(query.get("object"), model.nodes);
     // E03: the object the link names keeps the region when it holds it; only otherwise the default owner.
-    const owner = asked !== null && found === asked ? resolveEvidenceOwner(model.nodes, found, objectParam) : undefined;
+    const named = asked !== null && found === asked ? model.evidence.find((item) => item.id === found) : undefined;
+    const owner = named ? resolveEvidenceOwner(model.nodes, named, objectParam) : undefined;
     const region = owner ? found ?? undefined : undefined;
     /*
       X-05. `?evidence=` and `?object=` may both be present; the region wins (it names the exact

@@ -11,6 +11,7 @@ import { STATE_WORD } from "./parallel-view";
 import AskOverlay from "./ask-overlay";
 import SourceSheet from "@/components/world-visual/source-sheet";
 import { sameSourcePage } from "@/lib/source-page-geometry";
+import { resolveEvidenceOwner } from "@/lib/explore-entry-proof";
 import { EXPLORE_COPY, answerSegments, buildExploreAnswerViews, buildExploreChangeView, quotedWindow, walkFor, type ExploreAnswerView } from "@/lib/explore-story";
 import { exploreChangeBaselineDocument, exploreChangeStory, exploreChangeTimeline } from "@/lib/explore-change";
 import { buildExploreProofJourney } from "@/lib/explore-proof-journey";
@@ -288,8 +289,7 @@ describe("the Evidence act's position line", () => {
   const view = grounded[0];
   const cited = view.regions.map(region => region.evidenceId);
   const walk = walkFor(cited, model.evidence)!;
-  const owner = model.nodes.find(node => node.kind === "Claim" && node.evidenceRefs.includes(cited[0]))
-    ?? model.nodes.find(node => node.evidenceRefs.includes(cited[0]))!;
+  const owner = resolveEvidenceOwner(model.nodes, walk[0])!;
   const change = { baseline: { label: "baseline" }, affectedNodeIds: [], untouchedNodeIds: [] } as unknown as ComponentProps<typeof EvidenceAct>["change"];
   const act = (evidenceId: string, walkList: typeof walk | null) => renderToStaticMarkup(
     <EvidenceAct model={model} selectedId={owner.id} evidenceId={evidenceId} walk={walkList} step="evidence" change={change}

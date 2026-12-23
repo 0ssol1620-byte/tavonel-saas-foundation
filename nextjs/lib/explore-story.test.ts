@@ -636,7 +636,7 @@ describe("an opened answer walks its own cited regions", () => {
   });
 
   it("changes the range of the walk and nothing else: the owner rule and the object path stand", () => {
-    expect(stage).toMatch(/node\.kind === "Claim" && node\.evidenceRefs\.includes\(regionId\)\) \?\?\s+model\.nodes\.find\(\(node\) => node\.evidenceRefs\.includes\(regionId\)\)/);
+    expect(body("const ownerOf = useCallback")).toContain("resolveEvidenceOwner(model.nodes, region)");
     // Only the answer openers hand a list over; the proof journey, the object paths and the URL do not.
     expect(read("components/explore/proof-journey.tsx")).toContain("onEvidence(region.id)");
     expect(read("components/explore/evidence-workbench.tsx")).toContain("onOpenRegion(active.id, citedRegionIds(answer))");

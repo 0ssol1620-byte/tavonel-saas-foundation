@@ -1,6 +1,6 @@
 import type { ExploreAnswerView } from "./explore-story";
 import type { VisualEvidence, VisualWorldModel } from "./visual-world-model";
-import { excerptPreview } from "./explore-entry-proof";
+import { excerptPreview, resolveEvidenceOwner } from "./explore-entry-proof";
 
 /*
   The Guided Proof Journey -- the four steps a visitor walks before being asked to sign up.
@@ -177,11 +177,10 @@ export function buildExploreProofJourney(input: {
   if (!region) return { region: null, owner: null, exchange: null };
 
   /*
-    The object step 02 opens: a Claim that holds the region if one shipped, else any holder --
-    the same rule the stage's own `ownerOf` applies when a region is opened from the rail.
+    The object step 02 opens, by the same rule the stage's own `ownerOf` applies when a region is
+    opened from the rail.
   */
-  const holders = input.model.nodes.filter((node) => node.evidenceRefs.includes(region.id));
-  const holder = holders.find((node) => node.kind === "Claim") ?? holders[0];
+  const holder = resolveEvidenceOwner(input.model.nodes, region);
   const owner = holder ? { id: holder.id, label: holder.label, kind: holder.kind } : null;
 
   return { region, owner, exchange: buildExchange(input.worldId, answer!.question, region, input.limit ?? 3) };

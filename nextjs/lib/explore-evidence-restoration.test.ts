@@ -101,7 +101,7 @@ describe("E03: reloading ?object=&evidence= keeps the object and region", () => 
     const query = new URL(href).searchParams;
     const asked = query.get("evidence")!;
     const objectParam = objectIdFromQuery(query.get("object"), nodes);
-    const owner = resolveEvidenceOwner(nodes, asked, objectParam);
+    const owner = resolveEvidenceOwner(nodes, { id: asked!, excerpt: "" }, objectParam);
     return { objectId: owner?.id, evidenceId: asked, degree: owner?.degree };
   };
 
@@ -127,13 +127,30 @@ describe("E03: reloading ?object=&evidence= keeps the object and region", () => 
   });
 
   it("falls back to a Claim holder, then any holder, when no object is named or it does not hold the region", () => {
-    expect(resolveEvidenceOwner(nodes, "r-2", null)?.id).toBe("clm");
-    expect(resolveEvidenceOwner(nodes, "r-1", null)?.id).toBe("src");
-    expect(resolveEvidenceOwner(nodes, "r-1", "clm")?.id).toBe("src");
-    expect(resolveEvidenceOwner(nodes, "r-missing", "ent")).toBeUndefined();
+    expect(resolveEvidenceOwner(nodes, { id: "r-2", excerpt: "" }, null)?.id).toBe("clm");
+    expect(resolveEvidenceOwner(nodes, { id: "r-1", excerpt: "" }, null)?.id).toBe("src");
+    expect(resolveEvidenceOwner(nodes, { id: "r-1", excerpt: "" }, "clm")?.id).toBe("src");
+    expect(resolveEvidenceOwner(nodes, { id: "r-missing", excerpt: "" }, "ent")).toBeUndefined();
   });
 
   it("ignores an invented object id", () => {
-    expect(resolveEvidenceOwner(nodes, "r-1", objectIdFromQuery("nope", nodes))?.id).toBe("src");
+    expect(resolveEvidenceOwner(nodes, { id: "r-1", excerpt: "" }, objectIdFromQuery("nope", nodes))?.id).toBe("src");
+  });
+});
+
+describe("a cited region opens under an object the passage supports", () => {
+  const cited = region("r-9", 4, "Operating expenses: research and development 10,887 8,268 and the rest of the table.");
+  const finance = node("finance", "Topic", "Finance", ["r-9"]);
+  const research = node("research", "Topic", "Research", ["r-9"]);
+  const filing = node("filing", "Document", "10-Q", ["r-9"]);
+
+  it("passes over a topic the passage never names, however early it sits in the model", () => {
+    expect(resolveEvidenceOwner([finance, filing, research], cited)?.id).toBe("research");
+    expect(resolveEvidenceOwner([finance, filing], cited)?.id).toBe("filing");
+  });
+
+  it("keeps the object a link names, and still opens something when no holder supports it", () => {
+    expect(resolveEvidenceOwner([finance, research], cited, "finance")?.id).toBe("finance");
+    expect(resolveEvidenceOwner([finance], cited)?.id).toBe("finance");
   });
 });

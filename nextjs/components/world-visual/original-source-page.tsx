@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { PDFDocumentProxy, PDFDocumentLoadingTask, RenderTask } from "pdfjs-dist";
 import type { VisualEvidence } from "@/lib/visual-world-model";
-import { boundedPixelRatio, publicPdfPath, sameSourcePage, sourceRectStyle, sourceScale } from "@/lib/source-page-geometry";
+import { boundedPixelRatio, publicPdfPath, highlightStyle, sameSourcePage, sourceScale } from "@/lib/source-page-geometry";
 import { proofCopy } from "@/lib/proof-copy";
 import { sourcePageLabel, sourcePageRaster } from "@/lib/source-page-rasters";
 import styles from "./original-source-page.module.css";
@@ -49,7 +49,7 @@ export default function OriginalSourcePage({ active, regions, onSelectRegion, ko
   const pageKey = `${sourceKey}:${active.sourceVersionId}:${active.page}`;
   const samePage = regions.filter(region => sameSourcePage(active, region));
   const ready = phase === "ready" && renderedKey === pageKey;
-  const rectangle = rotationSupported ? sourceRectStyle(active.bbox1000) : null;
+  const rectangle = rotationSupported ? highlightStyle(active.bbox1000) : null;
 
   useEffect(() => {
     const element = root.current;
