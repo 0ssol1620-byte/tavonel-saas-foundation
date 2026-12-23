@@ -320,3 +320,61 @@ describe("retry of a job created from an approved plan (the rerun would sit outs
     }
   });
 });
+
+describe("retry of a cancelled job", () => {
+  const retry = () => POST(request(), { params: Promise.resolve({ jobId }) });
+  const cancelledAt = (msAgo: number, overrides: Partial<CompileJob> = {}) =>
+    failedJob({ state: "cancelled", errorCode: null, settledAt: new Date(Date.now() - msAgo).toISOString(), ...overrides });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("enqueues a rerun of the whole set, following the cancelled job", async () => {
+    current = cancelledAt(120_000);
+    expect((await retry()).status).toBe(202);
+    expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ documentIds, rerunOfJobId: jobId }));
+  });
+
+  it.each([0, 59_000])("waits while the stopped run may still be in flight (%i ms after cancel)", async (msAgo) => {
+    current = cancelledAt(msAgo);
+    const response = await retry();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ code: "COMPILE_JOB_CANCEL_SETTLING", state: "cancelled" });
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("waits when the settle time cannot be read", async () => {
+    current = failedJob({ state: "cancelled", errorCode: null, settledAt: null });
+    expect((await retry()).status).toBe(409);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { corpusId: "ccorpus-00000000000000000000000000000001", batchIndex: 0, batchCount: 2 },
+    { compilationMode: "global_collection" as const },
+  ])("still refuses a corpus part or global collection (%o)", async (overrides) => {
+    current = cancelledAt(120_000, overrides);
+    const response = await retry();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "COMPILE_JOB_NOT_RETRYABLE", state: "cancelled" });
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("runs the submission admission checks", async () => {
+    current = cancelledAt(120_000);
+    admitSource.mockResolvedValue(false);
+    expect((await retry()).status).toBe(403);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("ledger enforced: a cancelled web UI job is rerun, a cancelled approved-plan job is not", async () => {
+    vi.stubEnv("TAVONEL_COMPILE_LEDGER_MODE", "enforce");
+    current = cancelledAt(120_000, { approvedPlan: true });
+    const response = await retry();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ code: "COMPILE_JOB_APPROVED_PLAN_REQUIRED" });
+    expect(enqueue).not.toHaveBeenCalled();
+    current = cancelledAt(120_000);
+    expect((await retry()).status).toBe(202);
+    expect(enqueue).toHaveBeenCalledTimes(1);
+  });
+});
