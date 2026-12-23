@@ -28,7 +28,9 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
     x-tavonel-ocr-gate-context: base64url(JSON context), context keys
       {mode, profile, maxPages, capReservationId, expiresAt}, plus the
       optional J03 keys {private, sensitive, postocrMaxCalls} only behind
-      POSTOCR_CONTEXT_ENV (see below) --
+      POSTOCR_CONTEXT_ENV and the J01/J04 keys {private, sensitive,
+      injectionSuspect, docstructMaxCalls, pagedupMaxCalls} only behind
+      WORKER_CONTRACT_ENV (see below) --
       mode "shadow" or "canary" (GATE_CONTEXT_MODES; the OCR worker as
       landed in JEVCANARY fd939872 still accepts "shadow" only and
       refuses "canary" with GATE_MODE_UNSUPPORTED),
@@ -234,10 +236,11 @@ export const GATE_RECEIPT_SCHEMA = "tavonel.jev_gate_receipt.v1" as const;
 /* Worker limits (app.py GATE_CONTEXT_MAX_TTL_SECONDS / reservation regex). */
 const GATE_CONTEXT_MAX_TTL_SECONDS = 3600;
 const CAP_RESERVATION_ID = /^[A-Za-z0-9_-]{1,128}$/;
-/* The last three are optional J03 keys (see POSTOCR_CONTEXT_ENV): an older worker refuses a context that has them. */
+/* Keys after expiresAt are optional (POSTOCR_CONTEXT_ENV, WORKER_CONTRACT_ENV): an older worker refuses them. */
 const GATE_CONTEXT_KEYS: ReadonlySet<string> = new Set([
   "mode", "profile", "maxPages", "capReservationId", "expiresAt",
   "private", "sensitive", "postocrMaxCalls",
+  "injectionSuspect", "docstructMaxCalls", "pagedupMaxCalls",
 ]);
 
 /*
@@ -266,6 +269,37 @@ export function maxPostocrCalls(pageCount: number): number {
 }
 
 /*
+  J01 structure / J04 duplicate-page keys. Default OFF: only
+  TAVONEL_JEV_GATE_WORKER_CONTRACT === "2" emits them, together or not at all.
+  Set it only after every reader instance accepts all of them; a worker that
+  does not refuses the whole context (CORE-8 included). Design:
+  docs/JEV_J01_J04_CONTROL_PLANE_KEYS.md.
+*/
+export const WORKER_CONTRACT_ENV = "TAVONEL_JEV_GATE_WORKER_CONTRACT";
+/** Assumed upper bound of the non-image request JSON of one J01 or J04 call. */
+export const JEV_SHADOW_TEXT_BYTES_BOUND = 32_768;
+
+export function workerContract2(env: Readonly<Record<string, string | undefined>>): boolean {
+  return env[WORKER_CONTRACT_ENV] === "2";
+}
+
+/*
+  Worst case for J01 (8 pages a call) and J04 (at most 8 pairs, 4 pairs a
+  call, two images a pair). A one-page document has no pair: 0 J04 calls.
+*/
+export function estimateShadowReserve(pageCount: number): {
+  docstructMaxCalls: number; pagedupMaxCalls: number; amountMicro: number;
+} {
+  const textBytes = JEV_SHADOW_TEXT_BYTES_BOUND;
+  let amountMicro = estimateJevDocumentReserveMicro({ textBytesPerBatch: textBytes, pageCount });
+  const pairs = Math.min(8, (pageCount * (pageCount - 1)) / 2);
+  for (let done = 0; done < pairs; done += 4) {
+    amountMicro += estimateJevReserveMicro({ textBytes, imageCount: 2 * Math.min(4, pairs - done) });
+  }
+  return { docstructMaxCalls: Math.ceil(pageCount / 8), pagedupMaxCalls: Math.ceil(pairs / 4), amountMicro };
+}
+
+/*
   The signed context exactly as the worker parses it. There is no
   workspace/operation identity in it: the worker must not learn tenant
   identity, and the control plane already knows both from the dispatch.
@@ -281,21 +315,33 @@ export type GateContext = {
   private?: boolean;
   sensitive?: boolean;
   postocrMaxCalls?: number;
+  /** Only ever signed false: an unknown or suspect input omits the key. */
+  injectionSuspect?: false;
+  docstructMaxCalls?: number;
+  pagedupMaxCalls?: number;
 };
 
-function optionalContextKeysValid(c: { private?: unknown; sensitive?: unknown; postocrMaxCalls?: unknown }): boolean {
+type OptionalContextKey =
+  "private" | "sensitive" | "postocrMaxCalls" | "injectionSuspect" | "docstructMaxCalls" | "pagedupMaxCalls";
+
+function optionalContextKeysValid(c: Partial<Record<OptionalContextKey, unknown>>): boolean {
+  const callCap = (value: unknown) => value === undefined
+    || (Number.isSafeInteger(value) && (value as number) >= 0);
   return (c.private === undefined || typeof c.private === "boolean")
     && (c.sensitive === undefined || typeof c.sensitive === "boolean")
-    && (c.postocrMaxCalls === undefined
-      || (Number.isSafeInteger(c.postocrMaxCalls) && (c.postocrMaxCalls as number) >= 0));
+    && (c.injectionSuspect === undefined || c.injectionSuspect === false)
+    && callCap(c.postocrMaxCalls) && callCap(c.docstructMaxCalls) && callCap(c.pagedupMaxCalls);
 }
 
 /* Absent stays absent, so a context without J03 keys serializes byte-for-byte as before. */
-function optionalContextKeys(c: Pick<GateContext, "private" | "sensitive" | "postocrMaxCalls">) {
+function optionalContextKeys(c: Pick<GateContext, OptionalContextKey>) {
   return {
     ...(c.private === undefined ? {} : { private: c.private }),
     ...(c.sensitive === undefined ? {} : { sensitive: c.sensitive }),
     ...(c.postocrMaxCalls === undefined ? {} : { postocrMaxCalls: c.postocrMaxCalls }),
+    ...(c.injectionSuspect === undefined ? {} : { injectionSuspect: c.injectionSuspect }),
+    ...(c.docstructMaxCalls === undefined ? {} : { docstructMaxCalls: c.docstructMaxCalls }),
+    ...(c.pagedupMaxCalls === undefined ? {} : { pagedupMaxCalls: c.pagedupMaxCalls }),
   };
 }
 
@@ -392,7 +438,7 @@ export function verifyGateContext(
     maxPages: c.maxPages as number,
     capReservationId: (c.capReservationId as string | null | undefined) ?? null,
     expiresAt: c.expiresAt as number,
-    ...optionalContextKeys(c as Pick<GateContext, "private" | "sensitive" | "postocrMaxCalls">),
+    ...optionalContextKeys(c as Pick<GateContext, OptionalContextKey>),
   };
 }
 
@@ -1196,6 +1242,8 @@ export interface JevGateStore {
    * a store that cannot read = chunks refused too.
    */
   readChunkRows?(workspaceKey: string, documentId: string): Promise<JevChunkRow[] | null>;
+  /** True only when an operator cleared these exact bytes. Absent method or any failure = unknown. */
+  readInjectionClearance?(workspaceKey: string, inputSha256: string): Promise<boolean>;
 }
 
 /*
@@ -1257,6 +1305,19 @@ export function createSupabaseJevGateStore(
         };
       } catch {
         return JEV_GATE_OFF;
+      }
+    },
+    async readInjectionClearance(workspaceKey, inputSha256) {
+      const hex = inputSha256.replace(/^sha256:/, "");
+      if (!config || !WORKSPACE_KEY.test(workspaceKey) || !HEX64.test(hex)) return false;
+      try {
+        const response = await supabaseAdminRequest(config,
+          `/rest/v1/foundation_jev_injection_clearances?workspace_key=eq.${encodeURIComponent(workspaceKey)}&input_sha256=eq.${hex}&select=input_sha256`);
+        if (!response.ok) return false;
+        const rows = await response.json() as unknown;
+        return Array.isArray(rows) && rows.length === 1 && isRecord(rows[0]) && rows[0].input_sha256 === hex;
+      } catch {
+        return false;
       }
     },
     async readAdmissionFacts(workspaceKey) {
@@ -1361,6 +1422,8 @@ export async function prepareGateDispatch(input: {
   gatewaySummaryEnabled?: boolean;
   /** TAVONEL_JEV_POSTOCR_CONTEXT_ENABLED: reserve the J03 calls and sign the three J03 keys (shadow only). */
   postocrContextEnabled?: boolean;
+  /** TAVONEL_JEV_GATE_WORKER_CONTRACT === "2": reserve and sign the J01/J04 keys (shadow + gateway only). */
+  workerContract2?: boolean;
 }): Promise<GateDispatchPlan> {
   const config = await input.store.readConfig(input.workspaceKey);
   const admission = evaluateAdmission(input.workspaceKey, config, input.facts);
@@ -1446,6 +1509,36 @@ export async function prepareGateDispatch(input: {
     await input.store.release({ workspaceKey: input.workspaceKey, operationKey: input.operationKey });
     return { kind: "champion", reasonCodes: ["RESERVATION_ID_INVALID"] };
   }
+  /*
+    J01/J04 spend never comes back to the control plane, so its worst case is booked on its own ledger row,
+    settled in full before the context is signed. Any failure leaves the context exactly as without the contract.
+  */
+  let shadowKeys: Partial<GateContext> = {};
+  if (input.workerContract2 === true && input.gatewaySummaryEnabled === true && admission.mode === "shadow") {
+    try {
+      if (await input.store.readInjectionClearance?.(input.workspaceKey, input.binding.inputSha256) === true) {
+        const { amountMicro: shadowMicro, ...callCaps } = estimateShadowReserve(input.pageCount);
+        const row = { workspaceKey: input.workspaceKey, operationKey: `${input.operationKey}:jx` };
+        const extra = await input.store.reserve({
+          ...row, provider: "jev", amountMicro: shadowMicro, capMicro: admission.capMicro,
+          windowStart, windowEnd, expiresAt, metadata: { page_count: input.pageCount, placement: "J01-J04" },
+        });
+        // A REPLAY row belongs to an earlier attempt: no keys, and never release it.
+        if (extra.ok && extra.code === "RESERVED") {
+          const settled = await input.store.settle({
+            ...row, settledMicro: shadowMicro, responseSha256: null, servedModel: null,
+          });
+          if (settled.ok) {
+            shadowKeys = { private: false, sensitive: false, injectionSuspect: false, ...callCaps };
+          } else {
+            await input.store.release(row);
+          }
+        }
+      }
+    } catch {
+      shadowKeys = {};
+    }
+  }
   const context: GateContext = {
     mode: admission.mode,
     profile: GATE_PROFILE,
@@ -1459,6 +1552,7 @@ export async function prepareGateDispatch(input: {
     expiresAt: contextExpiresAt,
     // Admission has already required sensitivity "public", so both facts are false here.
     ...(postocr ? { private: false, sensitive: false, postocrMaxCalls } : {}),
+    ...shadowKeys,
   };
   let headers: Record<string, string>;
   try {
