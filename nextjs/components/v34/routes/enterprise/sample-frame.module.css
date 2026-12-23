@@ -67,6 +67,36 @@
   opacity: 0.7;
 }
 
+/* The cited page with its own text layer: full width, so the lines are read, not guessed at. */
+.wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.wide .pageWrap {
+  max-width: none;
+}
+
+.sheet {
+  border: 1px solid var(--v34-control-border);
+  border-radius: var(--v34-radius-art);
+  background: var(--v34-white);
+  color: var(--v34-ink);
+}
+
+.sheetText {
+  display: block;
+  width: 100%;
+  height: auto;
+  fill: currentColor;
+  font-family: Helvetica, Arial, sans-serif;
+}
+
+.mark {
+  fill: var(--v34-final);
+  stroke: var(--v34-ok);
+  stroke-width: 1.5;
+}
+
 .pageNo {
   margin: 8px 0 0;
   color: var(--v34-band-muted, var(--v34-muted));
