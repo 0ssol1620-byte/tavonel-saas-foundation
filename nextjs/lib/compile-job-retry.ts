@@ -74,3 +74,26 @@ const MANUAL_RETRY_CODES: ReadonlySet<string> = new Set([
 export function isRetryableCompileFailure(code: string): boolean {
   return isTransientCoreCompileFailure(code) || MANUAL_RETRY_CODES.has(code);
 }
+
+/**
+ * What the panel may offer for a settled job, read from the server's job row. It applies the same
+ * refusals as `POST /api/compile-jobs/[jobId]/retry`: only a failed job with a retryable code, never
+ * a corpus part or a global-collection job (`grouped`), and after an expired blocked decision only the
+ * sources that were read (`readable_only`). Null means no retry. A cancelled job is refused by the route.
+ */
+export type CompileRetryOffer = "all" | "readable_only" | "grouped";
+
+export function compileRetryOffer(job: {
+  state: string;
+  errorCode: string | null;
+  corpusId: string | null;
+  compilationMode?: string;
+  documentIds: readonly string[];
+  blocked: readonly { documentId: string }[];
+}): CompileRetryOffer | null {
+  if (job.state !== "failed" || !job.errorCode || !isRetryableCompileFailure(job.errorCode)) return null;
+  if (job.corpusId !== null || job.compilationMode === "global_collection") return "grouped";
+  if (job.errorCode !== "BLOCKED_DECISION_EXPIRED") return job.documentIds.length > 0 ? "all" : null;
+  const blocked = new Set(job.blocked.map((entry) => entry.documentId));
+  return job.documentIds.some((id) => !blocked.has(id)) ? "readable_only" : null;
+}

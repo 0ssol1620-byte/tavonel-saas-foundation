@@ -361,3 +361,16 @@ export function compiledWorldReadyNotice(counts: {
   const topics = typeof counts.topics === "number" ? `${counts.topics} topics, ` : "";
   return `Compiled World ready from ${counts.documents} documents: ${topics}${counts.entities} entities, ${counts.claims} claims and ${counts.relations} relations.`;
 }
+
+/** The Retry control under a failed compile. */
+export function retryPanelCopy(locale: PageLocale = "en"): { action: string; readableOnly: string; grouped: string } {
+  return locale === "ko" ? {
+    action: "컴파일 다시 시도",
+    readableOnly: "다시 시도하면 읽기에 성공한 파일만 컴파일합니다.",
+    grouped: "이 컴파일은 더 큰 실행의 일부라서 따로 다시 시도할 수 없습니다.",
+  } : {
+    action: "Retry compile",
+    readableOnly: "Retrying compiles only the sources that were read.",
+    grouped: "This compile belongs to a larger run, so it cannot be retried on its own.",
+  };
+}

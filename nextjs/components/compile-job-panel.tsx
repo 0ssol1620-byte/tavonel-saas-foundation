@@ -4,7 +4,8 @@ import type { BlockerResolution, CompileBlocker, CompileState } from "@/lib/comp
 import type { CorpusProgress } from "@/lib/corpus-batching";
 import type { CompileSizeLimit } from "@/lib/compile-job-client";
 import { CompileSourceStages } from "@/components/compile-source-stages";
-import { blockedPanelCopy, failureSentence, isSizeLimitFailure, REUPLOAD_ONLY_BLOCKER_REASONS, sizeLimitFailureCopy, type PageLocale } from "@/lib/workspace-failure-copy";
+import type { CompileRetryOffer } from "@/lib/compile-job-retry";
+import { blockedPanelCopy, failureSentence, isSizeLimitFailure, retryPanelCopy, REUPLOAD_ONLY_BLOCKER_REASONS, sizeLimitFailureCopy, type PageLocale } from "@/lib/workspace-failure-copy";
 
 /*
   What the server is doing with a compile, and what the customer is allowed to do about it.
@@ -35,6 +36,8 @@ export type CompileJobView = {
   sizeLimit?: CompileSizeLimit | null;
   /* The set this tab submitted, when it submitted it: a size refusal is not retried on the same set. */
   documentIds?: readonly string[];
+  /* Set from the server's job row once a job has failed (`compileRetryOffer`). */
+  retryOffer?: CompileRetryOffer | null;
 };
 
 const formatCount = (value: number) => value.toLocaleString("en-US");
@@ -96,6 +99,7 @@ export function CompileJobPanel({
   busy,
   onResolve,
   onCancel,
+  onRetry,
   onOpenPart,
   locale = "en",
 }: {
@@ -107,6 +111,7 @@ export function CompileJobPanel({
   busy?: boolean;
   onResolve: (resolution: BlockerResolution) => void;
   onCancel: () => void;
+  onRetry?: () => void;
   onOpenPart?: (jobId: string) => void;
 }) {
   const knownState = Object.prototype.hasOwnProperty.call(STATE_COPY, job.state);
@@ -117,6 +122,8 @@ export function CompileJobPanel({
   const clean = Math.max(0, job.documentsTotal - job.blocked.length);
   const sizeCopy = sizeLimitFailureCopy(locale);
   const blockedCopy = blockedPanelCopy(locale);
+  const retryCopy = retryPanelCopy(locale);
+  const retryOffer = job.state === "failed" ? job.retryOffer : null;
   /*
     F1 (2026-11-09): `retry_eligible` clears the blockers and the worker looks again, which helps a
     file that was late. A file the reader sent to operator review has an immutable review result,
@@ -298,6 +305,16 @@ export function CompileJobPanel({
             </>
           ) : null}
         </div>
+      ) : null}
+
+      {retryOffer === "grouped" ? <p className="fine" role="note">{retryCopy.grouped}</p> : null}
+      {onRetry && (retryOffer === "all" || retryOffer === "readable_only") ? (
+        <>
+          {retryOffer === "readable_only" ? <p className="fine" role="note">{retryCopy.readableOnly}</p> : null}
+          <div className="workspace-intake-actions">
+            <button type="button" disabled={busy} onClick={onRetry}>{retryCopy.action}</button>
+          </div>
+        </>
       ) : null}
 
       {!settled && !undecided ? (
