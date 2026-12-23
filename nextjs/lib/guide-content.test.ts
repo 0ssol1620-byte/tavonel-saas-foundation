@@ -296,6 +296,7 @@ const NUMBER_ALLOWLIST: Record<string, string> = {
   "2026-10-19": "GUIDE_FIRST_EDITION, this guide's first edition",
   "2026-11-09": "GUIDE_VIDEOS_RECORDED, when the guide videos were re-recorded",
   "2026-12-14": "GUIDE_REVIEWED, this guide's review date",
+  "2026-12-23": "GUIDE_VIDEOS_RERECORDED, when the guide videos were rebuilt in the dark theme",
   "sha256": "an algorithm name, /developer/channel.json and /docs/concepts",
   "SHA256": "an algorithm name, the certutil argument",
   "256": "an algorithm name, the shasum argument (-a 256)",
