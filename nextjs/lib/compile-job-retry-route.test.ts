@@ -6,22 +6,37 @@
   directly, so this still drives the route through its real code.
 */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CompileJob } from "./compile-job-store";
+import { compileRerunIdempotencyKey, type CompileJob } from "./compile-job-store";
 
 const {
   authorize,
   readJob,
   enqueue,
   scopeRefusal,
+  intakeSet,
+  sourceAccess,
+  admitSource,
+  trialCapacity,
 } = vi.hoisted(() => ({
   authorize: vi.fn(),
   readJob: vi.fn(),
   enqueue: vi.fn(),
   scopeRefusal: vi.fn(),
+  intakeSet: vi.fn(),
+  sourceAccess: vi.fn(),
+  admitSource: vi.fn(),
+  trialCapacity: vi.fn(),
 }));
 
 vi.mock("@/lib/developer-auth", () => ({ authorizeFoundationRequest: authorize }));
-vi.mock("@/lib/compile-job-store", () => ({
+// The leaves under admitCompile are mocked, not admitCompile: the route's real admission runs.
+vi.mock("@/lib/compute-reservation", () => ({ assertFoundationIntakeCompileSet: intakeSet }));
+vi.mock("@/lib/connector-source-access", () => ({ checkConnectorSourceAccessForViewer: sourceAccess }));
+vi.mock("@/lib/customer-data-admission", () => ({ canAdmitCustomerSource: admitSource }));
+vi.mock("@/lib/self-service-trial", () => ({ checkTrialCompileCapacity: trialCapacity }));
+vi.mock("@/lib/compile-job-store", async (importOriginal) => ({
+  compileIdempotencyKey: (await importOriginal<typeof import("./compile-job-store")>()).compileIdempotencyKey,
+  compileRerunIdempotencyKey: (await importOriginal<typeof import("./compile-job-store")>()).compileRerunIdempotencyKey,
   readCompileJob: readJob,
   enqueueCompileJob: enqueue,
   isTerminalCompileState: (state: string) => state === "ready" || state === "failed" || state === "cancelled",
@@ -87,6 +102,10 @@ beforeEach(() => {
   });
   enqueue.mockReset().mockResolvedValue({ ok: true, value: { jobId: rerunJobId, state: "queued", created: true } });
   scopeRefusal.mockReset().mockResolvedValue(null);
+  intakeSet.mockReset().mockResolvedValue({ ok: true });
+  sourceAccess.mockReset().mockResolvedValue({ ok: true });
+  admitSource.mockReset().mockResolvedValue(true);
+  trialCapacity.mockReset().mockResolvedValue({ ok: true, allowed: true });
 });
 
 describe("POST /compile-jobs/[jobId]/retry", () => {
@@ -206,5 +225,70 @@ describe("POST /compile-jobs/[jobId]/retry", () => {
     expect(response.status).toBe(415);
     expect(await response.json()).toEqual({ code: "METADATA_ONLY_ENDPOINT" });
     expect(enqueue).not.toHaveBeenCalled();
+  });
+});
+
+describe("retry runs the submission admission checks (a rerun is a new compile)", () => {
+  const retry = () => POST(request(), { params: Promise.resolve({ jobId }) });
+  const asTrial = () => authorize.mockResolvedValue({
+    ok: true,
+    principal: { kind: "session", workspaceKey, userId, authorizationRevision: 17, workspaceRole: "owner", accessSource: "trial" },
+  });
+
+  it.each(["TRIAL_WORLD_LIMIT_REACHED", "TRIAL_COMPILE_ATTEMPTS_EXHAUSTED"])("trial exhausted (%s): 402, nothing enqueued", async (code) => {
+    asTrial();
+    trialCapacity.mockResolvedValue({ ok: true, allowed: false, code });
+    const response = await retry();
+    expect(response.status).toBe(402);
+    expect(await response.json()).toEqual({ code });
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("asks trial capacity under the rerun's identity, so the failed job's own row cannot answer for it", async () => {
+    asTrial();
+    expect((await retry()).status).toBe(202);
+    expect(trialCapacity).toHaveBeenCalledWith(workspaceKey, userId, compileRerunIdempotencyKey(workspaceKey, documentIds, jobId));
+  });
+
+  it("unreadable trial capacity: 503, nothing enqueued", async () => {
+    asTrial();
+    trialCapacity.mockResolvedValue({ ok: false, code: "TRIAL_COMPILE_CHECK_FAILED" });
+    expect((await retry()).status).toBe(503);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  // Submission has no balance check of its own; a credit refusal can only arrive from the intake set check.
+  it("insufficient credits from the intake check: 402, nothing enqueued", async () => {
+    intakeSet.mockResolvedValue({ ok: false, code: "GPU_CREDITS_REQUIRED", status: 402 });
+    const response = await retry();
+    expect(response.status).toBe(402);
+    expect(await response.json()).toEqual({ code: "GPU_CREDITS_REQUIRED" });
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("processing approval withdrawn: 403, nothing enqueued", async () => {
+    admitSource.mockResolvedValue(false);
+    const response = await retry();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" });
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("connector source no longer accessible: 403, nothing enqueued", async () => {
+    sourceAccess.mockResolvedValue({ ok: false, code: "CONNECTOR_SOURCE_ACCESS_DENIED" });
+    expect((await retry()).status).toBe(403);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("checks the set that will actually be compiled, and a paid caller is not asked about trial capacity", async () => {
+    current = failedJob({
+      errorCode: "BLOCKED_DECISION_EXPIRED",
+      blocked: [{ documentId: documentIds[1]!, kind: "input", reason: "READING_NEEDS_OPERATOR_REVIEW" }],
+    });
+    expect((await retry()).status).toBe(202);
+    expect(intakeSet).toHaveBeenCalledWith({ workspaceKey, userId, documentIds: [documentIds[0]] });
+    expect(sourceAccess).toHaveBeenCalledWith(workspaceKey, [documentIds[0]], userId);
+    expect(trialCapacity).not.toHaveBeenCalled();
+    expect(enqueue).toHaveBeenCalledTimes(1);
   });
 });
