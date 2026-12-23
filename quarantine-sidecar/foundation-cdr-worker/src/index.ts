@@ -350,11 +350,15 @@ export async function handleQueue(
   }
 }
 
+// Imported here, below the lines plain-language.ts cites.
+import { DEAD_LETTER_QUEUE, handleDeadLetterQueue } from "./dead-letter";
+
 export default {
   fetch(request: Request, env: Env): Promise<Response> {
     return handleRequest(request, env, fetch);
   },
   queue(batch: MessageBatch<unknown>, env: Env, ctx?: { waitUntil(work: Promise<unknown>): void }): Promise<void> {
+    if (batch.queue === DEAD_LETTER_QUEUE) return handleDeadLetterQueue(batch, env, fetch);
     return handleQueue(batch, env, fetch, ctx ? work => ctx.waitUntil(work) : undefined);
   },
 };

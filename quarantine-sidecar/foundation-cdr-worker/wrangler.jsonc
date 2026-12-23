@@ -75,6 +75,13 @@
         "max_concurrency": 3,
         "max_retries": 10,
         "dead_letter_queue": "foundation-quarantine-dead-letter"
+      },
+      {
+        // Sources that used up max_retries (src/dead-letter.ts): recorded, reservation closed at no
+        // charge, operator paged through the settlement. It has no dead-letter queue of its own, so
+        // the retry budget is the maximum, spread by the handler's backoff (up to 10 min apart).
+        "queue": "foundation-quarantine-dead-letter",
+        "max_retries": 100
       }
     ]
   }
