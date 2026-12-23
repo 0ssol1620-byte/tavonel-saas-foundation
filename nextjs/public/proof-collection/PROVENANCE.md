@@ -97,8 +97,20 @@ receipts above.
 
 ## Snippets
 
-`snippets/naca-rm-l50c03-p001-title.webp` is the Proof trace card's Locator picture on Home
-(2026-12-22). It is a 960x260 crop of the title block of the `naca-rm-l50c03-p001` specimen above
-(NACA RM L50C03, page 1 of 92, NASA NTRS citation 19930086148, licence `US-GOV-WORK`), rendered from
-`specimens/naca-rm-l50c03-p001.pdf` with pdfjs-dist 6.3.289 at scale 3 and resampled to 960 px wide.
-The mint box over it is CSS, not part of the file.
+`snippets/nist-sp800-53-r520-changes-p001-sa24.webp` is the Proof trace card's Locator picture on Home
+(2026-12-23). It replaces a NACA RM L50C03 title crop that did not match the card's answer,
+"SA-24 was added in Release 5.2.0."
+
+- Source: NIST, "Summary of Changes: NIST SP 800-53 Release 5.2.0", August 27, 2025, page 1 of 2.
+  Linked from `https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final`; file at
+  `https://csrc.nist.gov/files/projects/Risk-Management/800-53%20Comment%20Site/SP800-53-r5.2.0-changes.pdf`
+  (93,468 bytes, SHA-256 `bc4e626745fa4cf48a1bb6d09f552aa4f7a4b945b459119407d08f2e97a89a86`,
+  retrieved 2026-12-23). The PDF is not committed.
+- Rights: a work of the U.S. federal government (NIST), not subject to copyright in the United
+  States (17 U.S.C. 105). No separate rights snapshot was taken.
+- Render: pdfjs-dist 6.3.289 at scale 4, the rectangle x=206, y=1536, w=2127, h=576 of the
+  2448x3168 page, resampled to 960x260 WebP (quality 90). The crop holds the Table 1 caption, the
+  column headings and the SA-15(13) and SA-24 rows, unaltered. The grey shading of the SA-24 row is
+  in the source.
+- The mint box over the SA-24 row is CSS, not part of the file. No Foundation OCR run produced it,
+  and this file has no run receipt.
