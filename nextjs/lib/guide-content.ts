@@ -419,7 +419,7 @@ const EN: GuideChapter[] = [
       },
       { kind: "prose", text: "The server refuses to start if a tool that writes is ever added to it. There is no activation tool: activation stays with a person in a browser." },
       { kind: "note", text: "Without a key the tool list still answers, and every tool call returns “API_KEY_MISSING: set TAVONEL_API_KEY to a key from your workspace”. Keys are issued in your workspace." },
-      { kind: "media", video: "guide-2-mcp", title: "The read-only MCP bridge, as far as it goes without a key" },
+      { kind: "media", video: "guide-2-mcp", title: "The read-only MCP bridge, from download to a first read" },
     ],
     links: [
       { href: "/docs/mcp#registering-it-with-a-client", label: "Registering it with a client" },
@@ -749,7 +749,7 @@ const KO: GuideChapter[] = [
       },
       { kind: "prose", text: "쓰기 도구가 추가되면 서버는 시작을 거부합니다. 활성화 도구는 없습니다. 활성화는 브라우저에서 사람이 합니다." },
       { kind: "note", text: "키가 없어도 도구 목록은 응답하고, 모든 도구 호출은 “API_KEY_MISSING: set TAVONEL_API_KEY to a key from your workspace”를 돌려줍니다. 워크스페이스에서 발급한 키를 TAVONEL_API_KEY에 넣으라는 뜻입니다. 키는 워크스페이스에서 발급합니다." },
-      { kind: "media", video: "guide-2-mcp", title: "읽기 전용 MCP 브리지 — 키 없이 갈 수 있는 곳까지" },
+      { kind: "media", video: "guide-2-mcp", title: "읽기 전용 MCP 브리지 — 다운로드부터 첫 읽기까지" },
     ],
     links: [
       { href: "/docs/mcp#registering-it-with-a-client", label: "클라이언트에 등록하기" },
