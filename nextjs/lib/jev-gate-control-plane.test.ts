@@ -116,11 +116,17 @@ describe("evaluateAdmission", () => {
 });
 
 describe("reserve estimate and settle", () => {
-  it("matches the provisional formula: ceil(tokens * 126 / 10000)", () => {
-    // 700 text bytes + 1 image cap 32000 + overhead 1024 = 33724 tokens.
+  it("reserves at the Mistral Small rate, input plus the full completion budget", () => {
+    // 700 text bytes + 1 image cap 32000 + overhead 1024 = 33724 tokens at 0.15, 8192 output at 0.60.
     expect(estimateJevReserveMicro({ textBytes: 700, imageCount: 1 }))
-      .toBe(Math.ceil((33_724 * 126) / 10_000));
-    expect(estimateJevReserveMicro({ textBytes: 700, imageCount: 1 })).toBe(425);
+      .toBe(Math.ceil((33_724 * 15 + 8_192 * 60) / 100));
+    expect(estimateJevReserveMicro({ textBytes: 700, imageCount: 1 })).toBe(9_974);
+  });
+
+  it("covers the worker's worst-case spend for one full call", () => {
+    // jev_gate.py _spend_micro_usd at 8 image caps of input and max_tokens of output.
+    expect(estimateJevReserveMicro({ textBytes: 0, imageCount: 8 }))
+      .toBeGreaterThanOrEqual(Math.ceil(8 * 32_000 * 0.15 + 8_192 * 0.6));
   });
 
   it("batches documents at 8 pages", () => {
@@ -137,14 +143,14 @@ describe("reserve estimate and settle", () => {
 
   it("settles at usage, at full reserve without usage, and flags underrun", () => {
     expect(settleAmountFromUsage(462, 425)).toEqual({
-      settledMicro: 6, usageMissing: false, reserveUnderrun: false,
+      settledMicro: 70, usageMissing: false, reserveUnderrun: false,
     });
     expect(settleAmountFromUsage(null, 425)).toEqual({
       settledMicro: 425, usageMissing: true, reserveUnderrun: false,
     });
     const underrun = settleAmountFromUsage(1_000_000, 425);
     expect(underrun.reserveUnderrun).toBe(true);
-    expect(underrun.settledMicro).toBe(12_600);
+    expect(underrun.settledMicro).toBe(150_000);
   });
 
   it("daily window is the UTC calendar day", () => {
@@ -820,10 +826,10 @@ describe("J03 post-OCR context keys (default off)", () => {
 
   it("sizes calls and dollars in batches of six with one re-ask pass", () => {
     expect([1, 2, 6, 7, 200].map(maxPostocrCalls)).toEqual([1, 2, 2, 4, 68]);
-    expect(estimatePostocrReserveMicro(1)).toBe(2 * 417);
-    expect(estimatePostocrReserveMicro(6)).toBe(2 * 2433);
-    expect(estimatePostocrReserveMicro(7)).toBe(2 * (2433 + 417));
-    expect(estimatePostocrReserveMicro(200)).toBe(162_218);
+    expect(estimatePostocrReserveMicro(1)).toBe(2 * 9_869);
+    expect(estimatePostocrReserveMicro(6)).toBe(2 * 33_869);
+    expect(estimatePostocrReserveMicro(7)).toBe(2 * (33_869 + 9_869));
+    expect(estimatePostocrReserveMicro(200)).toBe(2_264_692);
     expect(() => estimatePostocrReserveMicro(0)).toThrow(RangeError);
   });
 
@@ -907,7 +913,7 @@ describe("J01/J04 context keys (default off)", () => {
   });
 
   it("sizes call caps and worst-case dollars", () => {
-    expect(estimateShadowReserve(80)).toEqual({ docstructMaxCalls: 10, pagedupMaxCalls: 2, amountMicro: 43_824 });
+    expect(estimateShadowReserve(80)).toEqual({ docstructMaxCalls: 10, pagedupMaxCalls: 2, amountMicro: 580_608 });
     expect(estimateShadowReserve(1)).toMatchObject({ docstructMaxCalls: 1, pagedupMaxCalls: 0 });
     expect(estimateShadowReserve(2)).toMatchObject({ docstructMaxCalls: 1, pagedupMaxCalls: 1 });
     expect(estimateShadowReserve(9)).toMatchObject({ docstructMaxCalls: 2, pagedupMaxCalls: 2 });

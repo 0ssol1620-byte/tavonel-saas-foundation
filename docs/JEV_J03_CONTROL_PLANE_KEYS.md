@@ -30,17 +30,17 @@ The control plane cannot tell which worker version will receive a context. A wor
 
 ## Dollar reservation
 
-Price and token caps are those of CORE-8: `ceil(tokens * 126 / 10000)` micro-USD, 32,000 tokens per image, 1,024 per call.
+Price and token caps are those of CORE-8 (Mistral `mistral-small-2603`): `ceil((input_tokens * 15 + output_tokens * 60) / 100)` micro-USD, 32,000 input tokens per image, 1,024 overhead and 8,192 output tokens per call.
 
 Reserve added at prepare: `2 * sum over batches of 6 of estimate(images in the batch)`.
 
 | Pages | CORE-8 reserve (micro-USD) | J03 added | Total |
 |---|---|---|---|
-| 6 | 2,433 | 4,866 | 7,299 |
-| 10 | 4,059 | 8,118 | 12,177 |
-| 200 | 80,975 | 162,218 | 243,193 |
+| 6 | 33,869 | 67,738 | 101,607 |
+| 10 | 58,138 | 116,276 | 174,414 |
+| 200 | 1,086,725 | 2,264,692 | 3,351,417 |
 
-The total roughly triples. At a 200-page cap, a 250,000 micro-USD daily cap holds one in-flight document; the next one is refused by the ledger and runs champion with **no CORE-8 either**. Size the daily cap before setting the flag.
+The total roughly triples. At a 200-page cap, a 250,000 micro-USD daily cap does not hold even the CORE-8 reserve (1,086,725), so the document is refused by the ledger and runs champion with **no CORE-8 either**. Size the daily cap before setting the flag.
 
 The J03 question text is not counted. The 32,000-token image cap is far above what a page image uses, and that headroom covers it.
 

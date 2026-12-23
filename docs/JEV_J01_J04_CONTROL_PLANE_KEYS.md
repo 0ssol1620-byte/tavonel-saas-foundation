@@ -21,7 +21,7 @@ The keys are signed only when all of these hold: the switch, `TAVONEL_JEV_GATEWA
 
 ## Dollar reservation
 
-J01/J04 spend is only in the worker ledger and never returns. The worst case is reserved on its own row (`<operationKey>:jx`) and settled in full at prepare, so there is no refund. It assumes at most 32,768 bytes of non-image JSON per call. At 80 pages it is 43,824 micro-USD. Token caps are provisional: call counts are enforced, the dollar amount is an estimate.
+J01/J04 spend is only in the worker ledger and never returns. The worst case is reserved on its own row (`<operationKey>:jx`) and settled in full at prepare, so there is no refund. It assumes at most 32,768 bytes of non-image JSON per call. At 80 pages it is 580,608 micro-USD at the Mistral rate. Token caps are provisional: call counts are enforced, the dollar amount is an estimate.
 
 The `:jx` row stays booked if signing or the reader call later fails. It over-counts, never under-counts.
 

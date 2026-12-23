@@ -623,7 +623,7 @@ describe("J03 flag on the dispatch endpoint", () => {
     expect(await contextOf({ ...ENV, TAVONEL_JEV_POSTOCR_CONTEXT_ENABLED: "1" })).toEqual(base);
     const on = await contextOf({ ...ENV, TAVONEL_JEV_POSTOCR_CONTEXT_ENABLED: "true" });
     expect(on.context).toMatchObject({ private: false, sensitive: false, postocrMaxCalls: 68 });
-    expect(on.reservedMicro - base.reservedMicro).toBe(162_218);
+    expect(on.reservedMicro - base.reservedMicro).toBe(2_264_692);
   });
 });
 
