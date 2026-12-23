@@ -90,6 +90,10 @@ async function mockWorkspace(
   await page.route("**/api/documents", route =>
     route.fulfill({ json: { documents: [] } })
   );
+  // The Sources board reads the acting role on mount; unanswered it 401s against the fake session.
+  await page.route("**/api/workspaces/mine", route =>
+    route.fulfill({ json: { code: "OK", workspaces: [] } })
+  );
   // The review clearances a contradiction-only hold is read against: none recorded, unless a spec routes its own.
   await page.route(`**/api/collections/${collectionId}/review-clearance?**`, route => {
     const manifestDigest = new URL(route.request().url()).searchParams.get("manifestDigest") ?? artifactManifest;
