@@ -1279,13 +1279,14 @@ console.log("compile job:", accepted.jobId);` },
       /*
         G3-005 said there was no npm package, in the place a reader goes looking for one, which was
         cheaper than letting them find out from "npm ERR! 404". That stopped being true on
-        2026-12-10: `tavonel-mcp` 0.1.0 is on npm and in the official MCP Registry. The package
-        carries the same tavonel-mcp.mjs the channel pins (lib/docs-content.test.ts compares the
-        bytes), so the download path is not retired: it is the audited one, and the package is the
-        convenience one. Both are said here, and the name is `tavonel-mcp`, never a scoped one.
+        2026-12-10: `tavonel-mcp` 0.1.0 is on npm and in the official MCP Registry. npm still serves
+        0.1.0 (read from registry.npmjs.org on 2026-12-23), an earlier build than the channel's file;
+        packages/tavonel-mcp is ahead of it. When a newer version is published, restore the manifest's
+        version here and in lib/docs-content.test.ts. The download path is the audited one, and the
+        package is the convenience one. Both are said here, and the name is `tavonel-mcp`, never a scoped one.
       */
       { kind: "heading", text: "Installing it" },
-      { kind: "note", text: "**Two ways to install the stdio server, both supported.** The npm package is `tavonel-mcp` (0.1.4; 0.1.0 published 2026-12-10): `npx -y tavonel-mcp` starts it, and the official MCP Registry lists it as `com.tavonel/tavonel`. The package carries the same tavonel-mcp.mjs file that /developer/channel.json pins by sha256. The audited path stays as it was: download tavonel-mcp.mjs, check it against that digest, and point your client at the absolute path. There is no PyPI package: pip install tavonel does not resolve." },
+      { kind: "note", text: "**Two ways to install the stdio server, both supported.** The npm package is `tavonel-mcp` (0.1.0, published 2026-12-10, is the release npm serves): `npx -y tavonel-mcp` starts it, and the official MCP Registry lists it as `com.tavonel/tavonel`. That release is an earlier build than the tavonel-mcp.mjs file /developer/channel.json pins by sha256. The audited path stays as it was: download tavonel-mcp.mjs, check it against that digest, and point your client at the absolute path. There is no PyPI package: pip install tavonel does not resolve." },
       { kind: "code", label: "claude_desktop_config.json / .mcp.json, from npm", language: "json", body: ["{", "  \"mcpServers\": {", "    \"tavonel\": {", "      \"command\": \"npx\",", "      \"args\": [\"-y\", \"tavonel-mcp\"],", "      \"env\": { \"TAVONEL_API_KEY\": \"tvnl_live_...\" }", "    }", "  }", "}"].join("\n") },
       { kind: "heading", text: "Registering it with a client" },
       { kind: "prose", text: "The config below is the same object every stdio MCP client accepts, under its own path. Claude Desktop reads `%APPDATA%\\Claude\\claude_desktop_config.json` on Windows and `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, and reads it at launch — restart after editing. Claude Code reads `.mcp.json` at the root of the project you open. The Integration recipes page carries the same block with the platform notes." },
@@ -1546,7 +1547,7 @@ console.log("compile job:", accepted.jobId);` },
         so the note says which half is published and which is not: the audited path is still the
         digest-pinned files, and nothing else here has a package.
       */
-      { kind: "note", text: "**Only the MCP server has a package: `tavonel-mcp` on npm, listed in the official MCP Registry as `com.tavonel/tavonel`. Everything else installs from the digest-pinned files.** `npx -y tavonel-mcp` runs the MCP server; TAVONEL publishes no npm package for the CLI or the verifiers and no PyPI package at all, so pip install tavonel does not resolve. What is here is a distribution rather than a package-manager release: the manifest names the exact bytes and you check them before anything runs. Each file imports nothing: Node 20+ for the .mjs files, Python 3.12+ for the .py ones, so there is no install step, no lockfile and no transitive dependency to audit. Reading a file before you run it is the intended workflow, not a fallback, and it stays the audited path for the MCP server too: the npm package carries the same tavonel-mcp.mjs this channel pins." },
+      { kind: "note", text: "**Only the MCP server has a package: `tavonel-mcp` on npm, listed in the official MCP Registry as `com.tavonel/tavonel`. Everything else installs from the digest-pinned files.** `npx -y tavonel-mcp` runs the MCP server; TAVONEL publishes no npm package for the CLI or the verifiers and no PyPI package at all, so pip install tavonel does not resolve. What is here is a distribution rather than a package-manager release: the manifest names the exact bytes and you check them before anything runs. Each file imports nothing: Node 20+ for the .mjs files, Python 3.12+ for the .py ones, so there is no install step, no lockfile and no transitive dependency to audit. Reading a file before you run it is the intended workflow, not a fallback, and it stays the audited path for the MCP server too: the npm release is an earlier build than the tavonel-mcp.mjs this channel pins." },
       { kind: "heading", text: "Fetching and verifying it" },
       {
         kind: "code",
