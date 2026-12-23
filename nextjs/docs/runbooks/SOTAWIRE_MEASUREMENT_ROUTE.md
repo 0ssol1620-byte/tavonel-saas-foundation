@@ -25,7 +25,10 @@ request body asks for it with `"reader": {"enabled": true}`:
 Asked for but not configured is 503 `MEASUREMENT_READER_NOT_CONFIGURED`, returned before
 any store read. When active, the route sends the instruction-filtered evidence units from
 the allow-listed bench workspace (uncitable units dropped, newlines flattened) to the
-configured provider and adds `reader: { result, withheldUnits }` to the response. Provider
+configured provider and adds `reader: { result, withheldUnits }` to the response. Score
+citations with `reader.result.citedEvidenceIds` (success only), not by mapping
+`citedUnitIds` to `items[].evidenceIds`: contained same-source units are merged before the
+reader, so that mapping misses the merged units' evidence. Provider
 errors surface as `reader.result.ok=false` without the provider body. Ask has separate
 `TAVONEL_SOTA_ASK_READER`, `..._READER_BASE_URL` and `..._READER_API_KEY` vars and stays
 off independently.

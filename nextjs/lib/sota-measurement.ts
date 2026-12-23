@@ -146,7 +146,8 @@ export type SotaMeasurementResponse = {
     authority: string;
   }>;
   /** Present only when the request asked for the reader. */
-  reader?: { result: SotaReaderResult; withheldUnits: number };
+  /** `citedEvidenceIds` is set on success only; it covers units merged before the reader, unlike items[]. */
+  reader?: { result: SotaReaderResult & { citedEvidenceIds?: string[] }; withheldUnits: number };
   heldConflicts: ContextPacket["heldConflicts"];
   abstentionReasons: string[];
   /**
