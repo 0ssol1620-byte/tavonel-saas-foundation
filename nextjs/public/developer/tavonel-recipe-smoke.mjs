@@ -97,8 +97,10 @@ async function curlRecipe(baseUrl) {
     record("export trust", "no signer configured on this deployment, stated as such");
   } else {
     assert(trust.ok, `GET /api/export/trust answered ${trust.status}`);
-    assert(/^sha256:[a-f0-9]{64}$/.test(trustBody.publicKeySpkiSha256 ?? ""), "the signing fingerprint is not a sha256");
-    record("export trust", `${trustBody.algorithm} key ${trustBody.keyId}`);
+    // A trust store (v2) lists its keys and names the active one; a lone signer (v1) is that key itself.
+    const key = trustBody.keys ? trustBody.keys.find((k) => k.keyId === trustBody.activeKeyId) : trustBody;
+    assert(/^sha256:[a-f0-9]{64}$/.test(key?.publicKeySpkiSha256 ?? ""), "the signing fingerprint is not a sha256");
+    record("export trust", `${key.algorithm} key ${key.keyId}`);
   }
 }
 

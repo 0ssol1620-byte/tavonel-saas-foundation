@@ -187,7 +187,7 @@ export const TRUST_PROVISIONS: readonly TrustProvision[] = [
     id: "responsible_disclosure",
     subject: "Responsible disclosure",
     state: "provided",
-    line: "The reporting address, the policy and the preferred languages are published at the standard well-known path.",
+    line: "The reporting address and the preferred languages are published at the standard well-known path. No disclosure policy is published yet.",
     source: DISCLOSURE,
   },
   {

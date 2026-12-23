@@ -59,7 +59,7 @@ export const PUBLIC_TRUST_DISCLOSURES = [
     id: "responsible_disclosure",
     subject: "Responsible disclosure",
     status: "published",
-    line: "The reporting address and disclosure policy are published at the standard security.txt location.",
+    line: "The reporting address is published at the standard security.txt location. No disclosure policy is published yet.",
     href: "/.well-known/security.txt",
   },
   {
