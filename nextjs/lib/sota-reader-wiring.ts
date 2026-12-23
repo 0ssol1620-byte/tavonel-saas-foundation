@@ -61,8 +61,40 @@ export function createReaderTransport(endpoint: { url: string; apiKey: string },
   };
 }
 
+type CitableUnit = SotaReaderEvidenceUnit & { sourceVersionId: string; evidenceIds: string[] };
+
+/** `inner` occurs in `outer` as whole words and numbers: "5" is not inside "50" or "1.5". */
+function containsWhole(outer: string, inner: string): boolean {
+  const word = /[\p{L}\p{N}]/u;
+  for (let at = outer.indexOf(inner); at >= 0; at = outer.indexOf(inner, at + 1)) {
+    const before = outer.slice(0, at);
+    const after = outer.slice(at + inner.length);
+    const cutsStart = word.test(inner[0]!) && /[\p{L}\p{N}]$|\p{N}[.,]$/u.test(before);
+    const cutsEnd = word.test(inner.at(-1)!) && /^[\p{L}\p{N}]|^[.,]\p{N}/u.test(after);
+    if (!cutsStart && !cutsEnd) return true;
+  }
+  return false;
+}
+
+/**
+ * claim/section/entity views of one passage can all be selected. A unit whose text is inside another unit of the
+ * same source version is dropped and its evidence IDs move to that unit. Never across sources (attribution),
+ * and never when it carries a date the other unit does not.
+ */
+function dropContainedUnits(units: CitableUnit[]): CitableUnit[] {
+  const kept = new Set<CitableUnit>();
+  // Longest first, so every possible container is already decided; the sort is stable for equal text.
+  for (const unit of [...units].sort((left, right) => right.text.length - left.text.length)) {
+    const container = [...kept].find((other) => other.sourceVersionId === unit.sourceVersionId
+      && (unit.validFrom === null || unit.validFrom === other.validFrom) && containsWhole(other.text, unit.text));
+    if (container) container.evidenceIds = [...new Set([...container.evidenceIds, ...unit.evidenceIds])];
+    else kept.add(unit);
+  }
+  return units.filter((unit) => kept.has(unit));
+}
+
 export function readerInputFromPacket(packet: ContextPacket, validFromByUnitId: Readonly<Record<string, string | null>> = {}) {
-  const evidence: SotaReaderEvidenceUnit[] = [];
+  const citable: CitableUnit[] = [];
   const scores: number[] = [];
   let withheld = 0;
   for (const item of packet.items) {
@@ -70,11 +102,18 @@ export function readerInputFromPacket(packet: ContextPacket, validFromByUnitId: 
     if (trustOf(item.text).instructionLike) { withheld += 1; continue; }
     const day = validFromByUnitId[item.unitId];
     // One line per unit: a newline in document text must not be able to start a forged "[E#]" line.
-    evidence.push({ id: item.unitId, text: item.text.replace(/\s+/g, " ").trim(), validFrom: day && ISO_DAY.test(day) ? day : null });
+    citable.push({
+      id: item.unitId, text: item.text.replace(/\s+/g, " ").trim(), validFrom: day && ISO_DAY.test(day) ? day : null,
+      sourceVersionId: item.sourceVersionId, evidenceIds: item.evidenceIds,
+    });
     if (item.retrieval.rerankerScore !== null) scores.push(item.retrieval.rerankerScore);
   }
+  const units = dropContainedUnits(citable);
+  const evidence: SotaReaderEvidenceUnit[] = units.map(({ id, text, validFrom }) => ({ id, text, validFrom }));
+  // A cited unit stands for its own evidence and that of every unit merged into it.
+  const evidenceIdsByUnitId = new Map(units.map((unit) => [unit.id, unit.evidenceIds]));
   // Packet order is not rank order (chronological packing), so take the max. No score: never escalate.
-  return { evidence, top1RerankScore: scores.length ? Math.max(...scores) : -1, withheld };
+  return { evidence, evidenceIdsByUnitId, top1RerankScore: scores.length ? Math.max(...scores) : -1, withheld };
 }
 
 /**
@@ -88,18 +127,17 @@ export async function runAskReader(input: {
   validFromByUnitId?: Readonly<Record<string, string | null>>;
   fetchImpl?: typeof fetch;
 }) {
-  const { evidence, top1RerankScore, withheld } = readerInputFromPacket(input.packet, input.validFromByUnitId);
+  const { evidence, evidenceIdsByUnitId, top1RerankScore, withheld } = readerInputFromPacket(input.packet, input.validFromByUnitId);
   const result = await runSotaReader(
     { question: input.question, evidence, top1RerankScore, config: { enabled: true } },
     { chat: createReaderTransport(input.endpoint, input.fetchImpl ?? fetch, ASK_TOTAL_TIMEOUT_MS) },
   );
   if (!result.ok) return { ok: false as const, code: result.code, withheldUnits: withheld };
-  const cited = new Set(result.citedUnitIds);
   return {
     ok: true as const,
     status: result.status,
     answer: result.answer,
-    citedEvidenceIds: input.packet.items.filter((item) => cited.has(item.unitId)).flatMap((item) => item.evidenceIds),
+    citedEvidenceIds: [...new Set(result.citedUnitIds.flatMap((unitId) => evidenceIdsByUnitId.get(unitId) ?? []))],
     withheldUnits: withheld,
   };
 }
