@@ -13,7 +13,9 @@
   */
   grid-column: -2 / -1;
   margin-top: 26px;
+  overflow: hidden;
   border: 1px solid var(--demo-line, rgba(20, 32, 52, 0.16));
+  border-radius: var(--v34-radius-panel, 8px);
   background: var(--demo-sheet, color-mix(in srgb, var(--demo-paper, #f4f0e7) 60%, #fff));
 }
 
@@ -34,6 +36,7 @@
 .disclosure {
   padding: 4px 8px;
   border: 1px solid currentColor;
+  border-radius: var(--v34-radius-field, 6px);
   font: 700 12px/1.3 var(--font-mono, ui-monospace, monospace);
   letter-spacing: 0.1em;
 }

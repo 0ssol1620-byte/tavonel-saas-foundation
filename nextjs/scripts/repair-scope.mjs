@@ -4372,7 +4372,7 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: SOLUTIONS_PROOF_AFFECTED_UNIT_FILES, browserFiles: SOLUTIONS_PROOF_AFFECTED_BROWSER_FILES }),
   // /demo's signed path: the component and its suite select the two suites that render or read it. Its stylesheet and page stay with
   // public-marketing-surface, which runs the browser suites.
-  affectedGroup('signed-product-demo', /^nextjs\/(?:components\/signed-product-demo\.tsx|lib\/signed-product-demo\.test\.ts)$/,
+  affectedGroup('signed-product-demo', /^nextjs\/(?:components\/signed-product-demo\.tsx|lib\/demo-source-page\.ts|lib\/signed-product-demo\.test\.ts)$/,
     { unitFiles: ['lib/demo-version-diff.test.ts', 'lib/signed-product-demo.test.ts'] }),
   affectedGroup('conversion-public', new RegExp(`^nextjs/(?:${exactPathAlternation(CONVERSION_PUBLIC_AFFECTED_PATHS)})$`),
     { unitFiles: CONVERSION_PUBLIC_AFFECTED_UNIT_FILES }),

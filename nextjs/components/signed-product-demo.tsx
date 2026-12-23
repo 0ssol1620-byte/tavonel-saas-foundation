@@ -1,5 +1,8 @@
 import DemoVersionDiff from "./demo-version-diff";
 import { SampleFrame } from "./v34/routes/enterprise/sample-frame";
+import { ButtonLink } from "./v34/ui/button-link";
+import { createWorldAction } from "./v34/ui/create-world";
+import { DEMO_SOURCE_PAGE } from "@/lib/demo-source-page";
 import type { SignedProductDemo } from "@/lib/signed-product-demo";
 import styles from "./signed-product-demo.module.css";
 
@@ -17,6 +20,7 @@ const RAIL = [
 
 export default function SignedProductDemo({ demo }: { demo: SignedProductDemo }) {
   const checks = Object.entries(demo.candidate.validationChecks);
+  const action = createWorldAction();
   return (
     <article className={styles.demo} aria-labelledby="signed-demo-title">
       <header className={styles.hero}>
@@ -25,6 +29,10 @@ export default function SignedProductDemo({ demo }: { demo: SignedProductDemo })
           <div>
             <p className={styles.eyebrow}>One source revision · one inspectable path</p>
             <h1 id="signed-demo-title">Follow one change all the way out.</h1>
+            <div className={styles.actions}>
+              <ButtonLink href={action.href} tone="onDark">{action.label}</ButtonLink>
+              <a href="#demo-steps">See the six steps</a>
+            </div>
           </div>
           <p className={styles.lede}>
             Open the synthetic source, inspect the candidate and review event, then follow the
@@ -38,7 +46,7 @@ export default function SignedProductDemo({ demo }: { demo: SignedProductDemo })
         </p>
       </header>
 
-      <nav className={styles.rail} aria-label="Steps on this page">
+      <nav id="demo-steps" className={styles.rail} aria-label="Steps on this page">
         <ol>
           {RAIL.map((item, index) => (
             <li key={item.id}>
@@ -151,6 +159,7 @@ export default function SignedProductDemo({ demo }: { demo: SignedProductDemo })
               <div className={styles.frameHost}>
                 <SampleFrame
                   demo={demo}
+                  pageText={DEMO_SOURCE_PAGE}
                   caption={`Page ${demo.answer.citation.pageNumber1} · bbox [${demo.answer.citation.bbox1000.join(", ")}]`}
                 />
               </div>

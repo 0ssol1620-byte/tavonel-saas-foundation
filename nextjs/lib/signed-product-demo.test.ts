@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import DemoPage from "../app/demo/page";
+import { DEMO_SOURCE_PAGE } from "./demo-source-page";
 import { verifyExportSignature } from "./export-signing";
 import {
   SIGNED_PRODUCT_DEMO_DISCLOSURE,
@@ -78,6 +79,18 @@ describe("B32 signed public product demo", () => {
     // The module verifies the exact manifest bytes before exporting `verified=true`; this asserts
     // the verifier also rejects bytes the signed payload did not cover.
     expect(verifyExportSignature(Buffer.from("tampered\n"), exported.signature, publicKey)).toBe(false);
+  });
+
+  it("draws the cited page from the PDF's own text layer", () => {
+    const pdf = readFileSync(resolve(import.meta.dirname, "../public/explore-sample/fp-200-maintenance-manual-revC.pdf"), "latin1");
+    expect(pdf).toContain(`/MediaBox [0 0 ${DEMO_SOURCE_PAGE.width} ${DEMO_SOURCE_PAGE.height}]`);
+    const drawn = [...pdf.matchAll(/BT \/F1 ([\d.]+) Tf (\d+) (\d+) Td \((.*?)\) Tj ET/g)].map((match) => ({
+      x: Number(match[2]), baseline: DEMO_SOURCE_PAGE.height - Number(match[3]), size: Number(match[1]), text: match[4],
+    }));
+    expect(DEMO_SOURCE_PAGE.lines).toEqual(drawn);
+    expect(DEMO_SOURCE_PAGE.documentId).toBe(signedProductDemo.answer.citation.sourceId);
+    const html = renderToStaticMarkup(createElement(DemoPage));
+    for (const line of drawn) expect(html).toContain(`>${line.text}</text>`);
   });
 
   // Here and not in app/demo/page.test.tsx: the Vitest include does not collect that file.
