@@ -110,6 +110,7 @@ import { reviewActivationRows } from "@/lib/v36/world-gaps";
 import ChangeInbox from "@/components/change-inbox";
 import ChangeProposalsPanel from "@/components/change-proposals-panel";
 import LibraryPanel from "@/components/library-panel";
+import { isDeletableUploadId, roleMayDelete } from "@/components/source-delete-control";
 import OperationsUltimate from "@/components/operations-ultimate";
 import type { WorldReadModel } from "@/lib/world-read-model";
 import { APPROVAL_FILE_COUNT_REFUSAL, PAGE_CEILING_ADJECTIVE, compileLimitsNotice, judgeCompileSet } from "@/lib/compile-limits";
@@ -1093,6 +1094,35 @@ export default function WorkspacePage() {
       setDocumentInventoryState("unavailable");
       return [];
     }
+  };
+
+  /*
+    The acting workspace's role, so a member is not offered a delete the route would refuse. A role
+    that could not be read stays null: the button is offered and the server still decides.
+  */
+  const [actingRole, setActingRole] = useState<string | null>(null);
+  useEffect(() => {
+    if (session !== "signed-in") return;
+    let current = true;
+    void (async () => {
+      try {
+        const token = await sessionToken();
+        if (!token) return;
+        const response = await fetch("/api/workspaces/mine", { headers: { authorization: `Bearer ${token}` }, cache: "no-store" });
+        const body = response.ok ? await response.json() as { workspaces?: { role?: string; acting?: boolean }[] } : null;
+        if (current) setActingRole(body?.workspaces?.find((item) => item.acting)?.role ?? null);
+      } catch { /* unread stays null */ }
+    })();
+    return () => { current = false; };
+  }, [session]);
+
+  /* The route answered that the deletion is recorded: the row leaves now, and the list is read again. */
+  const onSourceDeleted = (documentId: string, message: string) => {
+    setUploads((current) => current.filter((item) => item.documentId !== documentId));
+    setDocuments((current) => current?.filter((item) => item.documentId !== documentId) ?? current);
+    setSelectedDocumentIds((current) => current.filter((id) => id !== documentId));
+    setNotice(message);
+    void loadDocuments();
   };
 
   /*
@@ -4142,6 +4172,7 @@ export default function WorkspacePage() {
               blocked={compileJob?.blocked}
               blockedResolution={compileJob?.blockedResolution ?? null}
               sourceAction={intakeOpen ? { token: sessionToken, onStarted: onSourceRunStarted } : undefined}
+              deleteAction={roleMayDelete(actingRole) ? { ids: (documents ?? []).map((item) => item.documentId).filter(isDeletableUploadId), token: sessionToken, onDeleted: onSourceDeleted } : undefined}
               focusId={focusSourceId}
               noComputeAccess={accessSource === "unentitled"}
               selectableIds={intakeOpen ? compilableDocumentIds : []}

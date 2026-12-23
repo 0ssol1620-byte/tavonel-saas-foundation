@@ -3952,6 +3952,14 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
+  // source-delete (s56): the confirm-gated delete of an uploaded source from its Sources board row, over the existing lifecycle route, and the suite
+  // that drives its two requests and renders each step.
+  'source-delete': Object.freeze({
+    paths: Object.freeze(['components/source-delete-control.tsx', 'lib/source-delete-control.test.ts']),
+    unitFiles: Object.freeze(['lib/source-delete-control.test.ts']),
+    browserFiles: Object.freeze([]),
+    externalChecks: Object.freeze({}),
+  }),
 });
 // Owners for paths lanes still in flight add, fixed by their work orders: each its own group, selected only by a change to its own paths,
 // so a suite it names that is absent today can only be selected by the change that adds it.

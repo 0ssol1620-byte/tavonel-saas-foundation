@@ -9352,6 +9352,8 @@ const V34_OWNER_PINS = Object.freeze([
   ['agent-source-requests', 1, '97bb92eaa0af11d1', 1, '97bb92eaa0af11d1', [], {}],
   // W-E2E-11: the person's re-run and recovery of a source (decision, readers, route, row control; four suites).
   ['source-reprocess', 8, '9a63074ee00cb423', 4, 'e45fb66dcdc92ea5', [], {}],
+  // s56: the delete control on a source's row (2 paths, 1 suite).
+  ['source-delete', 2, '8369f0f5373dc7de', 1, '6b1d18b86bdf1f89', [], {}],
 ]);
 // Paths another owner keeps that also select a program owner's suite.
 const V34_BOUND_PATHS = { 'v34-retained-shell': [['app/explore/page.tsx', 'public-marketing-surface'], ['components/explore/explore-stage.module.css', 'public-marketing-surface'], ['components/explore/explore-stage.tsx', 'paper-product-route-css']] };
