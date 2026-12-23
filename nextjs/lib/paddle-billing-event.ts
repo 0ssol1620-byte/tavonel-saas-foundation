@@ -22,6 +22,8 @@ const SUBSCRIPTION_EVENTS = new Set([
 const SUBSCRIPTION_STATUSES = new Set(["trialing", "active", "past_due", "paused", "canceled", "inactive"]);
 const ADJUSTMENT_EVENTS = new Set(["adjustment.created", "adjustment.updated"]);
 const ADVERSE_ADJUSTMENT_ACTIONS = new Set(["credit", "refund", "chargeback", "chargeback_warning"]);
+// Paddle undoing an earlier adverse adjustment. Nothing restores credits or lifts a hold by itself.
+const UNDOING_ADJUSTMENT_ACTIONS = new Set(["credit_reverse", "chargeback_reverse", "chargeback_warning_reverse"]);
 
 type CommonAction = {
   eventId: string;
@@ -79,7 +81,7 @@ export type PaddleBillingAction =
       transactionId: string;
       adjustmentId: string;
     })
-  | (CommonAction & { action: "ignored"; reason: string });
+  | (CommonAction & { action: "ignored"; reason: string; transactionId?: string; adjustmentId?: string });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -128,6 +130,18 @@ function itemPriceIds(data: Record<string, unknown>) {
     if (!isRecord(item) || item.quantity !== 1 || !isRecord(item.price) || typeof item.price.id !== "string") return [];
     return [item.price.id];
   });
+}
+
+/*
+  The reversal RPC takes back the whole grant of a transaction and sets `billing_hold`, which no
+  function clears. So it runs only for an adjustment that says it covers the whole transaction:
+  `type: "full"`, or items that are all `full` (our transactions have one line). Anything else,
+  including a payload that says neither, goes to a person.
+*/
+function coversWholeTransaction(data: Record<string, unknown>) {
+  if (data.type === "full") return true;
+  return Array.isArray(data.items) && data.items.length > 0
+    && data.items.every((item) => isRecord(item) && item.type === "full");
 }
 
 export function parsePaddleBillingAction(
@@ -212,13 +226,13 @@ export function parsePaddleBillingAction(
     const transactionId = typeof data.transaction_id === "string" ? data.transaction_id : "";
     const action = typeof data.action === "string" ? data.action : "";
     const status = typeof data.status === "string" ? data.status : "";
-    if (
-      ADJUSTMENT_ID.test(adjustmentId) &&
-      TRANSACTION_ID.test(transactionId) &&
-      ADVERSE_ADJUSTMENT_ACTIONS.has(action) &&
-      status === "approved"
-    ) {
-      return { ...common, action: "reversal", adjustmentId, transactionId };
+    if (ADJUSTMENT_ID.test(adjustmentId) && TRANSACTION_ID.test(transactionId) && status === "approved") {
+      const adverse = ADVERSE_ADJUSTMENT_ACTIONS.has(action);
+      if (adverse && coversWholeTransaction(data)) return { ...common, action: "reversal", adjustmentId, transactionId };
+      if (adverse || UNDOING_ADJUSTMENT_ACTIONS.has(action)) {
+        const reason = adverse ? "adjustment_partial_manual_review" : "adjustment_undone_manual_review";
+        return { ...common, action: "ignored", reason, adjustmentId, transactionId };
+      }
     }
   }
 

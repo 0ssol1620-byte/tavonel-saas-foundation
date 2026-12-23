@@ -105,6 +105,23 @@ export async function alertOcrFailure(input: { workspaceKey: string; documentId:
   }, now);
 }
 
+/* ------------------------------------------------------------------ billing webhook quarantine */
+
+/**
+ * A signed Paddle event that changed nothing and needs a person: money received without an
+ * entitlement, or an adjustment the ledger did not apply. Identifiers and reason codes only.
+ */
+export async function alertBillingQuarantine(
+  input: { eventId: string; eventType: string; reason: string; paid: boolean; transactionId?: string; adjustmentId?: string },
+  now = Date.now(),
+): Promise<AlertDelivery> {
+  const subject = input.adjustmentId ? ` ${input.adjustmentId} on ${input.transactionId}` : "";
+  return send(`billing-quarantine:${input.eventId}`, {
+    kind: "incident", severity: input.paid ? "critical" : "warning", service: "billing", observedAt: new Date(now).toISOString(),
+    summary: `Paddle ${input.eventType} ${input.eventId}${subject} needs manual review: ${input.reason}`,
+  }, now);
+}
+
 /* ------------------------------------------------------------------ MCP 5xx spike */
 
 /*
