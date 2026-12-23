@@ -102,7 +102,7 @@ export const GUIDE_VIDEOS_RECORDED = "2026-11-09";
 
 /*
   The variants and caption languages the video lane recorded (VIDEO-MANIFEST.json `files`): a
-  1280x800 desktop take and a 390x844 phone take of each guide, each with a JPEG poster and
+  16:10 desktop take and a 390x844 phone take of each guide, each with a JPEG poster and
   WebVTT captions in Korean and English. Served flat from `public/guide/`.
 */
 export const GUIDE_VIDEO_VARIANTS = ["desktop", "phone"] as const;

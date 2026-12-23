@@ -35,6 +35,8 @@ const VARIANTS = {
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
 };
 const V = VARIANTS[VARIANT];
+// guide-1-explore's desktop take is 1440x900, the same 16:10 as the others.
+if (V && GUIDE === "guide-1-explore" && VARIANT === "desktop") V.viewport = { width: 1440, height: 900 };
 if (!SCRIPT || !V) throw new Error("usage: node record-guide.mjs <guide-1-explore|guide-2-mcp|guide-3-api> <desktop|phone>");
 const PHONE = VARIANT === "phone";
 // Reading time per caption: ms per character of the English line, floor 4 s.
@@ -195,13 +197,14 @@ const GUIDES = {
       await click(page.getByRole("button", { name: /Open full evidence inspector/ }));
       await page.waitForURL(/act=evidence/, { timeout: 45_000 });
       await wait(1200);
-      await point(page.getByText("This object is supported by this exact source region."), { block: "start" });
+      await point(page.getByText("Document-level link:", { exact: false }), { block: "start" });
     });
     await beat("g1-step", async () => {
       await point(page.getByText("What the compiler read"));
-      await click(page.getByRole("button", { name: "Next →" }));
+      // The inspector opens at the region of the chosen row, here the last one, so step backwards.
+      await click(page.getByRole("button", { name: "← Previous" }));
       await wait(1000);
-      await click(page.getByRole("button", { name: "Next →" }));
+      await click(page.getByRole("button", { name: "← Previous" }));
     });
     await beat("g1-change", async () => {
       await scrollTop();
@@ -218,19 +221,21 @@ const GUIDES = {
       await point(page.getByText("Unchanged object identities", { exact: true }));
     });
     await beat("g1-noregion", async () => {
-      await point(page.getByText("1 page carries no region, so nothing in this World stands on it.", { exact: false }).first());
+      await point(page.getByText("A page with no region carries nothing in this World.", { exact: false }).first());
     });
     await beat("g1-evidence", async () => {
+      // On a phone each footer group is a closed <details>: open the one that holds the link first.
+      if (PHONE) await click(page.locator("footer details", { has: page.locator('a[href="/evidence"]') }).locator("summary"));
       await click(page.locator("footer").getByRole("link", { name: "Evidence", exact: true }));
       await page.waitForURL(/\/evidence$/, { timeout: 45_000 });
       await wait(1200);
-      await point(page.getByText("One page, and every region a World read from it"), { block: "start" });
+      await point(page.getByRole("heading", { name: "From a result to its source page." }), { block: "start" });
     });
     await beat("g1-locator", async () => {
       await point(page.getByText(/bbox [\d,]+ \(per mille\)/).first());
     });
     await beat("g1-back", async () => {
-      await click(page.getByRole("link", { name: "Open this region in Explore" }).first());
+      await click(page.getByRole("link", { name: "Open this region in the sample" }).first());
       await page.waitForURL(/\/explore/, { timeout: 45_000 });
       await wait(1500);
       await point(page.locator('[data-original-source][data-render-state="ready"] [data-original-region]').first());
@@ -240,7 +245,7 @@ const GUIDES = {
       await click(page.getByRole("link", { name: "TAVONEL" }).first());
       await page.waitForURL(`${SITE}/`, { timeout: 45_000 });
       await wait(1200);
-      await point(page.getByText("A finished Compiled World is open to read in full today", { exact: false }).filter({ visible: true }).first());
+      await point(page.getByRole("link", { name: "Create your World" }).filter({ visible: true }).first());
     });
   },
 
