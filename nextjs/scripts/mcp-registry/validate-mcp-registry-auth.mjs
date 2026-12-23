@@ -15,7 +15,7 @@
   2025-12-11 schema defines: a remote is { type: "streamable-http", url }
   with an http(s) URL, a package names its registry, identifier, version and
   transport. Neither needs a network call: the npm package (tavonel-mcp
-  0.1.4; 0.1.0 published 2026-12-10) and the /api/mcp route it points at are facts this
+  0.1.4, npm latest; 0.1.0 published 2026-12-10) and the /api/mcp route it points at are facts this
   repository can only assert, so the script notes them and does not claim
   to have verified them. The registry's own copy changes only at the next
   `mcp-publisher publish`.

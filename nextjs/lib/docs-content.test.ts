@@ -716,13 +716,14 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     return JSON.stringify(find(slug)!.blocks);
   };
 
-  it("names the package by its manifest's name and the published version, never a scoped one, and says both install paths", async () => {
+  it("names the package by its manifest's name and version, never a scoped one, and says both install paths", async () => {
     const pkg = json("packages/tavonel-mcp/package.json");
     const server = json("server.json");
     expect(pkg.name).toBe("tavonel-mcp");
     expect(server.packages[0]).toMatchObject({ registryType: "npm", identifier: pkg.name, version: pkg.version });
     const text = await sectionText("mcp");
-    expect(text).toContain(`\`${pkg.name}\` (0.1.0, published 2026-12-10, is the release npm serves)`);
+    expect(text).toContain(`\`${pkg.name}\` (${pkg.version}, npm's latest since 2026-12-23; 0.1.0 published 2026-12-10)`);
+    expect(text).toContain("**Known fault in 0.1.4:**");
     expect(text).toContain(`npx -y ${pkg.name}`);
     expect(text).toContain(server.name);
     expect(text).toContain("The audited path stays as it was: download tavonel-mcp.mjs");
