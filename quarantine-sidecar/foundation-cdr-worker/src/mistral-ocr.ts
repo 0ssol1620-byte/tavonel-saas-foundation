@@ -1,4 +1,4 @@
-import { RetryableError } from "./errors";
+import { RetryableError, isDocumentRejectStatus } from "./errors";
 import { sha256DigestHeader } from "./hmac";
 
 /**
@@ -347,8 +347,8 @@ export function base64Slices(bytes: Uint8Array): string[] {
  * any URL but `{base}/ocr`.
  *
  * A failure is classified the way the worker classifies a reader: a Mistral answer about the
- * document (4xx other than auth/throttle) is a refusal, while auth, throttling and 5xx are the
- * provider being unavailable and stay retryable.
+ * document (413, 415, 422) is a refusal, while every other status is the request or the provider
+ * failing and stays retryable.
  */
 async function readWholeDocument(
   env: MistralOcrEnv, fetcher: MistralFetch, source: Blob, declaredDigest: string, signal?: AbortSignal,
@@ -387,8 +387,7 @@ async function readWholeDocument(
     return refusal(502, "Mistral OCR did not answer");
   }
   if (!answer.ok) {
-    const retryable = answer.status === 401 || answer.status === 403 || answer.status === 429 || answer.status >= 500;
-    return refusal(retryable ? 502 : 422, `Mistral OCR returned HTTP ${answer.status}`);
+    return refusal(isDocumentRejectStatus(answer.status) ? 422 : 502, `Mistral OCR returned HTTP ${answer.status}`);
   }
   const document = qualifyMistralOcrResponse(await readJson(answer));
   if (!document) return refusal(502, "Mistral OCR response does not hold the reader contract");

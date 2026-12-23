@@ -16,7 +16,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/developer-auth", () => ({ authorizeFoundationRequest: h.authorize }));
-vi.mock("@/lib/compile-job-worker", () => ({ runCompileJobBatch: h.runBatch, expireBlockedCompileJobs: h.expire }));
+vi.mock("@/lib/compile-job-worker", () => ({ runCompileJobBatch: h.runBatch, expireBlockedCompileJobs: h.expire, recheckStalledCompileJobs: vi.fn(async () => []) }));
 vi.mock("@/lib/job-store", () => ({ claimJob: h.claim }));
 vi.mock("@/lib/sync-worker", () => ({ runSourceImportBatch: h.importBatch }));
 vi.mock("@/lib/internal-worker-auth", () => ({ isInternalWorkerAuthorized: h.workerAuth }));

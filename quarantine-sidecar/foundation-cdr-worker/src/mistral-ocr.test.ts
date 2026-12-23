@@ -283,10 +283,20 @@ describe("Mistral reader through the Foundation OCR dispatch", () => {
     assert.equal(retryable.computeCredits, 0);
 
     const rejected = new FakeR2({ [IMMUTABLE]: PDF_BYTES });
-    const semantic = await dispatchOcrAfterSanitize(envFor(rejected), IMMUTABLE, mistralApi(2, { status: 400 }).fetcher);
+    const semantic = await dispatchOcrAfterSanitize(envFor(rejected), IMMUTABLE, mistralApi(2, { status: 422 }).fetcher);
     assert.equal(semantic.reasonCode, "OCR_HTTP_REJECTED");
     assert.equal(semantic.computeCredits, 2);
   });
+
+  for (const status of [400, 404, 408, 409, 413, 415, 422]) {
+    const documentCaused = status === 413 || status === 415 || status === 422;
+    it(`Mistral HTTP ${status} is ${documentCaused ? "a refusal of the document" : "retryable and free"}`, async () => {
+      const r2 = new FakeR2({ [IMMUTABLE]: PDF_BYTES });
+      const result = await dispatchOcrAfterSanitize(envFor(r2), IMMUTABLE, mistralApi(2, { status }).fetcher);
+      assert.equal(result.reasonCode, documentCaused ? "OCR_HTTP_REJECTED" : "OCR_HTTP_UNAVAILABLE");
+      assert.equal(result.computeCredits, documentCaused ? 2 : 0);
+    });
+  }
 
   it("refuses to run without its key, without touching the document", async () => {
     const r2 = new FakeR2({ [IMMUTABLE]: PDF_BYTES });

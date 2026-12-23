@@ -964,6 +964,27 @@ export async function readExpiredBlockedCompileJobs(cutoffIso: string, limit = 2
 }
 
 /**
+ * Unanswered jobs holding a READING_DID_NOT_FINISH blocker: the one reason a later listing can
+ * withdraw. Least recently moved first, across workspaces, for the cron.
+ */
+export async function readStallBlockedCompileJobs(limit = 5): Promise<CompileJobResult<CompileJob[]>> {
+  const query = new URLSearchParams({
+    state: `not.in.(${SCHEDULER_EXCLUDED_STATES.join(",")})`,
+    blocked: `cs.[{"reason":"READING_DID_NOT_FINISH"}]`,
+    blocked_resolution: "is.null",
+    order: "updated_at.asc",
+    limit: String(Math.min(Math.max(1, limit), 100)),
+    select: "*",
+  });
+  const response = await admin(`/rest/v1/foundation_compile_jobs?${query}`);
+  if (!response) return fail("COMPILE_JOB_STORE_NOT_CONFIGURED");
+  if (!response.ok) return fail("COMPILE_JOB_STORE_READ_FAILED");
+  const rows = await response.json().catch(() => null) as CompileJobRow[] | null;
+  if (!Array.isArray(rows)) return fail("COMPILE_JOB_STORE_READ_FAILED");
+  return { ok: true, value: rows.flatMap((row) => { const job = toJob(row); return job ? [job] : []; }) };
+}
+
+/**
  * Settle one job whose blocker decision expired, as `failed BLOCKED_DECISION_EXPIRED`.
  *
  * A compare-and-set like `claimCompileJobLease`, not the advance RPC: the RPC would fail a job the

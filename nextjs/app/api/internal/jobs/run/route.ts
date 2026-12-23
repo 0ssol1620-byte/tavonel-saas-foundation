@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
-import { expireBlockedCompileJobs, runCompileJobBatch } from "@/lib/compile-job-worker";
+import { expireBlockedCompileJobs, recheckStalledCompileJobs, runCompileJobBatch } from "@/lib/compile-job-worker";
+import { WORKER_MAX_DURATION_MS } from "@/lib/execution-budget";
 import { recordServerFunnel } from "@/lib/funnel-events";
 import { claimJob } from "@/lib/job-store";
 import { runSourceImportBatch } from "@/lib/sync-worker";
@@ -81,6 +82,9 @@ async function runOneBatch(request: Request) {
   // F2: a blocker decision nobody made in seven days settles the job. The batch never sees these
   // jobs, so this tick is the only thing that ends the wait. Quiet: one count line, no pages.
   await expireBlockedCompileJobs();
+
+  // A reading that finished after its job stalled withdraws the blocker here; the batch never sees these jobs.
+  await recheckStalledCompileJobs(batchStartedAt + WORKER_MAX_DURATION_MS);
 
   /*
     The durable path's `candidate_ready`, fired from the turn that produced the package.
