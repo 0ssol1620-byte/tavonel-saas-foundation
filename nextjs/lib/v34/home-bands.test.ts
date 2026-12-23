@@ -37,11 +37,12 @@ const read = (path: string) => readFileSync(join(root, path), "utf8");
 beforeEach(() => { media.state = "poster"; media.poster = false; media.captions = false; });
 
 const FILES = {
-  src: "/media/quiet-proof-16x9.mp4",
-  poster: "/media/quiet-proof-16x9-poster.jpg",
-  captions: "/media/quiet-proof-16x9.en.vtt",
-  durationLabel: "72 seconds",
+  src: "/media/tavonel-c1-promo-v12-final.mp4",
+  poster: "/media/tavonel-c1-promo-v12-poster.jpg",
+  durationLabel: "40 seconds",
 };
+/* FilmSlot still takes an optional English track; the home film's subtitles are burned in, so home.tsx passes none. */
+const CAPTIONS = "/media/example.en.vtt";
 
 describe("film slot, no film yet", () => {
   const html = () => renderToStaticMarkup(createElement(FilmSlot, { durationLabel: FILES.durationLabel }));
@@ -50,7 +51,7 @@ describe("film slot, no film yet", () => {
     const out = html();
     expect(out).toContain('data-film-state="poster"');
     expect(out).toContain(QUIET_PROOF.title);
-    expect(out).toContain("72 seconds");
+    expect(out).toContain(FILES.durationLabel);
   });
 
   it("is not a broken player: no video, no image, no play control and no placeholder text", () => {
@@ -65,7 +66,7 @@ describe("film slot, no film yet", () => {
 });
 
 describe("film slot, film in place", () => {
-  const html = (extra: Partial<typeof FILES> = {}) =>
+  const html = (extra: Partial<typeof FILES & { captions: string }> = {}) =>
     renderToStaticMarkup(createElement(FilmSlot, { src: FILES.src, durationLabel: FILES.durationLabel, ...extra }));
 
   it("is a player with two named controls, no autoplay, loop or muted, and loads nothing before play", () => {
@@ -85,27 +86,27 @@ describe("film slot, film in place", () => {
     expect(tag).toContain(`height="${QUIET_PROOF.height}"`);
     expect(tag).toMatch(/aria-labelledby="[^"]+"/);
     expect(tag).not.toMatch(/autoplay|loop|muted/i);
-    expect(out).toContain('<source src="/media/quiet-proof-16x9.mp4" type="video/mp4"/>');
+    expect(out).toContain(`<source src="${FILES.src}" type="video/mp4"/>`);
     const label = tag.match(/aria-labelledby="([^"]+)"/)![1]!;
     expect(out).toContain(`id="${label}"`);
   });
 
   it("names the film in its caption, with its length", () => {
-    expect(html()).toMatch(/<figcaption[^>]*>The Quiet Proof, a product film, (?:<!-- -->)?72 seconds/);
+    expect(html()).toMatch(/<figcaption[^>]*>Tavonel C1, a product film, (?:<!-- -->)?40 seconds/);
   });
 
   it("adds the poster only when given one, and the English track only when given captions", () => {
     let out = html();
     expect(out).not.toContain("poster=");
     expect(out).not.toContain("<track");
-    out = html({ poster: FILES.poster, captions: FILES.captions });
+    out = html({ poster: FILES.poster, captions: CAPTIONS });
     expect(out).toContain(`poster="${FILES.poster}"`);
     const track = out.match(/<track\b[^>]*>/)![0];
     expect(track).toContain('kind="captions"');
     expect(track).toContain('srcLang="en"');
     expect(track).toContain('label="English"');
     expect(track).toContain("default");
-    expect(track).toContain(`src="${FILES.captions}"`);
+    expect(track).toContain(`src="${CAPTIONS}"`);
     expect(out).not.toMatch(/srcLang="(?!en")/);
   });
 
@@ -153,8 +154,9 @@ describe("the film in the home hero", () => {
     media.poster = true;
     media.captions = true;
     out = render();
-    expect(out).toContain('poster="/media/quiet-proof-16x9-poster.jpg"');
-    expect(out).toContain('src="/media/quiet-proof-16x9.en.vtt"');
+    expect(out).toContain('poster="/media/tavonel-c1-promo-v12-poster.jpg"');
+    /* The promo carries its English subtitles burned in, so the home slot attaches no caption track. */
+    expect(out).not.toContain("<track");
   });
 });
 

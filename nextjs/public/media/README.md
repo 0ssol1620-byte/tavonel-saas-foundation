@@ -1,14 +1,16 @@
 # public/media
 
-Files for the home page film slot ("THE QUIET PROOF"). Drop the files in with exactly these names; no code change is needed.
+Files for the home page film slot (the 40-second Tavonel C1 promo). Drop the files in with exactly these names; no code change is needed.
 
 | File | Required | What it is |
 | --- | --- | --- |
-| `quiet-proof-16x9.mp4` | yes | The film, H.264 and AAC, 1920x1080, 72 seconds. The slot becomes a player when this file exists. |
-| `quiet-proof-16x9-poster.jpg` | no | A still shown before play, 1280x720. Kept at this size on purpose: the poster is fetched eagerly with the home page, and the 1920x1080 still cost 139 KB of the LCP budget (2026-12-12 Lighthouse). |
-| `quiet-proof-16x9.en.vtt` | no | English captions (WebVTT). The site is English only, so there is no second track. |
+| `tavonel-c1-promo-v12-final.mp4` | yes | The film, H.264 and AAC, 1280x720, 40 seconds, English narration, with the English subtitles burned in. The slot becomes a player when this file exists. |
+| `tavonel-c1-promo-v12-poster.jpg` | no | A still shown before play, 1280x720: the film at 1.5 s (the presenter facing the camera, eyes open, mouth closed). Kept at this size on purpose: the poster is fetched eagerly with the home page, and the earlier 1920x1080 still cost 139 KB of the LCP budget (2026-12-12 Lighthouse). 59 KB. |
+
+The film's English subtitles are burned into the picture, so there is no separate WebVTT track and the slot attaches no `<track>`.
 
 The names live in `nextjs/lib/v34/film-quiet-proof.ts`. Until the mp4 exists the slot shows a title frame with a link to the product guide.
 
-All three files are in this folder as of 2026-12-11. The poster was re-cut on 2026-12-22: a still at 64.5 s (presenter facing the camera, eyes open, mouth closed) replaces the earlier frame, where her eyes were half shut. Same 1280x720 size, 59 KB. How the cut is assembled, which cut comes from
-which capture, and what it deliberately does not have: `docs/FILM_QUIET_PROOF_BUILD_2026-12-11.md`.
+## Earlier cut
+
+The 72-second "THE QUIET PROOF" film (`quiet-proof-16x9.mp4`, `quiet-proof-16x9-poster.jpg`, `quiet-proof-16x9.en.vtt`) stays in this folder as the archived earlier cut. The home slot no longer plays it; its build record is `docs/FILM_QUIET_PROOF_BUILD_2026-12-11.md`.

@@ -258,7 +258,7 @@ describe("links and the primary action", () => {
     const preloads = (html.match(/<link\b[^>]*>/g) ?? []).filter((tag) => /rel="preload"/.test(tag) && /fetchPriority="high"/i.test(tag));
     expect(preloads).toHaveLength(1);
     expect(preloads[0]).toContain('as="image"');
-    expect(preloads[0]).toContain('href="/media/quiet-proof-16x9-poster.jpg"');
+    expect(preloads[0]).toContain('href="/media/tavonel-c1-promo-v12-poster.jpg"');
     expect((html.match(/<img\b[^>]*>/g) ?? []).filter((tag) => /\sfetchpriority="high"/i.test(tag))).toEqual([]);
   });
 

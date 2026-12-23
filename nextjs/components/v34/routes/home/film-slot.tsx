@@ -6,21 +6,22 @@ import s from "./film-slot.module.css";
 
 /**
  * The home hero's film: the page's main picture. It takes the files it should play and draws no
- * conclusion of its own, so the v3 film replaces the current one by changing three paths at the call
- * site, nothing here. With a `src` it is a native player on its poster: no autoplay, no loop, nothing
- * fetched before play (the film is 15 MB; a muted preview loop needs its own short clip first, which
- * does not exist yet). Without a `src` it is a title frame drawn in CSS: the title, the film's length
- * and one line. It is deliberately not a still, a play button or a placeholder for a player.
- * The ground is the dark palette (--v34-d-*), whatever surface the page sits on.
+ * conclusion of its own, so a new film replaces the current one by changing the constants in
+ * `lib/v34/film-quiet-proof.ts`, nothing here. With a `src` it is a native player on its poster: no
+ * autoplay, no loop, nothing fetched before play (the promo is 12 MB; a muted preview loop needs its
+ * own short clip first, which does not exist yet). Without a `src` it is a title frame drawn in CSS:
+ * the title, the film's length and one line. It is deliberately not a still, a play button or a
+ * placeholder for a player. The ground is the dark palette (--v34-d-*), whatever surface the page
+ * sits on.
  */
 export function FilmSlot({ src, poster, captions, durationLabel }: {
   /** The film. Absent: the slot is the title frame. */
   src?: string;
   /** A still shown before play. Fetched with the page, so it is the one image fetched at high priority. */
   poster?: string;
-  /** English WebVTT, attached as the default captions track. */
+  /** English WebVTT, attached as the default captions track. Absent when the film's subtitles are burned in. */
   captions?: string;
-  /** "72 seconds", counted from the film's own length. */
+  /** "40 seconds", counted from the film's own length. */
   durationLabel: string;
 }) {
   const id = useId();

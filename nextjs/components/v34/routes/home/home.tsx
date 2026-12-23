@@ -44,7 +44,6 @@ function HeroArt() {
       <FilmSlot
         src={film ? quietProofFile(QUIET_PROOF.mp4) : undefined}
         poster={optional(QUIET_PROOF.poster)}
-        captions={optional(QUIET_PROOF.captions)}
         durationLabel={quietProofDuration()}
       />
       <p className={s.artLinks}>
