@@ -45,6 +45,7 @@ export function LifecycleArt() {
       wide={{
         width: 960,
         height: 220,
+        pad: 32,
         children: (
           <>
             {steps.map((step, index) => {
@@ -52,7 +53,7 @@ export function LifecycleArt() {
               return (
                 <g key={step.title}>
                   <rect className={index === last ? d.key : d.node} x={x + 1} y={20} width={158} height={92} rx={8} />
-                  <Lines x={x + 18} y={60} step={28} lines={wrap(step.title, 10)} className={d.title} />
+                  <Lines x={x + 18} y={60} lines={wrap(step.title, 10)} className={d.title} />
                   {index < last ? <Arrow x1={x + 168} y1={66} x2={x + 192} y2={66} /> : null}
                 </g>
               );
@@ -144,7 +145,7 @@ export function ContextArt() {
                 <path className={d.ghost} d={`M690 ${146 + row * 52}h${row === 1 ? 120 : 160}`} />
               </g>
             ))}
-            <Lines x={524} y={288} step={22} lines={wrap(AFTER_NOTE, 30)} className={d.sub} />
+            <Lines x={524} y={288} lines={wrap(AFTER_NOTE, 30)} className={d.sub} />
           </>
         ),
       }}
@@ -176,7 +177,7 @@ export function ContextArt() {
                 <path className={d.ghost} d={`M176 ${386 + row * 52}h${row === 1 ? 84 : 110}`} />
               </g>
             ))}
-            <Lines x={40} y={532} step={24} lines={wrap(AFTER_NOTE, 30)} className={d.sub} />
+            <Lines x={40} y={532} lines={wrap(AFTER_NOTE, 30)} className={d.sub} />
           </>
         ),
       }}

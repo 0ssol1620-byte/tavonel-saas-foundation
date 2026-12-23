@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { CompileBand } from "@/components/v34/bands/compile-band";
@@ -16,6 +17,10 @@ import s from "./platform.module.css";
 
 /** "01", "02", ... counted from the list position. */
 const ordinal = (index: number) => String(index + 1).padStart(2, "0");
+
+/** A package path that may wrap after a slash, so a file name is not cut before its extension ends. */
+const breakable = (path: string) =>
+  path.split(/(?<=\/)/).map((part, index) => <Fragment key={index}>{index > 0 ? <wbr /> : null}{part}</Fragment>);
 
 /** The page body, without the V34 frame, so it can be rendered on its own. */
 export function PlatformBody() {
@@ -116,7 +121,7 @@ export function PlatformBody() {
         <ScrollTable
           label={FORMATS.label}
           columns={FORMATS.columns}
-          rows={FORMATS.rows.map(([format, path]) => [format, <code key={path} className={s.path}>{path}</code>])}
+          rows={FORMATS.rows.map(([format, path]) => [format, <code key={path} className={s.path}>{breakable(path)}</code>])}
         />
       </Section>
 
