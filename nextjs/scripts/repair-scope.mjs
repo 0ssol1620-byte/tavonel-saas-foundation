@@ -4714,6 +4714,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-figure-reference',
     /^nextjs\/lib\/figure-reference(?:\.test)?\.ts$/,
     { unitFiles: ['lib/figure-reference.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/sota-wiring.test.ts'] }),
+  // Statement-title boost for the SOTA BM25 channel (s56): statement-title source/test, wired through sota-wiring and
+  // the retrieval pipeline. Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-statement-title',
+    /^nextjs\/lib\/statement-title(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/retrieval-pipeline.test.ts', 'lib/sota-wiring.test.ts', 'lib/statement-title.test.ts'] }),
   // Phrase-triggered financial concept expansion (2026-12-20, PR #526): query-side gross-margin aliases
   // wired into the retrieval pipeline. Its own suite plus the pipeline suite that covers the ON/OFF paths.
   // Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.

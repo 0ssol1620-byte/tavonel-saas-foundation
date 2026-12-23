@@ -762,3 +762,35 @@ describe("rerankerFusion (policy rrf1, default OFF, only with oneUnitPerSession)
     expect(sotaNeedsPool({ oneUnitPerSession: true, rerankerFusion: true })).toBe(false);
   });
 });
+
+describe("bm25List statement-title boost", () => {
+  const units = [
+    { id: "title", text: "Consolidated Balance Shee t\n(In millions)" },
+    { id: "prose", text: "balance sheets financial position property balance sheets financial position property" },
+    { id: "toc", text: "Consolidated Balance Sheets | 62\nConsolidated Statements of Cash Flows | 64" },
+    { id: "income", text: "Consolidated Statements of Operations\nproperty" },
+  ];
+  const query = ["property", "balance", "sheets", "financial", "position"];
+  const named = ["balance", "sheets", "financial", "position"];
+  const run = (statementTokens?: readonly string[]) => bm25List(query, units, false, undefined, undefined, statementTokens);
+  const order = (list: ReturnType<typeof run>) => list.map((entry) => entry.id);
+
+  it("leaves the ranking unchanged when the question names no statement", () => {
+    expect(run([])).toEqual(bm25List(query, units));
+    expect(run(undefined)).toEqual(bm25List(query, units));
+  });
+
+  it("lifts the whitespace-split title unit of the named statement above longer prose", () => {
+    expect(order(run())[0]).not.toBe("title");
+    expect(order(run(named))[0]).toBe("title");
+  });
+
+  it("boosts neither contents pages nor another statement", () => {
+    const rest = (list: ReturnType<typeof run>) => order(list).filter((id) => id !== "title");
+    expect(rest(run(named))).toEqual(rest(run()));
+  });
+
+  it("does not add a unit that scored zero", () => {
+    expect(bm25List(["property"], [units[0]!], false, undefined, undefined, named)).toEqual([]);
+  });
+});
