@@ -20,7 +20,7 @@ import {
   readInviteToken,
   recallInviteToken,
   rememberInviteToken,
-} from "@/lib/workspace-invite";
+} from "@/lib/invite-acceptance";
 import { switchWorkspace } from "@/lib/workspace-switch";
 
 type Phase =

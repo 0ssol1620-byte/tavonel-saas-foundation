@@ -10,7 +10,7 @@ import {
   readInviteToken,
   recallInviteToken,
   rememberInviteToken,
-} from "@/lib/workspace-invite";
+} from "@/lib/invite-acceptance";
 
 const TOKEN = "A".repeat(40) + "_-9";
 const session = async () => "session-token";

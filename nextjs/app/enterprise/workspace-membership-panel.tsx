@@ -11,12 +11,12 @@
   with no actions offered. The invitation token exists only in this
   component's memory, only for the response that created it -- it is never written to storage, and
   it cannot be fetched again. The invitation link carries it in the fragment, which is not sent to
-  a server (lib/workspace-invite.ts).
+  a server (lib/invite-acceptance.ts).
 */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Copy, UserPlus, Users } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
-import { buildInviteUrl } from "@/lib/workspace-invite";
+import { buildInviteUrl } from "@/lib/invite-acceptance";
 
 type Member = { user_id: string; role: string; state: string; accepted_at: string | null; revoked_at: string | null };
 type Invite = { id: string | null; email: string | null; role: string | null; status: string | null; invitedBy: string | null; createdAt: string | null; expiresAt: string | null; acceptedAt: string | null; revokedAt: string | null };
