@@ -74,6 +74,9 @@ let credentialAnswer: unknown;
 let confirmAnswer: Response | (() => Response);
 let logged: string[];
 let spent: number;
+/** What the fit reads when the full hold is refused: the paid balance in units, and the open holds. */
+let balance: number;
+let openHolds: Array<Record<string, unknown>>;
 const { token } = mintBridgeToken();
 
 const depsFor = (): Partial<Deps> => ({ now: () => T0, pricingFingerprint: () => intakePricingFingerprint(), allowance: async () => ({ ok: true as const, pagesLeft: 100_000, revision: "rev-1" }) });
@@ -130,6 +133,8 @@ beforeEach(() => {
   confirmAnswer = () => Response.json({ documentId: "ignored", status: "confirmed", confirmedAt: "2026-12-07T12:01:00+00:00" });
   logged = [];
   spent = 0;
+  balance = 0;
+  openHolds = [];
   for (const level of ["log", "info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation((...args: unknown[]) => { logged.push(args.map(String).join(" ")); });
   m.intake.open = true;
   for (const fn of Object.values(m)) if (typeof fn === "function") fn.mockReset();
@@ -160,6 +165,8 @@ beforeEach(() => {
       const payload = await answer.clone().json().catch(() => null) as Record<string, unknown> | null;
       return payload && payload.documentId === "ignored" ? Response.json({ ...payload, documentId: body.p_document_id }) : answer;
     }
+    if (name.includes("/rest/v1/foundation_billing_accounts?")) return Response.json([{ credit_balance: balance }]);
+    if (name.includes("/rest/v1/foundation_compute_reservations?")) return Response.json(openHolds);
     return fake.answer(name, body);
   }));
 });
@@ -334,6 +341,48 @@ describe("capability", () => {
     expect(pages).toBe(reservationPageCeiling({ bytes: 70_000, mimeType: PDF }));
     expect(pages).toBeGreaterThan(10);
     expect(out.body.computeReservation).toMatchObject({ reservedCredits: pages * 4, maximumCredits: pages * 6 });
+  });
+
+  /** The ledger's own refusal for a hold the balance cannot cover. */
+  const onBalance = (units: number) => {
+    balance = units;
+    m.reserveCompute.mockImplementation(async (v) => {
+      const quote = quoteCompilePages(v.estimatedPages as number)!;
+      if (quote.standardUnits > balance) return { ok: false, code: "GPU_CREDITS_REQUIRED" };
+      return { ok: true, result: { reservationId: "r", documentId: v.documentId, state: "reserved", expiresAt: "2026-12-07T12:10:00+00:00",
+        reservedCredits: quote.standardUnits, maximumCredits: quote.maximumUnits, billingSource: "paid", idempotentReplay: false } };
+    });
+  };
+
+  it("an uncounted file on a balance under the ceiling holds all that is left, and is signed", async () => {
+    const planId = await approvedPlan();
+    onBalance(40);
+    expect(await capability(planId, "u1", 70_000)).toMatchObject({ status: 200, body: { computeReservation: { reservedCredits: 40, maximumCredits: 60 } } });
+    expect(m.reserveCompute.mock.calls.map(([v]) => v.estimatedPages)).toEqual([reservationPageCeiling({ bytes: 70_000, mimeType: PDF }), 10]);
+  });
+
+  it("an uncounted file takes no smaller hold beside one in flight, nor under one page", async () => {
+    const planId = await approvedPlan();
+    onBalance(40);
+    openHolds = [{ reservation_id: "h", state: "reserved", expires_at: "2999-01-01T00:00:00+00:00", reserved_credits: 800 }];
+    expect(await capability(planId, "u1", 70_000)).toMatchObject({ status: 402, body: { code: "NEEDS_ALLOWANCE" } });
+    openHolds = [];
+    onBalance(3);
+    expect(await capability(planId, "u1", 70_000)).toMatchObject({ status: 402, body: { code: "NEEDS_ALLOWANCE" } });
+    expect(m.presign).not.toHaveBeenCalled();
+  });
+
+  it("a counted item is never held below its quote, whatever is left", async () => {
+    const planId = await approvedPlan();
+    onBalance(36);
+    expect(await capability(planId)).toMatchObject({ status: 402, body: { code: "NEEDS_ALLOWANCE" } });
+    expect(m.reserveCompute).toHaveBeenCalledTimes(1);
+    // Nor accepted below it if the ledger answers short.
+    m.reserveCompute.mockImplementationOnce(async (v) => ({
+      ok: true, result: { reservationId: "r", documentId: v.documentId, state: "reserved", expiresAt: "2026-12-07T12:10:00+00:00", reservedCredits: 4, maximumCredits: 6, billingSource: "paid", idempotentReplay: false },
+    }));
+    expect(await capability(planId)).toMatchObject({ status: 409, body: { code: "ENVELOPE_EXCEEDED", reason: "reservation_differs" } });
+    expect(m.presign).not.toHaveBeenCalled();
   });
 
   it("a repeat of the same item is the same document and the ledger answers it, never a second document (T-24)", async () => {
