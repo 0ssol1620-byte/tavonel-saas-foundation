@@ -1,73 +1,33 @@
 WEBVTT
 
 1
-00:00.001 --> 00:14.007
-The Developers page: how agents and code read a Compiled World over MCP and the API.
+00:00.000 --> 00:06.882
+The terminal is a replay of a captured real session. Download the MCP server and the channel file that pins it.
 
 2
-00:14.007 --> 00:18.012
-No write tool, and the server refuses to start if one is added.
+00:06.882 --> 00:13.482
+The download's hash matches the published channel, and the server prints its build.
 
 3
-00:18.012 --> 00:23.101
-The read-only MCP server is one downloadable file. There is no package to install.
+00:13.482 --> 00:20.482
+Install the package packed from the repository. Its server file is byte for byte the public download.
 
 4
-00:23.101 --> 00:28.159
-The channel manifest lists the version and a hash for every file.
+00:20.482 --> 00:29.482
+Initialize and list the tools, with no key. Every tool is read-only.
 
 5
-00:28.159 --> 00:36.164
-Now a terminal. This screen replays a captured session: the commands that ran and the output they printed, unedited.
+00:29.482 --> 00:35.482
+Now ask for the workspace's Worlds. The key comes from the environment and is never printed.
 
 6
-00:36.164 --> 00:44.674
-The file is downloaded, hashed, and compared with the manifest value. They match.
+00:35.482 --> 00:44.482
+The read succeeds. The display command shortens the identifiers.
 
 7
-00:44.674 --> 00:51.178
---version prints the exact build.
+00:44.482 --> 00:52.482
+The doctor check passes: key, channel pin, authenticated read, and an active World.
 
 8
-00:51.178 --> 00:57.692
-No TAVONEL variable is set in this shell, so everything below ran without a key.
-
-9
-00:57.692 --> 01:05.198
-The JSON-RPC requests sent over stdin: initialize, tools/list and one tools/call.
-
-10
-01:05.198 --> 01:15.199
-The server's responses, exactly as printed.
-
-11
-01:15.199 --> 01:23.207
-Filtered to names: the tool list. None of them writes.
-
-12
-01:23.207 --> 01:30.216
-Without a key, the tool call stops at API_KEY_MISSING. This is the real response.
-
-13
-01:30.216 --> 01:38.218
---doctor names what is missing and exits with a failure code.
-
-14
-01:38.218 --> 01:46.168
-The Claude Desktop config block from the MCP docs: the absolute path to the downloaded file, and a placeholder where a key goes.
-
-15
-01:46.168 --> 01:51.009
-The key lives in the client's env block or its secret facility, never in args.
-
-16
-01:51.009 --> 01:55.018
-The Claude Desktop app itself is not part of this recording.
-
-17
-01:55.018 --> 02:00.351
-The docs' tool table, and the note that there is no write tool and no activation tool.
-
-18
-02:00.351 --> 02:07.560
-A finished Compiled World is open to read in full today. Compiling your own sources is set up with us.
+00:52.482 --> 00:57.480
+The bridge only reads. Activation stays with a person in a browser.

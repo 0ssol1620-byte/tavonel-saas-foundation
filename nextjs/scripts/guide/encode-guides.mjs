@@ -36,7 +36,7 @@ const DESKTOP_MAX = 3_000_000; // decimal MB, the stricter reading of "3 MB"
 const POSTER_MAX = 140 * 1024;
 const GUIDES = {
   "guide-1-explore": { window: [100, 120], poster: "g1-region" },
-  "guide-2-mcp": { window: [120, 150], poster: "g2-missing" },
+  "guide-2-mcp": { window: [45, 90], poster: "g2-call", crf: 20 },
   "guide-3-api": { window: [100, 120], poster: "g3-compare" },
 };
 const ONLY = process.env.GUIDE_ONLY;
@@ -86,7 +86,7 @@ for (const [guide, spec] of Object.entries(GUIDES)) {
     const beatsLog = join(RAW, `${name}.beats.json`);
     const beats = JSON.parse(readFileSync(beatsLog, "utf8"));
     const mp4 = join(OUT, `${name}.mp4`);
-    let crf = 26;
+    let crf = spec.crf ?? 26;
     for (;;) {
       execFileSync(FFMPEG, [
         "-hide_banner", "-loglevel", "error", "-y", "-i", webm,

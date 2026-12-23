@@ -4,15 +4,16 @@
   "generatedWithAI": false,
   "source": "https://tavonel.com",
   "sourceRelease": "37c44371bda67021c2a9268c2c4a29f77e3ea90f",
-  "sourceReleaseBasis": "Read from the deployment's own metadata on 2026-11-09: tavonel.com was aliased to production deployment dpl_2CtpEqAYLyTEdjuTUrv4yFnU2qjY (vercel inspect tavonel.com), whose git metadata names main at this commit (githubCommitSha). The guide-2-mcp takes were recorded the same day, after that deployment went live. The two guide-3-api takes were re-recorded on 2026-12-23 against the later production deployment of main commit 17590f0e420c13fe35f0c5a81acc0638fb96c4c5 (GitHub Production deployment record, 2026-12-22T23:56:07Z). The two guide-1-explore takes were re-recorded on 2026-12-23 from production deployment dpl_CnzWRA4CWxnscyZMajgYEEsN5E9a (commit bec2d4f1d03f6c4ae4691971321389955806a0eb, read with the Vercel deployment API); their video files carry their own sourceRelease and were encoded with ffmpeg 6.1.1.",
+  "sourceReleaseBasis": "Read from the deployment's own metadata on 2026-11-09: tavonel.com was aliased to production deployment dpl_2CtpEqAYLyTEdjuTUrv4yFnU2qjY (vercel inspect tavonel.com), whose git metadata names main at this commit (githubCommitSha). The two guide-3-api takes were re-recorded on 2026-12-23 against the later production deployment of main commit 17590f0e420c13fe35f0c5a81acc0638fb96c4c5 (GitHub Production deployment record, 2026-12-22T23:56:07Z). The two guide-1-explore takes were re-recorded on 2026-12-23 from production deployment dpl_CnzWRA4CWxnscyZMajgYEEsN5E9a (commit bec2d4f1d03f6c4ae4691971321389955806a0eb, read with the Vercel deployment API); their video files carry their own sourceRelease and were encoded with ffmpeg 6.1.1. The two guide-2-mcp takes were re-made on 2026-12-23 from a captured terminal session and film no page of the site.",
   "creator": "TAVONEL first-party browser recording (Playwright chromium, scripted clicks on the live site)",
   "rights": "First-party recording of public tavonel.com pages and of the public sample World. The /explore sample keeps its own public-sample rights boundary; nothing here grants rights to arbitrary source uploads.",
   "allowedUse": "TAVONEL enablement guides (/guide, /ko/guide and the documentation). No claim of a customer result, a new compile run, a benchmark, or a capability the public site does not offer today.",
   "howRecorded": [
-    "Browser scenes: live https://tavonel.com in Playwright chromium with context.recordVideo; desktop 1280x800 (guide-1-explore: 1440x900) (dpr 1), phone 390x844 (dpr 2, isMobile, hasTouch). No fixture build, no response edit. The one interception, in the guide-1-explore and guide-3-api takes of 2026-12-23: requests for that guide's own media are aborted, so the page does not show the previous take's poster inside the new one. Those four takes use the dark colour scheme and a mint cursor.",
+    "Browser scenes (guide-1-explore, guide-3-api): live https://tavonel.com in Playwright chromium with context.recordVideo; desktop 1280x800 (guide-1-explore: 1440x900) (dpr 1), phone 390x844 (dpr 2, isMobile, hasTouch). No fixture build, no response edit. The one interception, in the guide-1-explore and guide-3-api takes of 2026-12-23: requests for that guide's own media are aborted, so the page does not show the previous take's poster inside the new one. Those four takes use the dark colour scheme and a mint cursor.",
     "One declared DOM addition: a synthetic cursor element (#__guide_cursor, pointer-events:none) the recorder moves before each action. Every click is a real pointer click at the cursor position, and the recorder refuses to click when the element under the cursor is not the one named.",
     "The analytics notice is declined with its own No thanks button, on camera, on the first page where it appears.",
-    "Terminal scenes: a local page generated only from terminal/<session>.json, a capture of real Git Bash commands run in an empty directory with no TAVONEL_* variable set. Each step shows its real exit code, wall-clock duration and start time.",
+    "Terminal scenes of guide-3-api: a local page generated only from terminal/<session>.json, a capture of real Git Bash commands run in an empty directory with no TAVONEL_* variable set. Each step shows its real exit code, wall-clock duration and start time.",
+    "guide-2-mcp (re-made 2026-12-23) is terminal only, with no browser scene: a local page generated only from terminal/mcp.json is screenshot above CSS resolution (desktop 1280x800 at 1.5x, phone 390x844 at 2x) and the stills are joined with ffmpeg. The captured session ran with one workspace API key in its environment, never printed, made only read requests to tavonel.com, and shortens collection ids in the commands that print them. tavonel-mcp 0.1.4 was packed from this repository (packages/tavonel-mcp), not installed from the npm registry; its server file is byte for byte the public download.",
     "No voice, no burned-in caption text. Captions are WebVTT (ko, en) from GUIDE-SCRIPTS.json; each cue runs from its scene's logged start to the next scene's start.",
     "Recorder, terminal capture, replay and encoder: nextjs/scripts/guide/ (GUIDE-SCRIPTS.json holds the captions; terminal/<session>.json the captured sessions)."
   ],
@@ -79,61 +80,61 @@
     },
     {
       "file": "guide-2-mcp-desktop.en.vtt",
-      "bytes": 1898,
-      "sha256": "4cb6e22a22a377f605d9cc852e23e0010cf99dc0446e096e5e97cf47692c748b",
-      "cues": 18
+      "bytes": 900,
+      "sha256": "0c6b4f22c2d0743dd00fdb897ca0ecbf048b8891b895080650911bd673ceeb83",
+      "cues": 8
     },
     {
       "file": "guide-2-mcp-desktop.jpg",
-      "bytes": 133599,
-      "sha256": "9086a7648f9dc46b9ba7c60cb18f9ab80b41f30d88cc33ddc5148a85401db0c6"
+      "bytes": 134544,
+      "sha256": "8c035cc3c0a39d2acb5187b4abfbfc18bd3343d9039127320f87d68ff6f01dcd"
     },
     {
       "file": "guide-2-mcp-desktop.ko.vtt",
-      "bytes": 2280,
-      "sha256": "fcb0f175db9b8df3643b92eb54a02277d5bf2ebce964a32a40896e323ec36b14",
-      "cues": 18
+      "bytes": 1106,
+      "sha256": "c2911ffcb11217a88862163211a69b9ecf2a67286a8b51aa3803c9d34b415a71",
+      "cues": 8
     },
     {
       "file": "guide-2-mcp-desktop.mp4",
-      "bytes": 2650277,
-      "sha256": "514637f61713cc45e2f54edaae5acafca413f1cf6583b59bf509ef181e772f74",
+      "bytes": 1265508,
+      "sha256": "6a7dbf33799dd33c3cff1ce3478a8c218ca4a8948f4f73b3c828af1509bd98aa",
       "guide": "guide-2-mcp",
       "variant": "desktop",
-      "width": 1280,
-      "height": 800,
-      "durationSeconds": 127.56,
-      "codec": "H.264 Constrained Baseline (libx264 crf 34), yuv420p, 25 fps, no audio",
-      "recordedAt": "2026-11-09T06:23:10.856Z"
+      "width": 1920,
+      "height": 1200,
+      "durationSeconds": 57.48,
+      "codec": "H.264 Constrained Baseline (libx264 crf 20), yuv420p, 25 fps, no audio",
+      "recordedAt": "2026-12-23T01:14:16.115Z"
     },
     {
       "file": "guide-2-mcp-phone.en.vtt",
-      "bytes": 1898,
-      "sha256": "dbdc9e7f2bcdcfe889f8de82207c9698bb40acece408cbcf0585ca134edbdfca",
-      "cues": 18
+      "bytes": 900,
+      "sha256": "0c6b4f22c2d0743dd00fdb897ca0ecbf048b8891b895080650911bd673ceeb83",
+      "cues": 8
     },
     {
       "file": "guide-2-mcp-phone.jpg",
-      "bytes": 98245,
-      "sha256": "f2115d2c6cd3e43d8680652f5977bdad0d4c44f902b4e2857c61233ea61880d1"
+      "bytes": 119434,
+      "sha256": "567ba46c730f2cb2364b08299702f6c51719c48beab1d405ab52a73b84b7cd29"
     },
     {
       "file": "guide-2-mcp-phone.ko.vtt",
-      "bytes": 2280,
-      "sha256": "695adccc6b3c13c3a56043d94fa096e7b184d329710304a213f755bb23b7503f",
-      "cues": 18
+      "bytes": 1106,
+      "sha256": "c2911ffcb11217a88862163211a69b9ecf2a67286a8b51aa3803c9d34b415a71",
+      "cues": 8
     },
     {
       "file": "guide-2-mcp-phone.mp4",
-      "bytes": 2338799,
-      "sha256": "2996141d5bd6cbdb2c4f1a469593ce07fb25b4d67dfbd2c9224aca6fa55e6d9c",
+      "bytes": 943525,
+      "sha256": "889a29cae53f87a222b003ecdf9108c95367189de98d091e2d4f10d91622059a",
       "guide": "guide-2-mcp",
       "variant": "phone",
-      "width": 390,
-      "height": 844,
-      "durationSeconds": 127.24,
-      "codec": "H.264 Constrained Baseline (libx264 crf 26), yuv420p, 25 fps, no audio",
-      "recordedAt": "2026-11-09T06:19:04.362Z"
+      "width": 780,
+      "height": 1688,
+      "durationSeconds": 57.48,
+      "codec": "H.264 Constrained Baseline (libx264 crf 20), yuv420p, 25 fps, no audio",
+      "recordedAt": "2026-12-23T01:18:24.251Z"
     },
     {
       "file": "guide-3-api-desktop.en.vtt",

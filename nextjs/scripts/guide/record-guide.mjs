@@ -9,6 +9,10 @@
 // A guide page embeds its own recording. Requests for that recording's media are aborted while it
 // is filmed, so a take never shows the previous take's poster inside itself.
 //
+// guide-2-mcp is terminal only. It is not screen-recorded: each state of the replay page is
+// screenshot above CSS resolution (1.5x desktop, 2x phone) and the stills are joined with ffmpeg (FILM_FFMPEG), so
+// its text stays sharp. It opens no connection to the site.
+//
 // Captions come from GUIDE-SCRIPTS.json. Each beat logs its start time against the video clock;
 // cue i runs from beat i to beat i+1, so a caption is on screen exactly while its scene is.
 //
@@ -16,6 +20,7 @@
 //   GUIDE_WORK  scratch directory, outside the repo: raw/<guide>-<variant>.{webm,beats.json,*.vtt}
 //               (default: see terminal-replay.mjs)
 //   READ_MS_PER_CHAR  caption reading time (default 62)
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -52,7 +57,8 @@ const context = await browser.newContext({
   ...V,
   locale: "en-US",
   colorScheme: "dark",
-  recordVideo: { dir: tmp, size: V.viewport },
+  // Terminal-only takes screenshot stills instead (recordStills), so their context records nothing.
+  ...(GUIDE === "guide-2-mcp" ? {} : { recordVideo: { dir: tmp, size: V.viewport } }),
 });
 // The synthetic cursor. Installed lazily (on the first move after a page is interactive), so it
 // is never part of the server-rendered DOM React hydrates.
@@ -249,67 +255,6 @@ const GUIDES = {
     });
   },
 
-  async "guide-2-mcp"() {
-    await beat("g2-open", async () => {
-      await page.goto(`${SITE}/developers`, { waitUntil: "load", timeout: 90_000 });
-      const consent = page.getByRole("button", { name: "No thanks" });
-      await consent.waitFor({ state: "visible", timeout: 20_000 }).then(() => click(consent, { block: "end" }), () => {});
-      await scrollTop();
-      await point(page.getByRole("heading", { level: 1 }));
-    });
-    await beat("g2-nowrite", async () => {
-      await point(page.getByText("No write tool, and the server refuses to start if one is added.").first());
-    });
-    await beat("g2-download", async () => {
-      await point(page.getByText("Two ways to install the stdio server", { exact: false }));
-      await point(page.getByRole("link", { name: "Download MCP server" }));
-    });
-    await beat("g2-channel", async () => {
-      // On a phone the padded tap target of the next link ("setup and safety contract") overlaps the
-      // lower half of this one (live /developers, 2026-10-19); the tap lands on its upper half.
-      await click(page.getByRole("link", { name: "public distribution channel" }), PHONE ? { dy: 16 } : {});
-      await page.waitForURL(/channel\.json$/, { timeout: 45_000 });
-      await wait(800);
-      await point(page.getByText('"mcp"', { exact: false }));
-    });
-    await beat("g2-terminal", async () => { await terminal("mcp"); await term("show", 0); await wait(1200); await term("show", 1); await wait(600); await pointLine('"sha256": "sha256:'); }, 8000);
-    await beat("g2-hash", async () => { await term("show", 2); await wait(900); await term("show", 3); await wait(900); await term("show", 4); await wait(400); await pointLine("match: tavonel-mcp.mjs"); }, 8500);
-    await beat("g2-version", async () => { await term("show", 5); await wait(400); await pointLine("tavonel-mcp 2026"); }, 6500);
-    await beat("g2-nokey", async () => { await term("show", 6); await wait(400); await pointLine("no TAVONEL_ variable"); }, 6500);
-    await beat("g2-requests", async () => { await term("show", 7); await wait(400); await pointLine("printf"); }, 7500);
-    await beat("g2-raw", async () => {
-      await term("show", 8);
-      await term("top", 8);
-      await wait(1500);
-      for (let i = 0; i < 6; i++) { await term("scrollBy", Math.round(V.viewport.height * 0.22)); await wait(700); }
-      await pointLine('"isError":true');
-    }, 10000);
-    await beat("g2-tools", async () => { await term("show", 9); await term("top", 9); await wait(900); await pointLine("tool        list_sources"); await pointLine("tool        download_package"); }, 8000);
-    await beat("g2-missing", async () => { await pointLine("tools/call  isError=true"); }, 7000);
-    await beat("g2-doctor", async () => { await term("show", 10); await wait(500); await pointLine("FAIL  api_key"); await pointLine("exit code 1"); }, 8000);
-    await beat("g2-config", async () => {
-      await page.goto(`${SITE}/docs/mcp`, { waitUntil: "load", timeout: 90_000 });
-      await point(page.getByRole("heading", { name: "Registering it with a client" }), { block: "start" });
-      await point(page.locator("pre", { hasText: '"mcpServers"' }).first());
-      await point(page.locator("pre", { hasText: '"mcpServers"' }).getByText("tvnl_live_...", { exact: false }).first());
-    });
-    await beat("g2-keynote", async () => {
-      // A hidden summary list item on /docs/mcp carries the same sentence (live, 2026-11-09).
-      await point(page.getByText("The key lives in the client's env block", { exact: false }).filter({ visible: true }).first());
-    });
-    await beat("g2-desktop", async () => {
-      await point(page.getByRole("heading", { name: "Registering it with a client" }), { block: "start" });
-    });
-    await beat("g2-table", async () => {
-      await point(page.getByRole("heading", { name: "The tools it exposes" }), { block: "start" });
-      await point(page.getByText("There is no write tool and there is no activation tool.", { exact: false }));
-    });
-    await beat("g2-end", async () => {
-      await page.goto(`${SITE}/developers`, { waitUntil: "load", timeout: 90_000 });
-      await point(page.getByText("Compiling your own sources is set up with us rather than enabled by a plan purchase.", { exact: false }).filter({ visible: true }).first());
-    });
-  },
-
   async "guide-3-api"() {
     const run = async (label) => {
       const item = page.locator("li", { has: page.getByText(label, { exact: true }) });
@@ -402,6 +347,63 @@ const GUIDES = {
   },
 };
 
+// Terminal-only takes: [step to reveal, step to hold at the top (null = keep the newest in view), seconds].
+const STILLS = {
+  "guide-2-mcp": {
+    session: "mcp",
+    beats: [
+      ["g2-download", [[0, null, 1.6], [1, null, 4]]],
+      ["g2-hash", [[2, null, 2.6], [3, null, 4]]],
+      ["g2-package", [[4, 4, 1.4], [5, 4, 2], [6, 4, 3.6]]],
+      ["g2-handshake", [[7, 7, 9]]],
+      ["g2-request", [[8, PHONE ? 8 : 7, 6]]],
+      ["g2-call", [[9, PHONE ? 8 : 7, 9]]],
+      ["g2-doctor", [[10, PHONE ? 10 : 9, 8]]],
+      ["g2-end", [[10, PHONE ? 10 : 9, 5]]],
+    ],
+  },
+};
+
+async function recordStills({ session, beats: scenes }) {
+  const FFMPEG = process.env.FILM_FFMPEG;
+  if (!FFMPEG) throw new Error("set FILM_FFMPEG");
+  const stillScale = PHONE ? 2 : 1.5;
+  const stills = await (await browser.newContext({ ...V, deviceScaleFactor: stillScale, colorScheme: "dark" })).newPage();
+  await stills.goto(pathToFileURL(buildReplay(session)).href);
+  await stills.evaluate(() => document.fonts.ready);
+  const frames = [];
+  let t = 0;
+  for (const [id, shots] of scenes) {
+    const b = texts.get(id);
+    if (!b) throw new Error(`beat ${id} is not in GUIDE-SCRIPTS.json`);
+    beats.push({ id, start: t, url: `terminal/${session}.json` });
+    const planned = shots.reduce((sum, s) => sum + s[2], 0);
+    const reading = Math.max(4, (b.en.length * READ_MS_PER_CHAR) / 1000);
+    for (const [index, [step, top, seconds]] of shots.entries()) {
+      await stills.evaluate(([n, at]) => { window.__term.show(n); if (at !== null) window.__term.top(at); }, [step, top]);
+      const file = join(tmp, `${String(frames.length).padStart(3, "0")}.png`);
+      await stills.screenshot({ path: file });
+      const hold = seconds + (index === shots.length - 1 ? Math.max(0, reading - planned) : 0);
+      frames.push({ file, hold });
+      t += hold;
+    }
+  }
+  await browser.close();
+  // The concat demuxer ignores the last duration unless the last file is named twice.
+  const list = join(tmp, "frames.txt");
+  const posix = (p) => p.replace(/\\/g, "/");
+  writeFileSync(list, frames.map((f) => `file '${posix(f.file)}'\nduration ${f.hold.toFixed(3)}\n`).join("") + `file '${posix(frames.at(-1).file)}'\n`);
+  const master = join(RAW, `${GUIDE}-${VARIANT}.webm`);
+  execFileSync(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", list, "-vf", "fps=25", "-t", t.toFixed(3), "-c:v", "libvpx-vp9", "-lossless", "1", "-pix_fmt", "yuv420p", master]);
+  rmSync(tmp, { recursive: true, force: true });
+  writeOutputs(t, master, stillScale);
+}
+
+if (STILLS[GUIDE]) {
+  await recordStills(STILLS[GUIDE]);
+  process.exit(0);
+}
+
 let failure = null;
 try {
   await GUIDES[GUIDE]();
@@ -422,6 +424,9 @@ const webm = join(RAW, `${GUIDE}-${VARIANT}.webm`);
 renameSync(await video.path(), webm);
 rmSync(tmp, { recursive: true, force: true });
 
+writeOutputs(end, webm, V.deviceScaleFactor);
+
+function writeOutputs(end, webm, deviceScaleFactor) {
 const cues = beats.map((b, i) => ({ ...b, end: i + 1 < beats.length ? beats[i + 1].start : end }));
 const stamp = (s) => {
   const ms = Math.round(s * 1000);
@@ -435,6 +440,7 @@ writeFileSync(join(RAW, `${GUIDE}-${VARIANT}.en.vtt`), vtt("en"));
 writeFileSync(join(RAW, `${GUIDE}-${VARIANT}.ko.vtt`), vtt("ko"));
 writeFileSync(
   join(RAW, `${GUIDE}-${VARIANT}.beats.json`),
-  `${JSON.stringify({ guide: GUIDE, variant: VARIANT, viewport: V.viewport, deviceScaleFactor: V.deviceScaleFactor, site: SITE, startedAt, endSeconds: end, playwright: playwrightVersion, readMsPerChar: READ_MS_PER_CHAR, cues }, null, 2)}\n`,
+  `${JSON.stringify({ guide: GUIDE, variant: VARIANT, viewport: V.viewport, deviceScaleFactor, site: SITE, startedAt, endSeconds: end, playwright: playwrightVersion, readMsPerChar: READ_MS_PER_CHAR, cues }, null, 2)}\n`,
 );
 console.log(`${GUIDE}-${VARIANT}: ${end.toFixed(1)} s, ${beats.length} cues -> ${webm}`);
+}
