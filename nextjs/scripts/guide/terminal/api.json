@@ -1,38 +1,38 @@
 {
   "schema": "tavonel.guide-terminal-capture.v1",
   "session": "api",
-  "capturedAt": "2026-11-09T06:09:06.025Z",
+  "capturedAt": "2026-12-23T00:45:32.722Z",
   "shell": "C:/Program Files/Git/bin/bash.exe -c <command>",
   "node": "v22.14.0",
   "environment": "fresh empty working directory; every TAVONEL_* variable removed; no API key",
   "steps": [
     {
       "command": "curl -sS -D headers.txt -o sample-world.json https://tavonel.com/reproducibility/sample-world",
-      "startedAt": "2026-11-09T06:09:06.025Z",
-      "ms": 394,
+      "startedAt": "2026-12-23T00:45:32.722Z",
+      "ms": 533,
       "exitCode": 0,
       "stdout": "",
       "stderr": ""
     },
     {
       "command": "grep -i '^content-digest' headers.txt",
-      "startedAt": "2026-11-09T06:09:06.421Z",
-      "ms": 44,
+      "startedAt": "2026-12-23T00:45:33.258Z",
+      "ms": 51,
       "exitCode": 0,
       "stdout": "Content-Digest: sha-256=:xQPgXUPc+3FCjoIPX+P+wo1iFOvzf38tmVSFXiSjfak=:\n",
       "stderr": ""
     },
     {
       "command": "printf 'sha-256=:%s:\\n' \"$(openssl dgst -sha256 -binary sample-world.json | base64 -w0)\"",
-      "startedAt": "2026-11-09T06:09:06.465Z",
-      "ms": 213,
+      "startedAt": "2026-12-23T00:45:33.309Z",
+      "ms": 299,
       "exitCode": 0,
       "stdout": "sha-256=:xQPgXUPc+3FCjoIPX+P+wo1iFOvzf38tmVSFXiSjfak=:\n",
       "stderr": ""
     },
     {
       "command": "test \"$(grep -i '^content-digest' headers.txt | tr -d '\\r' | cut -d' ' -f2)\" = \"sha-256=:$(openssl dgst -sha256 -binary sample-world.json | base64 -w0):\" && echo \"match: Content-Digest = sha-256 of the bytes received\"",
-      "startedAt": "2026-11-09T06:09:06.678Z",
+      "startedAt": "2026-12-23T00:45:33.608Z",
       "ms": 138,
       "exitCode": 0,
       "stdout": "match: Content-Digest = sha-256 of the bytes received\n",
@@ -40,58 +40,58 @@
     },
     {
       "command": "curl -fsS https://tavonel.com/developer/channel.json -o channel.json",
-      "startedAt": "2026-11-09T06:09:06.816Z",
-      "ms": 243,
+      "startedAt": "2026-12-23T00:45:33.745Z",
+      "ms": 307,
       "exitCode": 0,
       "stdout": "",
       "stderr": ""
     },
     {
       "command": "curl -fsSO https://tavonel.com/developer/tavonel-public-sample.py",
-      "startedAt": "2026-11-09T06:09:07.060Z",
-      "ms": 535,
+      "startedAt": "2026-12-23T00:45:34.053Z",
+      "ms": 311,
       "exitCode": 0,
       "stdout": "",
       "stderr": ""
     },
     {
       "command": "test \"sha256:$(sha256sum tavonel-public-sample.py | cut -d' ' -f1)\" = \"$(node -p \"require('./channel.json').assets.recipePublicSample.sha256\")\" && echo \"match: tavonel-public-sample.py = channel.json assets.recipePublicSample.sha256\"",
-      "startedAt": "2026-11-09T06:09:07.595Z",
-      "ms": 145,
+      "startedAt": "2026-12-23T00:45:34.364Z",
+      "ms": 165,
       "exitCode": 0,
       "stdout": "match: tavonel-public-sample.py = channel.json assets.recipePublicSample.sha256\n",
       "stderr": ""
     },
     {
       "command": "py -3.13 -I tavonel-public-sample.py",
-      "startedAt": "2026-11-09T06:09:07.740Z",
-      "ms": 441,
+      "startedAt": "2026-12-23T00:45:34.529Z",
+      "ms": 331,
       "exitCode": 0,
       "stdout": "sample: 3 objects, 2 evidence records, 1584 bytes\r\ndigest: sha-256=:xQPgXUPc+3FCjoIPX+P+wo1iFOvzf38tmVSFXiSjfak=:\r\n  ev-01 -> src_v_01 page 4 bbox [118, 214, 886, 374]\r\n  ev-02 -> src_v_01 page 4 bbox [118, 214, 886, 374]\r\ndisclosure: deterministic_product_sample_not_customer_proof\r\nPUBLIC SAMPLE OK\r\n",
       "stderr": ""
     },
     {
       "command": "curl -fsSO https://tavonel.com/developer/tavonel-cli.mjs",
-      "startedAt": "2026-11-09T06:09:08.182Z",
-      "ms": 527,
+      "startedAt": "2026-12-23T00:45:34.860Z",
+      "ms": 321,
       "exitCode": 0,
       "stdout": "",
       "stderr": ""
     },
     {
       "command": "test \"sha256:$(sha256sum tavonel-cli.mjs | cut -d' ' -f1)\" = \"$(node -p \"require('./channel.json').assets.cli.sha256\")\" && echo \"match: tavonel-cli.mjs = channel.json assets.cli.sha256\"",
-      "startedAt": "2026-11-09T06:09:08.709Z",
-      "ms": 142,
+      "startedAt": "2026-12-23T00:45:35.181Z",
+      "ms": 181,
       "exitCode": 0,
       "stdout": "match: tavonel-cli.mjs = channel.json assets.cli.sha256\n",
       "stderr": ""
     },
     {
       "command": "node tavonel-cli.mjs status",
-      "startedAt": "2026-11-09T06:09:08.852Z",
-      "ms": 280,
+      "startedAt": "2026-12-23T00:45:35.362Z",
+      "ms": 263,
       "exitCode": 0,
-      "stdout": "{\n  \"schemaVersion\": \"tavonel.public_status.v2\",\n  \"service\": {\n    \"name\": \"TAVONEL\",\n    \"state\": \"not_assessed\",\n    \"commercialMode\": \"live\"\n  },\n  \"availableActions\": {\n    \"readPublicWorld\": {\n      \"enabled\": true,\n      \"href\": \"/explore\",\n      \"reason\": \"A completed public Compiled World is open to inspect.\"\n    },\n    \"requestPilot\": {\n      \"enabled\": true,\n      \"href\": \"/contact\",\n      \"reason\": \"Customer document processing is arranged as a scoped pilot.\"\n    },\n    \"signIn\": {\n      \"enabled\": true,\n      \"href\": \"/login\",\n      \"reason\": \"Sign-in is available.\"\n    },\n    \"createAccount\": {\n      \"enabled\": true,\n      \"href\": \"/login\",\n      \"reason\": \"Create an account to inspect the public World. Customer-file processing requires separate approval.\"\n    },\n    \"purchasePlan\": {\n      \"enabled\": false,\n      \"href\": \"/contact\",\n      \"reason\": \"Purchasing does not enable customer document processing today.\"\n    },\n    \"compileCustomerDocuments\": {\n      \"enabled\": false,\n      \"href\": \"/contact\",\n      \"reason\": \"A finished Compiled World is open to read in full today, with its evidence attached. Compiling your own sources is set up with us rather than enabled by a plan purchase.\"\n    }\n  },\n  \"checkedAt\": \"2026-11-09T06:09:09.060Z\",\n  \"evidenceFreshness\": {\n    \"basis\": \"configuration_snapshot\",\n    \"operationalProbe\": \"not_included\"\n  }\n}\n",
+      "stdout": "{\n  \"schemaVersion\": \"tavonel.public_status.v2\",\n  \"service\": {\n    \"name\": \"TAVONEL\",\n    \"state\": \"not_assessed\",\n    \"commercialMode\": \"live\"\n  },\n  \"availableActions\": {\n    \"readPublicWorld\": {\n      \"enabled\": true,\n      \"href\": \"/explore\",\n      \"reason\": \"A completed public Compiled World is open to inspect.\"\n    },\n    \"requestPilot\": {\n      \"enabled\": true,\n      \"href\": \"/contact\",\n      \"reason\": \"Customer document processing is arranged as a scoped pilot.\"\n    },\n    \"signIn\": {\n      \"enabled\": true,\n      \"href\": \"/login\",\n      \"reason\": \"Sign-in is available.\"\n    },\n    \"createAccount\": {\n      \"enabled\": true,\n      \"href\": \"/login\",\n      \"reason\": \"Self-service account creation is open.\"\n    },\n    \"purchasePlan\": {\n      \"enabled\": true,\n      \"href\": \"/pricing\",\n      \"reason\": \"A plan can be purchased for an available customer workflow.\"\n    },\n    \"compileCustomerDocuments\": {\n      \"enabled\": true,\n      \"href\": \"/workspace\",\n      \"reason\": \"Customer document compilation is open.\"\n    }\n  },\n  \"checkedAt\": \"2026-12-23T00:45:35.550Z\",\n  \"evidenceFreshness\": {\n    \"basis\": \"configuration_snapshot\",\n    \"operationalProbe\": \"not_included\"\n  }\n}\n",
       "stderr": ""
     }
   ]

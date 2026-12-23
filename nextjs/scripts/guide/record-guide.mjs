@@ -6,6 +6,9 @@
 // injected so a viewer can see where each action happens. Terminal scenes load a local replay
 // page generated from terminal/<session>.json, a captured real session (see capture-terminal.mjs).
 //
+// A guide page embeds its own recording. Requests for that recording's media are aborted while it
+// is filmed, so a take never shows the previous take's poster inside itself.
+//
 // Captions come from GUIDE-SCRIPTS.json. Each beat logs its start time against the video clock;
 // cue i runs from beat i to beat i+1, so a caption is on screen exactly while its scene is.
 //
@@ -46,7 +49,7 @@ const browser = await chromium.launch();
 const context = await browser.newContext({
   ...V,
   locale: "en-US",
-  colorScheme: "light",
+  colorScheme: "dark",
   recordVideo: { dir: tmp, size: V.viewport },
 });
 // The synthetic cursor. Installed lazily (on the first move after a page is interactive), so it
@@ -62,8 +65,8 @@ await context.addInitScript(() => {
     c.style.cssText = "position:fixed;left:0;top:0;width:24px;height:24px;z-index:2147483647;pointer-events:none;transition:none;";
     c.style.transform = `translate(${x}px, ${y}px)`;
     c.innerHTML =
-      '<span id="__guide_ring" style="position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;border:2px solid #1b1d20;opacity:0"></span>' +
-      '<svg width="24" height="24" viewBox="0 0 24 24" style="position:absolute;left:-3px;top:-2px"><path d="M3 2 L3 19 L7.6 15 L10.7 21.6 L13.6 20.3 L10.6 13.8 L17 13.8 Z" fill="#1b1d20" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+      '<span id="__guide_ring" style="position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;border:2px solid #6cf4c3;opacity:0"></span>' +
+      '<svg width="24" height="24" viewBox="0 0 24 24" style="position:absolute;left:-3px;top:-2px"><path d="M3 2 L3 19 L7.6 15 L10.7 21.6 L13.6 20.3 L10.6 13.8 L17 13.8 Z" fill="#6cf4c3" stroke="#080c0e" stroke-width="1.5" stroke-linejoin="round"/></svg>';
     document.documentElement.appendChild(c);
     return c;
   };
@@ -79,6 +82,7 @@ await context.addInitScript(() => {
   };
 });
 
+await context.route(`**/guide/${GUIDE}-*`, (route) => route.abort());
 const page = await context.newPage();
 const t0 = Date.now();
 const startedAt = new Date(t0).toISOString();
@@ -388,7 +392,7 @@ const GUIDES = {
     }, 10000);
     await beat("g3-end", async () => {
       await page.goto(`${SITE}/docs/quickstart`, { waitUntil: "load", timeout: 90_000 });
-      await point(page.getByText("A finished Compiled World is open to read in full today", { exact: false }).filter({ visible: true }).first());
+      await point(page.getByText("Signing in creates your workspace", { exact: false }).filter({ visible: true }).first());
     });
   },
 };

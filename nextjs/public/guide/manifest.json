@@ -4,12 +4,12 @@
   "generatedWithAI": false,
   "source": "https://tavonel.com",
   "sourceRelease": "37c44371bda67021c2a9268c2c4a29f77e3ea90f",
-  "sourceReleaseBasis": "Read from the deployment's own metadata on 2026-11-09: tavonel.com was aliased to production deployment dpl_2CtpEqAYLyTEdjuTUrv4yFnU2qjY (vercel inspect tavonel.com), whose git metadata names main at this commit (githubCommitSha). All six takes were recorded the same day, after that deployment went live.",
+  "sourceReleaseBasis": "Read from the deployment's own metadata on 2026-11-09: tavonel.com was aliased to production deployment dpl_2CtpEqAYLyTEdjuTUrv4yFnU2qjY (vercel inspect tavonel.com), whose git metadata names main at this commit (githubCommitSha). The guide-1-explore and guide-2-mcp takes were recorded the same day, after that deployment went live. The two guide-3-api takes were re-recorded on 2026-12-23 against the later production deployment of main commit 17590f0e420c13fe35f0c5a81acc0638fb96c4c5 (GitHub Production deployment record, 2026-12-22T23:56:07Z).",
   "creator": "TAVONEL first-party browser recording (Playwright chromium, scripted clicks on the live site)",
   "rights": "First-party recording of public tavonel.com pages and of the public sample World. The /explore sample keeps its own public-sample rights boundary; nothing here grants rights to arbitrary source uploads.",
   "allowedUse": "TAVONEL enablement guides (/guide, /ko/guide and the documentation). No claim of a customer result, a new compile run, a benchmark, or a capability the public site does not offer today.",
   "howRecorded": [
-    "Browser scenes: live https://tavonel.com in Playwright chromium with context.recordVideo; desktop 1280x800 (dpr 1), phone 390x844 (dpr 2, isMobile, hasTouch). No fixture build, no request interception, no response edit.",
+    "Browser scenes: live https://tavonel.com in Playwright chromium with context.recordVideo; desktop 1280x800 (dpr 1), phone 390x844 (dpr 2, isMobile, hasTouch). No fixture build, no response edit. The one interception, in the guide-3-api takes of 2026-12-23: requests for that guide's own media are aborted, so the page does not show the previous take's poster inside the new one. Those takes use the dark colour scheme and a mint cursor.",
     "One declared DOM addition: a synthetic cursor element (#__guide_cursor, pointer-events:none) the recorder moves before each action. Every click is a real pointer click at the cursor position, and the recorder refuses to click when the element under the cursor is not the one named.",
     "The analytics notice is declined with its own No thanks button, on camera, on the first page where it appears.",
     "Terminal scenes: a local page generated only from terminal/<session>.json, a capture of real Git Bash commands run in an empty directory with no TAVONEL_* variable set. Each step shows its real exit code, wall-clock duration and start time.",
@@ -135,61 +135,61 @@
     },
     {
       "file": "guide-3-api-desktop.en.vtt",
-      "bytes": 1563,
-      "sha256": "bca26df1659fa25ec0b2778779e80dbd1dae42bc4092b390694a8e141b62af20",
+      "bytes": 1582,
+      "sha256": "83da614984642492b70b5b06fd91559c96066ff75504fa11925501ce89462b3a",
       "cues": 13
     },
     {
       "file": "guide-3-api-desktop.jpg",
-      "bytes": 81966,
-      "sha256": "9f9a4517dc90d673520cceb707187699a7077d735bb881466114ee8115a2dcf9"
+      "bytes": 87722,
+      "sha256": "7fc662e8b41a6a5c746f30bff8f18ed0da307d654e8d625f3bc7e6538a467bf0"
     },
     {
       "file": "guide-3-api-desktop.ko.vtt",
-      "bytes": 1776,
-      "sha256": "37f4c5876915ebf16c93d18306a52afdee0cae552c7c132429a7f676e3c5de3d",
+      "bytes": 1808,
+      "sha256": "3fd6a1f9f948346626618bed580405c9ba45b180b359b4e8c90f7308bed38eaf",
       "cues": 13
     },
     {
       "file": "guide-3-api-desktop.mp4",
-      "bytes": 2951578,
-      "sha256": "49d2920361d20f02378257887783942f6936bee051d74b79f55e32bf6355e397",
+      "bytes": 2838354,
+      "sha256": "5fc856e6aeb378fb75a6c9ff352a9b7eb1296cf28494750564d44d0248ca4f24",
       "guide": "guide-3-api",
       "variant": "desktop",
       "width": 1280,
       "height": 800,
-      "durationSeconds": 104.8,
-      "codec": "H.264 Constrained Baseline (libx264 crf 26), yuv420p, 25 fps, no audio",
-      "recordedAt": "2026-11-09T06:25:20.138Z"
+      "durationSeconds": 114.6,
+      "codec": "H.264 Constrained Baseline (libx264 crf 28), yuv420p, 25 fps, no audio",
+      "recordedAt": "2026-12-23T00:46:16.265Z"
     },
     {
       "file": "guide-3-api-phone.en.vtt",
-      "bytes": 1563,
-      "sha256": "a559639759293a45d1014b2ea3a1902b30a89399447268d81ca1c098bc9c3a7c",
+      "bytes": 1582,
+      "sha256": "6d8c437e20766183ef1fee2438e64fdb18cb823a6d4b921f457638204b761544",
       "cues": 13
     },
     {
       "file": "guide-3-api-phone.jpg",
-      "bytes": 55234,
-      "sha256": "26d6fd2c72f5f6d8881017ec4d3563fff9521502ce68f1cff4d11fb6845c49a7"
+      "bytes": 57260,
+      "sha256": "43c367bf2c518aec3c1aa02536cc55247f42fd32ef819457b84803579f96bfc0"
     },
     {
       "file": "guide-3-api-phone.ko.vtt",
-      "bytes": 1776,
-      "sha256": "ef91ae9ece7499e4a08ac6c99cc0d7a998663eb6b44ce4ff108d7bcb8766098f",
+      "bytes": 1808,
+      "sha256": "e69c02921204e4417b314139647162acac9003fa26230123d8615d4c8efe039d",
       "cues": 13
     },
     {
       "file": "guide-3-api-phone.mp4",
-      "bytes": 1649516,
-      "sha256": "a04891de9d5194de376bbf6a95737a1936d4df91f209ba38c1cec0bd1f4c48bd",
+      "bytes": 1732985,
+      "sha256": "a3e4a0e3db38a3aef0f02074c561f3517b319ff0f0bd3eced4d3b423e1cdcd80",
       "guide": "guide-3-api",
       "variant": "phone",
       "width": 390,
       "height": 844,
-      "durationSeconds": 105.04,
+      "durationSeconds": 104.84,
       "codec": "H.264 Constrained Baseline (libx264 crf 26), yuv420p, 25 fps, no audio",
-      "recordedAt": "2026-11-09T06:21:15.010Z"
+      "recordedAt": "2026-12-23T00:48:12.742Z"
     }
   ]
 }

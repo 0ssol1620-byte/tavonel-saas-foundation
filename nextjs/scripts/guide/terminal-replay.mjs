@@ -31,12 +31,12 @@ ${lines(s.stdout, "out")}${lines(s.stderr, "err")}
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bash — ${escapeHtml(session)}</title>
 <style>
-  :root { --paper:#f4f2ed; --ink:#16181b; --text:#e9e7e2; --dim:#8b9099; --prompt:#9cc4a4; --err:#e3b468; }
+  :root { --paper:#080c0e; --ink:#0d1315; --text:#e7efed; --dim:#8a989a; --prompt:#6cf4c3; --err:#e3b468; }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; background:var(--paper); }
   body { padding:24px; font: 15px/1.5 "Cascadia Mono", Consolas, ui-monospace, monospace; }
-  .term { height:100%; display:flex; flex-direction:column; background:var(--ink); color:var(--text); border-radius:8px; overflow:hidden; }
-  .bar { flex:none; padding:8px 14px; color:var(--dim); font-size:12px; border-bottom:1px solid #2a2d31; }
+  .term { height:100%; display:flex; flex-direction:column; background:var(--ink); color:var(--text); border:1px solid #223033; border-radius:8px; overflow:hidden; }
+  .bar { flex:none; padding:8px 14px; color:var(--dim); font-size:12px; border-bottom:1px solid #223033; }
   .body { flex:1; overflow-y:auto; padding:14px 16px 28px; scroll-behavior:smooth; }
   .line { white-space:pre-wrap; overflow-wrap:anywhere; }
   .cmd { color:#fff; margin-top:12px; }
