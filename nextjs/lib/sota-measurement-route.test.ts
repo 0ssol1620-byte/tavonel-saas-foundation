@@ -443,5 +443,28 @@ describe("reader opt-in", () => {
     const json = await response.json();
     expect(json.items.length).toBeGreaterThan(0);
     expect(json.reader.result).toMatchObject({ ok: false, code: "SOTA_READER_TRANSPORT_FAILED" });
+    expect(json.reader.result).not.toHaveProperty("citedEvidenceIds");
+  });
+  it("cited evidence IDs include those of a unit merged into the cited one", async () => {
+    enable({
+      TAVONEL_SOTA_MEASUREMENT_READER: "enabled",
+      TAVONEL_SOTA_MEASUREMENT_READER_BASE_URL: "https://llm.example.test/v1",
+      TAVONEL_SOTA_MEASUREMENT_READER_API_KEY: "key",
+    });
+    // The second unit's text is inside the first's, so the reader sees one unit (E1) for both.
+    harness.reset([
+      unit({ unit_id: "retrieval-unit-1", evidence_ids: ["evidence-outer"], text: "계약 해지 통보 기간은 90일입니다. 서면으로 통보합니다." }),
+      unit({ unit_id: "retrieval-unit-2", evidence_ids: ["evidence-inner"], text: "계약 해지 통보 기간은 90일입니다." }),
+    ]);
+    const inner = globalThis.fetch;
+    const content = JSON.stringify({ status: "answered", answer: "90일", citations: ["E1"] });
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => (
+      String(url).startsWith("https://llm.example.test")
+        ? Promise.resolve(Response.json({ choices: [{ finish_reason: "stop", message: { content } }] }))
+        : inner(url, init)));
+    const json = await (await POST(request(valid({ reader })))).json();
+    expect(json.items).toHaveLength(2);
+    expect(json.reader.result).toMatchObject({ ok: true, citedUnitIds: ["retrieval-unit-1"] });
+    expect(json.reader.result.citedEvidenceIds).toEqual(["evidence-outer", "evidence-inner"]);
   });
 });

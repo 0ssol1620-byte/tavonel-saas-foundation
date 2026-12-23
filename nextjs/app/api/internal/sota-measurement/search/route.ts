@@ -19,7 +19,7 @@ import {
   SOTA_MEASUREMENT_MAX_BODY_BYTES,
 } from "@/lib/sota-measurement";
 import { runSotaReader, sotaReaderActive } from "@/lib/sota-reader";
-import { createReaderTransport, readerInputFromPacket, readReaderEndpoint } from "@/lib/sota-reader-wiring";
+import { citedEvidenceIdsOf, createReaderTransport, readerInputFromPacket, readReaderEndpoint } from "@/lib/sota-reader-wiring";
 import { getFoundationActiveWorld } from "@/lib/world-store";
 
 // POST /api/internal/sota-measurement/search -- MEASUREMENT ONLY (lib/sota-measurement.ts).
@@ -122,7 +122,13 @@ export async function POST(request: Request) {
       { question: body.query, evidence: input.evidence, top1RerankScore: input.top1RerankScore, config: body.reader },
       { chat: createReaderTransport(readerEndpoint) },
     );
-    reader = { result: answered, withheldUnits: input.withheld };
+    // items[] keeps the unmerged packet, so citedUnitIds alone would lose the evidence of merged units.
+    reader = {
+      result: answered.ok
+        ? { ...answered, citedEvidenceIds: citedEvidenceIdsOf(answered.citedUnitIds, input.evidenceIdsByUnitId) }
+        : answered,
+      withheldUnits: input.withheld,
+    };
   }
 
   return NextResponse.json(

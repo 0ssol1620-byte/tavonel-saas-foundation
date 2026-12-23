@@ -110,10 +110,14 @@ export function readerInputFromPacket(packet: ContextPacket, validFromByUnitId: 
   }
   const units = dropContainedUnits(citable);
   const evidence: SotaReaderEvidenceUnit[] = units.map(({ id, text, validFrom }) => ({ id, text, validFrom }));
-  // A cited unit stands for its own evidence and that of every unit merged into it.
   const evidenceIdsByUnitId = new Map(units.map((unit) => [unit.id, unit.evidenceIds]));
   // Packet order is not rank order (chronological packing), so take the max. No score: never escalate.
   return { evidence, evidenceIdsByUnitId, top1RerankScore: scores.length ? Math.max(...scores) : -1, withheld };
+}
+
+/** A cited unit stands for its own evidence and that of every unit merged into it. */
+export function citedEvidenceIdsOf(citedUnitIds: readonly string[], evidenceIdsByUnitId: ReadonlyMap<string, readonly string[]>): string[] {
+  return [...new Set(citedUnitIds.flatMap((unitId) => evidenceIdsByUnitId.get(unitId) ?? []))];
 }
 
 /**
@@ -137,7 +141,7 @@ export async function runAskReader(input: {
     ok: true as const,
     status: result.status,
     answer: result.answer,
-    citedEvidenceIds: [...new Set(result.citedUnitIds.flatMap((unitId) => evidenceIdsByUnitId.get(unitId) ?? []))],
+    citedEvidenceIds: citedEvidenceIdsOf(result.citedUnitIds, evidenceIdsByUnitId),
     withheldUnits: withheld,
   };
 }
