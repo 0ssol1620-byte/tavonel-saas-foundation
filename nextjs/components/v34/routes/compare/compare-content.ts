@@ -99,7 +99,7 @@ export const TABLE = {
       cells: {
         upload: "Depends on the product. Many chat interfaces still generate a plausible reply when the file does not cover the question.",
         rag: "Depends on how it is built. A retriever typically returns the closest passages even when none of them back the question.",
-        tavonel: "It abstains when no evidence region backs a question. Its MCP and API tools only read and cannot write or activate a World.",
+        tavonel: "It declines only when nothing matched at all, and does not judge whether matched regions answer the question. Its MCP and API tools only read and cannot write or activate a World.",
       },
     },
   ] satisfies readonly CompareRow[],

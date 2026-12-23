@@ -3,44 +3,49 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { LME_CHART, LME_ROWS, lmePosition } from "./lme-competitor-chart";
+import { LME_CHART, LME_OURS, LME_REPORTED } from "./lme-competitor-chart";
 import { LmeCompetitorChart } from "../app/benchmarks/lme-chart";
 
 const html = renderToStaticMarkup(createElement(LmeCompetitorChart));
 const text = html.replace(/<[^>]*>/g, " ").replace(/&[a-z]+;|&#x?[0-9a-f]+;/gi, " ").replace(/\s+/g, " ");
 const css = readFileSync(path.join(import.meta.dirname, "../app/benchmarks/lme-chart.module.css"), "utf8");
 
-describe("LongMemEval-S competitor chart", () => {
-  it("carries exactly the figures it was given", () => {
-    const by = Object.fromEntries(LME_ROWS.map((r) => [r.id, r.value]));
-    expect(by).toEqual({
-      "tavonel-rrf1": 93.0, "tavonel-sess": 93.4, zep: 90.2, honcho: 92.6,
-      supermemory: 94.0, mem0: 94.4, hindsight: 94.6,
-    });
+describe("LongMemEval-S figures", () => {
+  const tables = html.match(/<table[\s\S]*?<\/table>/g) ?? [];
+
+  it("publishes the official 470 figure and the 500 figure, each derived from its count", () => {
+    expect(LME_OURS.map((r) => [r.passed, r.questions, r.value])).toEqual([[440, 470, 93.6], [465, 500, 93.0]]);
+    for (const row of LME_OURS) expect(Number(((row.passed / row.questions) * 100).toFixed(1))).toBe(row.value);
   });
 
-  it("derives our two figures from counts out of 500", () => {
-    expect((465 / 500) * 100).toBeCloseTo(93.0, 5);
-    expect((467 / 500) * 100).toBeCloseTo(93.4, 5);
+  it("never puts our retrieval figures and a vendor's figure in the same table", () => {
+    expect(tables).toHaveLength(2);
+    const [ours, theirs] = tables as [string, string];
+    expect(ours).toContain("retrieval All@5");
+    for (const row of LME_REPORTED) {
+      expect(ours).not.toContain(row.name);
+      expect(theirs).toContain(row.name);
+    }
+    expect(theirs).not.toContain("Tavonel");
   });
 
-  it("is ordered by value, ours included", () => {
-    const values = LME_ROWS.map((r) => r.value);
-    expect(values).toEqual([...values].sort((a, b) => b - a));
+  it("names a unit and a source on every vendor row, in an order that ranks nothing", () => {
+    for (const row of LME_REPORTED) {
+      expect(text).toContain(row.unit);
+      expect(row.source).toMatch(/^https:\/\//);
+      expect(html).toContain(`href="${row.source}"`);
+    }
+    const names = LME_REPORTED.map((r) => r.name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    expect(text).toContain(`read from the linked pages on ${LME_CHART.checkedOn}`);
   });
 
-  it("labels the vendors' figures as self-reported and the setup as different", () => {
-    expect(text).toContain("Self-reported · setup differs");
-    expect(LME_ROWS.filter((r) => r.kind === "reported").every((r) => r.note === "self-reported")).toBe(true);
-    expect(LME_ROWS.filter((r) => r.kind === "reported")).toHaveLength(5);
-  });
-
-  it("states the retrieval stage, the result-file hash and the cut axis", () => {
-    expect(text).toContain("retrieval stage");
-    expect(text).toContain("No answer was generated or graded");
+  it("states the stage, the missing reader and judge, the date and both hashes", () => {
+    expect(text).toContain("Retrieval stage only");
+    expect(text).toContain("no reader model, no judge");
+    expect(text).toContain(`measured ${LME_CHART.measuredOn}`);
+    expect(text).toContain(`SHA-256 ${LME_CHART.datasetSha256Prefix}`);
     expect(text).toContain(`SHA-256 ${LME_CHART.resultFileSha256Prefix}`);
-    expect(text).toContain("not from zero");
-    expect(LME_CHART.resultFileSha256Prefix).toBe("a2beafbc");
   });
 
   it("makes no ranking, superiority or accuracy claim", () => {
@@ -51,17 +56,8 @@ describe("LongMemEval-S competitor chart", () => {
     expect(lower).toContain("not a ranking");
   });
 
-  it("places dots inside the axis", () => {
-    for (const row of LME_ROWS) {
-      expect(lmePosition(row.value)).toBeGreaterThan(0);
-      expect(lmePosition(row.value)).toBeLessThan(100);
-    }
-  });
-
-  it("uses a real table, with the plot hidden from assistive tech", () => {
-    expect(html).toContain("<table");
+  it("uses real tables with row headers", () => {
     expect(html).toContain('scope="row"');
-    expect(html).toContain('aria-hidden="true"');
   });
 
   it("is built from existing tokens: no hex colour, no side stripe", () => {

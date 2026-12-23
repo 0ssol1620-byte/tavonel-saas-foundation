@@ -9370,6 +9370,14 @@ test('affected marketing-caching-note admission: its exact paths select one owne
   }
 });
 
+test('affected public-claims-sync admission: two exact paths select one owner and near neighbours stay unmapped', () => {
+  const paths = ['nextjs/lib/public-trust-contract.ts', 'nextjs/public/developer/tavonel-recipe-smoke.mjs'];
+  const map = affectedMap(paths.map(path => affectedRecord('M', [path])));
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+    [[], [], ['public-claims-sync-20261223'], ['lib/developer-distribution.test.ts', 'lib/public-trust-contract.test.ts', 'lib/trust-provisions.test.ts'], []]);
+  for (const path of paths) assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), [], path);
+});
+
 test('affected marketing-edge-cache admission: the guard selects itself and near neighbours stay unmapped', () => {
   const path = 'nextjs/lib/marketing-edge-cache.test.ts';
   const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
@@ -9700,6 +9708,18 @@ test('affected v34 harness owners: the database and V34 harness paths each selec
   // The local cluster and the pgTAP subset are not exercised by the affected SQL lane, so database-contract does not take them.
   assert.equal(AFFECTED_GROUPS.find(o => o.group === 'database-contract').match.test('nextjs/scripts/db/pgtap-subset.sql'), false);
 });
+test('affected invite-acceptance admission: its exact paths select one owner and near neighbours stay unmapped', () => {
+  for (const path of ['nextjs/lib/invite-acceptance.ts', 'nextjs/lib/invite-acceptance.test.ts', 'nextjs/app/enterprise/workspace-membership-panel.tsx']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['invite-acceptance'], path);
+    const map = buildAffectedMap({ headSha: 'a'.repeat(40), records: [affectedRecord('M', [path])] });
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles],
+      [[], [], ['invite-acceptance'], ['lib/invite-acceptance.test.ts']], path);
+  }
+  for (const path of ['nextjs/lib/invite-acceptance-store.ts', 'nextjs/app/enterprise/enterprise-console.tsx']) {
+    assert.ok(!AFFECTED_GROUPS.some(owner => owner.group === 'invite-acceptance' && owner.match.test(path)), path);
+  }
+});
+
 test('affected login-next admission: its exact paths select one owner and near neighbours stay unmapped', () => {
   for (const path of ['nextjs/lib/login-next.ts', 'nextjs/lib/login-next.test.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['login-next'], path);

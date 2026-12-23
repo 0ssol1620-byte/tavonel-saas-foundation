@@ -53,4 +53,4 @@ export function reviewActivationRows(input: { closed: boolean; candidateActive: 
  * TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED is exactly "true": off, the card says so and stays inert, which is
  * the state the static render shows and world-gaps.test.ts holds.
  */
-export const ONTOLOGY_QUESTION_CONTRACT = { available: true, reason: "Questions and answers are recorded by two server routes that are off until TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED is set. While they are off, this card records nothing and says so." } as const;
+export const ONTOLOGY_QUESTION_CONTRACT = { available: true, reason: "A question and its answer are recorded with the person who gave it. Where recording is not switched on, this card says so and records nothing." } as const;

@@ -94,6 +94,11 @@ describe("compile job worker pages", () => {
 });
 
 describe("OCR settlement pages", () => {
+  it("pages a dead-lettered source as a CDR queue failure", async () => {
+    expect(await alertOcrFailure({ workspaceKey: "pilot-ops01", documentId: DOC, reasonCode: "QUEUE_RETRIES_EXHAUSTED", outcome: "released" }, NOW)).toMatchObject({ code: "ALERT_DELIVERED" });
+    expect(posts[0]).toMatchObject({ service: "cdr", summary: expect.stringContaining("Queue QUEUE_RETRIES_EXHAUSTED") });
+  });
+
   it("pages OCR_TIMEOUT_OR_NETWORK, OCR_HTTP_UNAVAILABLE and OCR_RESPONSE_INVALID, and nothing else", async () => {
     expect(await alertOcrFailure({ workspaceKey: "pilot-ops01", documentId: DOC, reasonCode: "OCR_TIMEOUT_OR_NETWORK", outcome: "released" }, NOW)).toMatchObject({ code: "ALERT_DELIVERED" });
     // GA gap 4: the reader answering 429/5xx through every retry settles released, like a timeout, and pages like one.

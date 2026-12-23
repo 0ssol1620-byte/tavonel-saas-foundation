@@ -9,12 +9,14 @@
   fields support: an invitation is "pending" only while it is neither revoked nor accepted and its
   expiry is still ahead of local time, and a state this panel does not recognise is shown as-is,
   with no actions offered. The invitation token exists only in this
-  component's memory, only for the response that created it -- it is never written to storage or
-  the URL, and it cannot be fetched again.
+  component's memory, only for the response that created it -- it is never written to storage, and
+  it cannot be fetched again. The invitation link carries it in the fragment, which is not sent to
+  a server (lib/invite-acceptance.ts).
 */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Copy, UserPlus, Users } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { buildInviteUrl } from "@/lib/invite-acceptance";
 
 type Member = { user_id: string; role: string; state: string; accepted_at: string | null; revoked_at: string | null };
 type Invite = { id: string | null; email: string | null; role: string | null; status: string | null; invitedBy: string | null; createdAt: string | null; expiresAt: string | null; acceptedAt: string | null; revokedAt: string | null };
@@ -133,7 +135,7 @@ export default function WorkspaceMembershipPanel({ workspaceKey, workspaceName, 
   const [form, setForm] = useState<InviteForm>(DEFAULT_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
-  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const [copyState, setCopyState] = useState<"idle" | "link" | "token" | "failed">("idle");
 
   const inFlight = useRef(false);
   const attempt = useRef<{ key: string; payload: string } | null>(null);
@@ -224,8 +226,8 @@ export default function WorkspaceMembershipPanel({ workspaceKey, workspaceName, 
     });
   }
 
-  async function copyToken(token: string) {
-    try { await navigator.clipboard.writeText(token); setCopyState("copied"); }
+  async function copy(value: string, what: "link" | "token") {
+    try { await navigator.clipboard.writeText(value); setCopyState(what); }
     catch { setCopyState("failed"); }
   }
 
@@ -361,7 +363,7 @@ export default function WorkspaceMembershipPanel({ workspaceKey, workspaceName, 
                 <label>Role<select aria-label="Invitation role" value={form.role} onChange={(event) => updateForm({ role: event.target.value as InviteForm["role"] })}>{ASSIGNABLE_ROLES.map((role) => <option key={role} value={role}>{role}</option>)}</select></label>
                 <label>Expires in, hours<input ref={expiryRef} type="number" required min={1} max={720} step={1} inputMode="numeric" value={form.expiresInHours} aria-invalid={formError?.startsWith("Expiry") || undefined} onChange={(event) => updateForm({ expiresInHours: event.target.value })} /></label>
                 <button type="submit" className="enterprise-primary" disabled={busy}><UserPlus size={15} /> {pending === "create" ? "Creating…" : "Create invitation"}</button>
-                <p id="invite-delivery-note" className="membership-note">Delivery is manual: no email is sent. The token is shown once, here, after creation — pass it to the invitee yourself.</p>
+                <p id="invite-delivery-note" className="membership-note">Delivery is manual: no email is sent. The invitation link and token are shown once, here, after creation — pass the link to the invitee yourself.</p>
               </form>
               {formError ? <p className="enterprise-alert" role="alert">{formError}</p> : null}
 
@@ -371,12 +373,14 @@ export default function WorkspaceMembershipPanel({ workspaceKey, workspaceName, 
                   <p>Role {created.role}{created.expiresAt ? <> · <When label="expires" value={created.expiresAt} /></> : null} · delivery {created.delivery}</p>
                   {created.token ? (
                     <>
+                      <label className="membership-token">Invitation link<input readOnly value={buildInviteUrl(window.location.origin, created.token)} onFocus={(event) => event.currentTarget.select()} /></label>
                       <label className="membership-token">Invitation token<input readOnly value={created.token} onFocus={(event) => event.currentTarget.select()} /></label>
                       <div className="membership-actions">
-                        <button type="button" className="membership-button" onClick={() => void copyToken(created.token!)}><Copy size={14} /> Copy token</button>
+                        <button type="button" className="membership-button" onClick={() => void copy(buildInviteUrl(window.location.origin, created.token!), "link")}><Copy size={14} /> Copy link</button>
+                        <button type="button" className="membership-button" onClick={() => void copy(created.token!, "token")}><Copy size={14} /> Copy token</button>
                         <button type="button" className="membership-button" onClick={() => { setCreated(null); invitesHeadingRef.current?.focus(); }}>Done — hide token</button>
                       </div>
-                      <p className="membership-note" role="status">{copyState === "copied" ? "Token copied to the clipboard." : copyState === "failed" ? "Copy was blocked. Select the token field and copy it manually." : "This token will not be shown again once hidden or after leaving this page."}</p>
+                      <p className="membership-note" role="status">{copyState === "link" ? "Link copied to the clipboard." : copyState === "token" ? "Token copied to the clipboard." : copyState === "failed" ? "Copy was blocked. Select the field and copy it manually." : "The link and token will not be shown again once hidden or after leaving this page."}</p>
                     </>
                   ) : <p className="membership-note">The server returned no token for this invitation. It cannot be delivered from here; revoke it and create a new one if needed.</p>}
                 </div>

@@ -797,6 +797,8 @@ export async function GET(request: Request) {
               },
             ),
             "401": err("AUTH_REQUIRED"),
+            "402": err("TRIAL_WORLD_LIMIT_REACHED", "TRIAL_COMPILE_ATTEMPTS_EXHAUSTED"),
+            "403": err("CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE", "CONNECTOR_SOURCE_ACCESS_DENIED"),
             "404": err("COMPILE_JOB_NOT_FOUND"),
             "409": err("COMPILE_JOB_ALREADY_SETTLED", "COMPILE_JOB_NOT_FAILED", "COMPILE_JOB_NOT_RETRYABLE"),
             "415": err("METADATA_ONLY_ENDPOINT"),

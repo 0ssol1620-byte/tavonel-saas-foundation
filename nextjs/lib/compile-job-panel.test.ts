@@ -138,3 +138,33 @@ describe("a job waiting on the customer's decision", () => {
     expect(html).not.toContain("Waiting for your decision.");
   });
 });
+
+describe("a failed compile's retry", () => {
+  const failed = { state: "failed" as const, errorCode: "CORE_V2_TIMEOUT", collectionId: null };
+  const html = (update: Partial<CompileJobView>, extra: { busy?: boolean; locale?: "en" | "ko" } = {}) =>
+    renderToStaticMarkup(createElement(CompileJobPanel, {
+      job: { ...job, ...failed, ...update }, ...extra, onResolve() {}, onCancel() {}, onRetry() {},
+    }));
+
+  it("offers Retry compile when the server row allows it, and disables it while busy", () => {
+    expect(html({ retryOffer: "all" })).toContain('<button type="button">Retry compile</button>');
+    expect(html({ retryOffer: "all" }, { busy: true })).toContain('<button type="button" disabled="">Retry compile</button>');
+    expect(html({ retryOffer: "all" }, { locale: "ko" })).toContain("컴파일 다시 시도");
+  });
+  it("says an expired decision reruns only what was read", () => {
+    const out = html({ retryOffer: "readable_only", errorCode: "BLOCKED_DECISION_EXPIRED" });
+    expect(out).toContain("Retry compile");
+    expect(out).toContain("only the sources that were read");
+  });
+  it("explains instead of offering a button for a corpus part", () => {
+    const out = html({ retryOffer: "grouped" });
+    expect(out).toContain("cannot be retried on its own");
+    expect(out).not.toContain("Retry compile");
+  });
+  it.each([undefined, null])("offers nothing while eligibility is %s", (retryOffer) => {
+    expect(html({ retryOffer })).not.toContain("Retry compile");
+  });
+  it.each(["cancelled", "ready", "reading"] as const)("ignores a stale offer on a %s job", (state) => {
+    expect(html({ retryOffer: "all", state })).not.toContain("Retry compile");
+  });
+});

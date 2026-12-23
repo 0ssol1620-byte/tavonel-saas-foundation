@@ -762,7 +762,7 @@ export const API_ERROR_GROUPS: readonly ApiErrorGroup[] = [
       { code: "INVALID_REQUEST", status: 400, meaning: "The request was not in the envelope this operation accepts.", whatToDo: "Send exactly the keys the operation names. Authority, scope and budget are read from the plan, never from the body." },
       { code: "COMPILE_PLAN_NOT_FOUND", status: 404, meaning: "No plan with that digest exists for this workspace.", whatToDo: "Preflight the scope again. A digest is not transferable between workspaces." },
       { code: "PLAN_APPROVAL_NOT_CONFIGURED", status: 503, meaning: "Approval receipts cannot be minted because the deployment holds no approval secret.", whatToDo: "An operator sets `TAVONEL_PLAN_APPROVAL_SECRET` (32 characters or more). Nothing was approved." },
-      { code: "PLAN_STORE_NOT_CONFIGURED", status: 503, meaning: "The plan store is not configured, so no plan can be read or written.", whatToDo: "Apply the schema draft in `docs/v36/sql/` and configure the service role. The request changed nothing." },
+      { code: "PLAN_STORE_NOT_CONFIGURED", status: 503, meaning: "The plan store is not configured, so no plan can be read or written.", whatToDo: "Apply the migration `supabase/migrations/20261208090000_v36_workflow_plans_and_ontology.sql` and configure the service role. The request changed nothing." },
       { code: "PLAN_NOT_FOUND", status: 404, meaning: "The plan named by the request does not exist.", whatToDo: "Preflight the scope again." },
       { code: "PLAN_NOT_PENDING", status: 409, meaning: "The plan is no longer waiting for approval.", whatToDo: "Read the plan: an approved or requested plan already carries the person's decision." },
       { code: "PLAN_CONFLICT", status: 409, meaning: "Another request moved the plan's state first.", whatToDo: "Read the plan and the job it names before trying again." },
@@ -772,7 +772,7 @@ export const API_ERROR_GROUPS: readonly ApiErrorGroup[] = [
       { code: "TRANSITION_INVALID", status: 409, meaning: "The question is no longer open, so it takes no answer.", whatToDo: "Read the question. An amendment is a new answer naming the one it supersedes." },
       { code: "ONTOLOGY_QUESTION_NOT_FOUND", status: 404, meaning: "No question with that id exists for this workspace.", whatToDo: "Use the id returned when the question was recorded." },
       { code: "ONTOLOGY_QUESTION_NOT_OPEN", status: 409, meaning: "Another answer moved the question first.", whatToDo: "Read the question; it carries the answer that won." },
-      { code: "ONTOLOGY_STORE_NOT_CONFIGURED", status: 503, meaning: "The ontology question store is not configured.", whatToDo: "Apply the schema draft in `docs/v36/sql/` and configure the service role. Nothing was recorded." },
+      { code: "ONTOLOGY_STORE_NOT_CONFIGURED", status: 503, meaning: "The ontology question store is not configured.", whatToDo: "Apply the migration `supabase/migrations/20261208090000_v36_workflow_plans_and_ontology.sql` and configure the service role. Nothing was recorded." },
     ],
   },
 ] as const;

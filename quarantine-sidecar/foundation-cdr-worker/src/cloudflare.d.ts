@@ -28,5 +28,7 @@ interface Message<Body = unknown> {
 }
 
 interface MessageBatch<Body = unknown> {
+  /** The queue the batch came from; one Worker consumes both the source queue and its dead letters. */
+  readonly queue?: string;
   readonly messages: readonly Message<Body>[];
 }

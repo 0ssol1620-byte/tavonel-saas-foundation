@@ -1,4 +1,5 @@
 import type { CompileBlocker, CompileState } from "./compile-job-store";
+import { compileRetryOffer, type CompileRetryOffer } from "./compile-job-retry";
 import { publishSourceStages } from "./compile-source-stages";
 
 /*
@@ -306,4 +307,36 @@ export function olderReviewOpened(
 ): { settledAt: string | null } | undefined {
   if (!opened || opened.state !== "review_required" || jobs[0]?.jobId === opened.jobId) return undefined;
   return { settledAt: jobs.find((job) => job.jobId === opened.jobId)?.settledAt ?? null };
+}
+
+/**
+ * Whether a failed job can be retried. Read from the job row, because event frames carry neither the
+ * corpus nor the compilation mode. Null when there is nothing to offer or the row could not be read.
+ */
+export async function readCompileRetryOffer(jobId: string, token: string, fetchImpl: typeof fetch = fetch): Promise<CompileRetryOffer | null> {
+  try {
+    const response = await fetchImpl(`/api/compile-jobs/${jobId}`, { headers: { authorization: `Bearer ${token}` }, cache: "no-store" });
+    if (!response.ok) return null;
+    const body = await response.json() as { job?: Parameters<typeof compileRetryOffer>[0] };
+    return body.job ? compileRetryOffer(body.job) : null;
+  } catch {
+    return null;
+  }
+}
+
+export type CompileRetryResult =
+  | { ok: true; job: { jobId: string; state: CompileState } | null; sources: number }
+  /* `status` 0: the request or its reply was lost, so a rerun may or may not exist. */
+  | { ok: false; status: number; code: string | null };
+
+/** Ask for a rerun of a failed job. Asking twice for the same job returns the same rerun. */
+export async function requestCompileRetry(jobId: string, token: string, fetchImpl: typeof fetch = fetch): Promise<CompileRetryResult> {
+  try {
+    const response = await fetchImpl(`/api/compile-jobs/${jobId}/retry`, { method: "POST", headers: { authorization: `Bearer ${token}` } });
+    const body = await response.json() as { code?: string; documentIds?: string[]; job?: { jobId: string; state: CompileState } | null };
+    if (!response.ok) return { ok: false, status: response.status, code: body.code ?? null };
+    return { ok: true, job: body.job ?? null, sources: body.documentIds?.length ?? 0 };
+  } catch {
+    return { ok: false, status: 0, code: null };
+  }
 }

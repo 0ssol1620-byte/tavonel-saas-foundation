@@ -108,6 +108,22 @@ returning event_id, reason, resolution_status, resolved_at;
 Exactly one row must be returned. Record in the incident: event id, reason, Paddle `txn_`/`adj_`
 ids, `resolution_status`, operator, reviewer. Re-run the CLI; the row must be gone.
 
+## 7. Adjustments that were not applied
+
+The webhook reverses a grant (and sets `billing_hold`) only for an approved adjustment that covers
+the whole transaction (`type: full`, or every item `full`). Two cases change nothing and raise a
+`billing` operations alert instead:
+
+| `reason` | What it means | Action |
+| --- | --- | --- |
+| `adjustment_partial_manual_review` | Partial refund, credit, chargeback or chargeback warning. No credits were taken back and no hold was set | Look up the `adj_…` and `txn_…` in Paddle and record the decision. There is no audited function for a partial clawback |
+| `adjustment_undone_manual_review` | Paddle reversed an earlier credit, chargeback or warning | If the earlier full adjustment set a hold, it is still set. There is no function that clears it or restores credits; escalate to the founder |
+
+These write no row in `foundation_billing_event_rejections`, so the CLI in §1 does not list them.
+The alert and Paddle's notification log are the record, and `paddle-reconcile` keeps listing a
+partial one under `reversalMissing`. Several partial refunds that together return the whole amount
+are still not reversed automatically.
+
 ## Escalation
 
 - Any unresolved `purchase`/`allowance` row older than 24 h, or `unresolvedTotal` growing across

@@ -97,11 +97,30 @@ const SETTLEMENT_STATE: Record<string, string> = {
 };
 
 export async function alertOcrFailure(input: { workspaceKey: string; documentId: string; reasonCode: string; outcome?: unknown }, now = Date.now()) {
-  if (!ALERTED_OCR_REASON_CODES.includes(input.reasonCode)) return null;
+  // The CDR worker's dead-letter consumer: a source that used up every queue retry.
+  const deadLetter = input.reasonCode === "QUEUE_RETRIES_EXHAUSTED";
+  if (!deadLetter && !ALERTED_OCR_REASON_CODES.includes(input.reasonCode)) return null;
   const state = typeof input.outcome === "string" && SETTLEMENT_STATE[input.outcome] ? SETTLEMENT_STATE[input.outcome] : "the settlement outcome was not stated";
   return send(`ocr-failure:${input.workspaceKey}:${input.documentId}:${input.reasonCode}`, {
-    kind: "incident", severity: "warning", service: "runpod", observedAt: new Date(now).toISOString(),
-    summary: `OCR ${input.reasonCode} for document ${input.documentId} in ${input.workspaceKey}; ${state}`,
+    kind: "incident", severity: "warning", service: deadLetter ? "cdr" : "runpod", observedAt: new Date(now).toISOString(),
+    summary: `${deadLetter ? "Queue" : "OCR"} ${input.reasonCode} for document ${input.documentId} in ${input.workspaceKey}; ${state}`,
+  }, now);
+}
+
+/* ------------------------------------------------------------------ billing webhook quarantine */
+
+/**
+ * A signed Paddle event that changed nothing and needs a person: money received without an
+ * entitlement, or an adjustment the ledger did not apply. Identifiers and reason codes only.
+ */
+export async function alertBillingQuarantine(
+  input: { eventId: string; eventType: string; reason: string; paid: boolean; transactionId?: string; adjustmentId?: string },
+  now = Date.now(),
+): Promise<AlertDelivery> {
+  const subject = input.adjustmentId ? ` ${input.adjustmentId} on ${input.transactionId}` : "";
+  return send(`billing-quarantine:${input.eventId}`, {
+    kind: "incident", severity: input.paid ? "critical" : "warning", service: "billing", observedAt: new Date(now).toISOString(),
+    summary: `Paddle ${input.eventType} ${input.eventId}${subject} needs manual review: ${input.reason}`,
   }, now);
 }
 

@@ -722,7 +722,8 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     expect(pkg.name).toBe("tavonel-mcp");
     expect(server.packages[0]).toMatchObject({ registryType: "npm", identifier: pkg.name, version: pkg.version });
     const text = await sectionText("mcp");
-    expect(text).toContain(`\`${pkg.name}\` (${pkg.version}; 0.1.0 published 2026-12-10)`);
+    expect(text).toContain(`\`${pkg.name}\` (${pkg.version}, npm's latest since 2026-12-23; 0.1.0 published 2026-12-10)`);
+    expect(text).toContain("**Known fault in 0.1.4:**");
     expect(text).toContain(`npx -y ${pkg.name}`);
     expect(text).toContain(server.name);
     expect(text).toContain("The audited path stays as it was: download tavonel-mcp.mjs");
@@ -734,7 +735,7 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     }
   });
 
-  it("claims the package carries the file the channel pins, and the repository's copy of it does", () => {
+  it("keeps the repository's package copy equal to the file the channel pins, for the next publish", () => {
     const channel = json("nextjs/public/developer/channel.json");
     const bytes = readFileSync(resolve(root, "packages/tavonel-mcp/tavonel-mcp.mjs"));
     expect(`sha256:${createHash("sha256").update(bytes).digest("hex")}`).toBe(channel.assets.mcp.sha256);

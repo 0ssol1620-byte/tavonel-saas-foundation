@@ -117,7 +117,7 @@ import { buildIntakeInventory, inventoryHoldSentence as holdSentenceFor, resolve
 import { countsInOrder, unmeasured } from "@/lib/intake/measured-counts";
 import { CORPUS_MAX_DOCUMENTS, describeCorpusStart, judgeCorpusSet, type CorpusProgress } from "@/lib/corpus-batching";
 import { CompileJobPanel, type CompileJobView } from "@/components/compile-job-panel";
-import { compileJobRestingNotice, earlierReviewPackages, isCompileJobResting, isCompileJobTerminal, observeCompileJob, olderReviewOpened, pickResumableCompileJob, type EarlierReviewPackage } from "@/lib/compile-job-client";
+import { compileJobRestingNotice, earlierReviewPackages, isCompileJobResting, isCompileJobTerminal, observeCompileJob, olderReviewOpened, pickResumableCompileJob, readCompileRetryOffer, requestCompileRetry, type EarlierReviewPackage } from "@/lib/compile-job-client";
 import { measureSelection, refusablePageCount, type PageCountResult } from "@/lib/page-count";
 import {
   buildPreflightSummary,
@@ -1792,6 +1792,11 @@ export default function WorkspacePage() {
     /* The "Compiling N sources" line is retired here, for every caller; a World that loads below says more. */
     const restingNotice = rested ? compileJobRestingNotice(rested) : null;
     if (restingNotice) setNotice(restingNotice);
+    if (rested === "failed") {
+      const token = await sessionToken();
+      const retryOffer = token ? await readCompileRetryOffer(jobId, token) : null;
+      setCompileJob((previous) => (previous?.jobId === jobId ? { ...previous, retryOffer } : previous));
+    }
     /*
       The compile ran to a stop and produced no World. `workspace_compile_started` already
       counted the attempt, so without this the funnel reports the drop as a gap between two
@@ -2067,6 +2072,32 @@ export default function WorkspacePage() {
     window.history.replaceState(null, "", url);
     setNotice(`Compiling ${started.sources} source${started.sources === 1 ? "" : "s"} again. This runs on our servers; you can close this page.`);
     void followCompileJob(started.jobId);
+  };
+
+  /* A failed job stays failed: the server queues a new one for the same sources, and this follows it. */
+  const retryCompileJob = async () => {
+    if (!compileJob) return;
+    if (!intakeOpen) { setNotice(intakeClosedCopy); return; }
+    const token = await sessionToken();
+    if (!token) { setNotice("Sign in with Google first."); return; }
+    setBusy(true);
+    try {
+      const result = await requestCompileRetry(compileJob.jobId, token);
+      if (!result.ok) {
+        setNotice(result.status === 0
+          ? "The retry request did not reach our servers, or its reply was lost. Refresh before trying again."
+          : result.code === "COMPILE_JOB_NOT_RETRYABLE"
+            ? "This compile cannot be retried."
+            : `Retry failed. ${failureSentence(result.code, result.status)}`);
+        return;
+      }
+      if (!result.job) { setNotice("The retry was accepted. Refresh to see its progress."); return; }
+      corpusFollowRef.current?.abort();
+      setCorpus(null);
+      onSourceRunStarted({ jobId: result.job.jobId, state: result.job.state, sources: result.sources });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const recompileWithCore = async () => {
@@ -3408,6 +3439,7 @@ export default function WorkspacePage() {
           locale={pageLocale()}
           onResolve={(resolution) => void resolveCompileBlockers(resolution)}
           onCancel={() => void cancelCompileJob()}
+          onRetry={() => void retryCompileJob()}
           onOpenPart={(jobId) => {
             const part = corpus?.parts.find((entry) => entry.jobId === jobId);
             setCompileJob((previous) => (previous && previous.jobId === jobId ? previous : {

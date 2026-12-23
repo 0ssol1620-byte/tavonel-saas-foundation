@@ -247,7 +247,9 @@ export const DOCS_SECTIONS: DocsSection[] = [
           INTAKE_APPROVAL_ROLLOUT_ENABLED
             ? "For a member of the explicitly approved manifest, ask for an upload capability. The response is a short-lived direct URL; document bytes never pass through the application server."
             : "Ask for an upload capability. The response is a short-lived direct URL; document bytes never pass through the application server.",
-          "PUT the file to that URL with the same content type you declared.",
+          INTAKE_APPROVAL_ROLLOUT_ENABLED
+            ? "PUT the file to that URL with the same content type you declared."
+            : "PUT the file to that URL with the same content type you declared, then confirm it with POST /api/v1/uploads/confirm.",
           "Start a compile with the document ids you want in the World. It answers 202 with a job id, not a World.",
           "Poll GET /api/compile-jobs/{jobId} until state is ready, review_required, failed or cancelled. A settled job carries the collectionId the candidate was written to.",
           "A person activates the World. This step is not in the script and not in the API: activation is a browser-session action by a human in the workspace, and no API key can activate or roll back a World.",
@@ -378,6 +380,12 @@ console.log("compile job:", accepted.jobId);` },
           `curl -fsS -X PUT "$(printf '%s' "$capability" | jq -r .uploadUrl)" \\`,
           `  -H "content-type: application/pdf" --data-binary @manual.pdf`,
           ``,
+          `# Confirm the stored object before compiling it.`,
+          `digest="sha256:$(sha256sum manual.pdf | cut -d' ' -f1)"`,
+          `curl -fsS https://tavonel.com/api/v1/uploads/confirm \\`,
+          `  -H "${KEY_HEADER}" -H "content-type: application/json" \\`,
+          `  -d "{\\"documentId\\":\\"$document_id\\",\\"sourceSha256\\":\\"$digest\\"}"`,
+          ``,
           `# 3. 202 Accepted, with a job id. The compile continues if this shell exits.`,
           `job_id=$(curl -fsS https://tavonel.com/api/compile-jobs \\`,
           `  -H "${KEY_HEADER}" -H "content-type: application/json" \\`,
@@ -395,7 +403,7 @@ console.log("compile job:", accepted.jobId);` },
           `echo "candidate: $collection_id — a person activates it in the workspace before step 6"`,
           ].join("\n") },
           { label: "Python", language: "python", body: [
-          `import json, os, time, urllib.request`,
+          `import hashlib, json, os, time, urllib.request`,
           ``,
           `BASE = "https://tavonel.com"`,
           `KEY = os.environ["TAVONEL_API_KEY"]`,
@@ -419,9 +427,16 @@ console.log("compile job:", accepted.jobId);` },
           ``,
           `# The PUT is unauthenticated: the capability URL is the credential, and it is short-lived.`,
           `with open("manual.pdf", "rb") as handle:`,
-          `    put = urllib.request.Request(capability["uploadUrl"], data=handle.read(), method="PUT")`,
-          `    put.add_header("content-type", "application/pdf")`,
-          `    urllib.request.urlopen(put).read()`,
+          `    source = handle.read()`,
+          `put = urllib.request.Request(capability["uploadUrl"], data=source, method="PUT")`,
+          `put.add_header("content-type", "application/pdf")`,
+          `urllib.request.urlopen(put).read()`,
+          ``,
+          `# Confirm the stored object before compiling it.`,
+          `call("POST", "/api/v1/uploads/confirm", {`,
+          `    "documentId": capability["documentId"],`,
+          `    "sourceSha256": "sha256:" + hashlib.sha256(source).hexdigest(),`,
+          `})`,
           ``,
           `accepted = call("POST", "/api/compile-jobs", {"documentIds": [capability["documentId"]]})`,
           ``,
@@ -435,6 +450,7 @@ console.log("compile job:", accepted.jobId);` },
           `print("candidate:", job["collectionId"], "— a person activates it before step 6")`,
           ].join("\n") },
           { label: "TypeScript", language: "typescript", body: [
+          `import { createHash } from "node:crypto";`,
           `import { readFile, stat } from "node:fs/promises";`,
           ``,
           `const BASE = "https://tavonel.com";`,
@@ -455,10 +471,18 @@ console.log("compile job:", accepted.jobId);` },
           `  { originalFilename: "manual.pdf", declaredMimeType: "application/pdf", requestedBytes: (await stat("manual.pdf")).size },`,
           `);`,
           ``,
-          `await fetch(capability.uploadUrl, {`,
+          `const source = await readFile("manual.pdf");`,
+          `const put = await fetch(capability.uploadUrl, {`,
           `  method: "PUT",`,
           `  headers: { "content-type": "application/pdf" },`,
-          `  body: await readFile("manual.pdf"),`,
+          `  body: source,`,
+          `});`,
+          `if (!put.ok) throw new Error(\`storage PUT failed: \${put.status}\`);`,
+          ``,
+          `// Confirm the stored object before compiling it.`,
+          `await call("POST", "/api/v1/uploads/confirm", {`,
+          `  documentId: capability.documentId,`,
+          `  sourceSha256: "sha256:" + createHash("sha256").update(source).digest("hex"),`,
           `});`,
           ``,
           `const accepted = await call<{ jobId: string }>("POST", "/api/compile-jobs", { documentIds: [capability.documentId] });`,
@@ -1279,13 +1303,17 @@ console.log("compile job:", accepted.jobId);` },
       /*
         G3-005 said there was no npm package, in the place a reader goes looking for one, which was
         cheaper than letting them find out from "npm ERR! 404". That stopped being true on
-        2026-12-10: `tavonel-mcp` 0.1.0 is on npm and in the official MCP Registry. The package
-        carries the same tavonel-mcp.mjs the channel pins (lib/docs-content.test.ts compares the
-        bytes), so the download path is not retired: it is the audited one, and the package is the
-        convenience one. Both are said here, and the name is `tavonel-mcp`, never a scoped one.
+        2026-12-10: `tavonel-mcp` is on npm and in the official MCP Registry. npm's latest is 0.1.4
+        (published 2026-12-23, shasum ef2e3313). Its tavonel-mcp.mjs is NOT the channel's file: one line
+        differs, DELIVERY_SPLIT, where the published build has the two characters ^E in place of the
+        \u0085 escape, so search_world's text loses every capital E and ^. packages/tavonel-mcp is correct.
+        The registry's latest entry (0.1.2) still names npm 0.1.0. Drop the warnings only after a corrected
+        release is on npm and its bytes have been compared with the channel digest. The download path is the
+        audited one, and the package is the convenience one. Both are said here, and the name is
+        `tavonel-mcp`, never a scoped one.
       */
       { kind: "heading", text: "Installing it" },
-      { kind: "note", text: "**Two ways to install the stdio server, both supported.** The npm package is `tavonel-mcp` (0.1.4; 0.1.0 published 2026-12-10): `npx -y tavonel-mcp` starts it, and the official MCP Registry lists it as `com.tavonel/tavonel`. The package carries the same tavonel-mcp.mjs file that /developer/channel.json pins by sha256. The audited path stays as it was: download tavonel-mcp.mjs, check it against that digest, and point your client at the absolute path. There is no PyPI package: pip install tavonel does not resolve." },
+      { kind: "note", text: "**Two ways to install the stdio server, both supported.** The npm package is `tavonel-mcp` (0.1.4, npm's latest since 2026-12-23; 0.1.0 published 2026-12-10): `npx -y tavonel-mcp` starts it. The official MCP Registry lists it as `com.tavonel/tavonel`, and the latest entry there still names npm 0.1.0. **Known fault in 0.1.4:** it differs from the tavonel-mcp.mjs file /developer/channel.json pins by sha256 in one line, and that line removes every capital E and every ^ from the text `search_world` returns (its structuredContent JSON is not affected). Until a corrected release, run the downloaded file if you use `search_world`. The audited path stays as it was: download tavonel-mcp.mjs, check it against that digest, and point your client at the absolute path. There is no PyPI package: pip install tavonel does not resolve." },
       { kind: "code", label: "claude_desktop_config.json / .mcp.json, from npm", language: "json", body: ["{", "  \"mcpServers\": {", "    \"tavonel\": {", "      \"command\": \"npx\",", "      \"args\": [\"-y\", \"tavonel-mcp\"],", "      \"env\": { \"TAVONEL_API_KEY\": \"tvnl_live_...\" }", "    }", "  }", "}"].join("\n") },
       { kind: "heading", text: "Registering it with a client" },
       { kind: "prose", text: "The config below is the same object every stdio MCP client accepts, under its own path. Claude Desktop reads `%APPDATA%\\Claude\\claude_desktop_config.json` on Windows and `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, and reads it at launch — restart after editing. Claude Code reads `.mcp.json` at the root of the project you open. The Integration recipes page carries the same block with the platform notes." },
@@ -1328,7 +1356,7 @@ console.log("compile job:", accepted.jobId);` },
       */
       ...(remoteMcpEnabled() ? ([
       { kind: "heading", text: "Remote MCP endpoint" },
-      { kind: "note", text: "**Who can connect.** A member of a workspace on a paid plan. A free evaluation connects only where trial AI access is on, with one live key or connection at a time and the trial's daily query bound, and is otherwise refused with 402 TRIAL_FEATURE_NOT_INCLUDED. While access is opening in stages, a workspace that is not yet admitted is refused with 403 REMOTE_MCP_COHORT_EXCLUDED. If the access settings cannot be read, the endpoint admits nobody and answers 503 REMOTE_MCP_COHORT_CONFIG_INVALID." },
+      { kind: "note", text: "**Who can connect.** An owner or admin of a workspace on a paid plan; other members are refused with 403 REMOTE_MCP_MEMBER_UNAVAILABLE. A free evaluation connects only where trial AI access is on, with one live key or connection at a time and the trial's daily query bound, and is otherwise refused with 402 TRIAL_FEATURE_NOT_INCLUDED. While access is opening in stages, a workspace that is not yet admitted is refused with 403 REMOTE_MCP_COHORT_EXCLUDED. If the access settings cannot be read, the endpoint admits nobody and answers 503 REMOTE_MCP_COHORT_CONFIG_INVALID." },
       { kind: "prose", text: `With the switch on, the same ${MCP_TOOL_COUNT_WORD} read-only tools are served over MCP Streamable HTTP, protocol revision 2025-06-18, at /api/mcp — for clients that connect by URL instead of launching a local process, such as ChatGPT connectors and other web agents. The nine are the stdio server's own table, so the two cannot disagree about them. The live endpoint serves ${MCP_LIVE_TOOL_COUNT_WORD} read-only tools in all: the ${MCP_TOOL_COUNT_WORD} core reads plus ${MCP_LIVE_EXTENSION_COUNT_WORD} extension reads (search and fetch, the stage-2 reads and the stage-3 reads; see the table below), and none of them writes. The live endpoint also serves MCP resources (for each active World, an active-world, a compile-status and a recent-changes resource, through resources/list, resources/templates/list and resources/read), and none of them writes either. initialize and tools/list answer without a token; every tools/call and resources/* call needs one.` },
       { kind: "note", text: "Only the JSON response form of Streamable HTTP is served: each POST carries one JSON-RPC message and gets one JSON body back. There is no SSE stream (GET /api/mcp answers 405) and no Mcp-Session-Id, both of which the transport allows a server to omit. A client that insists on either will not connect." },
       { kind: "heading", text: "Search and fetch" },
@@ -1345,7 +1373,7 @@ console.log("compile job:", accepted.jobId);` },
         a connection was run, because none has been recorded.
       */
       { kind: "heading", text: "Before you connect" },
-      { kind: "prose", text: "Three things have to be true. The account is a member of a workspace that may connect, as under Who can connect above. That workspace has at least one active World: list_worlds lists active Worlds only, and a World becomes active when a person activates it in the browser. And the client can reach https://tavonel.com/api/mcp from the vendor's cloud. With no active World the consent page still lets you connect, and the client then finds nothing." },
+      { kind: "prose", text: "Three things have to be true. The account is an owner or admin of a workspace that may connect, as under Who can connect above. That workspace has at least one active World: list_worlds lists active Worlds only, and a World becomes active when a person activates it in the browser. And the client can reach https://tavonel.com/api/mcp from the vendor's cloud. With no active World the consent page still lets you connect, and the client then finds nothing." },
       { kind: "heading", text: "Connect Claude" },
       {
         kind: "steps",
@@ -1439,7 +1467,7 @@ console.log("compile job:", accepted.jobId);` },
         rows: [
           ["Discovery", "GET /.well-known/oauth-protected-resource/api/mcp, GET /.well-known/oauth-authorization-server", "RFC 9728 resource metadata and RFC 8414 authorization server metadata."],
           ["Registration", "POST /api/mcp/oauth/register", "RFC 7591 dynamic registration. Public clients only, with no client secret; redirect URIs are https or a loopback http address."],
-          ["Consent", "/oauth/authorize", "Authorization code with PKCE S256, required. A signed-in workspace member allows or denies. A free evaluation connects only where trial AI access is on, the same rule as for API keys."],
+          ["Consent", "/oauth/authorize", "Authorization code with PKCE S256, required. A signed-in workspace owner or admin allows or denies. A free evaluation connects only where trial AI access is on, the same rule as for API keys."],
           ["Token", "POST /api/mcp/oauth/token", "The code and its verifier become an access token scoped to documents:read, collections:read, worlds:read, ask:read and collections:download. It expires after an hour. Where the operator has enabled refresh, the response also carries a refresh_token, and a client that sends grant_type=refresh_token gets a new access token and a new refresh token; the key it replaces is revoked. A refresh token is single use: presenting one that was already rotated, or whose key was revoked, answers invalid_grant and ends the keys that grant produced. Where refresh is not enabled, no refresh token is issued and the client asks again."],
           ["Tool calls", "POST /api/mcp", "Bearer token on every tools/call. 401 without one, or with one that is expired, revoked or holds any scope outside the five read scopes. 403 REMOTE_MCP_COHORT_EXCLUDED for a workspace not yet admitted, and API_SCOPE_REQUIRED for a scope the token does not hold. 503 when the access settings cannot be read."],
         ],
@@ -1546,7 +1574,7 @@ console.log("compile job:", accepted.jobId);` },
         so the note says which half is published and which is not: the audited path is still the
         digest-pinned files, and nothing else here has a package.
       */
-      { kind: "note", text: "**Only the MCP server has a package: `tavonel-mcp` on npm, listed in the official MCP Registry as `com.tavonel/tavonel`. Everything else installs from the digest-pinned files.** `npx -y tavonel-mcp` runs the MCP server; TAVONEL publishes no npm package for the CLI or the verifiers and no PyPI package at all, so pip install tavonel does not resolve. What is here is a distribution rather than a package-manager release: the manifest names the exact bytes and you check them before anything runs. Each file imports nothing: Node 20+ for the .mjs files, Python 3.12+ for the .py ones, so there is no install step, no lockfile and no transitive dependency to audit. Reading a file before you run it is the intended workflow, not a fallback, and it stays the audited path for the MCP server too: the npm package carries the same tavonel-mcp.mjs this channel pins." },
+      { kind: "note", text: "**Only the MCP server has a package: `tavonel-mcp` on npm, listed in the official MCP Registry as `com.tavonel/tavonel`. Everything else installs from the digest-pinned files.** `npx -y tavonel-mcp` runs the MCP server; TAVONEL publishes no npm package for the CLI or the verifiers and no PyPI package at all, so pip install tavonel does not resolve. What is here is a distribution rather than a package-manager release: the manifest names the exact bytes and you check them before anything runs. Each file imports nothing: Node 20+ for the .mjs files, Python 3.12+ for the .py ones, so there is no install step, no lockfile and no transitive dependency to audit. Reading a file before you run it is the intended workflow, not a fallback, and it stays the audited path for the MCP server too: npm's 0.1.4 is not byte-identical to the tavonel-mcp.mjs this channel pins and has the `search_world` text fault described under Installing it." },
       { kind: "heading", text: "Fetching and verifying it" },
       {
         kind: "code",

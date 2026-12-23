@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { admitCompile } from "@/lib/compile-admission";
 import { enqueueCompileJob, isTerminalCompileState, readCompileJob } from "@/lib/compile-job-store";
 import { isRetryableCompileFailure } from "@/lib/compile-job-retry";
 import { memberSourcesRefusal } from "@/lib/member-source-scope";
@@ -90,6 +91,13 @@ export async function POST(request: Request, context: { params: Promise<{ jobId:
       errorCode: failed.errorCode,
     }, { status: 409, headers: HEADERS });
   }
+
+  // A rerun is a new compile: what held at the first submission may not hold now (trial spent, source revoked).
+  const admission = await admitCompile({
+    workspaceKey: auth.principal.workspaceKey, userId: auth.principal.userId, documentIds,
+    trial: auth.principal.accessSource === "trial", rerunOfJobId: jobId,
+  });
+  if (!admission.ok) return NextResponse.json({ code: admission.code }, { status: admission.status, headers: HEADERS });
 
   const enqueued = await enqueueCompileJob({
     workspaceKey: auth.principal.workspaceKey,
