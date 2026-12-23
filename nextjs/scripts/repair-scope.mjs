@@ -4326,6 +4326,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Workspace membership: the two exact paths above select the one direct suite only; no browser, database, worker or build lane.
   affectedGroup('workspace-membership', new RegExp(`^nextjs/(?:${exactPathAlternation(WORKSPACE_MEMBERSHIP_AFFECTED_PATHS)})$`),
     { unitFiles: WORKSPACE_MEMBERSHIP_AFFECTED_UNIT_FILES }),
+  // Invitation acceptance (PR #628): the invitee's link/token helper, its suite and the admin panel that builds the link, by exact path.
+  // app/workspace/invite/ is already owned by workspace-lifecycle. Auth and membership behavior, so never nativeReuse.
+  affectedGroup('invite-acceptance', /^nextjs\/(?:lib\/invite-acceptance(?:\.test)?\.ts|app\/enterprise\/workspace-membership-panel\.tsx)$/,
+    { unitFiles: ['lib/invite-acceptance.test.ts'] }),
   // P1 Workspace/IDE polish (2026-12-21, PR #529): the enterprise admin console's component and
   // stylesheet (V34 token scope and light semantic tokens), the Change Inbox component, and the
   // Operations instrument stylesheet. Four exact paths, no glob; they select the four direct suites
