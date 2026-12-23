@@ -85,6 +85,9 @@
   color: var(--text-hi);
 }
 .name a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;

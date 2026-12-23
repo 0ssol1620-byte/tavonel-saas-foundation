@@ -70,8 +70,8 @@ test("publishes the compilation protocol and GDP.pdf design", async ({ page }) =
   */
   const chart = page.locator("figure[data-lme-self-reported]");
   await expect(chart).toHaveCount(1);
-  await expect(chart).toContainText("Self-reported");
-  await expect(chart).toContainText("not a benchmark registry record and has no downloadable receipt");
+  await expect(chart).toContainText("self-reported");
+  await expect(chart).toContainText("None of this is a benchmark registry record and has no downloadable receipt");
   expect(await chart.locator("table").count(), "our figures and the vendors' are separate tables").toBe(2);
   expect(
     await page.locator("table").count(),
