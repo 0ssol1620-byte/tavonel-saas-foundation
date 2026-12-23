@@ -1,5 +1,6 @@
 import { normalizeBm25Tokens, tokens } from "./lexical-tokens";
 import { FIGURE_SHEET_BONUS_FRACTION, figureReferenceTokens, isNumeralDense } from "./figure-reference";
+import { namedStatementKinds, STATEMENT_TITLE_BONUS_FRACTION, statementTitleKind } from "./statement-title";
 import type { ResolvedSourceOneConfig, SourceOneConfig } from "./lexical-source-one";
 import { QUERY_HYGIENE_DEFAULT, type QueryHygieneTiers } from "./query-hygiene";
 import { SESSION_CHANNELS_DEFAULT, SESSION_CHANNEL_WEIGHTS, type SessionChannelsTiers } from "./session-channels";
@@ -675,6 +676,11 @@ export function bm25List(
    * sheets that carry the label tie the best match (figure-reference.ts). Omitted: scoring is unchanged.
    */
   figureQuestion?: string,
+  /**
+   * The question's statement-heading tokens. When they name a statement, units headed by its title get a bonus
+   * (statement-title.ts). Omitted or empty: scoring is unchanged.
+   */
+  statementTokens: readonly string[] = [],
 ): RankedList {
   const normalizedQuery = normalizeBm25Tokens(queryTokens);
   const fallbackMode = normalizedQuery.length === 0;
@@ -714,9 +720,17 @@ export function bm25List(
     }
     return { id: doc.id, score, carriesFigure: doc.carriesFigure };
   }).filter((entry) => entry.score > 0);
-  if (figureTerms.length > 0) {
+  const statementKinds = namedStatementKinds(statementTokens);
+  if (figureTerms.length > 0 || statementKinds.length > 0) {
+    // Taken before either bonus is added, so the two never compound.
     const best = scored.reduce((max, entry) => Math.max(max, entry.score), 0);
-    for (const entry of scored) if (entry.carriesFigure) entry.score += FIGURE_SHEET_BONUS_FRACTION * best;
+    const textById = new Map(statementKinds.length > 0 ? units.map((unit) => [unit.id, unit.text]) : []);
+    for (const entry of scored) {
+      if (entry.carriesFigure) entry.score += FIGURE_SHEET_BONUS_FRACTION * best;
+      if (statementKinds.length === 0) continue;
+      const kind = statementTitleKind(textById.get(entry.id)!);
+      if (kind !== null && statementKinds.includes(kind)) entry.score += STATEMENT_TITLE_BONUS_FRACTION * best;
+    }
   }
   scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   // titleLink supersedes titleMention: it is the same idea with additive promotion, so the two never stack.

@@ -4350,6 +4350,20 @@ test('affected PR #526 retrieval owners: financial concepts, metric fallback, ta
   }
 });
 
+test('affected s56 statement-title owner: source and suite map exactly to the BM25 and pipeline suites', () => {
+  const unitFiles = ['lib/retrieval-pipeline.test.ts', 'lib/sota-wiring.test.ts', 'lib/statement-title.test.ts'];
+  for (const path of ['nextjs/lib/statement-title.ts', 'nextjs/lib/statement-title.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-statement-title'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['retrieval-statement-title'], unitFiles, []], path);
+  }
+  for (const sibling of ['nextjs/lib/statement-title.ts.bak', 'nextjs/lib/statement-title-extra.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 test('affected Wave 2 R5 claim-sentence owners: the splitter and its suite map exactly to the compiler and unit suites', () => {
   const unitFiles = ['lib/claim-length.test.ts', 'lib/claim-sentences.test.ts', 'lib/collection-compiler.test.ts', 'lib/retrieval-units.test.ts'];
   for (const path of ['nextjs/lib/claim-sentences.ts', 'nextjs/lib/claim-sentences.test.ts', 'nextjs/lib/claim-length.ts', 'nextjs/lib/claim-length.test.ts', 'nextjs/lib/collection-compiler.test.ts']) {

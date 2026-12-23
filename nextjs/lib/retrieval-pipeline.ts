@@ -1043,10 +1043,10 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     }
     if (sota.bm25) {
       // First-stage shaping for this channel only (chunk/claim keep sotaQueryTokens): heading tokens of the statements the
-      // question names, and figure labels made matchable. Both are inert unless the question names a statement or cites a
-      // figure, so any other question scores exactly as before.
+      // question names plus a boost for units headed by them, and figure labels made matchable. All are inert unless the
+      // question names a statement or cites a figure, so any other question scores exactly as before.
       const bm25QueryTokens = concept.statementTokens.length > 0 ? [...sotaQueryTokens, ...concept.statementTokens] : sotaQueryTokens;
-      const list = bm25List(bm25QueryTokens, poolUnits, sota.titleMention, sota.titleLink ? { question } : undefined, question).slice(0, sotaChannelLimit);
+      const list = bm25List(bm25QueryTokens, poolUnits, sota.titleMention, sota.titleLink ? { question } : undefined, question, concept.statementTokens).slice(0, sotaChannelLimit);
       sotaDiagnostics!.bm25Count = list.length;
       if (list.length > 0) { fusionInput.bm25 = list; fusionWeights.bm25 = SOTA_FUSION_WEIGHTS.bm25; }
     }
