@@ -76,6 +76,8 @@ import { CANONICAL_TOOL_DEFINITIONS } from "./remote-mcp-facade";
 import {
   REMOTE_MCP_SCOPES,
   REMOTE_MCP_STAGE2_TOOL_SCOPES,
+  REMOTE_MCP_STAGE3_TOOL_SCOPES,
+  REMOTE_MCP_CANONICAL_TOOL_SCOPES,
   remoteMcpAuditOutcome,
   remoteMcpOutputSchemasEnabled,
   remoteMcpStage2ToolsEnabled,
@@ -830,5 +832,34 @@ describe("JSON-RPC errors carry the machine code the HTTP API puts in { code }",
       expect([response.status, body.error.message, body.error.data]).toEqual([status, message, { code }]);
       expect(typeof body.error.code).toBe("number");
     }
+  });
+});
+
+/* ==================================================== the read-only connector */
+
+/*
+  The directory-facing connector, pinned at the transport: /api/mcp serves exactly these twenty-three tools, all read-only, with
+  read scopes only, whatever else is switched on -- the Workflow Control MCP (/api/mcp-workflow) included. A change to this list
+  is a change to what a directory reviewed; make it here on purpose.
+*/
+describe("/api/mcp is the read-only connector, with every read layer and the Workflow MCP on", () => {
+  const TOOLS_23 = [...NINE, "search", "fetch", ...STAGE2,
+    "get_changes", "trace_relationship", "get_source_span", "get_compile_status", "list_recent_changes", "get_knowledge_freshness", "explain_answer"];
+
+  it("lists exactly the twenty-three tools, each readOnlyHint true and not destructive", async () => {
+    for (const flag of ["CANONICAL_TOOLS", "STAGE2_TOOLS", "STAGE3_TOOLS", "OUTPUT_SCHEMAS", "TABLE_LAYOUT", "RESOURCES", "WORLD_GRANTS"]) vi.stubEnv(`TAVONEL_REMOTE_MCP_${flag}`, "true");
+    vi.stubEnv("TAVONEL_WORKFLOW_MCP_ENABLED", "true");
+    vi.stubEnv("TAVONEL_WORKFLOW_MCP_SOURCES_ENABLED", "true");
+    const tools = await listed();
+    expect(tools).toHaveLength(23);
+    expect(tools.map((entry) => entry.name)).toEqual(TOOLS_23);
+    for (const entry of tools) expect(entry.annotations, entry.name).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+  });
+
+  it("holds read scopes only: no tool and no token scope can write", () => {
+    expect([...REMOTE_MCP_SCOPES].sort()).toEqual(READ_SCOPES);
+    const perTool = [REMOTE_MCP_CANONICAL_TOOL_SCOPES, REMOTE_MCP_STAGE2_TOOL_SCOPES, REMOTE_MCP_STAGE3_TOOL_SCOPES].flatMap((table) => Object.values(table));
+    for (const scope of perTool) expect(READ_SCOPES).toContain(scope);
+    for (const name of TOOLS_23) expect(remoteMcpToolScope(name, true, true, true), name).toBeDefined();
   });
 });

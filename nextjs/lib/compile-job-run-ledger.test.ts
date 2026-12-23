@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { bindApproval, issueApproval } from "./compile-job-approval";
 import {
   type AuthorityPhase, type AuthorityPort, type JobStorePort, type LedgerPort, type LedgerState, createJobAuthority, createMemoryLedger, storeApproval,
@@ -1007,4 +1007,54 @@ describe("W35-08c review D3: a ledger that is down costs one job its turn, never
     await expect(sweepRunLedger(Date.now() + 3 * SWEEP_INTERVAL_MS)).resolves.toBeNull();
   });
 });
+});
+
+/*
+  The mark the ledger gates on, at the REAL store (only the network is faked): the creation from an approved plan sends its own
+  idempotency key, and a row read back carries `approvedPlan` exactly when its key is that one.
+*/
+describe("the approved-plan mark in the compile job store", () => {
+  const jobId = "cjob-00000000000000000000000000000001";
+  const documentIds = [...DOCS].reverse();
+  const enqueue = { workspaceKey: WS, createdByUserId: ACTOR, authorizationRevision: 1, connectorViewerEnabled: false, documentIds };
+  const network = (answer: (path: string, init?: RequestInit) => unknown) => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://db.test");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "k".repeat(32));
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => Response.json(answer(url, init)));
+    vi.stubGlobal("fetch", fetcher);
+    return fetcher;
+  };
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+  it("is its own namespace: never the key a web UI compile of the same documents uses", async () => {
+    const { enqueueCompileJob } = await import("./compile-job-store");
+    const sent: string[] = [];
+    network((url, init) => {
+      if (!url.includes("/rpc/")) return [];
+      sent.push((JSON.parse(String(init!.body)) as { p_idempotency_key: string }).p_idempotency_key);
+      return [{ job_id: jobId, state: "preflight", created: true }];
+    });
+    await enqueueCompileJob({ ...enqueue, approvedPlan: true });
+    await enqueueCompileJob(enqueue);
+    expect(sent).toEqual([compileApprovedPlanIdempotencyKey(WS, DOCS), compileIdempotencyKey(WS, DOCS)]);
+    expect(sent[0]).not.toBe(sent[1]);
+  });
+
+  it("is never combined with a re-run or a corpus part", async () => {
+    const { enqueueCompileJob } = await import("./compile-job-store");
+    const fetcher = network(() => []);
+    for (const extra of [{ rerunOfJobId: jobId }, { corpus: { corpusId: `corpus-${"a".repeat(32)}`, batchIndex: 0, batchCount: 1 } }]) {
+      expect(await enqueueCompileJob({ ...enqueue, approvedPlan: true, ...extra })).toEqual({ ok: false, code: "COMPILE_JOB_SCOPE_INVALID" });
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("is read back from the row's own key", async () => {
+    const { readCompileJob } = await import("./compile-job-store");
+    for (const [key, expected] of [[compileApprovedPlanIdempotencyKey(WS, DOCS), true], [compileIdempotencyKey(WS, DOCS), undefined]] as const) {
+      network(() => [{ job_id: jobId, workspace_key: WS, document_ids: documentIds, state: "preflight", idempotency_key: key }]);
+      const found = await readCompileJob(WS, jobId);
+      expect(found.ok && found.value.approvedPlan).toBe(expected);
+    }
+  });
 });
