@@ -207,7 +207,7 @@ export default function TrustCenterPage() {
                 </div>
               </div>
               <p className="fine">
-                <a href={ARCHIVED_DPA_URL}>Earlier data processing agreement</a>: {ARCHIVED_DPA_LABEL}.
+                <a href={ARCHIVED_DPA_URL}>Earlier data processing agreement</a>: {ARCHIVED_DPA_LABEL}
               </p>
 
               <TrustDisclosures headingId="public-trust-resources" />
