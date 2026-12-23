@@ -1,17 +1,17 @@
 /**
- * LongMemEval-S, 500 questions: our retrieval-stage figures beside the figures other memory
- * systems report about themselves.
+ * LongMemEval-S: our retrieval-stage figures, and, apart from them, the figures other memory
+ * systems publish about themselves.
  *
- * The two kinds of number are not the same kind of thing, and the data keeps them apart:
+ * The two are different units and are never put on one axis or in one table:
  *
- *   - `ours` is a measurement from a run executed here. The metric is All@5: every gold
- *     evidence session is among the five sessions selected for the question. It stops at
- *     retrieval; no answer was generated and nothing was judged. 465/500 and 467/500 are counts
- *     in the 500-question result file whose SHA-256 begins `a2beafbc`.
- *   - `reported` is each vendor's own published figure, recorded as theirs. Their reader model,
- *     judge, retrieval depth and whether the figure is end to end are theirs, and differ from
- *     ours and from each other. They are plotted on one axis only because the benchmark and
- *     the question count are shared.
+ *   - `ours` is retrieval All@5: every gold evidence session is among the five sessions selected
+ *     for the question. No answer is generated and nothing is judged. 465/500 is the count in the
+ *     result file whose SHA-256 begins `a2beafbc`; 440/470 is the same per-question result with
+ *     the 30 abstention questions (no gold session) left out, which is the official retrieval
+ *     subset. It is a narrower denominator, not a second run.
+ *   - `reported` is each vendor's own published figure, with the unit and setup its source page
+ *     states, read on `checkedOn`. Most are end-to-end QA: a reader model answers and a judge
+ *     model grades.
  *
  * A quotation is never a result (benchmark-registry rule 3), so nothing here enters the
  * registry and the page prints no ranking sentence.
@@ -19,34 +19,77 @@
 
 export const LME_CHART = {
   benchmark: "LongMemEval-S",
-  questions: 500,
+  measuredOn: "2026-12-22",
+  checkedOn: "2026-12-23",
   /** First eight hex digits of the SHA-256 of the 500-question result file. */
   resultFileSha256Prefix: "a2beafbc",
-  /** The axis does not start at zero; the chart says so where the reader sees the axis. */
-  axisMin: 85,
-  axisMax: 100,
-  axisTicks: [85, 90, 95, 100],
+  /** First sixteen hex digits of the SHA-256 of longmemeval_s_cleaned.json. */
+  datasetSha256Prefix: "d6f21ea9d60a0d56",
 } as const;
 
-export type LmeRow = {
+export type LmeOurRow = {
   readonly id: string;
-  readonly name: string;
-  /** One short line saying what the number is. */
-  readonly note: string;
+  readonly scope: string;
+  readonly passed: number;
+  readonly questions: number;
   readonly value: number;
-  readonly kind: "ours" | "reported";
 };
 
-export const LME_ROWS: readonly LmeRow[] = [
-  { id: "hindsight", name: "Hindsight", note: "self-reported", value: 94.6, kind: "reported" },
-  { id: "mem0", name: "Mem0", note: "self-reported", value: 94.4, kind: "reported" },
-  { id: "supermemory", name: "Supermemory", note: "self-reported", value: 94.0, kind: "reported" },
-  { id: "tavonel-sess", name: "Tavonel C1", note: "session selection, 467 of 500", value: 93.4, kind: "ours" },
-  { id: "tavonel-rrf1", name: "Tavonel C1", note: "rank fusion (rrf1), 465 of 500", value: 93.0, kind: "ours" },
-  { id: "honcho", name: "Honcho", note: "self-reported", value: 92.6, kind: "reported" },
-  { id: "zep", name: "Zep", note: "self-reported", value: 90.2, kind: "reported" },
+export const LME_OURS: readonly LmeOurRow[] = [
+  { id: "official-470", scope: "Official retrieval subset, abstention questions left out", passed: 440, questions: 470, value: 93.6 },
+  { id: "all-500", scope: "All questions, abstention included", passed: 465, questions: 500, value: 93.0 },
 ];
 
-/** 0 to 100, the dot's distance along the plot. */
-export const lmePosition = (value: number): number =>
-  ((value - LME_CHART.axisMin) / (LME_CHART.axisMax - LME_CHART.axisMin)) * 100;
+export type LmeReportedRow = {
+  readonly id: string;
+  readonly name: string;
+  readonly value: number;
+  /** What the number counts, as the vendor's page states it. */
+  readonly unit: string;
+  readonly setup: string;
+  readonly source: string;
+};
+
+/** Alphabetical, so the order says nothing about the figures. */
+export const LME_REPORTED: readonly LmeReportedRow[] = [
+  {
+    id: "hindsight",
+    name: "Hindsight",
+    value: 94.6,
+    unit: "Labelled retrieval by the vendor; definition not stated",
+    setup: "Cut-off depth and question count not stated",
+    source: "https://hindsight.ai/benchmarks",
+  },
+  {
+    id: "honcho",
+    name: "Honcho",
+    value: 90.4,
+    unit: "End-to-end QA, model-judged",
+    setup: "500 questions; Claude Haiku 4.5 dialectic model; judge not named",
+    source: "https://honcho.dev/evals",
+  },
+  {
+    id: "mem0",
+    name: "Mem0",
+    value: 94.4,
+    unit: "End-to-end QA, model-judged",
+    setup: "500 questions; top 200 retrieved; reader and judge not stated for this table",
+    source: "https://github.com/mem0ai/memory-benchmarks",
+  },
+  {
+    id: "supermemory",
+    name: "Supermemory",
+    value: 94.0,
+    unit: "End-to-end QA, model-judged",
+    setup: "500 questions, 31 of them used to tune prompts; Claude Sonnet 5.5 reader; GPT-4o judge",
+    source: "https://supermemory.ai/research/runs/longmemeval.md",
+  },
+  {
+    id: "zep",
+    name: "Zep",
+    value: 90.2,
+    unit: "End-to-end QA, model-judged",
+    setup: "500 questions; GPT-5.4 reader and judge",
+    source: "https://www.getzep.com/research/memory-benchmarks",
+  },
+];

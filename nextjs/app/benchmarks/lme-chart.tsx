@@ -1,80 +1,90 @@
-import type { CSSProperties } from "react";
-import { LME_CHART, LME_ROWS, lmePosition } from "@/lib/lme-competitor-chart";
+import { LME_CHART, LME_OURS, LME_REPORTED } from "@/lib/lme-competitor-chart";
 import styles from "./lme-chart.module.css";
 
 /*
-  A dot plot, not bars. The axis starts at 85 because every figure sits between 90 and 95, and a
-  bar that starts at 0 would make a four-point spread look like nothing. A bar that starts at 85
-  would make 90.2 look like a third of 94.6. A dot has no length to misread, so the axis can be
-  cut and still say so in words (the line under the plot).
-
-  The table is the accessible form: the plot column is aria-hidden and the value is printed in
-  the row. Rows are in descending order of the printed value, ours included, so the order is the
-  data's and not the page's.
+  Two tables, not one plot. Our figures are retrieval All@5 and most of the vendors' are
+  end-to-end QA; one axis, or one table sorted by value, reads as a ranking across units that
+  cannot be ranked. Each row names its own unit, so a screenshot of either table still says
+  what it counts.
 */
 export function LmeCompetitorChart() {
-  const { axisMin, axisMax, axisTicks } = LME_CHART;
   return (
     <figure className={styles.figure} data-lme-self-reported="true">
       <figcaption className={styles.caption}>
-        <span className={styles.captionTitle}>
-          {LME_CHART.benchmark}, {LME_CHART.questions} questions
-        </span>
-        <span className={styles.tag}>Self-reported · setup differs</span>
+        <span className={styles.captionTitle}>{LME_CHART.benchmark}: two different measurements</span>
+        <span className={styles.tag}>Not comparable</span>
       </figcaption>
 
       <table className={styles.table}>
+        <caption className={styles.groupTitle}>Tavonel C1, retrieval All@5, run here</caption>
         <thead className={styles.srOnly}>
           <tr>
-            <th scope="col">System</th>
+            <th scope="col">Questions covered</th>
             <th scope="col">Score</th>
-            <th scope="col">Position on the 85 to 100 axis</th>
+            <th scope="col">Count</th>
           </tr>
         </thead>
         <tbody>
-          {LME_ROWS.map((row) => (
-            <tr key={row.id} className={row.kind === "ours" ? styles.ours : styles.reported}>
+          {LME_OURS.map((row) => (
+            <tr key={row.id} className={styles.ours}>
               <th scope="row" className={styles.name}>
-                <span>{row.name}</span>
-                <small>{row.note}</small>
+                <span>{row.questions} questions</span>
+                <small>{row.scope}</small>
               </th>
               <td className={styles.value}>{row.value.toFixed(1)}%</td>
-              <td className={styles.plot} aria-hidden="true">
-                <span className={styles.track}>
-                  <i className={styles.dot} style={{ "--x": `${lmePosition(row.value)}%` } as CSSProperties} />
-                </span>
+              <td className={styles.detail}>
+                {row.passed} of {row.questions} had every gold evidence session among the five selected
               </td>
             </tr>
           ))}
         </tbody>
-        <tfoot aria-hidden="true">
-          <tr>
-            <td className={styles.axisGap} colSpan={2} />
-            <td className={styles.axis}>
-              {axisTicks.map((tick) => (
-                <span key={tick} style={{ "--x": `${lmePosition(tick)}%` } as CSSProperties}>
-                  {tick}
-                </span>
-              ))}
-            </td>
-          </tr>
-        </tfoot>
       </table>
 
-
       <p className={styles.fine}>
-        The axis runs {axisMin}% to {axisMax}%, not from zero.
+        Retrieval stage only: no reader model, no judge, no answer generated or graded. Local replay
+        with BGE-M3 embeddings and a MiniLM-L-12 reranker, measured {LME_CHART.measuredOn}. The 470
+        figure is the same run with the 30 abstention questions left out, not an improvement. Dataset
+        longmemeval_s_cleaned.json, SHA-256 {LME_CHART.datasetSha256Prefix}; counts come from the
+        500-question result file, SHA-256 {LME_CHART.resultFileSha256Prefix}.
       </p>
+
+      <table className={styles.table}>
+        <caption className={styles.groupTitle}>
+          Vendors&rsquo; own published figures, other units, not reproduced here
+        </caption>
+        <thead className={styles.srOnly}>
+          <tr>
+            <th scope="col">System</th>
+            <th scope="col">Published score</th>
+            <th scope="col">Unit and setup</th>
+          </tr>
+        </thead>
+        <tbody>
+          {LME_REPORTED.map((row) => (
+            <tr key={row.id}>
+              <th scope="row" className={styles.name}>
+                <a href={row.source}>{row.name}</a>
+                <small>self-reported</small>
+              </th>
+              <td className={styles.value}>{row.value.toFixed(1)}%</td>
+              <td className={styles.detail}>
+                <b>{row.unit}</b>
+                <span>{row.setup}</span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
       <ul className={styles.notes}>
         <li>
-          <b>Tavonel C1</b> is a measurement from a run here, and it is the retrieval stage only: the share of
-          questions where every gold evidence session is among the five selected. No answer was generated or
-          graded. Counts come from the 500-question result file, SHA-256 {LME_CHART.resultFileSha256Prefix}.
+          A retrieval figure says whether the evidence was selected. An end-to-end QA figure says
+          whether a model&rsquo;s answer was judged correct. We have not run the second on this
+          benchmark, so this page makes no comparison and is not a ranking.
         </li>
         <li>
-          The other five are each vendor&rsquo;s own published figure, recorded as theirs and not reproduced
-          here. Their reader model, judge, retrieval depth and metric differ from ours and from one another, so
-          the chart is not a ranking. It is not a benchmark registry record and has no downloadable receipt.
+          Vendor figures were read from the linked pages on {LME_CHART.checkedOn}. None of this is a
+          benchmark registry record and has no downloadable receipt.
         </li>
       </ul>
     </figure>

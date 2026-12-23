@@ -62,21 +62,21 @@ test("publishes the compilation protocol and GDP.pdf design", async ({ page }) =
     this test exists against.
   */
   /*
-    2026-12-22 (PR #576): intended re-pin. The one table that may render without a qualified record
-    is the LongMemEval-S dot plot's accessible form, and only while it is labelled as what it is:
-    figures other vendors report about themselves, next to ours, with no registry record and no
-    receipt. Every other table is still the thing this test exists against, and so is every other
-    percentage on the page.
+    2026-12-23: intended re-pin of PR #576. The only tables that may render without a qualified
+    record are the two LongMemEval-S ones, and only while labelled as what they are: our
+    retrieval-stage counts, and apart from them the vendors' self-reported figures, with no
+    registry record and no receipt. Every other table is still the thing this test exists against,
+    and so is every other percentage on the page.
   */
   const chart = page.locator("figure[data-lme-self-reported]");
   await expect(chart).toHaveCount(1);
   await expect(chart).toContainText("Self-reported");
   await expect(chart).toContainText("not a benchmark registry record and has no downloadable receipt");
-  expect(await chart.locator("table").count(), "the chart carries exactly one table").toBe(1);
+  expect(await chart.locator("table").count(), "our figures and the vendors' are separate tables").toBe(2);
   expect(
     await page.locator("table").count(),
-    "no table renders without a qualified record, apart from the labelled self-reported chart",
-  ).toBe(1);
+    "no table renders without a qualified record, apart from the labelled LongMemEval-S figure",
+  ).toBe(2);
 
   const body = (
     await page.locator("main").evaluate((main) => {
