@@ -99,6 +99,8 @@ export const GUIDE_REVIEWED = "2026-12-14";
 export const GUIDE_FIRST_EDITION = "2026-10-19";
 /** When the guide videos were re-recorded; the appendix row keeps this date when GUIDE_REVIEWED moves. */
 export const GUIDE_VIDEOS_RECORDED = "2026-11-09";
+/** When every guide video was rebuilt in the dark theme; a second appendix row, so the earlier one stays. */
+export const GUIDE_VIDEOS_RERECORDED = "2026-12-23";
 
 /*
   The variants and caption languages the video lane recorded (VIDEO-MANIFEST.json `files`): a
@@ -543,7 +545,7 @@ const EN: GuideChapter[] = [
       {
         kind: "table",
         head: ["Date", "Change"],
-        rows: [[GUIDE_FIRST_EDITION, "First edition: chapters 0 to 13 and this appendix."], [GUIDE_VIDEOS_RECORDED, "The guide videos re-recorded on tavonel.com, desktop and phone, with their captions re-synced."], [GUIDE_REVIEWED, "The MCP chapter now distinguishes the local server's core tools from the remote connector's full read-only set."]],
+        rows: [[GUIDE_FIRST_EDITION, "First edition: chapters 0 to 13 and this appendix."], [GUIDE_VIDEOS_RECORDED, "The guide videos re-recorded on tavonel.com, desktop and phone, with their captions re-synced."], [GUIDE_REVIEWED, "The MCP chapter now distinguishes the local server's core tools from the remote connector's full read-only set."], [GUIDE_VIDEOS_RERECORDED, "All the guide videos, desktop and phone, rebuilt in the dark theme. The MCP video now shows a successful session."]],
       },
     ],
     links: [{ href: "/docs/concepts", label: "Concepts" }],
@@ -848,7 +850,7 @@ const KO: GuideChapter[] = [
       {
         kind: "table",
         head: ["날짜", "변경"],
-        rows: [[GUIDE_FIRST_EDITION, "초판: 0장부터 13장까지와 이 부록."], [GUIDE_VIDEOS_RECORDED, "가이드 영상을 tavonel.com에서 데스크톱과 휴대폰으로 다시 녹화하고 자막을 다시 맞춤."], [GUIDE_REVIEWED, "MCP 장에서 로컬 서버의 핵심 도구와 원격 커넥터의 전체 읽기 전용 도구 구성을 구분해 안내함."]],
+        rows: [[GUIDE_FIRST_EDITION, "초판: 0장부터 13장까지와 이 부록."], [GUIDE_VIDEOS_RECORDED, "가이드 영상을 tavonel.com에서 데스크톱과 휴대폰으로 다시 녹화하고 자막을 다시 맞춤."], [GUIDE_REVIEWED, "MCP 장에서 로컬 서버의 핵심 도구와 원격 커넥터의 전체 읽기 전용 도구 구성을 구분해 안내함."], [GUIDE_VIDEOS_RERECORDED, "데스크톱과 휴대폰용 가이드 영상을 모두 다크 테마로 다시 만듦. MCP 영상은 이제 성공한 세션을 보여 줌."]],
       },
     ],
     links: [{ href: "/docs/concepts", label: "개념" }],
