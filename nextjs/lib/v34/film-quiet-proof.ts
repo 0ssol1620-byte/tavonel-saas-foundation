@@ -12,8 +12,8 @@ import { join } from "node:path";
   - `poster`   a still shown before play, 1280x720: the film at 1.5 s. Optional.
   The film carries its English subtitles burned in, so it has no separate WebVTT track.
 
-  The earlier 72-second "THE QUIET PROOF" cut (`quiet-proof-16x9.*`) stays in `public/media/` as an
-  archive; the home slot no longer plays it. Its build record is
+  The earlier 72-second "THE QUIET PROOF" cut (`quiet-proof-16x9.*`) was removed from `public/media/`
+  on 2026-12-23; git history keeps it. Its build record is
   `docs/FILM_QUIET_PROOF_BUILD_2026-12-11.md`.
 
   Server only (it reads the file system). The words of the band are here too, so the guard tests read
