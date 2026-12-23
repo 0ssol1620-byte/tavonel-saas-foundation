@@ -152,7 +152,8 @@ describe("/docs/mcp agrees with the manifests", () => {
     expect(body).toContain(card.transport.endpoint);
     expect(body).toContain(`protocol revision ${card.protocolVersion}`);
     expect(body).toContain(server.name);
-    expect(body).toContain(`${server.packages[0].identifier}\` (${server.packages[0].version}`);
+    // The published npm version, which trails server.json until the next npm publish.
+    expect(body).toContain(`${server.packages[0].identifier}\` (0.1.4`);
   });
 
   it("documents both authentication schemes the card declares: OAuth and a bearer API key", async () => {

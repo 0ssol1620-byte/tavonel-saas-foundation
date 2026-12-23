@@ -32,7 +32,7 @@ const card = JSON.parse(
 describe("mcp server card", () => {
   it("names the canonical server and the live remote endpoint", () => {
     expect(card.serverInfo.name).toBe("com.tavonel/tavonel");
-    expect(card.serverInfo.version).toBe("0.1.4");
+    expect(card.serverInfo.version).toBe("0.1.5");
     expect(card.transport).toEqual({ type: "streamable-http", endpoint: "https://tavonel.com/api/mcp" });
     expect(card.authentication.required).toBe(true);
     expect(card.authentication.schemes).toContain("oauth");
