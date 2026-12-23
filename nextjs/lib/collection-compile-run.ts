@@ -603,7 +603,9 @@ async function compileOnce(
   const remainingMs = Math.min(globalCollection ? CORE_MAX_LATENCY_MS - (Date.now() - startedAt) : CORE_MAX_LATENCY_MS,
     tickRemainingMs);
   if (remainingMs < 1000) return { ok: false, status: 503, code: "GLOBAL_COLLECTION_TIME_BUDGET_EXHAUSTED", payload: {} };
-  const compiled = await dispatchProductCoreV2(
+  // `let` so the parsed Core result -- about half of it never projected -- is released before the
+  // stored artifact is serialized (see core-runtime-v2.ts, the same 2026-11-10 measurement).
+  let compiled: Awaited<ReturnType<typeof dispatchProductCoreV2>> | null = await dispatchProductCoreV2(
     coreV2,
     workspaceId,
     verifiedInputs,
@@ -644,6 +646,8 @@ async function compileOnce(
     worldStateId: compiled.result.candidate.worldStateId,
     receipt: compiled.result.receipt,
   };
+  const { coreReleaseDigest } = compiled.result.receipt;
+  compiled = null;
 
   const postDispatchVersionFailure = await revalidate("after_core");
   if (postDispatchVersionFailure) return postDispatchVersionFailure;
@@ -688,7 +692,7 @@ async function compileOnce(
     authorizationEpoch: principalBound && Number.isSafeInteger(observationPrincipal?.authorizationRevision) && observationPrincipal!.authorizationRevision! > 0
       ? observationPrincipal!.authorizationRevision! : null,
     coreResponseSchema: PRODUCT_CORE_RESPONSE_SCHEMA,
-    coreReleaseDigest: compiled.result.receipt.coreReleaseDigest,
+    coreReleaseDigest,
     compiledAt: compiledAt.toISOString(),
   });
   if (!signed) return { ok: false, status: 502, code: "COMPILE_RECEIPT_INVALID", payload: {} };
