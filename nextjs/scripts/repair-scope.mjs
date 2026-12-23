@@ -3214,6 +3214,10 @@ export const ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS = Object.freeze([
   'lib/ask-claim-shadow.test.ts', 'lib/ask-claim-shadow.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-claim-verify.ts',
 ]);
 export const ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES = Object.freeze(['lib/ask-claim-shadow.test.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-sota-reader.test.ts']);
+// s56 vision routing (/ask, shadow, default off): the routing module and its suite, plus the Ask reader route suite that pins
+// the flag-off response. The Ask route and ask-sota-reader.test.ts keep their owners. Product code, so never nativeReuse; exact paths.
+export const ASK_VISION_ROUTE_S56_AFFECTED_PATHS = Object.freeze(['lib/ask-vision-route.test.ts', 'lib/ask-vision-route.ts']);
+export const ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/ask-sota-reader.test.ts', 'lib/ask-vision-route.test.ts']);
 // Library organize B2 (codex/w2-b2-20261108): the near-duplicate, document-type and topic-tag shadow methods, their intake
 // recorder and Library DTOs, and their suite. The compile-run hook keeps its compile-source-observations owner, which already
 // selects collection-compile-run.test.ts; this owner selects it too because the recorder is asserted from the compile side.
@@ -4600,6 +4604,8 @@ export const AFFECTED_GROUPS = Object.freeze([
   // ask-claim-grounding-j10: the 4 exact paths above select 3 direct suites and no browser suite.
   affectedGroup('ask-claim-grounding-j10', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS)})$`),
     { unitFiles: ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES }),
+  affectedGroup('ask-vision-route-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_VISION_ROUTE_S56_AFFECTED_PATHS)})$`),
+    { unitFiles: ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES }),
   // library-organize-b2 (W2-B2): the 3 exact paths above select 2 direct suites and no browser suite.
   affectedGroup('library-organize-b2', new RegExp(`^nextjs/(?:${exactPathAlternation(LIBRARY_ORGANIZE_B2_AFFECTED_PATHS)})$`),
     { unitFiles: LIBRARY_ORGANIZE_B2_AFFECTED_UNIT_FILES }),

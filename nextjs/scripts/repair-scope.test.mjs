@@ -10941,6 +10941,22 @@ test('affected ask-claim-grounding-j10 owner: 4 exact paths select 3 direct suit
   }
 });
 
+import { ASK_VISION_ROUTE_S56_AFFECTED_PATHS, ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected ask-vision-route-s56 owner: 2 exact paths select 2 direct suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['lib/ask-vision-route.test.ts', 'lib/ask-vision-route.ts'];
+  const suites = ['lib/ask-sota-reader.test.ts', 'lib/ask-vision-route.test.ts'];
+  assert.deepEqual([[...ASK_VISION_ROUTE_S56_AFFECTED_PATHS], [...ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES]], [paths, suites]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test('nextjs/' + path)).map(o => o.group), ['ask-vision-route-s56'], path);
+    const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['ask-vision-route-s56'], [], suites, [], []], path);
+  }
+  for (const adjacent of ['nextjs/lib/ask-vision.ts', 'nextjs/lib/ask-vision-route.tsx', 'lib/ask-vision-route.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
+});
+
 // V35 Foundation owners (INTEGRATION-FND): one finite owner per step of the stack, restated independently of the exported constants.
 const v35OwnerCase = (group, paths, suites, adjacents, names) => {
   assert.deepEqual(names, [[...paths], [...suites]], group);

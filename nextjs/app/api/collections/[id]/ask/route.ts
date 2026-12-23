@@ -17,6 +17,7 @@ import { gateStoredCandidate } from "@/lib/review-clearance-store";
 import { answerFromContextPacket, answerGroundedQuestion, parseChunks } from "@/lib/grounded-ask";
 import { recordAnswerabilityShadow } from "@/lib/answerability-shadow";
 import { recordAskClaimShadow } from "@/lib/ask-claim-shadow";
+import { recordAskVisionShadow } from "@/lib/ask-vision-route";
 import { trustOf } from "@/lib/document-content-trust";
 import { applyAnswerReceipt } from "@/lib/answer-receipt-signing";
 import { COLLECTION_ID_PATTERN } from "@/lib/immutable-keys";
@@ -107,7 +108,7 @@ type Answered = { status: number; body: Record<string, unknown> };
  * handler directly. The branches, their codes and their statuses are unchanged.
  */
 async function answerQuestion(
-  workspaceKey: string, id: string, question: string, active: { world: ActiveWorld }, processedSources: number,
+  workspaceKey: string, id: string, question: string, active: { world: ActiveWorld }, documentIds: readonly string[],
   projection: ProjectionDecision | null,
   readerEndpoint: ReturnType<typeof readAskReaderEndpoint>,
 ): Promise<Answered> {
@@ -204,15 +205,19 @@ async function answerQuestion(
           .filter(item => item.evidenceIds.length > 0 && item.text.trim().length > 0)
           .map(item => ({ evidenceId: item.evidenceIds[0]!, text: item.text })),
         heldConflicts: pipeline.packet.heldConflicts.length,
-        worldCoverage: { processedSources, unprocessedSources: null },
+        worldCoverage: { processedSources: documentIds.length, unprocessedSources: null },
       }),
     });
     // Only over a grounded answer: the model never answers around a World Gate abstention.
-    const reader = readerEndpoint && answer.status === "grounded"
-      ? await runAskReader({
-        endpoint: readerEndpoint, question, packet: pipeline.packet, validFromByUnitId: pipeline.validFromByUnitId,
-      })
-      : null;
+    // s56 vision routing shadow (default off) runs beside the reader: it logs one line and returns nothing.
+    const [reader] = readerEndpoint && answer.status === "grounded"
+      ? await Promise.all([
+        runAskReader({
+          endpoint: readerEndpoint, question, packet: pipeline.packet, validFromByUnitId: pipeline.validFromByUnitId,
+        }),
+        recordAskVisionShadow({ collectionId: id, workspaceKey, documentIds, question, packet: pipeline.packet }),
+      ])
+      : [null];
     // J10 shadow (default off): logs claim-level grounding of the reader's answer and changes nothing served.
     // No judge is passed, so no text leaves the process; see ask-claim-shadow.ts before adding one.
     if (reader?.ok && reader.answer) {
@@ -310,7 +315,7 @@ async function answerQuestion(
           .map(chunk => ({ evidenceId: chunk.evidenceId, text: chunk.text })),
         // The fallback reads no conflicts; null says so rather than claiming none.
         heldConflicts: null,
-        worldCoverage: { processedSources, unprocessedSources: null },
+        worldCoverage: { processedSources: documentIds.length, unprocessedSources: null },
       };
     },
   });
@@ -455,7 +460,7 @@ async function ask(request: Request, context: { params: Promise<{ id: string }> 
       const admitted = await meter.admit(auth.principal);
       if (!admitted.ok) return NextResponse.json({ code: admitted.code }, { status: admitted.status, headers: NO_STORE });
     }
-    answered = lease.replay ? lease.value : await answerQuestion(workspaceKey, id, question, active, documentIds.length, projection, readerEndpoint);
+    answered = lease.replay ? lease.value : await answerQuestion(workspaceKey, id, question, active, documentIds, projection, readerEndpoint);
     if (answered.status === 200) {
       const authorizedNow = await revalidateFoundationAuthorization(request, auth.principal, "ask:read", "observer");
       if (!authorizedNow.ok) return NextResponse.json({ code: authorizedNow.code }, {
