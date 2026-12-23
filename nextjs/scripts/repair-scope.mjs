@@ -4576,6 +4576,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // The edge-cache guard for the four public marketing pages. next.config.mjs keeps its own owner.
   affectedGroup('marketing-edge-cache', /^nextjs\/lib\/marketing-edge-cache\.test\.ts$/,
     { unitFiles: ['lib/marketing-edge-cache.test.ts'], nativeReuse: true }),
+  // Public claims sync (2026-12-23): the trust disclosure rows and the published recipe smoke script, whose digest channel.json pins.
+  affectedGroup('public-claims-sync-20261223', /^nextjs\/(?:lib\/public-trust-contract\.ts|public\/developer\/tavonel-recipe-smoke\.mjs)$/,
+    { unitFiles: ['lib/developer-distribution.test.ts', 'lib/public-trust-contract.test.ts', 'lib/trust-provisions.test.ts'] }),
   // SEO P3: only the reviewed OG cards; preserve the fail-closed boundary for adjacent routes.
   affectedGroup('seo-p3-og-cards', /^nextjs\/app\/(?:opengraph-image\.tsx|(?:api|benchmarks|benchmarks\/gdp-pdf|changelog|demo|enterprise|evidence|privacy|refunds|security|solutions\/\[slug\]|sources|status|subprocessors|terms|trust)\/opengraph-image\.tsx)$/,
     { unitFiles: ['lib/og-card-frame.test.ts', 'lib/seo-surface.test.ts'] }),
