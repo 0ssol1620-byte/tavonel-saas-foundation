@@ -246,6 +246,7 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
   ["api.runpod.io", "RunPod"],
   ["api.mistral.ai", "Mistral AI"],
   ["apis.opengateway.ai", "OpenGateway"],
+  ["api.anthropic.com", "Anthropic"],
   ["paddle.com", "Paddle"],
   ["api.resend.com", "Resend"],
   // Read from SENTRY_DSN only (lib/sentry-server.ts writes no host), so see ENV_ONLY_OWNERS below.
@@ -272,6 +273,8 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
 ];
 // Providers whose host is configured by environment variable and never typed in the code, so the scan below cannot see them.
 const ENV_ONLY_OWNERS: ReadonlySet<string> = new Set(["Sentry"]);
+// Providers listed before any code calls them, so that notice comes first.
+const ANNOUNCED_OWNERS: ReadonlySet<string> = new Set(["Anthropic"]);
 const ownerOf = (host: string) =>
   ORIGIN_OWNERS.find(([suffix]) => host === suffix || host.endsWith(`.${suffix}`))?.[1] ?? null;
 
@@ -315,14 +318,20 @@ describe("/subprocessors names every provider the code can send customer data to
     expect(unowned, "add a /subprocessors row, or a reason it receives no customer data").toEqual([]);
     // And no row survives the code that reached it.
     const reached = new Set([...origins.keys()].map(ownerOf));
-    expect(rows.filter((row) => !reached.has(row) && !ENV_ONLY_OWNERS.has(row))).toEqual([]);
+    expect(rows.filter((row) => !reached.has(row) && !ENV_ONLY_OWNERS.has(row) && !ANNOUNCED_OWNERS.has(row))).toEqual([]);
   });
 
   it("does not let a new provider pass as a known one", () => {
-    for (const host of ["api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com", "o123.ingest.notsentry.example.net",
+    for (const host of ["api.openai.com", "api.anthropic.com.attacker.net", "generativelanguage.googleapis.com", "o123.ingest.notsentry.example.net",
       "notsentry.io", "notpaddle.com", "apis.opengateway.ai.attacker.net", "runpod.ai.attacker.net"]) {
       expect(ownerOf(host), host).toBeNull();
     }
+  });
+
+  it("says page-image reading is off by default and sends nothing today", () => {
+    expect(html).toContain("Off by default. No page image is sent today.");
+    expect(html).toContain("page-image reading for Ask answers is off by default and sends nothing today");
+    expect(html).toContain("the 30-day notice above applies before it is turned on for customer data");
   });
 
   it("separates the services a customer connects from the ones TAVONEL chose", () => {

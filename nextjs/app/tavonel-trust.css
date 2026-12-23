@@ -15,6 +15,9 @@
 
   .processor-list article, .status-list article { padding: 20px; background: var(--ground); }
 
+  /* A provider row carries whole sentences of legal prose; two columns squeeze it under a readable measure. */
+  .processor-list.is-prose { grid-template-columns: minmax(0, 1fr); }
+
 
   /* `.status-list h3` was missing, so /status rendered its row names unstyled while /security,
   which uses h2 in the same grid, did not. */
