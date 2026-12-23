@@ -20,7 +20,7 @@ const ordinal = (index: number) => String(index + 1).padStart(2, "0");
 
 /** A package path that may wrap after a slash, so a file name is not cut before its extension ends. */
 const breakable = (path: string) =>
-  path.split(/(?<=\/)/).map((part, index) => <Fragment key={index}>{index > 0 ? <wbr /> : null}{part}</Fragment>);
+  (path.match(/[^/]*\/|[^/]+/g) ?? [path]).map((part, index) => <Fragment key={index}>{index > 0 ? <wbr /> : null}{part}</Fragment>);
 
 /** The page body, without the V34 frame, so it can be rendered on its own. */
 export function PlatformBody() {
