@@ -6,6 +6,7 @@
   about 2,750 ms to 3,095 ms, over the 3,000 ms budget.
 */
 import { GuideMedia } from "./guide-media";
+import { GuideTocSpy } from "./guide-toc-spy";
 import Link from "next/link";
 import type { Route } from "next";
 import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
@@ -31,9 +32,9 @@ import styles from "./guide.module.css";
   classes `app/docs/[section]/page.tsx` renders -- with the guide's chapters in place of a docs
   section. One page per language with a fragment per chapter, not fourteen routes.
 
-  No client component of its own. The rail is the docs rail's two-copies pattern (a `<nav>` that
-  CSS shows from 1080px, a closed `<details>` below it), and the recordings are native `<video>`.
-  It mounts no client module.
+  The rail is the docs rail's two-copies pattern (a `<nav>` that CSS shows from 1080px, a closed
+  `<details>` below it), and the recordings are native `<video>`. The one client module of its own,
+  `guide-toc-spy.tsx` (no stylesheet), marks the chapter being read.
 */
 
 /* -------------------------------------------------------------------------------- blocks */
@@ -102,7 +103,7 @@ export function GuidePage({ language }: { language: GuideLanguage }) {
   const ui = GUIDE_UI[language];
   const chapters = GUIDE[language];
   const list = (
-    <ul className={layout.list}>
+    <ul className={`${layout.list} ${styles.toc}`}>
       {chapters.map((chapter) => (
         <li key={chapter.id}>
           <a className={layout.link} href={`#${chapter.id}`}>{chapter.title}</a>
@@ -119,7 +120,8 @@ export function GuidePage({ language }: { language: GuideLanguage }) {
       <BreadcrumbJsonLd trail={trail} />
       <section className="scene doc docs-reading-surface" aria-labelledby="guide-title">
         <div className="shell"><div className={layout.layout}>
-          <div className={layout.rail}>
+          <div className={`${layout.rail} ${styles.rail}`} data-guide-rail="">
+            <GuideTocSpy ids={chapters.map((chapter) => chapter.id)} />
             <nav className={layout.column} aria-label={ui.contents}>{list}</nav>
             <details className={layout.disclosure}>
               <summary>{ui.contents}</summary>

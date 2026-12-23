@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CompileBand, compileBandView } from "@/components/v34/bands/compile-band";
+import { SolutionsBody } from "@/components/v34/routes/solutions/solutions";
 import { AutopilotBody } from "@/components/v34/routes/autopilot/autopilot";
 import { CapabilitiesBody } from "@/components/v34/routes/capabilities/capabilities";
 import { CompilerBody } from "@/components/v34/routes/compiler/compiler";
@@ -161,13 +162,14 @@ describe("verification and change stay separate", () => {
   });
 });
 
-describe("the five compile-path routes render it", () => {
+describe("the six compile-path routes render it", () => {
   const ROUTES = {
     compiler: () => createElement(CompilerBody),
     platform: () => createElement(PlatformBody),
     capabilities: () => createElement(CapabilitiesBody, { status: { activationPolicy: { ...activationPolicy } }, failed: false }),
     autopilot: () => createElement(AutopilotBody),
     methods: () => createElement(MethodsBody),
+    solutions: () => createElement(SolutionsBody),
   } as const;
 
   for (const [name, body] of Object.entries(ROUTES)) {
@@ -186,10 +188,10 @@ describe("the five compile-path routes render it", () => {
     for (const name of ["compiler", "platform", "methods"]) expect(existsSync(join(root, "components/v34/routes", name, `${name}-art.tsx`)), name).toBe(false);
   });
 
-  it("is imported by no other route body (the count is five)", () => {
+  it("is imported by no other route body (the count is six)", () => {
     const routes = join(root, "components/v34/routes");
     const importers = readdirSync(routes).filter((name) =>
       readdirSync(join(routes, name)).some((f) => /\.tsx$/.test(f) && /<CompileBand\b/.test(readFileSync(join(routes, name, f), "utf8"))));
-    expect(importers.sort()).toEqual(["autopilot", "capabilities", "compiler", "methods", "platform"]);
+    expect(importers.sort()).toEqual(["autopilot", "capabilities", "compiler", "methods", "platform", "solutions"]);
   });
 });

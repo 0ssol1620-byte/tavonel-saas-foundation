@@ -991,7 +991,9 @@
   border-left: 1px solid var(--v34-fg-rule);
 }
 
+/* The kicker is a flex row, which drops the space between the number and the word. */
 .verifyStep .windowKicker {
+  gap: 0.5em;
   margin-bottom: 8px;
 }
 

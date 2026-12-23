@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Route } from "next";
 import type { ReactNode } from "react";
+import { CompileBand } from "@/components/v34/bands/compile-band";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { createWorldAction } from "@/components/v34/ui/create-world";
@@ -67,6 +68,7 @@ export function SolutionsBody() {
             <ButtonLink href={EXPLORE_CTA.href} tone="secondary">{EXPLORE_CTA.label}</ButtonLink>
           </>
         }
+        art={<CompileBand />}
       />
 
       {/* The page's drawing: each workflow as one Input, Action, Output lane, read from its own record. */}
