@@ -110,14 +110,20 @@
   object-fit: contain;
 }
 
+/*
+  The box holds the glyphs edge to edge, so the frame is drawn outside it: 2px of clearance and a
+  2px border, offset by both. A border drawn inside covered the first and last character.
+*/
 .selection {
   position: absolute;
+  margin: -4px 0 0 -4px;
+  padding: 2px;
   border: 2px solid #00c18a;
   background: #44ffb32b;
   border-radius: 3px;
   box-shadow: 0 0 16px #00edab99;
   pointer-events: none;
-  box-sizing: border-box;
+  box-sizing: content-box;
   transition: left var(--dur-3, 200ms) var(--ease-out, ease), top var(--dur-3, 200ms) var(--ease-out, ease),
     width var(--dur-3, 200ms) var(--ease-out, ease), height var(--dur-3, 200ms) var(--ease-out, ease);
 }

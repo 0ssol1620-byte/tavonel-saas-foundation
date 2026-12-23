@@ -93,16 +93,21 @@ export function defaultRegionId(
 }
 
 /**
- * Who owns a restored `?evidence=` region. The `?object=` the link names wins when it holds that
- * region; otherwise a Claim holding it, else any holder (many objects hold the same region).
+ * Who owns an opened or restored region. The `?object=` the link names wins when it holds that
+ * region. Otherwise: a Claim holding it; else a Topic or Entity whose label the passage states; else
+ * the Document it was read from; else any holder. Model order alone is not a reason: many objects
+ * hold the same region, and the first one is often a topic the passage never names.
  */
-export function resolveEvidenceOwner<N extends Pick<VisualNode, "id" | "kind" | "evidenceRefs">>(
+export function resolveEvidenceOwner<N extends Pick<VisualNode, "id" | "kind" | "label" | "evidenceRefs">>(
   nodes: readonly N[],
-  regionId: string,
-  preferredObjectId: string | null,
+  region: Pick<VisualEvidence, "id" | "excerpt">,
+  preferredObjectId: string | null = null,
 ): N | undefined {
-  const preferred = preferredObjectId ? nodes.find((node) => node.id === preferredObjectId) : undefined;
-  if (preferred?.evidenceRefs.includes(regionId)) return preferred;
-  return nodes.find((node) => node.kind === "Claim" && node.evidenceRefs.includes(regionId))
-    ?? nodes.find((node) => node.evidenceRefs.includes(regionId));
+  const holders = nodes.filter((node) => node.evidenceRefs.includes(region.id));
+  const isSource = (node: N) => node.kind === "Document" || node.kind === "Evidence";
+  return holders.find((node) => node.id === preferredObjectId)
+    ?? holders.find((node) => node.kind === "Claim")
+    ?? holders.find((node) => !isSource(node) && regionSupportsObject(node, region))
+    ?? holders.find(isSource)
+    ?? holders[0];
 }

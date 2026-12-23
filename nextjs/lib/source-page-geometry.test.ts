@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { boundedPixelRatio, publicPdfPath, sameSourcePage, sourceRectStyle, sourceScale, validSourceRect } from "./source-page-geometry";
+import { boundedPixelRatio, publicPdfPath, highlightStyle, sameSourcePage, sourceRectStyle, sourceScale, validSourceRect } from "./source-page-geometry";
 
 describe("original-source presentation identity and geometry", () => {
   const identity = { sourceId: "apple-form-10-k", digest: "sha256:a", sourceVersionId: "v1", page: 4 };
@@ -11,6 +12,22 @@ describe("original-source presentation identity and geometry", () => {
   it.each([[0, 0, 0, 100], [-1, 0, 10, 10], [0, 0, 1001, 10], [0, 900, 10, 800], [0, NaN, 10, 10]])("rejects unsupported rectangle %s %s %s %s", (...rect) => expect(validSourceRect(rect)).toBe(false));
   it("converts coordinates into a percentage of the complete uncropped page", () => {
     expect(sourceRectStyle([30, 367, 970, 390])).toEqual({ left: "3%", top: "36.7%", width: "94%", height: "2.3%" });
+  });
+  it("draws the highlight below the last baseline without rewriting the compiled box", () => {
+    // Q1 10-Q page 10: the box ends at y=574 while "Total net sales" sits on a baseline at 575.8.
+    const rect = [62, 382, 939, 574] as const;
+    expect(highlightStyle(rect)).toEqual({ left: "6.2%", top: "38.2%", width: "87.7%", height: "19.8%" });
+    expect(rect).toEqual([62, 382, 939, 574]);
+    expect(highlightStyle([0, 900, 10, 998])).toEqual({ left: "0%", top: "90%", width: "1%", height: "10%" });
+    expect(highlightStyle([0, 900, 10, 1001])).toBeNull();
+  });
+  it("frames the highlight outside the glyphs it marks", () => {
+    const css = readFileSync(new URL("../components/world-visual/original-source-page.module.css", import.meta.url), "utf8");
+    const selection = css.match(/^\.selection \{[^}]*\}/m)![0];
+    expect(selection).toContain("box-sizing: content-box");
+    expect(selection).toContain("margin: -4px 0 0 -4px");
+    expect(selection).toContain("padding: 2px");
+    expect(selection).toContain("border: 2px solid");
   });
   it("rejects private URLs, queries, traversals, HTML and third-party PDFs", () => {
     for (const href of ["https://example.com/a.pdf", "/api/files/a.pdf", "/explore-sample/../a.pdf", "/explore-sample/a.pdf?token=x", "/explore-sample/a.html", "//evil.test/a.pdf", "/explore-sample/a%2fp.pdf"]) expect(publicPdfPath(href)).toBeNull();
