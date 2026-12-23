@@ -107,6 +107,8 @@ const STAGE_BOUNDS: Record<IntakeCeilingStage, { maxSourceBytes: number; maxSani
 /** The response is larger than the bound the caller set. Distinct so a caller can name it. */
 class ResponseBoundExceeded extends RetryableError {}
 
+export const CDR_BUSY_RETRY_DELAY_S = 60;
+
 /** The CDR's streamed (chunked, no content-length) answer names its byte length here (cdr-cloudrun/app.py OUTPUT_BYTES_HEADER). */
 const CDR_OUTPUT_BYTES_HEADER = "x-tavonel-cdr-output-bytes";
 
@@ -704,6 +706,11 @@ async function requestDisarm(ctx: DisarmContext, pageRange: [number, number] | n
   // this lane exists to remove, so it retries and eventually dead-letters instead.
   if (response.status === 401 || response.status === 403) {
     throw new RetryableError("synthetic CDR did not accept this worker's credentials");
+  }
+  // 408/429 say the CDR could not take the request now (it runs one per instance), nothing about the bytes.
+  if (response.status === 408 || response.status === 429) {
+    await response.body?.cancel();
+    throw new RetryableError(`synthetic CDR was busy or timed out (${response.status})`, CDR_BUSY_RETRY_DELAY_S);
   }
   if (response.status !== 200) {
     // A CDR that answers ranges says so on every refusal (cdr-cloudrun/app.py CDR_RANGES_HEADER).

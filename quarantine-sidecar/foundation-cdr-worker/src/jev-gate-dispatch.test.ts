@@ -296,7 +296,7 @@ describe("Jev gate dispatch wiring", () => {
     assert.equal(lines.some((line) => line.outcome === "complete_hold"), false);
   });
 
-  for (const status of [400, 422, 429, 500, 503]) {
+  for (const status of [400, 404, 408, 409, 413, 415, 422, 429, 500, 503]) {
     it(`reader answers HTTP ${status} after admission: complete settles the reserve, no release`, async () => {
       const { calls, fetcher } = router({
         gate: (body) => body.action === "prepare"
@@ -306,7 +306,7 @@ describe("Jev gate dispatch wiring", () => {
       });
       const result = await dispatchOcrAfterSanitize(envFor(GATE_ENV), IMMUTABLE, fetcher);
       assert.equal(result.status, "failed");
-      assert.equal(result.reasonCode, status >= 500 || status === 429 ? "OCR_HTTP_UNAVAILABLE" : "OCR_HTTP_REJECTED");
+      assert.equal(result.reasonCode, [413, 415, 422].includes(status) ? "OCR_HTTP_REJECTED" : "OCR_HTTP_UNAVAILABLE");
       assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
       const complete = gateCalls(calls)[1];
       assert.equal(Object.hasOwn(complete.body as object, "gateReceipts"), false);

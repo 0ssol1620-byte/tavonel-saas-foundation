@@ -12,11 +12,12 @@ import {
   isRestingCompileState,
   readExpiredBlockedCompileJobs,
   readOpenCompileJobs,
+  readStallBlockedCompileJobs,
   recordCompileJobCoreReason,
   recordCompileJobDeferral,
   recordCompileJobSizeLimit,
 } from "./compile-job-store";
-import { groupImmutableDocuments, selectCurrentDocumentVersions } from "./immutable-keys";
+import { groupImmutableDocuments, immutableWorkspacePrefix, selectCurrentDocumentVersions, type ImmutableObjectMeta } from "./immutable-keys";
 import { listImmutableWorkspaceObjects } from "./r2-objects";
 import { readR2SignerEnv } from "./r2-synthetic-canary";
 import { alertCompileJobTurn } from "./operations-alert-triggers";
@@ -170,18 +171,26 @@ type Classification = {
 function classify(
   job: CompileJob,
   documents: ReturnType<typeof groupImmutableDocuments>,
+  /** No upload arrived in time (clock: job creation). */
   stalled: boolean,
+  /** Reading stopped moving (clock: the last object written for this job's documents). */
+  readingStalled: boolean,
 ): Classification {
   const result: Classification = { ready: [], awaitingUpload: [], awaitingReading: [], blocked: [] };
   const alreadyBlocked = new Map(job.blocked.map((entry) => [entry.documentId, entry] as const));
 
   for (const documentId of job.documentIds) {
     const existing = alreadyBlocked.get(documentId);
-    if (existing) {
+    const document = documents.find((item) => item.documentId === documentId);
+    // "Did not finish being read" is a statement about time, so a reading that has since finished
+    // withdraws it. Not after `remove_blocked`: the customer asked for that document to leave.
+    const superseded = existing?.reason === "READING_DID_NOT_FINISH" && job.blockedResolution !== "remove_blocked"
+      && ((document?.processingState === "ocr_ready" && Boolean(document.sanitizedKey && document.ocrJsonKey))
+        || document?.processingState === "operator_review");
+    if (existing && !superseded) {
       result.blocked.push(existing);
       continue;
     }
-    const document = documents.find((item) => item.documentId === documentId);
     if (!document) {
       if (stalled) result.blocked.push({ documentId, kind: "input", reason: "DOCUMENT_NEVER_ARRIVED" });
       else result.awaitingUpload.push(documentId);
@@ -197,10 +206,28 @@ function classify(
       result.blocked.push({ documentId, kind: "input", reason: "READING_NEEDS_OPERATOR_REVIEW" });
       continue;
     }
-    if (stalled) result.blocked.push({ documentId, kind: "input", reason: "READING_DID_NOT_FINISH" });
+    if (readingStalled) result.blocked.push({ documentId, kind: "input", reason: "READING_DID_NOT_FINISH" });
     else result.awaitingReading.push(documentId);
   }
   return result;
+}
+
+/**
+ * When anything was last written for one of this job's documents, never earlier than the job itself.
+ * Job-wide on purpose: a source waiting behind its siblings in the read queue is not stuck while
+ * they are still moving. `updatedAt` cannot serve: every waiting turn rewrites it.
+ */
+function lastReadingProgressAt(job: CompileJob, objects: readonly ImmutableObjectMeta[]): number {
+  const prefix = immutableWorkspacePrefix(job.workspaceKey);
+  const wanted = new Set(job.documentIds);
+  let latest = Date.parse(job.createdAt);
+  for (const object of objects) {
+    if (!object.lastModified || !object.key.startsWith(prefix)) continue;
+    if (!wanted.has(object.key.slice(prefix.length).split("/")[0]!)) continue;
+    const at = Date.parse(object.lastModified);
+    if (at > latest) latest = at;
+  }
+  return latest;
 }
 
 /** True once the customer has answered a partial failure in a way that means "go ahead". */
@@ -364,7 +391,8 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
   const selected = selectCurrentDocumentVersions(groupImmutableDocuments(job.workspaceKey, listed.objects));
   const documents = selected.documents;
   const stalled = Date.now() - Date.parse(job.createdAt) > STALL_AFTER_MS;
-  const classified = classify(job, documents, stalled);
+  const readingStalled = Date.now() - lastReadingProgressAt(job, listed.objects) > STALL_AFTER_MS;
+  const classified = classify(job, documents, stalled, readingStalled);
   for (const documentId of selected.ambiguousDocumentIds) {
     if (!job.documentIds.includes(documentId)) continue;
     classified.ready = classified.ready.filter((id) => id !== documentId);
@@ -752,6 +780,31 @@ export async function runCompileJobBatch(
   }
   // Orphaned reservations and unread stopped jobs are released here, enforce only, at most once per interval (never throws).
   if (compileLedgerMode() === "enforce") await sweepRunLedger();
+  return turns;
+}
+
+/*
+  Look again at jobs parked on READING_DID_NOT_FINISH.
+
+  The scheduler never hands out a job awaiting a blocker decision, so without this a reading that
+  finished late would leave the blocker standing until it expired. A turn that finds nothing new
+  writes nothing, so `updated_at` (the expiry clock) does not move. Bounded per tick.
+*/
+export async function recheckStalledCompileJobs(deadlineAt: number, limit = 5): Promise<CompileJobTurn[]> {
+  const due = await readStallBlockedCompileJobs(limit);
+  if (!due.ok) {
+    console.error(JSON.stringify({ event: "compile_stall_recheck_read_failed", code: due.code }));
+    return [];
+  }
+  const turns: CompileJobTurn[] = [];
+  for (const job of due.value) {
+    if (Date.now() >= deadlineAt) break;
+    try {
+      turns.push(await runCompileJobTurn(job, deadlineAt));
+    } catch (error) {
+      console.error(JSON.stringify({ event: "compile_stall_recheck_failed", jobId: job.jobId, message: error instanceof Error ? error.message.slice(0, 120) : "unknown" }));
+    }
+  }
   return turns;
 }
 

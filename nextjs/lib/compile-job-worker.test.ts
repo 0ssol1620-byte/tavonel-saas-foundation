@@ -39,6 +39,7 @@ const recordCoreReason = vi.fn(
     ({ ok: true, value: { recorded: true } }),
 );
 
+const stallJobs = vi.fn(async (): Promise<CompileJobResult<CompileJob[]>> => ({ ok: true, value: [] }));
 const openJobs = vi.fn(async (): Promise<CompileJobResult<CompileJob[]>> => ({ ok: true, value: [] }));
 const claimLease = vi.fn(async (_input: { job: CompileJob }): Promise<CompileJobResult<{ claimed: boolean }>> =>
   ({ ok: true, value: { claimed: true } }));
@@ -50,6 +51,7 @@ vi.mock("./compile-job-store", async (importOriginal) => {
     advanceCompileJob: advance,
     claimCompileJobLease: claimLease,
     readOpenCompileJobs: openJobs,
+    readStallBlockedCompileJobs: stallJobs,
     countCompileJobDeferrals: countDeferrals,
     recordCompileJobDeferral: recordDeferral,
     recordCompileJobSizeLimit: recordSizeLimit,
@@ -75,7 +77,8 @@ vi.mock("./immutable-keys", async (importOriginal) => {
   real ones -- the factory spreads the actual module -- so reading them late is what makes them
   readable.
 */
-const { runCompileJobBatch, runCompileJobTurn, DIGEST_MIGRATION_NOT_APPLIED, COMPILE_BATCH_SCAN_WINDOW, interleaveByWorkspace, MAX_RELEASE_GATE_DEFERRALS } =
+const { immutableWorkspacePrefix } = await import("./immutable-keys");
+const { recheckStalledCompileJobs, runCompileJobBatch, runCompileJobTurn, DIGEST_MIGRATION_NOT_APPLIED, COMPILE_BATCH_SCAN_WINDOW, interleaveByWorkspace, MAX_RELEASE_GATE_DEFERRALS } =
   await import("./compile-job-worker");
 const { RESTING_COMPILE_STATES, SCHEDULER_EXCLUDED_STATES } = await import("./compile-job-store");
 const { CORE_CLIENT_TIMEOUT_MS } = await import("./execution-budget");
@@ -925,6 +928,57 @@ describe("the durable compile worker", () => {
     const turn = await runCompileJobTurn(job({ createdAt: stale, updatedAt: stale }));
     expect(turn.note).toBe("blocked");
     expect(turn.blocked).toEqual([{ documentId: "doc-b", kind: "input", reason: "DOCUMENT_NEVER_ARRIVED" }]);
+  });
+});
+
+describe("a reading that stalls, or finishes late", () => {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const object = (documentId: string, minutes: number) => ({
+    key: `${immutableWorkspacePrefix("pilot-alpha")}${documentId}/${"a".repeat(32)}/sanitized.pdf`,
+    size: 10,
+    lastModified: ago(minutes),
+  });
+  const stalledBlocker = { documentId: "doc-b", kind: "input" as const, reason: "READING_DID_NOT_FINISH" };
+
+  it("does not call an old job stalled while its documents are still being written", async () => {
+    group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "sanitized")]);
+    listObjects.mockResolvedValue({ ok: true, objects: [object("doc-a", 2)] });
+    const turn = await runCompileJobTurn(job({ createdAt: ago(60) }));
+    expect(turn.note).toBe("waiting");
+    expect(turn.blocked).toEqual([]);
+  });
+
+  it("blocks once nothing has been written for this job within the stall window", async () => {
+    group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "sanitized")]);
+    listObjects.mockResolvedValue({ ok: true, objects: [object("doc-b", 20), object("another-doc", 1)] });
+    const turn = await runCompileJobTurn(job({ createdAt: ago(60) }));
+    expect(turn.note).toBe("blocked");
+    expect(turn.blocked).toEqual([stalledBlocker]);
+  });
+
+  it("withdraws the blocker when the document has since become ready, and compiles", async () => {
+    group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
+    runCompile.mockResolvedValue({ ok: false, code: "OCR_NOT_READY", status: 409, payload: {} });
+    const turn = await runCompileJobTurn(job({ createdAt: ago(60), blocked: [stalledBlocker] }));
+    expect(turn.blocked).toEqual([]);
+    expect(claimLease).toHaveBeenCalledWith(expect.objectContaining({ documentsReady: 2, blocked: [] }));
+    expect(runCompile).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the blocker for a document the customer asked to remove", async () => {
+    group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
+    runCompile.mockResolvedValue({ ok: false, code: "OCR_NOT_READY", status: 409, payload: {} });
+    const turn = await runCompileJobTurn(job({ blocked: [stalledBlocker], blockedResolution: "remove_blocked" }));
+    expect(turn.blocked).toEqual([stalledBlocker]);
+  });
+
+  it("rechecks stall-blocked jobs, which the batch never sees", async () => {
+    group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "sanitized")]);
+    stallJobs.mockResolvedValueOnce({ ok: true, value: [job({ createdAt: ago(60), blocked: [stalledBlocker] })] });
+    const turns = await recheckStalledCompileJobs(Date.now() + 60_000);
+    expect(turns.map((turn) => turn.note)).toEqual(["blocked"]);
+    // Nothing new: nothing written, so the expiry clock does not move.
+    expect(advance).toHaveBeenCalledTimes(1);
   });
 });
 

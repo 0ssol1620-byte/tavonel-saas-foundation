@@ -4,7 +4,7 @@ import {
 } from "./hmac";
 import { hasForbiddenPath, intakeCeilingStage, ocrPageRangeSiblingKey, ocrProgressSiblingKey, ocrSiblingKey } from "./keys";
 import { createMistralOcrTransport, ocrReaderProvider, type MistralOcrEnv } from "./mistral-ocr";
-import { RetryableError } from "./errors";
+import { RetryableError, isDocumentRejectStatus } from "./errors";
 import { PdfSliceError, buildPdfChunk, planPdfChunks, type PdfByteSource, type PdfSlicePlan } from "./pdf-page-slicer";
 import { streamSha256Header } from "./stream-sha256";
 import { parseReaderBinding, readerBindingSha256 } from "../../../shared/completedReadReceipt";
@@ -1829,8 +1829,9 @@ async function postToReader(
     throw new OcrEvidenceRetryableError("OCR response reader revision conflicts with qualification");
   }
   if (!response.ok) {
-    // 5xx and 429 are the endpoint being unavailable, not an answer about this document.
-    const unavailable = response.status >= 500 || response.status === 429;
+    // Only 413/415/422 are an answer about this document. Anything else is the endpoint or the
+    // request failing, and costs the customer nothing.
+    const unavailable = !isDocumentRejectStatus(response.status);
     return { httpStatus: response.status, transient: [502, 503, 504].includes(response.status), failed: unavailable
       ? { status: "failed", key: ocrKey, reasonCode: "OCR_HTTP_UNAVAILABLE", reason: `OCR returned HTTP ${response.status}`, requestId, inputSha256, computeCredits: 0 }
       : { status: "failed", key: ocrKey, reasonCode: "OCR_HTTP_REJECTED", reason: `OCR returned HTTP ${response.status}`, requestId, inputSha256, computeCredits: 2 } };

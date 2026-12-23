@@ -6,7 +6,7 @@ import { failureClasses } from "../../../shared/uskcEnums";
 import { PermanentReject, RetryableError } from "./errors";
 import { PRIVATE_CDR_ORIGIN, IDENTITY_BROKER } from "./identity";
 import { cdrRequestSignature, sha256DigestHeader } from "./hmac";
-import { OCR_COLD_START_RETRY_DELAYS_S, coldStartRetryDelay, handleQueue, handleRequest, type Env } from "./index";
+import { OCR_COLD_START_RETRY_DELAYS_S, coldStartRetryDelay, handleQueue, handleRequest, type Env, retryBackoffDelay } from "./index";
 import { cdrReceiptSiblingKey, immutableObjectKey, ocrReviewSiblingKey, ocrSiblingKey } from "./keys";
 import { OcrEvidenceRetryableError } from "./ocr";
 import {
@@ -614,6 +614,35 @@ describe("sanitizeObject", () => {
     );
   });
 
+  for (const status of [408, 429]) {
+    it(`retries CDR HTTP ${status} with a delay instead of refusing the source`, async () => {
+      const r2 = new FakeR2({ [SOURCE_KEY]: SOURCE_BYTES });
+      await assert.rejects(
+        () => sanitizeObject(envFor(r2), SOURCE_KEY, async () => new Response("later", { status })),
+        (error: unknown) => error instanceof RetryableError && error.delaySeconds === 60,
+      );
+      assert.equal(r2.puts.length, 0);
+
+      const retries: Array<number | undefined> = [];
+      let acks = 0;
+      await handleQueue(
+        { messages: [{ attempts: 1, body: { object: { key: SOURCE_KEY } }, ack: () => { acks += 1; },
+          retry: (options?: { delaySeconds?: number }) => { retries.push(options?.delaySeconds); } }] } as never,
+        envFor(r2),
+        async () => new Response("later", { status }),
+      );
+      assert.deepEqual(retries, [60]);
+      assert.equal(acks, 0);
+    });
+  }
+
+  it("backs off redelivery exponentially up to ten minutes", () => {
+    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 10, 1000].map((attempt) => retryBackoffDelay(attempt)),
+      [undefined, 30, 60, 120, 240, 480, 600, 600, 600]);
+    assert.equal(retryBackoffDelay(2, 60), 60);
+    assert.equal(retryBackoffDelay(5, 60), 240);
+  });
+
   it("retries on CDR 5xx", async () => {
     const r2 = new FakeR2({ [SOURCE_KEY]: SOURCE_BYTES });
     await assert.rejects(
@@ -999,7 +1028,7 @@ describe("recorded OCR review replay", () => {
     const r2 = new FakeR2({ [SOURCE_KEY]: SOURCE_BYTES });
     const first = await runQueueAttempt(r2, 5, ocrTimeout, settlementDown);
     assert.equal(first.acks, 0);
-    assert.deepEqual(first.retries, [undefined]);
+    assert.deepEqual(first.retries, [retryBackoffDelay(5)]);
     assert.equal(first.ocrCalls, 1);
     const review = readReview(r2);
     assert.equal(review.billingDisposition, "released");
@@ -1035,7 +1064,7 @@ describe("recorded OCR review replay", () => {
       throw new Error("connection reset after the release committed");
     });
     assert.equal(first.acks, 0);
-    assert.deepEqual(first.retries, [undefined]);
+    assert.deepEqual(first.retries, [retryBackoffDelay(5)]);
     assert.equal(ledger.size, 1);
 
     const duplicate = await runQueueAttempt(r2, 6, providerMustNotRun, commit);
@@ -1163,7 +1192,7 @@ describe("recorded OCR review replay", () => {
         const run = await runQueueAttempt(r2, 6, providerMustNotRun);
         assert.equal(run.ocrCalls, 0);
         assert.equal(run.acks, 0);
-        assert.deepEqual(run.retries, [undefined]);
+        assert.deepEqual(run.retries, [retryBackoffDelay(6)]);
         assert.deepEqual(run.settlements, []);
         assert.deepEqual(r2.objects.get(reviewKey)!.bytes, planted, "the evidence is left for an operator, not rewritten");
       });
@@ -1186,7 +1215,7 @@ describe("recorded OCR review replay", () => {
       const run = await runQueueAttempt(r2, 6, providerMustNotRun);
       assert.equal(run.ocrCalls, 0);
       assert.equal(run.acks, 0);
-      assert.deepEqual(run.retries, [undefined]);
+      assert.deepEqual(run.retries, [retryBackoffDelay(6)]);
       assert.deepEqual(run.settlements, []);
     });
   }

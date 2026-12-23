@@ -215,6 +215,27 @@ export function coldStartRetryDelay(attempts: unknown): number | undefined {
   return OCR_COLD_START_RETRY_DELAYS_S[attempt - 1];
 }
 
+export const RETRY_BACKOFF_BASE_S = 30;
+export const RETRY_BACKOFF_MAX_S = 600;
+
+/**
+ * Redeliver with bounded exponential backoff: at once the first time, then 30 s doubling to 10 min.
+ * Without a delay, `max_retries` is spent within seconds of an outage and the source dead-letters.
+ * `floorSeconds` is a failure's own minimum wait and applies to the first delivery too.
+ */
+export function retryBackoffDelay(attempts: unknown, floorSeconds = 0): number | undefined {
+  const attempt = Number.isInteger(attempts) && (attempts as number) > 0 ? (attempts as number) : 1;
+  const backoff = attempt < 2 ? 0 : RETRY_BACKOFF_BASE_S * 2 ** (attempt - 2);
+  const delay = Math.min(RETRY_BACKOFF_MAX_S, Math.max(backoff, floorSeconds));
+  return delay > 0 ? delay : undefined;
+}
+
+function retryWithBackoff(message: { attempts?: number; retry(options?: { delaySeconds?: number }): void }, floorSeconds?: number): void {
+  const delaySeconds = retryBackoffDelay(message.attempts, floorSeconds);
+  if (delaySeconds === undefined) message.retry();
+  else message.retry({ delaySeconds });
+}
+
 export async function handleQueue(
   batch: MessageBatch<unknown>, env: Env, fetcher: typeof fetch = fetch,
   waitUntil?: (work: Promise<unknown>) => void,
@@ -305,7 +326,7 @@ export async function handleQueue(
           await env.FOUNDATION_SEGMENT_CONTINUATION.send(message.body, { contentType: "json" });
           message.ack();
         } catch {
-          message.retry();
+          retryWithBackoff(message);
         }
         continue;
       }
@@ -317,11 +338,11 @@ export async function handleQueue(
           continue;
         }
         if (await settleRefusal(env, objectKey, error, fetcher) === "recorded") message.ack();
-        else message.retry();
+        else retryWithBackoff(message);
         continue;
       }
       if (isRetryable(error)) {
-        message.retry();
+        retryWithBackoff(message, error instanceof RetryableError ? error.delaySeconds : undefined);
       } else {
         message.ack();
       }
