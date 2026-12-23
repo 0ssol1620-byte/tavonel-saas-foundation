@@ -1,5 +1,4 @@
 import { COMPILE_MAX_DOCUMENTS, CORPUS_MAX_DOCUMENTS } from "./compile-limits";
-import { MAX_QUOTED_PAGES } from "./usage-pricing";
 import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 
 /*
@@ -54,18 +53,20 @@ function clampInteger(value: number, low: number, high: number) {
 
 const n = (value: number) => value.toLocaleString("en-US");
 
+const MAX_INPUT = 1_000_000;
+
 /**
  * The fit of one corpus against the three ceilings a compile is measured by.
  *
  * `sources` and `pagesPerSource` are read from the two controls; both are clamped rather than
  * validated, because the surface is a calculator and a refusal there teaches nobody anything.
- * `MAX_QUOTED_PAGES` bounds the product so the money estimate stays inside the range
- * `quoteCompilePages` will quote at all.
+ * Neither the inputs nor their product is cut to a ceiling: the rows state what was asked for and
+ * say when it is refused. `MAX_INPUT` only keeps the arithmetic inside safe integers.
  */
 export function corpusFit(sources: number, pagesPerSource: number): CorpusFit {
-  const safeSources = clampInteger(sources, 1, CORPUS_MAX_DOCUMENTS * 2);
-  const safePages = clampInteger(pagesPerSource, 1, PROCESSING_CEILING.maxSourcePages * 2);
-  const pages = Math.min(MAX_QUOTED_PAGES, safeSources * safePages);
+  const safeSources = clampInteger(sources, 1, MAX_INPUT);
+  const safePages = clampInteger(pagesPerSource, 1, MAX_INPUT);
+  const pages = safeSources * safePages;
   const parts = Math.ceil(safeSources / COMPILE_MAX_DOCUMENTS);
 
   const rows: LimitFitRow[] = [

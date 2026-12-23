@@ -10,24 +10,24 @@
 
   .rows { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
   .row { display: grid; grid-template-columns: 84px 76px minmax(0, 1fr) 112px; align-items: center; gap: 12px; min-height: 36px; padding: 2px 8px; border-radius: 6px; font: 400 14px/1.4 var(--f-sans); font-variant-numeric: tabular-nums; }
-  .row[data-highlight="1"] { background: color-mix(in srgb, var(--tv-action, #005bb3) 7%, transparent); }
+  .row[data-highlight="1"] { background: color-mix(in srgb, var(--v34-d-signal, #6cf4c3) 7%, transparent); }
   .name { font-weight: 550; }
   .price { font-weight: 550; text-align: right; }
   .price small { margin-left: 2px; font-weight: 400; color: var(--text-mid, #46545e); }
   .track { position: relative; display: block; height: 10px; border-radius: 5px; background: var(--tv-rule, rgb(21 25 29 / 0.12)); overflow: hidden; }
-  .bar { display: block; height: 100%; border-radius: 5px; background: var(--tv-action, #005bb3); }
+  .bar { display: block; height: 100%; border-radius: 5px; background: var(--v34-d-signal, #6cf4c3); }
   .value { color: var(--text-mid, #46545e); white-space: nowrap; }
 
-  .upgrade { display: grid; gap: 10px; padding: 14px 16px; border: 2px solid var(--tv-action, #005bb3); border-radius: 10px; }
+  .upgrade { display: grid; gap: 10px; padding: 14px 16px; border: 2px solid var(--v34-d-signal, #6cf4c3); border-radius: 10px; }
   .upgradeTitle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0; font: 400 14px/1.45 var(--f-sans); }
   .upgradeTitle strong { font-weight: 650; }
-  .badge { padding: 3px 10px; border-radius: 999px; background: var(--tv-action, #005bb3); color: #fff; font: 650 15px/1.3 var(--f-sans); white-space: nowrap; }
+  .badge { padding: 3px 10px; border-radius: 999px; background: var(--v34-d-signal, #6cf4c3); color: var(--v34-d-ground, #0b1012); font: 650 15px/1.3 var(--f-sans); white-space: nowrap; }
   .pair { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 4px 10px; align-items: center; font: 400 13px/1.4 var(--f-sans); font-variant-numeric: tabular-nums; }
   .pairName { font-weight: 550; }
   .pairTrack { display: block; height: 14px; border-radius: 7px; background: var(--tv-rule, rgb(21 25 29 / 0.12)); overflow: hidden; }
   .pairBar { display: block; height: 100%; border-radius: 7px; }
   .pairBar[data-plan="from"] { background: #7b8a96; }
-  .pairBar[data-plan="to"] { background: var(--tv-action, #005bb3); }
+  .pairBar[data-plan="to"] { background: var(--v34-d-signal, #6cf4c3); }
   .pairValue { grid-column: 2; color: var(--text-mid, #46545e); }
 
   @media (max-width: 1099px) {

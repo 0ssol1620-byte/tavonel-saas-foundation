@@ -3963,14 +3963,15 @@
     at the tile's content-box height, every tile overlapped the one below it, and `.tiles`'
     `overflow: hidden` (there to clip the border radius) sliced the last line off all eight.
     A card anchor is already a 44px-plus target, so nothing here needs the hit area.
-    `e2e/overflow-audit.spec.ts` measures it now. */
+    `e2e/overflow-audit.spec.ts` measures it now.
+    `.btn` joins the exclusion: it is its own 44px target, and the pull-back overlapped the two /trust actions once they wrapped. */
     /* `.src-para` joins the list on 2026-09-22. It is a global class, not a module's hashed one,
     so this is the list that can reach it -- `.src-matrix` beside it covered the capability
     table but never the prose above it, and `Integrations` measured 73x18 at 360 on the live
     build. Its links are inline inside a paragraph, which is the shape these three declarations
     are safe on. */
 
-    :is(.fine, .lede, .policy-copy, .site-footer, .faq, .tile, .link, .docs-pager, .src-matrix, .src-para, .doc-breadcrumb, .notice) a:not(.tile, .link),
+    :is(.fine, .lede, .policy-copy, .site-footer, .faq, .tile, .link, .docs-pager, .src-matrix, .src-para, .doc-breadcrumb, .notice) a:not(.tile, .link, .btn),
     a[href^="mailto:"],
     a[href^="tel:"] {
       display: inline-block;

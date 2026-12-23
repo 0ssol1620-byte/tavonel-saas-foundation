@@ -35,6 +35,7 @@ import {
   MAX_UNITS_PER_PAGE,
   STANDARD_UNITS_PER_PAGE,
   formatUsd,
+  MAX_QUOTED_PAGES,
 } from "@/lib/usage-pricing";
 /*
   G2-008. The hard limits a buyer needs, read from the modules that enforce them rather than
@@ -47,7 +48,7 @@ import {
   `/sources` and in the changelog and nowhere near the page where the money decision is made.
 */
 import { PROCESSING_CEILING, PROCESSING_CEILING_MIB } from "../../shared/intakeCeiling";
-import { corpusFit, LIMIT_STATE_GLYPH, LIMIT_STATE_LABEL } from "@/lib/plan-limit-fit";
+import { corpusFit, LIMIT_STATE_GLYPH, LIMIT_STATE_LABEL, type CorpusFit } from "@/lib/plan-limit-fit";
 
 /*
   Two pieces of this page are not needed to read a price: the terms dialog (rendered only after a buyer
@@ -410,6 +411,14 @@ export function monthlyTotalUsd(offer: { priceUsd: number; includedPages: number
 }
 
 const totalOrArranged = (usd: number | null) => (usd === null ? ADDITIONAL_VOLUME : formatUsd(usd));
+
+const isRefused = (fit: CorpusFit) => fit.rows.some((row) => row.state === "refused");
+
+/** A refused corpus has no total, and past the range a quote is given over the total is arranged. */
+export function estimatorTotalText(usd: number | null, fit: CorpusFit): string {
+  if (isRefused(fit)) return "—";
+  return totalOrArranged(fit.pages > MAX_QUOTED_PAGES ? null : usd);
+}
 
 /*
   BA-121. What the estimator shows, computed by the function the volume table above is built
@@ -1610,11 +1619,11 @@ export default function PricingPageClient({
               </dl>
               <dl>
                 {CURRENT_CODES.map((code) => (
-                  <div key={code}><dt>{BILLING_OFFERS[code].label} total, USD</dt><dd>{totalOrArranged(estimate.totalsUsd[code] ?? null)}</dd></div>
+                  <div key={code}><dt>{BILLING_OFFERS[code].label} total, USD</dt><dd>{estimatorTotalText(estimate.totalsUsd[code] ?? null, fit)}</dd></div>
                 ))}
                 <div>
                   <dt>Pages beyond {PERSONAL.label}</dt>
-                  <dd>{estimate.extraPages.toLocaleString("en-US")}{estimate.extraPages > 0 ? `, ${ADDITIONAL_VOLUME.toLowerCase()}` : ""}</dd>
+                  <dd>{isRefused(fit) ? "—" : `${estimate.extraPages.toLocaleString("en-US")}${estimate.extraPages > 0 ? `, ${ADDITIONAL_VOLUME.toLowerCase()}` : ""}`}</dd>
                 </div>
               </dl>
             </section>

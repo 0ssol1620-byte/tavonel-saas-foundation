@@ -194,3 +194,11 @@
   .status-list.trust-resources article > p { flex-basis: 100%; }
   .status-list.trust-resources article > p.fine { flex-basis: auto; margin-left: auto; }
 }
+
+/* /trust alone (`.trust-map`): pin the title and jump index where the body is two tracks. Outranks the
+   `position: static` app/tavonel.css gives every `.body.policy-copy` first stack. */
+@layer overrides {
+  @media (min-width: 1321px) {
+    .page .scene.doc.policy-page .body.policy-copy:has(.trust-map) > .stack:first-child { position: sticky; top: 104px; max-height: calc(100vh - 120px); overflow-y: auto; }
+  }
+}

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { COMPILE_MAX_DOCUMENTS, CORPUS_MAX_DOCUMENTS } from "./compile-limits";
 import { corpusFit, LIMIT_STATE_GLYPH, LIMIT_STATE_LABEL, type LimitState } from "./plan-limit-fit";
 import { MAX_QUOTED_PAGES } from "./usage-pricing";
+import { estimatorTotalText } from "../components/pricing-page-client";
 import { BILLING_OFFERS } from "./billing-catalog";
 import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 
@@ -55,10 +56,23 @@ describe("the corpus fit comparator", () => {
     }
   });
 
-  it("derives the volume from the shape, inside the range a quote is given over", () => {
+  it("states the actual product, past the quoted range too", () => {
     expect(corpusFit(25, 20).pages).toBe(500);
-    expect(corpusFit(CORPUS_MAX_DOCUMENTS * 2, PROCESSING_CEILING.maxSourcePages * 2).pages)
-      .toBe(MAX_QUOTED_PAGES);
+    expect(corpusFit(128, 200).pages).toBe(25_600);
+    expect(corpusFit(500, 900).pages).toBe(450_000);
+    expect(row(corpusFit(128, 200), "pages-in-the-month").value).toBe("25,600");
+    expect(row(corpusFit(500, 900), "sources-per-run").value).toBe("500");
+  });
+
+  it("gives no plan total past the quoted range or for a refused corpus", () => {
+    const usd = BILLING_OFFERS.business.priceUsd;
+    expect(estimatorTotalText(usd, corpusFit(25, 20))).toContain(String(usd));
+    expect(estimatorTotalText(null, corpusFit(25, 40))).toBe("Arranged with us");
+    expect(corpusFit(100, 100).pages).toBe(MAX_QUOTED_PAGES);
+    expect(estimatorTotalText(usd, corpusFit(100, 100))).toContain(String(usd));
+    expect(estimatorTotalText(usd, corpusFit(51, 200))).toBe("Arranged with us");
+    expect(estimatorTotalText(usd, corpusFit(CORPUS_MAX_DOCUMENTS + 1, 1))).toBe("—");
+    expect(estimatorTotalText(usd, corpusFit(1, PROCESSING_CEILING.maxSourcePages + 1))).toBe("—");
   });
 
   /* A spinner hands a component an empty string, a float and a NaN; none of those is a corpus. */
