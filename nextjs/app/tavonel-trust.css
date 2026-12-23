@@ -183,9 +183,10 @@
   .provision-bar-count { text-align: right; font-variant-numeric: tabular-nums; }
   .provision-bar-track { display: block; height: 12px; }
   .provision-bar-fill { display: block; box-sizing: border-box; height: 100%; }
-  .provision-bars [data-token="verified"] .provision-bar-fill { background: var(--verified); }
-  .provision-bars [data-token="changed"] .provision-bar-fill { background: var(--changed); }
-  .provision-bars [data-token="reused"] .provision-bar-fill { border: 1px dashed var(--reused); }
+  /* The same three marks as /security (security.module.css .bar[data-state]): solid is in place, dashed is not there yet, grey is not provided. */
+  .provision-bars [data-token="verified"] .provision-bar-fill { background: var(--v34-d-ok); }
+  .provision-bars [data-token="changed"] .provision-bar-fill { border: 1px dashed var(--v34-d-info); }
+  .provision-bars [data-token="reused"] .provision-bar-fill { background: var(--v34-d-control-border); }
 
   .page .scene.doc.policy-page .status-list.trust-resources { grid-template-columns: minmax(0, 1fr); }
   .page .scene.doc.policy-page .status-list.trust-resources > article { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; padding: 14px 18px; }

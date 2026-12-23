@@ -386,10 +386,26 @@
 
   The result rows take only the offset; the ring is the global one. They sit on a 1px seam inside
   a bordered list, where an outward ring would cross into the neighbouring row.
+
+  S56: on the pill field a square ring on the `<input>` read as a second border inside the first.
+  The ring is drawn once, on the wrapper (an outline, so a forced-colors mode paints it too), and
+  the input's own has no width. Width, not colour: the deep surfaces set `outline-color` unlayered.
 */
 .docs-search-results a:focus-visible { outline-offset: -2px; }
 .docs-search-results span { font-size: 12px; }
 .docs-search-field { color: var(--text-mid); }
+.docs-search-field:focus-within { outline: 2px solid var(--verified); outline-offset: 2px; }
+.docs-search-field input:focus-visible { outline-width: 0; }
+.docs-search-hint { flex: none; font-family: var(--f-mono); font-size: 11px; white-space: nowrap; }
+/* A touch screen has no shortcut to name. */
+@media (hover: none) { .docs-search-hint { display: none; } }
+
+/*
+  S56: an index or result row is one link, so the prose underline ran under every line of every
+  description. The title alone carries it.
+*/
+.docs-index a, .docs-search-results a { text-decoration: none; }
+.docs-index a strong, .docs-search-results a strong { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
 /* ================================================================= the editorial body
 

@@ -28,7 +28,9 @@ export const FIRST_CALL = `curl -H "Authorization: Bearer $TAVONEL_API_KEY" \\
 */
 
 const TYPESCRIPT_FIRST_CALL = `const response = await fetch("https://tavonel.com/api/v1/documents", {
-  headers: { Authorization: \`Bearer \${process.env.TAVONEL_API_KEY}\` },
+  headers: {
+    Authorization: \`Bearer \${process.env.TAVONEL_API_KEY}\`,
+  },
 });
 if (!response.ok) {
   const { code } = await response.json();
@@ -37,7 +39,12 @@ if (!response.ok) {
 
 const { workspaceId, documents } = await response.json();
 for (const document of documents) {
-  console.log(workspaceId, document.documentId, document.state, document.sourceVersionKey);
+  console.log(
+    workspaceId,
+    document.documentId,
+    document.state,
+    document.sourceVersionKey,
+  );
 }`;
 
 const PYTHON_FIRST_CALL = `import json
@@ -46,13 +53,20 @@ import urllib.request
 
 request = urllib.request.Request(
     "https://tavonel.com/api/v1/documents",
-    headers={"Authorization": f"Bearer {os.environ['TAVONEL_API_KEY']}"},
+    headers={
+        "Authorization": f"Bearer {os.environ['TAVONEL_API_KEY']}"
+    },
 )
 with urllib.request.urlopen(request) as response:
     body = json.load(response)
 
 for document in body["documents"]:
-    print(body["workspaceId"], document["documentId"], document["state"], document["sourceVersionKey"])`;
+    print(
+        body["workspaceId"],
+        document["documentId"],
+        document["state"],
+        document["sourceVersionKey"],
+    )`;
 
 const MCP_FIRST_CALL = `{
   "mcpServers": {

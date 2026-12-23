@@ -14,11 +14,14 @@ const shortDigest = (value: string) => `${value.slice(0, 16)}…${value.slice(-8
   The public sample, rendered. Everything on it is read from `lib/signed-product-demo.ts`, which
   compiles the repository's own synthetic PDFs: the cited excerpt, the page it came from and the
   evidence region at the coordinates the compile request carries. The label sits inside the
-  bordered frame so a crop or a screenshot cannot part the two. By default no page content is drawn;
-  the rectangle is the cited geometry and nothing else, and it is not drawn at all when the citation
-  has none. A route that holds the cited page's own text layer passes it as `pageText`, and the
-  lines are set at their PDF coordinates under the same rectangle.
+  bordered frame so a crop or a screenshot cannot part the two. By default no page content is drawn,
+  because none is known here: the grey bars are placeholder ruling that says "a page" (a bare
+  rectangle read as a broken image), and they carry no words. The outlined rectangle is the cited
+  geometry and nothing else, and it is not drawn at all when the citation has none. A route that holds
+  the cited page's own text layer passes it as `pageText`, and the lines are set at their PDF
+  coordinates under the same rectangle.
 */
+const WIRE_LINES = 14;
 export function SampleFrame({ demo, caption, lens = "answer", pageText }: {
   demo: SignedProductDemo;
   /** The route's own caption, in place of the /enterprise sentence. The Sample tag stays. */
@@ -51,7 +54,14 @@ export function SampleFrame({ demo, caption, lens = "answer", pageText }: {
                     <text key={line.baseline} x={line.x} y={line.baseline} fontSize={line.size}>{line.text}</text>
                   ))}
                 </svg>
-              ) : region === null ? null : <span className={s.region} style={region} />}
+              ) : (
+                <>
+                  <span className={s.wire} aria-hidden="true">
+                    {Array.from({ length: WIRE_LINES }, (_, index) => <i key={index} />)}
+                  </span>
+                  {region === null ? null : <span className={s.region} style={region} />}
+                </>
+              )}
             </div>
             <p className={s.pageNo}>page {citation.pageNumber1}</p>
           </div>
