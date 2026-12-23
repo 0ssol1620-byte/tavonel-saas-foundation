@@ -350,7 +350,7 @@ type NormalizeOutcome =
   | { ok: true; parsed: SotaReaderParsed; droppedCitations: number }
   | { ok: false; code: "SOTA_READER_OUTPUT_INVALID" | "SOTA_READER_CITATION_UNGROUNDED"; detail: string; droppedCitations?: number };
 
-function normalizeReaderOutput(
+export function normalizeReaderOutput(
   content: string | null,
   labels: ReadonlyArray<{ label: string; unit: SotaReaderEvidenceUnit }>,
 ): NormalizeOutcome {

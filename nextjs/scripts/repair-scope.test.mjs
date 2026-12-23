@@ -8314,8 +8314,8 @@ function assertUxProgramEndpoint(path) {
   return true;
 }
 test('affected UX program head: the reviewed package.json postimage is pinned and each new browser suite has exactly one reviewed project row', () => {
-  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/package.json'], '72cb84a55b345741695ea4ddead3821dc634b5643cafbecfb60bd1ce8d9004bc');
-  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/pnpm-lock.yaml'], '510355b0f63a208593b4d93c2f7b392e1056f3cdad358e378c10414f32ef5223');
+  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/package.json'], '503372824d7b1fac3687107a5cc4dc5ac90207966a83b2fc63286f75996c0ffa');
+  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/pnpm-lock.yaml'], '070a620358cdac877406074a5ee714b38300ebe8f21482f955add73aed5adc7b');
   const runner = readFileSync(fileURLToPath(new URL('./run-repair-check.mjs', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
   for (const row of ["['e2e/templates.spec.ts', ['1440']],", "['e2e/type-scale.spec.ts', ['1440']],", "['e2e/site-alignment.spec.ts', ['1440']],", "['e2e/brand-tokens.spec.ts', ['1440']],", "['e2e/benchmarks.spec.ts', ['1440']],", "['e2e/film-line-stability.spec.ts', ['390']],", "['e2e/specimen-strip.spec.ts', ['390']],", "['e2e/self-serve-journey.spec.ts', ['audit']],"]) {
     assert.equal(runner.split('\n').filter(line => line.trim() === row).length, 1, row);
@@ -10978,9 +10978,9 @@ test('affected ask-claim-grounding-j10 owner: 4 exact paths select 3 direct suit
 });
 
 import { ASK_VISION_ROUTE_S56_AFFECTED_PATHS, ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
-test('affected ask-vision-route-s56 owner: 2 exact paths select 2 direct suites and no browser suite; neighbours stay unmapped', () => {
-  const paths = ['lib/ask-vision-route.test.ts', 'lib/ask-vision-route.ts'];
-  const suites = ['lib/ask-sota-reader.test.ts', 'lib/ask-vision-route.test.ts'];
+test('affected ask-vision-route-s56 owner: 5 exact paths select 3 direct suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['lib/ask-vision-pages.ts', 'lib/ask-vision-reader.test.ts', 'lib/ask-vision-reader.ts', 'lib/ask-vision-route.test.ts', 'lib/ask-vision-route.ts'];
+  const suites = ['lib/ask-sota-reader.test.ts', 'lib/ask-vision-reader.test.ts', 'lib/ask-vision-route.test.ts'];
   assert.deepEqual([[...ASK_VISION_ROUTE_S56_AFFECTED_PATHS], [...ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES]], [paths, suites]);
   for (const path of paths) {
     assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test('nextjs/' + path)).map(o => o.group), ['ask-vision-route-s56'], path);

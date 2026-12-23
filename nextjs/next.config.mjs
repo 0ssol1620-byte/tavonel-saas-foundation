@@ -167,6 +167,8 @@ const nextConfig = {
   */
   experimental: { cssChunking: false },
   poweredByHeader: false,
+  // s56 vision reader (default off): the Ask route renders PDF pages with this native module, which cannot be bundled.
+  serverExternalPackages: ["@napi-rs/canvas"],
   typedRoutes: true,
   env: { TAVONEL_GATE_SURFACE_SHA256: gateSurface },
   /*
