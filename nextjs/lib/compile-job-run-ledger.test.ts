@@ -1,10 +1,10 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { bindApproval, issueApproval } from "./compile-job-approval";
 import {
   type AuthorityPhase, type AuthorityPort, type JobStorePort, type LedgerPort, type LedgerState, createJobAuthority, createMemoryLedger, storeApproval,
 } from "./compile-job-v35";
 import { checkLedgerInvariants } from "./compile-job-v35-invariants";
-import { COMPILE_STATES, type CompileJob, type CompileJobResult, type CompileState, compileIdempotencyKey } from "./compile-job-store";
+import { COMPILE_STATES, type CompileJob, type CompileJobResult, type CompileState, compileApprovedPlanIdempotencyKey, compileIdempotencyKey } from "./compile-job-store";
 import type { runCollectionCompile } from "./collection-compile-run";
 
 /*
@@ -34,14 +34,14 @@ class MiniStore {
   port(): JobStorePort {
     return {
       enqueue: async (input) => {
-        const key = compileIdempotencyKey(input.workspaceKey, input.documentIds);
+        const key = (input.approvedPlan ? compileApprovedPlanIdempotencyKey : compileIdempotencyKey)(input.workspaceKey, input.documentIds);
         const existing = this.byKey.get(key);
         if (existing) return { ok: true as const, value: { jobId: existing, state: this.jobs.get(existing)!.state, created: false } };
         const jobId = `cjob-${String(this.nextId++).padStart(32, "0")}`;
         const at = this.stamp();
         this.jobs.set(jobId, { jobId, workspaceKey: input.workspaceKey, createdByUserId: input.createdByUserId, authorizationRevision: input.authorizationRevision,
           documentIds: [...new Set(input.documentIds)], state: "preflight", collectionId: null, errorCode: null, blocked: [], blockedResolution: null,
-          documentsTotal: input.documentIds.length, documentsReady: 0, corpusId: null, batchIndex: null, batchCount: null, createdAt: new Date().toISOString(), updatedAt: at, settledAt: null } as CompileJob);
+          documentsTotal: input.documentIds.length, documentsReady: 0, corpusId: null, batchIndex: null, batchCount: null, createdAt: new Date().toISOString(), updatedAt: at, settledAt: null, ...(input.approvedPlan ? { approvedPlan: true } : {}) } as CompileJob);
         this.byKey.set(key, jobId);
         return { ok: true as const, value: { jobId, state: "preflight" as const, created: true } };
       },
@@ -264,7 +264,7 @@ describe("the mode: off by default, and byte-compatible when off", () => {
     errors.mockRestore();
   });
 
-  it("flag on, a job the ledger does not know (a legacy job): refused (see D1 below), no unit, no charge; shadow runs it", async () => {
+  it("flag on, an approved-plan row the ledger does not know: refused (see D1 below), no unit, no charge; shadow runs it", async () => {
     const w = await world();
     vi.stubEnv(FLAG, "enforce");
     const spy = vi.spyOn(w.ctl, "beginUnit");
@@ -702,10 +702,10 @@ describe("W35-08c review: the mode is off | shadow | enforce, and a value nobody
     const w = await world();
     vi.stubEnv(FLAG, "shadow");
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const legacy = await legacyJob(1);
+    const unbound = await unboundPlanJob(1);
     runCompile.mockResolvedValue(compiled());
-    expect((await runCompileJobTurn(mini.row(legacy))).note).toBe("compiled");
-    expect(w.jobId).not.toBe(legacy);
+    expect((await runCompileJobTurn(mini.row(unbound))).note).toBe("compiled");
+    expect(w.jobId).not.toBe(unbound);
     const seen = log.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("compile_ledger_shadow"));
     expect(JSON.parse(seen[0]!)).toMatchObject({ phase: "unknown", enforceWould: "refuse_unbound" });
     log.mockRestore();
@@ -718,7 +718,7 @@ describe("W35-08c review: the mode is off | shadow | enforce, and a value nobody
     configureCompileRunLedger(null);
     runCompile.mockResolvedValue(compiled());
     expect((await w.turn()).note).toBe("compiled");
-    const second = await legacyJob(2);
+    const second = await unboundPlanJob(2);
     const broken = { ...w.ctl, jobPhase: async () => { throw new Error("connection lost"); } };
     configureCompileRunLedger({ authority: broken as never, unitsPerDocument: 10 });
     expect((await runCompileJobTurn(mini.row(second))).note).toBe("compiled");
@@ -727,30 +727,33 @@ describe("W35-08c review: the mode is off | shadow | enforce, and a value nobody
   });
 });
 
-/** A job the ledger never heard of: what POST /api/compile-jobs creates. */
-async function legacyJob(n: number): Promise<string> {
+/** A job the web UI creates (POST /api/compile-jobs): no approved-plan mark, unknown to the ledger. */
+const legacyJob = (n: number) => outsideLedgerJob(n, {});
+/** The row an approved-plan creation leaves when it dies before the ledger binds it. */
+const unboundPlanJob = (n: number) => outsideLedgerJob(n, { approvedPlan: true });
+async function outsideLedgerJob(n: number, mark: { approvedPlan?: true }): Promise<string> {
   const docs = [`00000000-0000-4000-8000-${String(9000 + n * 2).padStart(12, "0")}`, `00000000-0000-4000-8000-${String(9001 + n * 2).padStart(12, "0")}`];
   group.mockReturnValue([...(group() as unknown[]), ...docs.map(ready)]);
-  const queued = await mini.port().enqueue({ workspaceKey: WS, createdByUserId: ACTOR, authorizationRevision: 3, connectorViewerEnabled: false, documentIds: docs });
+  const queued = await mini.port().enqueue({ workspaceKey: WS, createdByUserId: ACTOR, authorizationRevision: 3, connectorViewerEnabled: false, documentIds: docs, ...mark });
   if (!queued.ok) throw new Error("legacy enqueue");
   mini.advance({ workspaceKey: WS, jobId: queued.value.jobId, state: "reading" });
   return queued.value.jobId;
 }
 
-describe("W35-08c review D1: with the mode on, a job unknown to the ledger is REFUSED, never run uncapped", () => {
+describe("W35-08c review D1: with the mode on, an approved-plan job unknown to the ledger is REFUSED, never run uncapped", () => {
   it("unknown job: waiting and retryable, nothing claimed, nothing compiled, the row only touched (it goes to the back of the queue)", async () => {
     const w = await world();
     vi.stubEnv(FLAG, "enforce");
-    const legacy = await legacyJob(1);
+    const unbound = await unboundPlanJob(1);
     const before = JSON.stringify(await w.snapshot());
     const writes = mini.advances.length;
-    const turn = await runCompileJobTurn(mini.row(legacy));
+    const turn = await runCompileJobTurn(mini.row(unbound));
     expect(turn).toMatchObject({ note: "waiting", retryable: true });
     expect(runCompile).not.toHaveBeenCalled();
     expect(claimLease).not.toHaveBeenCalled();
     expect(listObjects).not.toHaveBeenCalled();
-    expect(mini.advances.slice(writes)).toEqual([expect.objectContaining({ jobId: legacy, state: "reading" })]);
-    expect(mini.jobs.get(legacy)!.state).toBe("reading");
+    expect(mini.advances.slice(writes)).toEqual([expect.objectContaining({ jobId: unbound, state: "reading" })]);
+    expect(mini.jobs.get(unbound)!.state).toBe("reading");
     expect(JSON.stringify(await w.snapshot())).toBe(before);
   });
 
@@ -758,10 +761,10 @@ describe("W35-08c review D1: with the mode on, a job unknown to the ledger is RE
     await world();
     vi.stubEnv(FLAG, "enforce");
     const { UNBOUND_JOB_FAIL_MS } = await import("./compile-job-run-ledger");
-    const legacy = await legacyJob(1);
-    mini.jobs.get(legacy)!.createdAt = new Date(Date.now() - UNBOUND_JOB_FAIL_MS - 60_000).toISOString();
-    expect(await runCompileJobTurn(mini.row(legacy))).toMatchObject({ note: "failed", errorCode: "LEDGER_JOB_UNBOUND" });
-    expect(mini.jobs.get(legacy)).toMatchObject({ state: "failed", errorCode: "LEDGER_JOB_UNBOUND" });
+    const unbound = await unboundPlanJob(1);
+    mini.jobs.get(unbound)!.createdAt = new Date(Date.now() - UNBOUND_JOB_FAIL_MS - 60_000).toISOString();
+    expect(await runCompileJobTurn(mini.row(unbound))).toMatchObject({ note: "failed", errorCode: "LEDGER_JOB_UNBOUND" });
+    expect(mini.jobs.get(unbound)).toMatchObject({ state: "failed", errorCode: "LEDGER_JOB_UNBOUND" });
     expect(runCompile).not.toHaveBeenCalled();
   });
 
@@ -784,6 +787,29 @@ describe("W35-08c review D1: with the mode on, a job unknown to the ledger is RE
     expect(await sum(w, "incur")).toBe(20);
     expect((await intentOf(w)).settlement).toMatchObject({ acceptedUnits: 20, incurredUnits: 20, releasedUnits: 0 });
     expect(checkLedgerInvariants(await w.snapshot())).toEqual([]);
+  });
+
+  it.each([["configured", true], ["not configured", false]] as const)("a web UI job compiles as before and the ledger is never asked (ledger %s)", async (_name, wired) => {
+    const w = await world();
+    vi.stubEnv(FLAG, "enforce");
+    const spies = [vi.spyOn(w.ctl, "jobPhase"), vi.spyOn(w.ctl, "beginUnit"), vi.spyOn(w.ctl, "completeUnit"), vi.spyOn(w.ctl, "recordCandidate")];
+    if (!wired) configureCompileRunLedger(null);
+    const legacy = await legacyJob(1);
+    const before = JSON.stringify(await w.snapshot());
+    runCompile.mockResolvedValue(compiled());
+    expect((await runCompileJobTurn(mini.row(legacy))).note).toBe("compiled");
+    expect(mini.jobs.get(legacy)!.state).toBe("ready");
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    expect(JSON.stringify(await w.snapshot())).toBe(before);
+  });
+
+  it("a web UI job over the SAME documents as an approved plan is its own job: the plan's job stays capped, the UI one is not billed to it", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "enforce");
+    const queued = await mini.port().enqueue({ workspaceKey: WS, createdByUserId: ACTOR, authorizationRevision: 3, connectorViewerEnabled: false, documentIds: DOCS });
+    if (!queued.ok) throw new Error("legacy enqueue");
+    expect(queued.value).toMatchObject({ created: true });
+    expect(queued.value.jobId).not.toBe(w.jobId);
   });
 });
 
@@ -981,4 +1007,54 @@ describe("W35-08c review D3: a ledger that is down costs one job its turn, never
     await expect(sweepRunLedger(Date.now() + 3 * SWEEP_INTERVAL_MS)).resolves.toBeNull();
   });
 });
+});
+
+/*
+  The mark the ledger gates on, at the REAL store (only the network is faked): the creation from an approved plan sends its own
+  idempotency key, and a row read back carries `approvedPlan` exactly when its key is that one.
+*/
+describe("the approved-plan mark in the compile job store", () => {
+  const jobId = "cjob-00000000000000000000000000000001";
+  const documentIds = [...DOCS].reverse();
+  const enqueue = { workspaceKey: WS, createdByUserId: ACTOR, authorizationRevision: 1, connectorViewerEnabled: false, documentIds };
+  const network = (answer: (path: string, init?: RequestInit) => unknown) => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://db.test");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "k".repeat(32));
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => Response.json(answer(url, init)));
+    vi.stubGlobal("fetch", fetcher);
+    return fetcher;
+  };
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+  it("is its own namespace: never the key a web UI compile of the same documents uses", async () => {
+    const { enqueueCompileJob } = await import("./compile-job-store");
+    const sent: string[] = [];
+    network((url, init) => {
+      if (!url.includes("/rpc/")) return [];
+      sent.push((JSON.parse(String(init!.body)) as { p_idempotency_key: string }).p_idempotency_key);
+      return [{ job_id: jobId, state: "preflight", created: true }];
+    });
+    await enqueueCompileJob({ ...enqueue, approvedPlan: true });
+    await enqueueCompileJob(enqueue);
+    expect(sent).toEqual([compileApprovedPlanIdempotencyKey(WS, DOCS), compileIdempotencyKey(WS, DOCS)]);
+    expect(sent[0]).not.toBe(sent[1]);
+  });
+
+  it("is never combined with a re-run or a corpus part", async () => {
+    const { enqueueCompileJob } = await import("./compile-job-store");
+    const fetcher = network(() => []);
+    for (const extra of [{ rerunOfJobId: jobId }, { corpus: { corpusId: `corpus-${"a".repeat(32)}`, batchIndex: 0, batchCount: 1 } }]) {
+      expect(await enqueueCompileJob({ ...enqueue, approvedPlan: true, ...extra })).toEqual({ ok: false, code: "COMPILE_JOB_SCOPE_INVALID" });
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("is read back from the row's own key", async () => {
+    const { readCompileJob } = await import("./compile-job-store");
+    for (const [key, expected] of [[compileApprovedPlanIdempotencyKey(WS, DOCS), true], [compileIdempotencyKey(WS, DOCS), undefined]] as const) {
+      network(() => [{ job_id: jobId, workspace_key: WS, document_ids: documentIds, state: "preflight", idempotency_key: key }]);
+      const found = await readCompileJob(WS, jobId);
+      expect(found.ok && found.value.approvedPlan).toBe(expected);
+    }
+  });
 });

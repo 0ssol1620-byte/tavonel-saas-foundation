@@ -5,7 +5,7 @@
   discover it would move the pinned vitest.config.ts blob. The handler is imported
   directly, so this still drives the route through its real code.
 */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { compileRerunIdempotencyKey, type CompileJob } from "./compile-job-store";
 
 const {
@@ -290,5 +290,33 @@ describe("retry runs the submission admission checks (a rerun is a new compile)"
     expect(sourceAccess).toHaveBeenCalledWith(workspaceKey, [documentIds[0]], userId);
     expect(trialCapacity).not.toHaveBeenCalled();
     expect(enqueue).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("retry of a job created from an approved plan (the rerun would sit outside the ledger, with no cap)", () => {
+  const retry = () => POST(request(), { params: Promise.resolve({ jobId }) });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("ledger enforced: 409 COMPILE_JOB_APPROVED_PLAN_REQUIRED, nothing enqueued", async () => {
+    vi.stubEnv("TAVONEL_COMPILE_LEDGER_MODE", "enforce");
+    current = failedJob({ approvedPlan: true });
+    const response = await retry();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ code: "COMPILE_JOB_APPROVED_PLAN_REQUIRED" });
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("ledger enforced: a web UI job is retried as before", async () => {
+    vi.stubEnv("TAVONEL_COMPILE_LEDGER_MODE", "enforce");
+    expect((await retry()).status).toBe(202);
+    expect(enqueue).toHaveBeenCalledTimes(1);
+  });
+
+  it("ledger off or shadow: unchanged", async () => {
+    for (const value of ["off", "shadow"]) {
+      vi.stubEnv("TAVONEL_COMPILE_LEDGER_MODE", value);
+      current = failedJob({ approvedPlan: true });
+      expect((await retry()).status, value).toBe(202);
+    }
   });
 });

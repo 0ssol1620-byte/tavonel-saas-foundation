@@ -342,7 +342,8 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
         if (held) { await ledger.transact((s) => settle(s, key)); return view(key); }
       } else if (intent.step === "reserved") {
         const queued = await store.enqueue({ workspaceKey: intent.workspaceKey, createdByUserId: intent.binding.actor,
-          authorizationRevision: intent.authorizationRevision, connectorViewerEnabled: intent.connectorViewerEnabled, documentIds: intent.documentIds });
+          authorizationRevision: intent.authorizationRevision, connectorViewerEnabled: intent.connectorViewerEnabled, documentIds: intent.documentIds,
+          approvedPlan: true });
         if (!queued.ok) {
           const transient = queued.code === "COMPILE_JOB_STORE_NOT_CONFIGURED" || queued.code === "COMPILE_JOB_STORE_WRITE_FAILED"
             || queued.code === "COMPILE_JOB_STORE_READ_FAILED" || queued.code === "COMPILE_JOB_WORKSPACE_LIMIT_REACHED";

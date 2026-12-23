@@ -7,7 +7,7 @@ import {
   type AuthorityPhase, type AuthorityPort, type CreateJobRequest, type JobEnvelope, type JobStorePort, type LedgerPort, type LedgerState,
   createJobAuthority, createMemoryLedger, storeApproval,
 } from "./compile-job-v35";
-import { COMPILE_STATES, type CompileJob, type CompileState, compileIdempotencyKey } from "./compile-job-store";
+import { COMPILE_STATES, type CompileJob, type CompileState, compileApprovedPlanIdempotencyKey, compileIdempotencyKey } from "./compile-job-store";
 import { type LedgerRpc, type LoadedRows, type TombstoneRpc, createSqlLedger } from "./compile-job-ledger-sql";
 import { canonical } from "./native-world-reduction-contract";
 import { checkEventStream } from "./compile-job-v35-state";
@@ -146,14 +146,14 @@ export class FakeStore {
     return {
       enqueue: (input) => crasher.wrap(async () => {
         this.enqueueCalls += 1;
-        const key = compileIdempotencyKey(input.workspaceKey, input.documentIds);
+        const key = (input.approvedPlan ? compileApprovedPlanIdempotencyKey : compileIdempotencyKey)(input.workspaceKey, input.documentIds);
         const existing = this.keyToJob.get(key);
         if (existing) return { ok: true as const, value: { jobId: existing, state: this.jobs.get(existing)!.state, created: false } };
         const jobId = `cjob-${String(this.nextId++).padStart(32, "0")}`;
         const now = new Date(0).toISOString();
         this.jobs.set(jobId, { jobId, workspaceKey: input.workspaceKey, createdByUserId: input.createdByUserId, authorizationRevision: input.authorizationRevision,
           documentIds: [...new Set(input.documentIds)], state: "preflight", collectionId: null, errorCode: null, blocked: [], blockedResolution: null,
-          documentsTotal: input.documentIds.length, documentsReady: 0, corpusId: null, batchIndex: null, batchCount: null, createdAt: now, updatedAt: now, settledAt: null });
+          documentsTotal: input.documentIds.length, documentsReady: 0, corpusId: null, batchIndex: null, batchCount: null, createdAt: now, updatedAt: now, settledAt: null, ...(input.approvedPlan ? { approvedPlan: true as const } : {}) });
         this.keyToJob.set(key, jobId);
         this.log(jobId);
         return { ok: true as const, value: { jobId, state: "preflight" as const, created: true } };
