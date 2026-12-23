@@ -15,9 +15,12 @@
   font-family: var(--v34-font);
 }
 
-/* The tall drawing replaces the wide one on a phone and a narrow tablet. */
+/* The tall drawing replaces the wide one on a phone and a narrow tablet. It stops growing at a
+   width where its text is still the size of the text around it. */
 .narrow {
   display: none;
+  max-width: 400px;
+  margin-inline: auto;
 }
 
 @media (max-width: 800px) {
@@ -26,6 +29,31 @@
   }
 
   .narrow {
+    display: block;
+  }
+}
+
+/* A drawing in half of a split band: the width of its own box picks the wide or the tall one. */
+.column {
+  container-type: inline-size;
+}
+
+.column .wide {
+  display: block;
+  max-width: 640px;
+  margin-inline: auto;
+}
+
+.column .narrow {
+  display: none;
+}
+
+@container (max-width: 479px) {
+  .column .wide {
+    display: none;
+  }
+
+  .column .narrow {
     display: block;
   }
 }
@@ -97,6 +125,27 @@
   font-weight: 650;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+
+/* The wide tag is a unit larger so that it stays at 12px or more just above the breakpoint. */
+.wide .tag {
+  font-size: 17px;
+}
+
+/* A page-wide drawing is scaled up on a desktop, so its own sizes step down to stay near body text. */
+@media (min-width: 1024px) {
+  .page .title {
+    font-size: 17px;
+  }
+
+  .page .term,
+  .page .sub {
+    font-size: 14px;
+  }
+
+  .page .tag {
+    font-size: 14px;
+  }
 }
 
 @media (forced-colors: active) {

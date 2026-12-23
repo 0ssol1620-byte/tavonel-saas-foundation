@@ -52,6 +52,12 @@ describe.each([
     expect(labels[0]).not.toBe(labels[2]);
   });
 
+  it("leaves room beside a page-wide drawing, so no box or label touches the frame", () => {
+    for (const tag of svgs.filter((t) => /viewBox="[^"]* (?:220|210)"/.test(t))) {
+      expect(tag).toMatch(/viewBox="-32 0 1024 /);
+    }
+  });
+
   it("sits in a figure with a caption", () => {
     expect(html.match(/<figure\b/g)!.length).toBeGreaterThanOrEqual(2);
     expect(html.match(/<figcaption\b/g)!.length).toBeGreaterThanOrEqual(2);

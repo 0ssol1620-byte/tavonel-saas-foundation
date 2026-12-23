@@ -188,7 +188,7 @@
 .path {
   font-family: var(--v34-mono);
   font-size: var(--v34-small);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* ---- narrower screens ------------------------------------------------------------------- */

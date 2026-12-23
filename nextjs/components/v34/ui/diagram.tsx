@@ -7,19 +7,31 @@ import s from "./diagram.module.css";
  * time. CSS shows one of the two; the one that is hidden leaves the accessibility tree, so a reader
  * hears the label once. Colours are the V34 tokens through `diagram.module.css`; nothing here moves.
  */
-export type DiagramView = { width: number; height: number; children: ReactNode };
+export type DiagramView = { width: number; height: number; children: ReactNode; pad?: number };
 
-export function Diagram({ label, wide, narrow }: { label: string; wide: DiagramView; narrow: DiagramView }) {
-  return (
+/**
+ * `fit="page"` is a drawing that gets the whole page column: the viewport picks wide or tall.
+ * `fit="column"` sits in half of a split band, so the width of its own box picks instead.
+ * `pad` is empty room, in drawing units, added left and right so nothing touches the frame.
+ */
+export function Diagram({ label, wide, narrow, fit = "page" }: {
+  label: string;
+  wide: DiagramView;
+  narrow: DiagramView;
+  fit?: "page" | "column";
+}) {
+  const view = ({ width, height, pad = 0 }: DiagramView) => `${pad ? -pad : 0} 0 ${width + 2 * pad} ${height}`;
+  const drawings = (
     <>
-      <svg className={`${s.ground} ${s.wide}`} viewBox={`0 0 ${wide.width} ${wide.height}`} role="img" aria-label={label} xmlns="http://www.w3.org/2000/svg">
+      <svg className={`${s.ground} ${s.wide}${fit === "page" ? ` ${s.page}` : ""}`} viewBox={view(wide)} role="img" aria-label={label} xmlns="http://www.w3.org/2000/svg">
         {wide.children}
       </svg>
-      <svg className={`${s.ground} ${s.narrow}`} viewBox={`0 0 ${narrow.width} ${narrow.height}`} role="img" aria-label={label} xmlns="http://www.w3.org/2000/svg">
+      <svg className={`${s.ground} ${s.narrow}`} viewBox={view(narrow)} role="img" aria-label={label} xmlns="http://www.w3.org/2000/svg">
         {narrow.children}
       </svg>
     </>
   );
+  return fit === "column" ? <div className={s.column}>{drawings}</div> : drawings;
 }
 
 /** Break a label on word boundaries so that no line is longer than `max` characters. */
@@ -33,11 +45,10 @@ export function wrap(text: string, max: number): string[] {
   return lines;
 }
 
-/** A text block that starts at (x, y) and steps down `step` units per line. */
-export function Lines({ x, y, step, lines, className, anchor }: {
+/** A text block that starts at (x, y). The line step follows the font size the sheet gives it. */
+export function Lines({ x, y, lines, className, anchor }: {
   x: number;
   y: number;
-  step: number;
   lines: readonly string[];
   className: string;
   anchor?: "start" | "middle";
@@ -45,7 +56,7 @@ export function Lines({ x, y, step, lines, className, anchor }: {
   return (
     <text className={className} x={x} y={y} textAnchor={anchor}>
       {lines.map((line, index) => (
-        <tspan key={line} x={x} dy={index === 0 ? 0 : step}>{line}</tspan>
+        <tspan key={line} x={x} dy={index === 0 ? 0 : "1.3em"}>{line}</tspan>
       ))}
     </text>
   );

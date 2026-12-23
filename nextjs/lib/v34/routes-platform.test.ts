@@ -125,7 +125,8 @@ describe("numbers are computed, prices and plans come from the catalog, tools fr
     expect(html).toContain(`${word[0]!.toUpperCase()}${word.slice(1)} core read-only MCP tools (${MCP_LIVE_TOOL_COUNT_WORD} over the remote connector)`);
     for (const [format, path] of PACKAGE_FORMATS) {
       expect(html).toContain(format);
-      expect(html).toContain(path);
+      // A path carries <wbr> after each slash; the words a reader copies are unchanged.
+      expect(html.replaceAll("<wbr/>", "")).toContain(path);
     }
     expect(PLATFORM_FILES.length).toBeGreaterThan(0);
     for (const file of PLATFORM_FILES) expect(DEVELOPER_FILES.some((entry) => file === `/developer/${entry.file}`), file).toBe(true);
