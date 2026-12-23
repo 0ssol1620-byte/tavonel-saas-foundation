@@ -1,13 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requireSession, readPlan, bindPlan, enqueue, driveViewer, memberScope } = vi.hoisted(() => ({
+const { requireSession, readPlan, bindPlan, enqueue, driveViewer, memberScope, intake, admit, sourceAccess, trialCapacity } = vi.hoisted(() => ({
   requireSession: vi.fn(), readPlan: vi.fn(), bindPlan: vi.fn(), enqueue: vi.fn(), driveViewer: vi.fn(), memberScope: vi.fn(),
+  intake: vi.fn(), admit: vi.fn(), sourceAccess: vi.fn(), trialCapacity: vi.fn(),
 }));
 
 vi.mock("@/lib/developer-auth", () => ({ requireFoundationSession: requireSession }));
 vi.mock("@/lib/member-source-scope", () => ({ memberSourcesRefusal: memberScope }));
 vi.mock("@/lib/v36/compile-plan-store", () => ({ readCompilePlan: readPlan, bindCompilePlanJob: bindPlan }));
-vi.mock("@/lib/compile-job-store", () => ({ enqueueCompileJob: enqueue }));
+vi.mock("@/lib/compile-job-store", () => ({
+  enqueueCompileJob: enqueue, compileIdempotencyKey: (workspaceKey: string, ids: string[]) => `${workspaceKey}:${ids.join(",")}`,
+}));
+vi.mock("@/lib/compute-reservation", () => ({ assertFoundationIntakeCompileSet: intake }));
+vi.mock("@/lib/customer-data-admission", () => ({ canAdmitCustomerSource: admit }));
+vi.mock("@/lib/connector-source-access", () => ({ checkConnectorSourceAccessForViewer: sourceAccess }));
+vi.mock("@/lib/self-service-trial", () => ({ checkTrialCompileCapacity: trialCapacity }));
 vi.mock("@/lib/connector-oauth", () => ({ googleDriveViewerLinkEnabled: driveViewer }));
 
 import { compilePlanDigest, createCompilePlan, type CompilePlan } from "@/lib/v36/compile-plan";
@@ -69,6 +76,10 @@ beforeEach(() => {
   process.env.TAVONEL_PLAN_APPROVAL_SECRET = SECRET;
   process.env.TAVONEL_POLICY_EPOCH = "p7";
   memberScope.mockResolvedValue(null);
+  intake.mockResolvedValue({ ok: true });
+  admit.mockResolvedValue(true);
+  sourceAccess.mockResolvedValue({ ok: true });
+  trialCapacity.mockResolvedValue({ ok: true, allowed: true });
   requireSession.mockResolvedValue({ ok: true, principal: {
     kind: "session", workspaceKey: WORKSPACE, userId: USER, scopes: [], authorizationRevision: 4, workspaceRole: "owner",
   } });
@@ -133,6 +144,44 @@ describe("request_compile", () => {
     const response = await call(BODY);
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ ok: false, code: "CONFLICT", job_id: JOB });
+  });
+
+  const asTrial = () => requireSession.mockResolvedValue({ ok: true, principal: {
+    kind: "session", workspaceKey: WORKSPACE, userId: USER, scopes: [], authorizationRevision: 4, workspaceRole: "owner", accessSource: "trial",
+  } });
+
+  it.each(["TRIAL_WORLD_LIMIT_REACHED", "TRIAL_COMPILE_ATTEMPTS_EXHAUSTED"])(
+    "does not let an approved plan pass the trial cap (%s)", async (code) => {
+      asTrial();
+      trialCapacity.mockResolvedValue({ ok: true, allowed: false, code });
+      const response = await call(BODY);
+      expect(response.status).toBe(402);
+      expect(await response.json()).toMatchObject({ ok: false, code });
+      expect(trialCapacity).toHaveBeenCalledWith(WORKSPACE, USER, `${WORKSPACE}:${A}`);
+      expect(enqueue).not.toHaveBeenCalled();
+      expect(bindPlan).not.toHaveBeenCalled();
+    });
+
+  it("starts nothing for a trial whose capacity cannot be read", async () => {
+    asTrial();
+    trialCapacity.mockResolvedValue({ ok: false, code: "TRIAL_COMPILE_CHECK_FAILED" });
+    expect((await call(BODY)).status).toBe(503);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("applies the direct submission's source checks to an approved plan", async () => {
+    const cases = [
+      { arrange: () => intake.mockResolvedValueOnce({ ok: false, code: "INTAKE_PRICE_STALE", status: 409 }), status: 409, code: "INTAKE_PRICE_STALE" },
+      { arrange: () => admit.mockResolvedValueOnce(false), status: 403, code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" },
+      { arrange: () => sourceAccess.mockResolvedValueOnce({ ok: false, code: "CONNECTOR_SOURCE_ACCESS_DENIED" }), status: 403, code: "CONNECTOR_SOURCE_ACCESS_DENIED" },
+    ];
+    for (const { arrange, status, code } of cases) {
+      arrange();
+      const response = await call(BODY);
+      expect(response.status).toBe(status);
+      expect(await response.json()).toMatchObject({ ok: false, code });
+    }
+    expect(enqueue).not.toHaveBeenCalled();
   });
 
   it("refuses a plan whose policy epoch has moved", async () => {

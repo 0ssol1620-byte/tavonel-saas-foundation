@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { admitCompile } from "./compile-admission";
 import { COLLECTION_ID_PATTERN } from "./immutable-keys";
 import { memberCollectionScopeRefusal, memberSourcesRefusal, SCOPE_DENIED } from "./member-source-scope";
 import { getFoundationActiveWorld, getWorldFreshness } from "./world-store";
@@ -17,7 +18,7 @@ import { insertOntologyQuestion, listOntologyQuestions, ONTOLOGY_LIST_MAX } from
 import { ontologyRecordingEnabled } from "./v36/ontology-recording-flag";
 import { planRoutesEnabled } from "./v36/plan-routes-flag";
 import {
-  JOB_ID, NOT_FOUND, READ, READ_FAILED, RECORD, UNAVAILABLE, UUID, access, deciding, exact, object, refuse, text,
+  JOB_ID, NOT_FOUND, READ, READ_FAILED, RECORD, UNAVAILABLE, UUID, access, agentCodeOf, deciding, exact, object, refuse, text,
   type AgentTool, type AgentToolContext, type AgentToolResult,
 } from "./agent-mcp-tools";
 import { guarded } from "./agent-mcp-tools-guard";
@@ -350,6 +351,11 @@ async function requestCompile({ principal }: AgentToolContext, args: unknown): P
   // Re-checked at the queue, not only where the plan was cut: a member whose scope moved since loses the request.
   const scopeRefusal = await memberSourcesRefusal(principal, current.value.plan.documentIds);
   if (scopeRefusal) return scopeRefusal.code === SCOPE_DENIED.code ? NOT_FOUND : UNAVAILABLE;
+  // The same admission a direct submission passes. No trial: an agent credential is never admitted through one.
+  const admission = await admitCompile({
+    workspaceKey: principal.workspaceKey, userId: principal.userId, documentIds: current.value.plan.documentIds, trial: false,
+  });
+  if (!admission.ok) return admission.code === "CONNECTOR_SOURCE_ACCESS_DENIED" ? NOT_FOUND : refuse(agentCodeOf(admission.code));
 
   const enqueued = await enqueueCompileJob({
     workspaceKey: principal.workspaceKey,

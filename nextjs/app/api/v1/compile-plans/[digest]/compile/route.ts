@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { admitCompile } from "@/lib/compile-admission";
 import { enqueueCompileJob, type CompileJobFailure } from "@/lib/compile-job-store";
 import { googleDriveViewerLinkEnabled } from "@/lib/connector-oauth";
 import { requireFoundationSession } from "@/lib/developer-auth";
@@ -91,6 +92,12 @@ export async function POST(request: Request, context: { params: Promise<{ digest
   // Re-checked at the queue, not only where the plan was cut: a member whose scope moved since loses the request.
   const scopeRefusal = await memberSourcesRefusal(auth.principal, current.value.plan.documentIds);
   if (scopeRefusal) return refuse(scopeRefusal.code, scopeRefusal.status);
+  // An approval is not an admission: the checks a direct submission passes are run here too, at the time of queueing.
+  const admission = await admitCompile({
+    workspaceKey: auth.principal.workspaceKey, userId: auth.principal.userId, documentIds: current.value.plan.documentIds,
+    trial: auth.principal.accessSource === "trial",
+  });
+  if (!admission.ok) return refuse(admission.code, admission.status);
 
   const enqueued = await enqueueCompileJob({
     workspaceKey: auth.principal.workspaceKey,
