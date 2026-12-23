@@ -1,5 +1,9 @@
 # THE QUIET PROOF — how this cut was built (2026-12-11)
 
+> 2026-12-23: this cut is retired. The three `quiet-proof-16x9.*` files were removed from
+> `nextjs/public/media/`; recover them with
+> `git checkout e4f0541b -- "nextjs/public/media/quiet-proof-16x9*"`. The record below is kept as written.
+
 The film in `nextjs/public/media/quiet-proof-16x9.mp4` is 72.000 s, 1920x1080, 24 fps, H.264 High + AAC
 48 kHz stereo, faststart. 1,728 frames, cut to the frame table in
 `deliverables/tavonel-director-bible-and-corpus-v2-2026-12-10.md` §5-1. The narration is

@@ -13,4 +13,4 @@ The names live in `nextjs/lib/v34/film-quiet-proof.ts`. Until the mp4 exists the
 
 ## Earlier cut
 
-The 72-second "THE QUIET PROOF" film (`quiet-proof-16x9.mp4`, `quiet-proof-16x9-poster.jpg`, `quiet-proof-16x9.en.vtt`) stays in this folder as the archived earlier cut. The home slot no longer plays it; its build record is `docs/FILM_QUIET_PROOF_BUILD_2026-12-11.md`.
+The 72-second "THE QUIET PROOF" film (`quiet-proof-16x9.mp4`, `quiet-proof-16x9-poster.jpg`, `quiet-proof-16x9.en.vtt`) is no longer in this folder: the home slot stopped playing it and the files were removed on 2026-12-23. Git history keeps them (they are present at commit `e4f0541b`); its build record is `docs/FILM_QUIET_PROOF_BUILD_2026-12-11.md`.

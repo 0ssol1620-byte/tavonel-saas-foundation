@@ -207,7 +207,7 @@ const nextConfig = {
       page is dynamic). The file is content-addressed: its name is its digest.
     */
     /*
-      The home film slot asks whether `public/media/quiet-proof-16x9.mp4` exists at render time
+      The home film slot asks whether `public/media/tavonel-c1-promo-v12-final.mp4` exists at render time
       (lib/v34/film-quiet-proof.ts). A serverless function sees only the files traced into it, so the
       media folder is traced here; without it the slot would stay a title frame after the film is in.
     */
