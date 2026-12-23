@@ -1,53 +1,53 @@
 WEBVTT
 
 1
-00:00.001 --> 00:13.006
+00:00.001 --> 00:13.060
 The API reference runs unauthenticated reads from the page: no signup, no credential, nothing that spends.
 
 2
-00:13.006 --> 00:22.015
+00:13.060 --> 00:31.388
 What TAVONEL can read: the same list the upload route validates against.
 
 3
-00:22.015 --> 00:31.029
-The deployment's own state, including that compiling your own files is not open here.
+00:31.388 --> 00:40.400
+The deployment's own state: your own sources open for a workspace once its owner accepts the processing terms.
 
 4
-00:31.029 --> 00:38.212
+00:40.400 --> 00:47.606
 A fixed product sample that shows the shape of an answer. Build against the shape; do not judge extraction from it.
 
 5
-00:38.212 --> 00:42.219
+00:47.606 --> 00:51.607
 The response carries a Content-Digest header.
 
 6
-00:42.219 --> 00:50.224
+00:51.607 --> 00:59.607
 Now a terminal. This screen replays a captured session: the commands that ran and the output they printed, unedited.
 
 7
-00:50.224 --> 00:58.226
+00:59.607 --> 01:07.610
 The hash computed from the bytes received equals the Content-Digest the server stated.
 
 8
-00:58.226 --> 01:06.232
+01:07.610 --> 01:15.617
 The published Python recipe is downloaded and matched against its hash in the channel manifest.
 
 9
-01:06.232 --> 01:15.236
+01:15.617 --> 01:24.622
 The recipe recomputes the digest and prints each piece of evidence with the page and region it points at.
 
 10
-01:15.236 --> 01:21.250
+01:24.622 --> 01:30.623
 The sample labels itself a product sample, not customer proof.
 
 11
-01:21.250 --> 01:27.756
+01:30.623 --> 01:37.128
 The CLI file is matched against the channel manifest the same way.
 
 12
-01:27.756 --> 01:37.760
-The CLI's status command runs without a key. It reports reading the public World as open, and compiling your own documents as closed.
+01:37.128 --> 01:47.137
+The CLI's status command runs without a key. It reports both reading the public World and compiling your own documents as open.
 
 13
-01:37.760 --> 01:44.800
+01:47.137 --> 01:54.600
 A finished Compiled World is open to read in full today. Compiling your own sources is set up with us.

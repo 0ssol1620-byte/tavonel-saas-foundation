@@ -17,6 +17,7 @@
 //   GUIDE_WORK     scratch directory holding raw/ from record-guide.mjs (required; terminal-replay.mjs throws when it is unset)
 //   GUIDE_OUT      where the media and manifest go (default: nextjs/public/guide)
 //   GUIDE_RECEIPTS local receipt with absolute paths and raw-master digests (default: $GUIDE_WORK/../guide-receipts.json)
+//   GUIDE_ONLY     encode this one guide and keep the other manifest entries as they are (default: all)
 //   FILM_FFMPEG    ffmpeg 7.1 binary with libx264 (required, as in scripts/film/encode-fallback.sh)
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -38,6 +39,8 @@ const GUIDES = {
   "guide-2-mcp": { window: [120, 150], poster: "g2-missing" },
   "guide-3-api": { window: [100, 120], poster: "g3-compare" },
 };
+const ONLY = process.env.GUIDE_ONLY;
+if (ONLY && !GUIDES[ONLY]) throw new Error(`GUIDE_ONLY names no guide: ${ONLY}`);
 const VARIANTS = ["desktop", "phone"];
 const BANNED = [/\bverified\b/i, /\baccuracy\b/i, /\bSDK\b/, /upload your/i, /coming soon/i];
 
@@ -70,6 +73,7 @@ const scripts = JSON.parse(readFileSync(join(HERE, "GUIDE-SCRIPTS.json"), "utf8"
 const files = [];
 const takes = [];
 for (const [guide, spec] of Object.entries(GUIDES)) {
+  if (ONLY && guide !== ONLY) continue;
   for (const b of scripts[guide].beats) {
     for (const lang of ["ko", "en"]) {
       if (/\d/.test(b[lang])) fail(`${guide} ${b.id} ${lang} caption carries a digit: ${b[lang]}`);
@@ -143,10 +147,10 @@ for (const [guide, spec] of Object.entries(GUIDES)) {
     console.log(`${name}: ${info.width}x${info.height} ${info.durationSeconds}s ${statSync(mp4).size} B crf ${crf}; poster ${statSync(poster).size} B q ${q}`);
   }
 }
-files.sort((a, b) => a.file.localeCompare(b.file));
-
 const manifestPath = join(OUT, "manifest.json");
 const previous = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, "utf8")) : {};
+if (ONLY) files.push(...(previous.files ?? []).filter((f) => !f.file.startsWith(`${ONLY}-`)));
+files.sort((a, b) => a.file.localeCompare(b.file));
 writeFileSync(manifestPath, `${JSON.stringify({ ...previous, files }, null, 2)}\n`);
 
 const receipt = (f) => ({ path: posix(join(HERE, f)), sha256: sha256(join(HERE, f)) });
