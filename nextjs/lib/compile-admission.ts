@@ -1,4 +1,4 @@
-import { compileIdempotencyKey } from "./compile-job-store";
+import { compileIdempotencyKey, compileRerunIdempotencyKey } from "./compile-job-store";
 import { assertFoundationIntakeCompileSet } from "./compute-reservation";
 import { checkConnectorSourceAccessForViewer } from "./connector-source-access";
 import { canAdmitCustomerSource } from "./customer-data-admission";
@@ -6,8 +6,9 @@ import { readCustomerSourceScope } from "./customer-source-scope";
 import { checkTrialCompileCapacity } from "./self-service-trial";
 
 /*
-  What has to hold before a person's document set may be queued for compile. Shared by POST /api/compile-jobs and both
-  `request_compile` paths for an approved plan, so an approval cannot admit what a direct submission would refuse.
+  What has to hold before a person's document set may be queued for compile. Shared by POST /api/compile-jobs, its
+  /{jobId}/retry and both `request_compile` paths for an approved plan, so neither a retry nor an approval can admit what a
+  direct submission would refuse.
   Every call here is a read; the enqueue RPC still captures connector binding and ACL evidence itself.
 */
 
@@ -19,6 +20,8 @@ export async function admitCompile(input: {
   documentIds: readonly string[];
   /** The caller was admitted through a self-service trial. Agent credentials never are (authorizeAgentRequest). */
   trial: boolean;
+  /** Set for a re-run: the settled job it follows, as passed to enqueueCompileJob. */
+  rerunOfJobId?: string;
 }): Promise<CompileAdmission> {
   const { workspaceKey, userId, trial } = input;
   const documentIds = [...input.documentIds];
@@ -47,9 +50,13 @@ export async function admitCompile(input: {
   // The evaluation includes one Compiled World. A retry of the exact same document set must
   // remain idempotent rather than becoming "World #2", so the capacity check is given the same
   // identity the enqueue function will use. The free file cap is three, therefore an evaluation
-  // never reaches the corpus path.
+  // never reaches the corpus path. A re-run has its own identity: under the first submission's,
+  // the failed job's own row would answer "already queued" and skip the limit.
   if (trial) {
-    const capacity = await checkTrialCompileCapacity(workspaceKey, userId, compileIdempotencyKey(workspaceKey, documentIds));
+    const key = input.rerunOfJobId === undefined
+      ? compileIdempotencyKey(workspaceKey, documentIds)
+      : compileRerunIdempotencyKey(workspaceKey, documentIds, input.rerunOfJobId);
+    const capacity = await checkTrialCompileCapacity(workspaceKey, userId, key);
     if (!capacity.ok) return { ok: false, code: capacity.code, status: 503 };
     // TRIAL_WORLD_LIMIT_REACHED, or TRIAL_COMPILE_ATTEMPTS_EXHAUSTED once its compiles nobody can activate are spent.
     if (!capacity.allowed) return { ok: false, code: capacity.code, status: 402 };
