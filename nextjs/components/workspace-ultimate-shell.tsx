@@ -7,6 +7,7 @@ import {
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import Logomark from "@/components/logomark";
 import { useDialogFocus } from "@/components/world-visual/use-dialog-focus";
+import WorkspaceSwitchNotice from "@/components/workspace-switch-notice";
 import type { ResumeAccess } from "@/lib/checkout-intent";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import styles from "@/app/workspace/workspace-ultimate.module.css";
@@ -134,6 +135,12 @@ function PaletteFocus({ panel }: { panel: RefObject<HTMLElement | null> }) {
   useDialogFocus(panel);
   return null;
 }
+
+const readSessionToken = async () => {
+  const client = getSupabaseBrowserClient();
+  const { data } = client ? await client.auth.getSession() : { data: { session: null } };
+  return data.session?.access_token ?? null;
+};
 
 export default function WorkspaceUltimateShell({
   surface, children, headerAction, activeRevision, stateMode, candidateReady, reviewCount, activityCount,
@@ -397,6 +404,11 @@ export default function WorkspaceUltimateShell({
           ) : surface === "home" ? null : (
             <h1 className={styles.surfaceTitle}>{SURFACE_TITLES[surface]}</h1>
           )}
+          {/* The only way into a shared workspace. Renders nothing for a person with one workspace;
+              waits for bootstrap so a signed-out page asks for no list. */}
+          {access && (surface === "home" || surface === "sources") ? (
+            <div className={styles.switchSlot}><WorkspaceSwitchNotice ambient getToken={readSessionToken} /></div>
+          ) : null}
           {children}
         </div>
       </section>

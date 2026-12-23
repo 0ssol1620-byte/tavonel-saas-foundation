@@ -72,6 +72,11 @@
   the rail collapses to a single column and the cap never binds, so nothing changes there.
 */
 .content { max-width: 1520px; width: 100%; margin: 0; }
+.switchSlot:empty { display: none; }
+.shell .content .switchSlot > div::before { display: none; }
+.switchSlot label { min-width: 0; max-width: 100%; display: inline-flex; align-items: center; gap: 8px; }
+.shell .content .switchSlot select { min-width: 0; max-width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--hairline-hi); border-radius: var(--v34-radius-pill); background: var(--g2); color: var(--text-hi); font: inherit; }
+.shell .content .switchSlot > div button { min-height: 44px; padding: 0 16px; }
 /* WO-WS-4: the page title takes the V34 display rhythm (weight 500, tight tracking, 1.08 leading) at a
    product size; the step below it is the section title in workspace-no1.css (--v34-h3). */
 .surfaceTitle { margin: 0 0 4px; color: var(--text-hi); font: 500 clamp(1.75rem, 2.6vw, 2.5rem)/1.08 var(--v34-font); letter-spacing: var(--v34-track-display); }

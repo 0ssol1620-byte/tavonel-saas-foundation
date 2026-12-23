@@ -34,6 +34,9 @@ export const SWITCH_COPY = {
   listFailed: "Your other workspaces could not be listed right now. Reload to try again.",
   switchFailed: "The workspace could not be switched right now, so nothing changed. Try again in a moment.",
   notAMember: "You are not a member of that workspace, so nothing changed. Choose another.",
+  /* Shown with no failed load behind it, e.g. to an invited member sitting in their own empty workspace. */
+  ambientHeading: "You belong to another workspace too.",
+  ambientBody: "Choose one and the page reloads there.",
 } as const;
 
 const record = (value: unknown) =>
