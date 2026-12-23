@@ -3,7 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
-import { handleQueue, type Env } from "./index";
+import { handleQueue, retryBackoffDelay, type Env } from "./index";
 
 /*
  * Real CDR + real ClamAV behind the real queue handler. Opt-in, test-only.
@@ -442,7 +442,8 @@ async function createHarness(documentId: string) {
     await Promise.all(pendingBodies.splice(0));
     assert.equal(message.acks + message.retries.length, 1, "the message was decided exactly once");
     const result = message.acks === 1 ? "ack" : "retry";
-    if (result === "retry") assert.deepEqual(message.retries, [{}], "a plain retry, not the OCR cold-start delay");
+    if (result === "retry") assert.deepEqual(message.retries, [attempts > 1 ? { delaySeconds: retryBackoffDelay(attempts) } : {}],
+      "the queue backoff, not the OCR cold-start delay");
     deliveries.push({ attempts, result });
     return result;
   };

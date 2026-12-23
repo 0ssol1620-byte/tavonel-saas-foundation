@@ -186,7 +186,8 @@ test("SYNTHETIC: real durable worker forwards its stored job principal and exact
     // deferral is taken here -- but the import must resolve, with the real boundary, for the module to load.
     "./compile-job-retry": { COMPILE_CORE_RETRY_REASON: "COMPILE_CORE_RETRY", MAX_COMPILE_JOB_RETRIES: 3,
       isTransientCoreCompileFailure: code => code === "CORE_V2_TIMEOUT" || code === "CORE_V2_UNAVAILABLE" || code === "PUT_FAILED" || /^CORE_V2_HTTP_5\d\d$/.test(code) },
-    "./immutable-keys": { groupImmutableDocuments: () => [SOURCE], selectCurrentDocumentVersions: docs => ({ documents: docs, ambiguousDocumentIds: [] }) },
+    "./immutable-keys": { groupImmutableDocuments: () => [SOURCE], selectCurrentDocumentVersions: docs => ({ documents: docs, ambiguousDocumentIds: [] }),
+      immutableWorkspacePrefix: workspace => `immutable/${workspace}/` },
     "./r2-objects": { listImmutableWorkspaceObjects: async () => ({ ok: true, objects: [] }) },
     "./r2-synthetic-canary": { readR2SignerEnv: () => ({}) },
     "./operations-alert-triggers": { alertCompileJobTurn: async () => undefined },

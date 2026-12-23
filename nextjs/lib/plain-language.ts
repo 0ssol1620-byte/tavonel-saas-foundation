@@ -97,18 +97,18 @@ const REASONS: Record<string, Row> = {
     headline: "This document stopped at a reading check.",
     meaning: "The reader produced a review package instead of a result, so this document is not part of the compile.",
     next: "Remove it from the list and upload it again.",
-    source: [`${WORKER}:194`, "nextjs/lib/workspace-failure-copy.ts:223"],
+    source: [`${WORKER}:206`, "nextjs/lib/workspace-failure-copy.ts:223"],
   },
   READING_DID_NOT_FINISH: {
     headline: "Reading this document did not finish.",
     meaning: "It had not finished being read when the compile stopped waiting for it, so it is not part of this compile.",
-    source: [`${WORKER}:197`, "nextjs/components/compile-job-panel.tsx:66"],
+    source: [`${WORKER}:209`, "nextjs/components/compile-job-panel.tsx:66"],
   },
   READING_LISTING_DISAGREEMENT: {
     headline: "TAVONEL's two lists of your documents disagreed, and the compile stopped.",
     meaning: "Two internal views of which documents had been read did not agree on repeated tries.",
     next: "This is not caused by one document you can drop. Send us the reference.",
-    source: [`${WORKER}:92`, `${WORKER}:456`],
+    source: [`${WORKER}:96`, `${WORKER}:628`],
   },
   SOURCE_VERSION_AMBIGUOUS: {
     headline: "Two versions of this document carry the same identity.",
