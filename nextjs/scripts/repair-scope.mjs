@@ -4255,6 +4255,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // one suite that holds both. Unit-only -- the sign-in capability spec that asserts the control is absent while the switch is
   // closed belongs to the recipe-continuation owner, which owns the page the control renders on; this owner adds no browser lane.
   affectedGroup('email-sign-in', /^nextjs\/lib\/email-sign-in(?:\.test)?\.ts$/, { unitFiles: ['lib/email-sign-in.test.ts'] }),
+  // S56 G1 (PR1a): the canonical selection of answered ontology questions and its direct suite. Pure, unwired product code:
+  // unit-only, no browser, database, worker or build lane. Never nativeReuse.
+  affectedGroup('compile-user-assertions', /^nextjs\/lib\/compile-user-assertions(?:\.test)?\.ts$/, { unitFiles: ['lib/compile-user-assertions.test.ts'] }),
   // Source agent: the six exact paths above select two direct suites only; no browser, database, worker or build lane.
   affectedGroup('source-agent', new RegExp(`^nextjs/(?:${exactPathAlternation(SOURCE_AGENT_AFFECTED_PATHS)})$`),
     { unitFiles: SOURCE_AGENT_AFFECTED_UNIT_FILES }),
