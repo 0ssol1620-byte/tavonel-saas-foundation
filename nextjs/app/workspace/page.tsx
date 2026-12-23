@@ -1114,7 +1114,6 @@ export default function WorkspacePage() {
       } catch { /* unread stays null */ }
     })();
     return () => { current = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
   /* The route answered that the deletion is recorded: the row leaves now, and the list is read again. */
