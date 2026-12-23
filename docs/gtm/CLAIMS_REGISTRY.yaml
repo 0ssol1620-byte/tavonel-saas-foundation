@@ -302,7 +302,7 @@ claims:
     artifact: "nextjs/lib/activation-policy.ts"
     runtime: "This deployment, with customer-data processing gated off."
     scope: "True in the strong sense today because customer-data processing is not enabled at all."
-    limitations: "Covers TAVONEL's own use only. The OCR provider's terms allow model improvement on API input unless the account opts out, and no saved opt-out record exists (ZDR confirmation is not one); OpenGateway training terms are unconfirmed. Re-verify the moment customerData flips."
+    limitations: "Covers TAVONEL's own use only. The OCR provider's terms allow model improvement on API input unless the account opts out. Console record: the API training setting and Labs models were off on 2026-12-18 (saved screenshot). This is a point-in-time account setting, not a signed DPA or written provider confirmation, and says nothing about calls before 2026-12-18 or about the setting after that date; OpenGateway training terms are unconfirmed. Re-verify the moment customerData flips."
     status: QUALIFIED
     public_private: PUBLIC
     owner: founder
