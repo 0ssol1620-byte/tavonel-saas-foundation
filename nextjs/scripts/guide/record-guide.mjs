@@ -203,7 +203,9 @@ const GUIDES = {
       await click(page.getByRole("button", { name: /Open full evidence inspector/ }));
       await page.waitForURL(/act=evidence/, { timeout: 45_000 });
       await wait(1200);
-      await point(page.getByText("Document-level link:", { exact: false }), { block: "start" });
+      await point(page.locator('p[data-support="direct"]'), { block: "start" });
+      // Fail closed: the caption says the region supports the object, so a document-level link stops the take.
+      if (await page.getByText("Document-level link", { exact: false }).count()) throw new Error("inspector shows a document-level link");
     });
     await beat("g1-step", async () => {
       await point(page.getByText("What the compiler read"));
