@@ -24,7 +24,7 @@
 import Link from "next/link";
 import type { Route } from "next";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Search } from "lucide-react";
 import { trackFunnel, trackFunnelOnce } from "@/lib/funnel-events";
 
@@ -36,7 +36,14 @@ import ChangeAct from "./change-act";
 import AskOverlay from "./ask-overlay";
 import { ExploreSelectionContext, createExploreSelectionStore, type ExploreSelectionActions } from "./selection-store";
 import { defaultRegionId, resolveEvidenceOwner } from "@/lib/explore-entry-proof";
-import { applySelectionToUrl, exploreViewFromQuery, objectIdFromQuery, type ExploreView } from "@/lib/explore-selection";
+import {
+  DEEP_LINK_GUARD_SCRIPT,
+  DEEP_LINK_PENDING_ATTRIBUTE,
+  applySelectionToUrl,
+  exploreViewFromQuery,
+  objectIdFromQuery,
+  type ExploreView,
+} from "@/lib/explore-selection";
 import { useDialogFocus } from "@/components/world-visual/use-dialog-focus";
 import type { ExploreProofExchange } from "@/lib/explore-proof-journey";
 import McpPacketViewer from "./mcp-packet-viewer";
@@ -400,8 +407,10 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     return { requested, region };
   }, [model.evidence, model.nodes, store]);
 
-  useEffect(() => {
+  // A layout effect: a client-side navigation must not paint the entry act before the URL is read.
+  useLayoutEffect(() => {
     const { requested, region } = restoreFromUrl();
+    document.documentElement.removeAttribute(DEEP_LINK_PENDING_ATTRIBUTE);
     trackFunnel("explore_entered", { act: requested });
     if (region) trackFunnel("explore_evidence_opened", { from: "region" });
     if (requested === "change_compare") trackFunnel("explore_change_opened");
@@ -593,6 +602,8 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   return (
     <ExploreSelectionContext.Provider value={selectionContext}>
     <main id="main" className={styles.page} data-template="T4">
+      {/* Ahead of the stage, so it has run before the prerendered entry act is parsed. */}
+      <script dangerouslySetInnerHTML={{ __html: DEEP_LINK_GUARD_SCRIPT }} />
       <header className={styles.head}>
         <div className={styles.headCopy}>
           <p className={styles.eyebrow}>
