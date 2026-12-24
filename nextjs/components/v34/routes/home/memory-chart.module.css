@@ -143,6 +143,11 @@
   .mode[aria-pressed="false"]:hover {
     color: var(--v34-fg);
   }
+
+  .mode[aria-pressed="true"]:hover {
+    background: var(--v34-lime-hover);
+    color: var(--v34-lime-ink);
+  }
 }
 
 .value {
@@ -256,9 +261,17 @@
 
 @media (forced-colors: active) {
   .chart,
-  .track,
-  .mode[aria-pressed="true"] {
+  .track {
     border: 1px solid CanvasText;
+  }
+
+  .mode {
+    border: 1px solid ButtonText;
+  }
+
+  .mode[aria-pressed="true"] {
+    background: Highlight;
+    color: HighlightText;
   }
 
   .fill,

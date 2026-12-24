@@ -131,7 +131,7 @@ export const MEMORY_CHART = {
       name: "Hindsight",
       value: 94.6,
       tag: "self-reported",
-      condition: "Its benchmarks page describes graded answers instead: Gemini 3.1 Pro reader, Gemini 2.5 Flash-Lite judge, 500 questions.",
+      condition: "Its benchmarks page describes graded answers instead: gemini-3.1-pro reader, gemini-2.5-flash-lite judge, 500 questions.",
       otherMetric: "Labelled retrieval accuracy on the vendor's main page · not charted as misses",
       source: "https://hindsight.ai/benchmarks",
     },
