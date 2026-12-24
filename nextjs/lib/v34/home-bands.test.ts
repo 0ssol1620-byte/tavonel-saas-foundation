@@ -141,7 +141,7 @@ describe("the film in the home hero", () => {
       expect(out, state).not.toContain("data-world-instrument");
       expect(out, state).toContain('href="/guide"');
       expect(out, state).toContain('href="/world"');
-      expect(out, state).toContain('href="#walkthrough"');
+      expect(out, state).toContain('href="#check-the-number"');
       expect(out, state).toContain('id="walkthrough"');
     }
   });

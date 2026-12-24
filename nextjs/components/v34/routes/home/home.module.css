@@ -1004,6 +1004,260 @@
   line-height: 1.55;
 }
 
+/* ---- evidence bridge: the two filings --------------------------------------------------- */
+
+.bridgeBand {
+  scroll-margin-top: 96px;
+}
+
+.filing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  padding: clamp(16px, 2.2vw, 24px) clamp(14px, 2vw, 22px);
+}
+
+.filing:nth-child(n + 2) {
+  border-left: 1px solid var(--v34-fg-rule);
+}
+
+.filing .windowKicker {
+  margin-bottom: 2px;
+}
+
+.filingFigure {
+  margin: 0;
+  color: var(--v34-lime);
+  font-size: clamp(1.5rem, 2.6vw, 2.2rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.filingPage {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.filingImg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 5px;
+}
+
+/* ---- proof numbers ---------------------------------------------------------------------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(10px, 1.4vw, 16px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: clamp(18px, 2.2vw, 28px);
+  border: 1px solid var(--v34-glass-edge);
+  border-radius: 18px;
+  background: var(--v34-glass);
+  color: var(--v34-fg);
+}
+
+.tileTitle,
+.chartTitle {
+  margin: 0;
+  font-size: var(--v34-h3);
+  font-weight: 500;
+}
+
+.tileValue {
+  margin: 0;
+  color: var(--v34-lime);
+  font-size: clamp(2.2rem, 4vw, 3.2rem);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tileCount {
+  margin: 0;
+  font-size: var(--v34-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.tileText {
+  margin: 0;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+  line-height: 1.55;
+}
+
+.chart {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: clamp(26px, 4vw, 44px) 0 0;
+}
+
+.chartCaption {
+  display: grid;
+  gap: 6px;
+}
+
+.bars {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The axis runs from zero to the full score, so a bar's length is the figure itself. */
+.barRow,
+.axis {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr) 4rem;
+  gap: 2px 12px;
+  align-items: center;
+  min-width: 0;
+}
+
+.barName,
+.barValue {
+  font-size: var(--v34-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.barValue {
+  text-align: right;
+}
+
+.barSource {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--v34-fg);
+  text-underline-offset: 3px;
+}
+
+.barSource:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 4px;
+}
+
+.barTrack {
+  display: block;
+  height: 14px;
+  background: var(--v34-glass);
+  color: var(--v34-fg);
+  border-radius: 3px;
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+  background: var(--v34-fg-muted);
+  color: var(--v34-fg);
+  border-radius: 3px;
+}
+
+.barOurs .barFill {
+  background: var(--v34-lime);
+  color: var(--v34-lime-ink);
+}
+
+.barOurs .barName,
+.barOurs .barValue {
+  color: var(--v34-lime);
+  font-weight: 650;
+}
+
+.barNote {
+  grid-column: 2 / -1;
+  color: var(--v34-fg-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.barFlag {
+  color: var(--v34-fg);
+}
+
+.axis {
+  margin: 0;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-eyebrow);
+}
+
+.axisMark {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: center;
+}
+
+.axisMark:first-child {
+  justify-self: start;
+}
+
+.axisMark:last-child {
+  justify-self: end;
+}
+
+@media (max-width: 900px) {
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .filing:nth-child(n + 2) {
+    border-top: 1px solid var(--v34-fg-rule);
+    border-left: 0;
+  }
+
+  .barRow,
+  .axis {
+    grid-template-columns: minmax(0, 1fr) 4rem;
+  }
+
+  .barTrack,
+  .barNote,
+  .axisMark {
+    grid-column: 1 / -1;
+  }
+
+  .barValue {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .barSource {
+    min-height: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .tile,
+  .barTrack {
+    border: 1px solid CanvasText;
+  }
+
+  .barFill {
+    background: CanvasText;
+    color: Canvas;
+  }
+}
+
 /* ---- motion ----------------------------------------------------------------------------- */
 
 /* State only: a hover or a press eases a colour, an edge or a shadow. Under reduce nothing eases. */

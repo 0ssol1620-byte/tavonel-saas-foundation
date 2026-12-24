@@ -4,8 +4,11 @@ import V34Page from "@/components/v34/shell/v34-page";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { createWorldAction } from "@/components/v34/ui/create-world";
+import { ACCESS_CTA, SELF_SERVE_CTA } from "@/lib/site-navigation";
+import { appleBridge, MEMORY_CHART, PROOF_STRIP, TRIAL_NOTE, type ProofTile } from "@/lib/v34/home-benchmarks";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
+import { ProofSurface } from "@/components/v34/ui/proof-surface";
 import { Section } from "@/components/v34/ui/section";
 import { surfaceClass } from "@/components/v34/ui/surface";
 import { Tag } from "@/components/v34/ui/tag";
@@ -13,7 +16,6 @@ import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
 import {
   FILM_COPY, QUIET_PROOF, quietProofDuration, quietProofFile, quietProofHas, quietProofState,
 } from "@/lib/v34/film-quiet-proof";
-import { PROOF_LOCATOR_SNIPPET } from "@/lib/v34/proof-locator-snippet";
 import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
 import { PIPELINE_CTA, PIPELINE_SECTION, PIPELINE_STEPS } from "@/lib/v34/pipeline";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
@@ -59,30 +61,17 @@ const recordOf = (label: string) => WALKTHROUGH_STEPS.find((step) => step.label 
 
 const WINDOW_SOURCE = recordOf("Connect");
 const WINDOW_RELATION = recordOf("Keep current");
-const WINDOW_ANSWER = recordOf("Use with AI");
 
 /**
- * The evidence bridge (taste phase 2-A; extract-taste synthesis 2026-12-12 Top 2, GPT-6.2 review
- * 2026-12-12 §6.1): the Paper↔Instrument edge is not drawn as a rule — the product window crosses it.
- *
- * The section starts where the hero ends. Since dark-theme stage 3.1 it is on the deep ground like
- * the rest of the body, so the edge is the window's own hairline ring; no paper surface remains on
- * the home body. The window is pulled up by clamp(48px, 6vw, 96px) (32px on a phone), and
- * the hero gives that much of its bottom padding away (ui/hero.module.css: .hasBridge), so the
- * window never lands on the layer index.
- *
- * Dots P1: the proof trace reads answer-first. The answer spans the full width at the top of the
- * window; the evidence row below it holds the source record (with its link to the original release)
- * and the locator a citation carries (page and bbox1000 region). It prints no corpus count: a tally of
- * a small public corpus reads as a test fixture, so the architecture below names the layers instead.
- *
- * What it shows is real data and nothing else: the walkthrough's own source and answer
- * (lib/v34/walkthrough.ts). It types no figure and states no behaviour the product does not have. Server component, no script: the first screen gains proof without gaining
- * client JavaScript.
+ * The evidence bridge: the window that crosses the edge under the hero. It shows one Apple figure
+ * twice -- the FY2025 10-K states it in millions, the 2026 proxy statement rounds it -- with the
+ * compiler's own page and region for each and a crop rendered from the committed filing
+ * (lib/v34/home-benchmarks.ts). Server component, no script.
  */
 function EvidenceBridge() {
+  const bridge = appleBridge();
   return (
-    <section className={`${surfaceClass("deep")} ${s.bridgeBand}`} aria-label={PROOF_TRACE.regionLabel} data-proof-trace="">
+    <section id={HERO.secondaryAnchor} className={`${surfaceClass("deep")} ${s.bridgeBand}`} aria-label={PROOF_TRACE.regionLabel} data-proof-trace="">
       <figure className={s.window} data-hero-window="">
         <span className={s.windowAmbient} aria-hidden="true" />
         <div className={s.windowBar}>
@@ -90,39 +79,82 @@ function EvidenceBridge() {
           <span className={s.windowBarCount}>{PROOF_TRACE.scope}</span>
         </div>
         <div className={s.answerFirst}>
-          <p className={s.windowKicker}>{PROOF_TRACE.answerLabel}</p>
-          <p className={s.windowAnswer}>{WINDOW_ANSWER.title}</p>
-          <p className={s.windowCite}>{PROOF_TRACE.citeLabel} <span className={s.citeTitle}>{WINDOW_RELATION.title}</span></p>
+          <p className={s.windowKicker}>{bridge.question}</p>
+          <p className={s.windowAnswer}>{bridge.answer}</p>
+          <p className={s.windowCite}>{bridge.check}</p>
         </div>
         <div className={s.evidenceRow}>
-          <div className={s.windowCell}>
-            <p className={s.windowKicker}>{PROOF_TRACE.sourceLabel}</p>
-            <p className={s.windowSource}>{WINDOW_SOURCE.title}</p>
-            <p className={s.windowMeta}>{WINDOW_SOURCE.meta}</p>
-            <a className={s.sourceLink} href={WINDOW_SOURCE.url} target="_blank" rel="noopener noreferrer">
-              {WINDOW_SOURCE.linkLabel} →
-            </a>
-          </div>
-          <div className={s.locator} data-locator="">
-            <div className={s.locatorPage}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- a fixed static crop; its box is sized by .locatorPage */}
-              <img
-                className={s.locatorImg}
-                src={PROOF_LOCATOR_SNIPPET.src}
-                alt={PROOF_LOCATOR_SNIPPET.alt}
-                loading="lazy"
-                decoding="async"
-              />
-              <span className={s.locatorBox} aria-hidden="true" />
+          {bridge.filings.map((filing) => (
+            <div key={filing.id} className={s.filing} data-locator="">
+              <p className={s.windowKicker}>{filing.name}</p>
+              <p className={s.filingFigure}>{filing.figure}</p>
+              <p className={s.windowMeta}>{filing.note}</p>
+              <div className={s.filingPage}>
+                <ProofSurface
+                  assetClass="source-evidence"
+                  evidence={{ source: filing.file, page: filing.page, bbox1000: filing.bbox1000, coordinateSpace: "bbox1000" }}
+                  source={{ world: filing.documentId, digest: filing.sourceSha256.replace("sha256:", ""), origin: "public-source" }}
+                  caption={`${filing.name} · ${filing.representation}`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a committed render of the cited region, sized by its own width and height */}
+                  <img
+                    className={s.filingImg}
+                    src={filing.crop.file}
+                    width={filing.crop.width}
+                    height={filing.crop.height}
+                    alt={`${filing.name}, page ${filing.page}: the cited region stating ${filing.figure}`}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </ProofSurface>
+              </div>
+              <a className={s.sourceLink} href={filing.href} target="_blank" rel="noopener noreferrer">{PROOF_TRACE.openLabel} →</a>
             </div>
-            <div className={s.locatorText}>
-              <p className={s.windowKicker}>{PROOF_TRACE.locatorLabel}</p>
-              <p className={s.windowMeta}>{PROOF_TRACE.locatorText}</p>
-            </div>
-          </div>
+          ))}
         </div>
       </figure>
     </section>
+  );
+}
+
+/** The counts behind the figures, then one public memory benchmark beside other vendors' own numbers. */
+function ProofNumbers() {
+  return (
+    <Section surface="deep" accent title={PROOF_STRIP.title} lead={PROOF_STRIP.lead}>
+      <ul className={s.tiles} data-proof-strip="">
+        {(PROOF_STRIP.tiles as readonly ProofTile[]).map((tile) => (
+          <li key={tile.id} className={s.tile}>
+            <h3 className={s.tileTitle}>{tile.title}</h3>
+            <p className={s.tileValue}>{tile.value}</p>
+            <p className={s.tileCount}>{tile.passed} of {tile.questions} correct</p>
+            <p className={s.tileText}>{tile.detail}</p>
+            {tile.link ? <a className={s.textLink} href={tile.link.href}>{tile.link.label}</a> : null}
+          </li>
+        ))}
+      </ul>
+      <figure className={s.chart} data-memory-chart="">
+        <figcaption className={s.chartCaption}>
+          <h3 className={s.chartTitle}>{MEMORY_CHART.title}</h3>
+          <p className={s.corpusNote}>{MEMORY_CHART.caption}</p>
+        </figcaption>
+        <ol className={s.bars}>
+          {MEMORY_CHART.rows.map((row) => (
+            <li key={row.id} className={`${s.barRow} ${"ours" in row ? s.barOurs : ""}`} data-bar={row.id}>
+              <span className={s.barName}>
+                {"source" in row ? <a className={s.barSource} href={row.source} target="_blank" rel="noopener noreferrer">{row.name}</a> : row.name}
+              </span>
+              <span className={s.barTrack} aria-hidden="true"><span className={s.barFill} style={{ width: `${row.value}%` }} /></span>
+              <span className={s.barValue}>{row.value.toFixed(1)}%</span>
+              <span className={s.barNote}>
+                {"otherMetric" in row ? <strong className={s.barFlag}>{row.otherMetric}. </strong> : null}
+                {row.condition}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <p className={s.axis} aria-hidden="true">{MEMORY_CHART.axis.map((mark) => <span key={mark} className={s.axisMark}>{mark}</span>)}</p>
+      </figure>
+    </Section>
   );
 }
 
@@ -130,6 +162,7 @@ function EvidenceBridge() {
 export function HomeBody() {
   const stats = PUBLIC_CORPUS_STATS(readPublicCorpus());
   const action = createWorldAction();
+  const selfServe = action.href === SELF_SERVE_CTA.href;
   return (
     <>
       <HomeAnalytics />
@@ -143,26 +176,26 @@ export function HomeBody() {
         lead={HERO.lead}
         actions={
           <>
-            <ButtonLink href={action.href} tone="onDark" analytics="hero-primary">{action.label}</ButtonLink>
-            <a className={s.watch} href={`#${WALKTHROUGH_ANCHOR}`} data-analytics="hero-secondary">{HERO.secondary}</a>
-            <p className={s.note}>{HERO.note}</p>
+            <ButtonLink href={action.href} tone="onDark" analytics="hero-primary">{selfServe ? SELF_SERVE_CTA.label : ACCESS_CTA.label}</ButtonLink>
+            <a className={s.watch} href={`#${HERO.secondaryAnchor}`} data-analytics="hero-secondary">{HERO.secondary}</a>
+            {selfServe ? <p className={s.note}>{TRIAL_NOTE}</p> : null}
           </>
         }
         art={<HeroArt />}
-        foot={
-          <ol className={s.layers} aria-label="Record layers, source to change">
-            {stats.layers.map((l) => (
-              <li key={l.kind} className={s.layerChip}>{l.kind}</li>
-            ))}
-          </ol>
-        }
       />
 
       <EvidenceBridge />
+      <ProofNumbers />
 
       <Section id={WALKTHROUGH_ANCHOR} surface="deep" accent title={WALKTHROUGH.title} lead={WALKTHROUGH.lead}>
         <Walkthrough />
         <div className={s.proof} data-corpus-index="">
+          <p className={s.footLinks}>
+            <Link className={s.textLink} href={ARCHITECTURE.link.href} prefetch={false}>{ARCHITECTURE.link.label}</Link>
+          </p>
+          <details className={s.release} data-corpus-details="">
+            <summary className={s.releaseSummary}>{ARCHITECTURE.summary}</summary>
+            <div className={s.releaseBody}>
           <div className={s.proofHead}>
             <Tag kind="Public reference corpus" />
             <h3 className={s.proofTitle}>{ARCHITECTURE.title}</h3>
@@ -195,10 +228,7 @@ export function HomeBody() {
               ))}
             </ol>
           </div>
-          <p className={s.corpusNote}>
-            {ARCHITECTURE.explainer}{" "}
-            <Link className={s.textLink} href={ARCHITECTURE.link.href} prefetch={false}>{ARCHITECTURE.link.label}</Link>
-          </p>
+          <p className={s.corpusNote}>{ARCHITECTURE.explainer}</p>
           <details className={s.release} data-release-context="">
             <summary className={s.releaseSummary}>{ARCHITECTURE.releaseSummary}</summary>
             <div className={s.releaseBody}>
@@ -213,6 +243,8 @@ export function HomeBody() {
                   <span className={s.quoteDate}>{WALKTHROUGH_QUOTE.date}</span>
                 </figcaption>
               </figure>
+            </div>
+          </details>
             </div>
           </details>
         </div>
@@ -283,6 +315,7 @@ export function HomeBody() {
           <ButtonLink href={CONNECT.primary.href} tone="onDark">{CONNECT.primary.label}</ButtonLink>
           <ButtonLink href={CONNECT.secondary.href} tone="secondary">{CONNECT.secondary.label}</ButtonLink>
         </div>
+        <p className={s.corpusNote} data-connect-eligibility="">{CONNECT.eligibility}</p>
       </Section>
 
       <Section surface="deep" accent title={TRUST.title} lead={TRUST.lead}>

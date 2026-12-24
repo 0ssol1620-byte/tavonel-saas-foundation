@@ -97,5 +97,5 @@ test("Home serves the verified corpus and prints none of its tallies", async ({ 
   for (const n of [corpus.nodes.length, corpus.edges.length, Object.keys(corpus.sources).length]) {
     expect(visible, `the landing prints the corpus tally ${count(n)}`).not.toMatch(new RegExp(`(?<![\\w.,])${count(n).replace(",", "\\,")}(?![\\w.,])`));
   }
-  await expect(page.locator("[data-proof-trace]")).toContainText("Public reference corpus");
+  await expect(page.locator("[data-proof-trace]")).toContainText("Public Apple filings");
 });
