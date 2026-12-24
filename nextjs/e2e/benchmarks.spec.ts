@@ -185,7 +185,7 @@ test("is a real page, in the sitemap, and offered to crawlers", async ({ page })
     "CCBot", "Applebot-Extended", "Meta-ExternalAgent",
   ]) {
     expect(robotsText, `${token} is allowed like the search crawlers`).toContain(
-      `User-Agent: ${token}\nAllow: /\nDisallow: /api/\n`,
+      `User-Agent: ${token}\nAllow: /\nAllow: /api/opengraph-image\nDisallow: /api/\n`,
     );
     expect(robotsText, `${token} is not refused at the root`).not.toContain(`User-Agent: ${token}\nDisallow: /\n`);
   }
