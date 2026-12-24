@@ -6,7 +6,7 @@ import TrustScene from "../components/landing-v2/scenes/trust";
 import { activationPolicy } from "./activation-policy";
 import { landingV2Copy, type LandingV2Locale } from "./landing-v2-copy";
 import { buildEvidenceRecord } from "./landing-v2-proof";
-import { TRAINING_DATA_CLAIM } from "./security-claims";
+import { RETENTION_SCOPE_CLAIM, TRAINING_DATA_CLAIM } from "./security-claims";
 import { LANDING_V2_FORBIDDEN } from "./landing-v2-copy.test";
 
 /*
@@ -83,14 +83,19 @@ describe("landing scene 08 -- trust", () => {
   /*
     The training claim renders on the landing, /security, /company and /contact, so it is
     marketing copy under the claims policy: the OCR provider is named by role, and its real name
-    stays on /subprocessors and /privacy. The qualification PR #469 added stays, without the
-    vendor name.
+    stays on /subprocessors and /privacy. The provider's terms are read on
+    /subprocessors; this sentence scopes ZDR the way RETENTION_SCOPE_CLAIM does.
   */
   it("keeps the OCR provider unnamed in the shared training claim", () => {
     expect(TRAINING_DATA_CLAIM.body).not.toMatch(/\bMistral(?:\s+OCR|\s+AI)?\b|미스트랄/i);
     expect(TRAINING_DATA_CLAIM.body).toContain("TAVONEL does not use your documents to train shared models");
     expect(TRAINING_DATA_CLAIM.body).toContain("external OCR provider");
-    expect(TRAINING_DATA_CLAIM.body).toContain("opts out");
+    expect(TRAINING_DATA_CLAIM.body).toContain("direct scan OCR requests use provider ZDR where enabled");
+    expect(TRAINING_DATA_CLAIM.body).toContain("The Subprocessors page names the provider and states its terms.");
+    // The same scoping the retention sentence carries, never an unqualified zero-retention promise.
+    expect(RETENTION_SCOPE_CLAIM.toLowerCase()).toContain("direct scan ocr requests use provider zdr where enabled");
+    expect(TRAINING_DATA_CLAIM.body).not.toContain("opts out");
+    expect(TRAINING_DATA_CLAIM.body).not.toMatch(/zero data retention|never (?:stored|retained|trained)/i);
   });
 
   /*

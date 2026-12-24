@@ -64,6 +64,10 @@ export const LEGAL_EFFECTIVE_DATE = "2026-08-30";
 
   2026-12-24: /privacy, /trust, /security and /docs/mcp carry one scope summary
   (`RETENTION_SCOPE_CLAIM`, lib/security-claims.ts). No data flow changed.
+
+  2026-12-25: `TRAINING_DATA_CLAIM` (landing, /security, /company, /contact) takes the same ZDR scoping
+  and sends the reader to /subprocessors for the provider's terms. The terms sentence on /privacy and
+  /subprocessors is unchanged. No data flow changed.
 */
 export const LEGAL_LAST_UPDATED = "2026-12-24";
 
