@@ -381,7 +381,7 @@ export default function BenchmarksPage() {
                 how they were read are in the{" "}
                 <Link href={"/journal/research" as Route}>forensic note</Link>.
               </p>
-              <p className={styles.para}>{GDP_PDF_RESULT}</p>
+              <p className={styles.para} data-gdp-result="true">{GDP_PDF_RESULT}</p>
               <div className="chain">
                 {GDP_PDF_ARMS.map(([title, body, state]) => (
                   <article className="link" key={title}>

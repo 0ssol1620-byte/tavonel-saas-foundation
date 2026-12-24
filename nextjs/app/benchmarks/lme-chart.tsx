@@ -7,7 +7,7 @@ import styles from "./lme-chart.module.css";
 */
 export function LmeCompetitorChart() {
   return (
-    <figure className={styles.figure} data-lme-self-reported="true">
+    <figure className={styles.figure} data-lme-retrieval="true">
       <figcaption className={styles.caption}>
         <span className={styles.captionTitle}>{LME_CHART.benchmark}: retrieval only</span>
         <span className={styles.tag}>Archive</span>

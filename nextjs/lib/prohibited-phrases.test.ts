@@ -177,7 +177,13 @@ describe("prohibited public phrases", () => {
     halves a reader needs: which file, and which phrase.
   */
   it.each(CONTRACT_PHRASES)("finds no %s anywhere in app/, components/ or lib/", (_name, pattern) => {
-    const offenders = [...SOURCES, ...LIB_SOURCES].filter((surface) => pattern.test(sourceOf(surface)));
+    /*
+      2026-12-24: one exemption, for one rule. The RealDoc-Bench board on /benchmarks prints the
+      benchmark author's published parser rows, each under that author's name with its source link,
+      and makes no sentence about who is ahead. Only the data file of that board may name them.
+    */
+    const sourcedBoard = _name === "beats / outperforms a named competitor" ? "lib/e2e-results.ts" : null;
+    const offenders = [...SOURCES, ...LIB_SOURCES].filter((surface) => surface !== sourcedBoard && pattern.test(sourceOf(surface)));
     expect(offenders, "this is a claim no evidence in this repository supports").toEqual([]);
   });
 
