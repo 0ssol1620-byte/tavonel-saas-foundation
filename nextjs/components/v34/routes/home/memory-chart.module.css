@@ -217,9 +217,26 @@
 }
 
 @media (max-width: 760px) {
+  /* One column: the name and its tag get the full width, the figure sits under them. */
   .row,
   .other {
+    grid-template-columns: minmax(0, 1fr);
     padding-inline: 8px;
+  }
+
+  .value {
+    text-align: left;
+  }
+
+  .modes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-self: stretch;
+    border-radius: 16px;
+  }
+
+  .mode {
+    border-radius: 12px;
   }
 
   .scale {

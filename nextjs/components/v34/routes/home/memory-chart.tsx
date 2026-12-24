@@ -23,9 +23,9 @@ export const chartedRows = (chart: Chart): ChartedRow[] =>
 /** Bar length as a percentage of the track. */
 export function barWidth(chart: Chart, mode: ChartMode, row: ChartedRow): number {
   if (mode === "full") return row.value;
-  if (mode === "zoom") return ((row.value - chart.zoomFloor) / (100 - chart.zoomFloor)) * 100;
+  if (mode === "zoom") return ((row.value - chart.zoomFloor) / (chart.fullScore - chart.zoomFloor)) * chart.fullScore;
   const most = Math.max(...chartedRows(chart).map((entry) => chart.questions - entry.passed));
-  return ((chart.questions - row.passed) / most) * 100;
+  return ((chart.questions - row.passed) / most) * chart.fullScore;
 }
 
 /** A competitor's misses against ours: a multiple when it misses more, a plain difference when it misses fewer. */
@@ -94,7 +94,7 @@ export function MemoryChartView({ chart, mode, onMode }: { chart: Chart; mode: C
       {mode === "misses" ? null : (
         <p className={s.scale} aria-hidden="true">
           <span>{mode === "zoom" ? chart.zoomFloor : 0}%</span>
-          <span>100%</span>
+          <span>{chart.fullScore}%</span>
         </p>
       )}
       <ul className={s.others}>

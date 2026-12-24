@@ -82,6 +82,7 @@ export interface MemoryRow {
 export const MEMORY_CHART = {
   title: "LongMemEval-S, side by side",
   questions: 500,
+  fullScore: 100,
   /** Where the zoomed accuracy axis starts, in percent. */
   zoomFloor: 85,
   modes: {
@@ -140,7 +141,7 @@ export const MEMORY_CHART = {
       value: 94.0,
       passed: 470,
       tag: "self-reported",
-      condition: "500 questions · Claude Sonnet 5.5 reader, gpt-4o judge · prompts tuned on 31 of them",
+      condition: "500 questions · Claude Sonnet 5.5 reader, gpt-4o judge · prompts tuned on part of the set",
       source: "https://supermemory.ai/research/runs/longmemeval.md",
     },
     {
