@@ -58,9 +58,9 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
         label: "Published by others, each under its own setup",
         rows: [
           { name: "Augmem", value: 98.0, passed: 490, total: 500, detail: "Vendor's own run; claude-opus-5-5 reader, gpt-4o-2024-08-06 judge; hosted system, tuned on part of the set", source: "https://github.com/augmentation-ai/augmem" },
-          { name: "Supermemory", value: 97.0, detail: "Vendor's own run; GPT-4o reader and judge; the same page also lists this figure as Recall@20", source: "https://supermemory.ai/research/longmembench/" },
           { name: "Mem0", value: 94.8, passed: 474, total: 500, detail: "Vendor's own run, top 50 retrieved (94.4 at top 200); reader and judge not stated", source: "https://github.com/mem0ai/memory-benchmarks" },
           { name: "Hindsight", value: 94.6, detail: "Vendor's own benchmark; gemini-3.1-pro reader, gemini-2.5-flash-lite judge", source: "https://benchmarks.hindsight.ai/benchmarks" },
+          { name: "Supermemory", value: 94.0, detail: "Vendor's own run, November 2026; Claude Sonnet 5.5 reader, gpt-4o-2024-08-06 judge; prompts tuned on 31 of the questions", source: "https://supermemory.ai/research/runs/longmemeval.md" },
           { name: "Zep", value: 90.2, passed: 451, total: 500, detail: "Vendor's own run; gpt-5.4 reader and judge", source: "https://www.getzep.com/research/memory-benchmarks/" },
           { name: "MemOS", value: 89.2, detail: "Harness run by the developer of MemOS; gpt-4.1-mini reader, gpt-4o-mini judge", source: "https://github.com/MemTensor/OmniMemEval/blob/main/docs/user_memory/results.md" },
           { name: "EverMemOS", value: 83.0, detail: "Authors' paper; GPT-4.1-mini reader, GPT-4o-mini judge", source: "https://arxiv.org/html/2601.02163" },
@@ -89,7 +89,7 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
         rows: [
           { name: "Mafin 2.5", value: 98.7, passed: 148, total: 150, detail: "Retrieval over full filings; labelled by the developer, whose labels match the benchmark answer on 136 of 150", source: "https://github.com/VectifyAI/Mafin2.5-FinanceBench" },
           { name: "GPT-5-mini", value: 94.0, detail: "Full evidence pages given; model judge with manual review", source: "https://arxiv.org/html/2605.05538" },
-          { name: "GPT-4.1", value: 93.3, passed: 140, total: 150, detail: "Evidence pages given; GPT-4o judge", source: "https://arxiv.org/pdf/2605.25030" },
+          { name: "GPT-4.1", value: 93.3, passed: 140, total: 150, detail: "Evidence pages given; GPT-4o judge; oracle baseline in the MimirRAG paper, Table 5", source: "https://arxiv.org/pdf/2605.25030" },
           { name: "GPT-4-Turbo", value: 85.0, detail: "Evidence pages given; graded by the benchmark's authors", source: "https://arxiv.org/html/2311.11944v1" },
         ],
       },
