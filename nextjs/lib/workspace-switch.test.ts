@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -181,6 +182,33 @@ describe("workspace switch: view", () => {
 
   it("uses plain wording: nothing says the page is acting", () => {
     for (const sentence of Object.values(SWITCH_COPY)) expect(sentence).not.toMatch(/\bacting\b/i);
+  });
+});
+
+describe("workspace switch: the standing offer in the workspace shell", () => {
+  const view = (props: Partial<Parameters<typeof WorkspaceSwitchView>[0]>) => renderToStaticMarkup(React.createElement(WorkspaceSwitchView, {
+    options: { ok: true, options: [{ workspaceKey: "pilot-shared1", label: "Acme Finance (member)" }] },
+    selected: "pilot-shared1", busy: false, error: null, onSelect() {}, onSwitch() {}, ...props,
+  }));
+
+  it("uses wording that claims no missing record", () => {
+    const markup = view({ ambient: true });
+    expect(markup).toContain(SWITCH_COPY.ambientHeading);
+    expect(markup).not.toContain(SWITCH_COPY.heading);
+    expect(markup).toContain(SWITCH_COPY.button);
+  });
+
+  it("says nothing when the list cannot be read or there is no other workspace", () => {
+    expect(view({ ambient: true, options: { ok: false } })).toBe("");
+    expect(view({ ambient: true, options: { ok: true, options: [] } })).toBe("");
+  });
+
+  // No DOM runner here and effects do not run in static markup, so the wiring is pinned in the source.
+  it("is mounted by the shell, after bootstrap, on Home and Knowledge", () => {
+    const shell = readFileSync(new URL("../components/workspace-ultimate-shell.tsx", import.meta.url), "utf8");
+    expect(shell).toContain('import WorkspaceSwitchNotice from "@/components/workspace-switch-notice";');
+    expect(shell).toContain('access && (surface === "home" || surface === "sources")');
+    expect(shell).toContain("<WorkspaceSwitchNotice ambient getToken={readSessionToken} />");
   });
 });
 

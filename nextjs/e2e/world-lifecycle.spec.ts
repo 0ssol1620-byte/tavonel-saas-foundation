@@ -79,6 +79,10 @@ async function mockWorkspace(
   await page.route("**/api/compile-jobs", route =>
     route.fulfill({ json: { code: "OK", jobs: [] } })
   );
+  // The shell's workspace switch notice lists the caller's workspaces on mount; none other to offer here.
+  await page.route("**/api/workspaces/mine", route =>
+    route.fulfill({ json: { workspaces: [] } })
+  );
   // WO-WS-6: Home reads the active-World listing on mount; unanswered it 401s against the fake session.
   await page.route("**/api/v1/collections?**", route =>
     route.fulfill({ json: { code: "COLLECTIONS_LISTED", collections: [], page: { limit: 50, cursor: null, nextCursor: null } } })

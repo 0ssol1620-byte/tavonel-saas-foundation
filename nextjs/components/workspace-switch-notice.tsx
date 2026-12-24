@@ -11,16 +11,18 @@ type ViewProps = {
   onSelect: (workspaceKey: string) => void;
   onSwitch: () => void;
   buttonRef?: Ref<HTMLButtonElement>;
+  /** Standing offer rather than the answer to a 404: neutral wording, and silent when the list cannot be read. */
+  ambient?: boolean;
 };
 
 /** Nothing until the list is read, and nothing when the person has no other workspace. */
-export function WorkspaceSwitchView({ options, selected, busy, error, onSelect, onSwitch, buttonRef }: ViewProps) {
+export function WorkspaceSwitchView({ options, selected, busy, error, onSelect, onSwitch, buttonRef, ambient = false }: ViewProps) {
   if (options === null) return null;
-  if (!options.ok) return <p className="notice static" role="status" aria-live="polite">{SWITCH_COPY.listFailed}</p>;
+  if (!options.ok) return ambient ? null : <p className="notice static" role="status" aria-live="polite">{SWITCH_COPY.listFailed}</p>;
   if (options.options.length === 0) return null;
   return (
     <div className="notice static">
-      <p><strong>{SWITCH_COPY.heading}</strong> {SWITCH_COPY.body}</p>
+      <p><strong>{ambient ? SWITCH_COPY.ambientHeading : SWITCH_COPY.heading}</strong> {ambient ? SWITCH_COPY.ambientBody : SWITCH_COPY.body}</p>
       <label>{SWITCH_COPY.field}{" "}
         <select value={selected} disabled={busy} onChange={(event) => onSelect(event.target.value)}>
           {options.options.map((item: SwitchOption) => <option key={item.workspaceKey} value={item.workspaceKey}>{item.label}</option>)}
@@ -34,10 +36,10 @@ export function WorkspaceSwitchView({ options, selected, busy, error, onSelect, 
 }
 
 /**
-  Shown beside a 404 from a collection load: offers the person's other active workspaces. It holds no token:
+  Mounted by the workspace shell (`ambient`) on Home and Knowledge: offers the person's other active workspaces. It holds no token:
   `getToken` is read only while loading the list and when the button is pressed.
 */
-export default function WorkspaceSwitchNotice({ getToken, reload = () => window.location.reload() }: { getToken: TokenReader; reload?: () => void }) {
+export default function WorkspaceSwitchNotice({ getToken, reload = () => window.location.reload(), ambient }: { getToken: TokenReader; reload?: () => void; ambient?: boolean }) {
   const [options, setOptions] = useState<SwitchOptions | null>(null);
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState(false);
@@ -68,5 +70,5 @@ export default function WorkspaceSwitchNotice({ getToken, reload = () => window.
     const result = await switchWorkspace(() => readToken.current(), selected, reload);
     if (!result.ok) { setError(result.sentence); setBusy(false); }
   };
-  return <WorkspaceSwitchView options={options} selected={selected} busy={busy} error={error} onSelect={setSelected} onSwitch={() => void onSwitch()} buttonRef={button} />;
+  return <WorkspaceSwitchView options={options} selected={selected} busy={busy} error={error} onSelect={setSelected} onSwitch={() => void onSwitch()} buttonRef={button} ambient={ambient} />;
 }
