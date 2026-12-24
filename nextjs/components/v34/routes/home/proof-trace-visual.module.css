@@ -130,6 +130,8 @@
 
 .lensImg {
   position: absolute;
+  top: 0;
+  left: 0;
   display: block;
   max-width: none;
   height: auto;
@@ -142,7 +144,7 @@
   align-items: center;
   box-sizing: border-box;
   width: calc(100% - 16px);
-  aspect-ratio: 4 / 1;
+  aspect-ratio: 16 / 5;
   overflow: clip;
   margin: 8px;
   padding: 0;
@@ -176,16 +178,17 @@
 .mark {
   position: absolute;
   box-sizing: border-box;
-  border: 2px solid var(--v34-lime);
-  border-radius: 3px;
-  box-shadow: 0 0 0 2px var(--v34-glow-mint), 0 0 14px var(--v34-glow-mint-strong);
+  outline: 1px solid var(--v34-lime);
+  outline-offset: 1px;
+  border-radius: 2px;
+  box-shadow: 0 0 10px var(--v34-glow-mint-strong);
   pointer-events: none;
 }
 
 .hint {
   position: absolute;
-  right: 6px;
-  bottom: 6px;
+  right: 4px;
+  bottom: 2px;
   padding: 2px 9px;
   border: 1px solid var(--v34-mint-hair);
   border-radius: var(--v34-radius-pill);
@@ -243,6 +246,12 @@
   font: inherit;
   font-size: 0.875rem;
   cursor: pointer;
+}
+
+/* The figure first: on a phone the whole crop needs panning, the readout does not. */
+.zoomLens {
+  max-width: 560px;
+  margin: 0 0 10px;
 }
 
 .zoomScroll {

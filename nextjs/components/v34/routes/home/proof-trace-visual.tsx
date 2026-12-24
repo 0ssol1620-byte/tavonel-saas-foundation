@@ -61,6 +61,9 @@ function Card({ filing, side }: { filing: Filing; side: string }) {
               <p className={s.zoomTitle}>{filing.name} · page {filing.page}</p>
               <button type="button" className={s.zoomClose} popoverTarget={zoomId} popoverTargetAction="hide">Close</button>
             </div>
+            <div className={`${s.lens} ${s.zoomLens}`} aria-hidden="true" style={{ aspectRatio: lens.aspectRatio }}>
+              <img className={s.lensImg} src={crop.file} width={crop.width} height={crop.height} style={lens.image} alt="" loading="lazy" decoding="async" />
+            </div>
             <div className={s.zoomScroll} tabIndex={0}>
               <span className={s.zoomPlate}>
                 <img className={s.cropImg} src={crop.file} width={crop.width} height={crop.height} alt={alt} loading="lazy" decoding="async" />

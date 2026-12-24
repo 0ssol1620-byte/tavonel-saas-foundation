@@ -150,7 +150,7 @@ const FILINGS = [
     page: 32,
     bbox1000: [31, 140, 965, 234],
     markPx: [1746, 307, 1896, 341],
-    lensPx: [1611, 285, 2031, 341],
+    lensPx: [1682, 304, 1960, 341],
   },
   {
     id: "proxy",
@@ -181,11 +181,12 @@ function markStyle([x0, y0, x1, y1]: Box, crop: { width: number; height: number 
 }
 
 /** The crop scaled and shifted so that only the lens window shows. */
-function lensStyle([x0, y0, x1, y1]: Box, crop: { width: number }) {
+function lensStyle([x0, y0, x1, y1]: Box, crop: { width: number; height: number }) {
   const [width, height] = [x1 - x0, y1 - y0];
   return {
     aspectRatio: `${width} / ${height}`,
-    image: { width: percent(crop.width, width), left: percent(-x0, width), top: percent(-y0, height) },
+    // The shift is a share of the image's own box, so the frame's border cannot skew it.
+    image: { width: percent(crop.width, width), transform: `translate(${percent(-x0, crop.width)}, ${percent(-y0, crop.height)})` },
   };
 }
 
