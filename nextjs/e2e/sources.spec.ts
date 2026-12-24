@@ -1,6 +1,7 @@
 const playwrightPackage = process.env.PLAYWRIGHT_TEST_PACKAGE ?? "@playwright/test";
 const playwrightModule = await import(playwrightPackage);
 const { expect, test } = "test" in playwrightModule ? playwrightModule : playwrightModule.default;
+export {};
 
 /* D2's five customer sections, read from the site's own table rather than typed into a test. */
 
