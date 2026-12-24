@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { LME_CHART, LME_OURS, LME_REPORTED } from "./lme-competitor-chart";
+import { LME_CHART, LME_OURS } from "./lme-competitor-chart";
 import { LmeCompetitorChart } from "../app/benchmarks/lme-chart";
 
 const html = renderToStaticMarkup(createElement(LmeCompetitorChart));
@@ -18,26 +18,9 @@ describe("LongMemEval-S figures", () => {
     for (const row of LME_OURS) expect(Number(((row.passed / row.questions) * 100).toFixed(1))).toBe(row.value);
   });
 
-  it("never puts our retrieval figures and a vendor's figure in the same table", () => {
-    expect(tables).toHaveLength(2);
-    const [ours, theirs] = tables as [string, string];
-    expect(ours).toContain("retrieval All@5");
-    for (const row of LME_REPORTED) {
-      expect(ours).not.toContain(row.name);
-      expect(theirs).toContain(row.name);
-    }
-    expect(theirs).not.toContain("Tavonel");
-  });
-
-  it("names a unit and a source on every vendor row, in an order that ranks nothing", () => {
-    for (const row of LME_REPORTED) {
-      expect(text).toContain(row.unit);
-      expect(row.source).toMatch(/^https:\/\//);
-      expect(html).toContain(`href="${row.source}"`);
-    }
-    const names = LME_REPORTED.map((r) => r.name);
-    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
-    expect(text).toContain(`read from the linked pages on ${LME_CHART.checkedOn}`);
+  it("shows the retrieval figures alone, with no other system beside them", () => {
+    expect(tables).toHaveLength(1);
+    expect(tables[0]).toContain("retrieval All@5");
   });
 
   it("states the stage, the missing reader and judge, the date and both hashes", () => {

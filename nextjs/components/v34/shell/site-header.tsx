@@ -2,23 +2,22 @@ import Link from "next/link";
 import type { Route } from "next";
 import Logomark from "@/components/logomark";
 import { HeaderAccountActions } from "@/components/site-nav/desktop-primary-nav";
+import { primaryCallToAction } from "@/lib/commercial-state";
 import { resolveEntries, resolveGroups, V34_MORE_GROUPS, V34_PRIMARY_NAV } from "@/lib/v34/nav";
 import tokens from "../tokens.module.css";
-import { createWorldAction } from "../ui/create-world";
 import { current } from "./current";
 import MobileDrawer from "./mobile-drawer";
-import MoreMenu from "./more-menu";
 import s from "./site-header.module.css";
 
 /**
- * The sticky bar: brand, five primary items, the More panel, the account actions and the filled
- * "Create your World" action. Below 1001px the items and More give way to the drawer. Held routes
- * are filtered out of every list before they reach a client component.
+ * The sticky bar: brand, five primary items, Sign in and the filled start action ("Start free", or
+ * "Request access" while the deployment refuses self-serve). Below 1001px they give way to the
+ * drawer. Held routes are filtered out of every list before they reach a client component.
  */
 export default function SiteHeader({ currentPath = "", deep }: { currentPath?: string; deep?: boolean }) {
   const primary = resolveEntries(V34_PRIMARY_NAV);
   const groups = resolveGroups(V34_MORE_GROUPS);
-  const start = createWorldAction();
+  const start = primaryCallToAction();
   return (
     /* data-v34-header: the retained pages' stylesheets find their page root by the header it holds. */
     <header className={`${deep ? tokens.deep : tokens.paper} ${s.header}`} data-v34-header="">
@@ -39,7 +38,6 @@ export default function SiteHeader({ currentPath = "", deep }: { currentPath?: s
               ))}
             </ul>
           </nav>
-          <MoreMenu groups={groups} />
         </div>
         <div className={s.actions}>
           <HeaderAccountActions

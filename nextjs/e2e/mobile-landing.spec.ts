@@ -15,7 +15,7 @@ const NARROW = ["360", "390", "768"];
 const HEADER = "[data-v34-header]";
 const DRAWER = `${HEADER} dialog`;
 // V34_PRIMARY_NAV's labels and destinations (lib/v34/nav.ts; the module reaches next/navigation, so it is restated here).
-const PRIMARY = [["Product", "/platform"], ["Solutions", "/solutions"], ["Integrations", "/connect"], ["Pricing", "/pricing"], ["Journal", "/journal"]] as const;
+const PRIMARY = [["Product", "/platform"], ["Use cases", "/solutions"], ["Benchmarks", "/benchmarks"], ["Developers", "/developers"], ["Pricing", "/pricing"]] as const;
 
 async function openDrawer(page: import("@playwright/test").Page) {
   const trigger = page.locator(HEADER).getByRole("button", { name: "Open navigation" });
@@ -146,13 +146,13 @@ test("the mobile menu exposes four section choices, Pricing and Sign in, and the
   The shared bar owns its public sections, and no page gets a second owner. A section mark says
   "location" (V34 `current()`: "true"); only the hub itself says "page". Navigating from an open
   drawer still closes it. V34: /research is a More row, not a primary section, so the section case
-  is a journal article under Journal.
+  is a solutions page under Use cases.
 */
 test("Product owns its public sections and using a mobile customer link closes the sheet", async ({ page }, testInfo) => {
   test.skip(!NARROW.includes(testInfo.project.name), "the mobile disclosure only renders below the desktop breakpoint");
-  await page.goto("/journal/compiler");
+  await page.goto("/solutions/knowledge-graph");
   let { drawer, rows } = await openDrawer(page);
-  await expect(rows.and(page.locator('[href="/journal"]'))).toHaveAttribute("aria-current", "true");
+  await expect(rows.and(page.locator('[href="/solutions"]'))).toHaveAttribute("aria-current", "true");
   await expect(rows.and(page.locator("[aria-current]"))).toHaveCount(1);
   await rows.and(page.locator('[href="/pricing"]')).click({ noWaitAfter: true });
   await expect(drawer).toBeHidden();

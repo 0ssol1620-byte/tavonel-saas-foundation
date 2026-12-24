@@ -73,7 +73,7 @@ const SILENT = [
   "/compare", "/teams", "/catalog", "/marketplace", "/federation",
   // Option A: every deep row except the legal four. Countable: DEEP_PLAN minus the legal four, below.
   "/", "/explore", "/api", "/cookbooks", "/cookbooks/*", "/trust", "/benchmarks", "/status", "/changelog", "/pricing", "/docs/*", "/docs/mcp", "/guide",
-  "/demo", "/evaluation", "/reproducibility", "/sources", "/research/notes", "/benchmarks/gdp-pdf",
+  "/demo", "/evaluation", "/reproducibility", "/sources", "/research/notes", "/benchmarks/gdp-pdf", "/benchmarks/cases",
   "/platform", "/compiler", "/methods", "/capabilities",
   "/evidence", "/changes", "/engineering", "/security",
   "/world", "/connect", "/developers", "/research", "/research/*",
@@ -185,7 +185,7 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
 
   it("matches the plan's archetype lists, and is null for a route no list names", () => {
     for (const r of ROUTE_DESIGN) expect(r.archetype, r.path).toBe(ARCHETYPE_PLAN[r.path] ?? null);
-    expect(ROUTE_DESIGN.filter((r) => r.archetype === null).map((r) => r.path).sort()).toEqual(["/", "/benchmarks/gdp-pdf", "/changes", "/connect/agent", "/connect/device", "/contact", "/demo", "/evidence"]);
+    expect(ROUTE_DESIGN.filter((r) => r.archetype === null).map((r) => r.path).sort()).toEqual(["/", "/benchmarks/cases", "/benchmarks/gdp-pdf", "/changes", "/connect/agent", "/connect/device", "/contact", "/demo", "/evidence"]);
   });
 
   it("gives exactly the ten core routes a signature", () => {
@@ -228,8 +228,8 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
 const DEEP_PLAN = [
   "/", "/world", "/explore", "/demo", "/platform", "/compiler", "/methods", "/capabilities", "/evidence", "/changes", "/engineering", "/research", "/research/*", "/research/notes", "/connect", "/developers", "/connect/agent", "/connect/device", "/api", "/cookbooks", "/cookbooks/*", "/security", "/trust", "/benchmarks", "/evaluation",
   "/reproducibility", "/status", "/changelog", "/pricing", "/billing", "/docs/*", "/docs/mcp", "/guide", "/sources", "/journal", "/journal/*", "/company", "/contact", "/privacy", "/terms",
-  "/refunds", "/subprocessors", "/benchmarks/gdp-pdf", "/solutions/*", "/markets", "/personal", "/outcomes", "/enterprise", "/studio", "/governance", "/compare", "/teams", "/federation",
-]; // the manifest's own row order; 53 rows (/solutions/* .. /studio are the silent A01 rows, so they sit before /compare; dark batch 2 adds /outcomes, /governance, /teams and /federation in PATHS order)
+  "/refunds", "/subprocessors", "/benchmarks/gdp-pdf", "/benchmarks/cases", "/solutions/*", "/markets", "/personal", "/outcomes", "/enterprise", "/studio", "/governance", "/compare", "/teams", "/federation",
+]; // the manifest's own row order; 54 rows (/solutions/* .. /studio are the silent A01 rows, so they sit before /compare; dark batch 2 adds /outcomes, /governance, /teams and /federation in PATHS order)
 
 describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
   it("declares paper or deep on every row: there is no row without a ground", () => {

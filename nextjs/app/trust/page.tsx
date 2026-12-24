@@ -17,6 +17,7 @@ import { PublicSitePage } from "@/components/public-site-chrome";
 import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { TrustDisclosures } from "@/components/trust-disclosures";
 import TrustProvisions from "@/components/trust-provisions";
+import { RETENTION_SCOPE_CLAIM } from "@/lib/security-claims";
 import processingTerms from "@/public/policy/processing-terms-2026-09-30.json";
 
 export const viewport = routeViewport("/trust");
@@ -123,6 +124,7 @@ export default function TrustCenterPage() {
                 review. The self-service terms and processing addendum are published as versioned documents,
                 identified by the same hash an acceptance receipt records.
               </p>
+              <p>{RETENTION_SCOPE_CLAIM}</p>
               {/*
                 B04. Five hubs -- this one, Evidence, Benchmarks, Reproducibility, Research --
                 answer five different questions, and were reachable from one another with nothing

@@ -1662,6 +1662,16 @@
 .stage[data-world-act="entry"] { grid-template-rows: 1fr; }
 .stage[data-world-act="entry"] > .acts { display: none; }
 
+/*
+  A deep link is served the prerendered entry act; hold it back until the stage has read the URL
+  (`DEEP_LINK_GUARD_SCRIPT`). The delayed reveal is for a bundle that never arrives.
+*/
+:global(html[data-explore-deep-link]) .stage[data-world-act="entry"] {
+  visibility: hidden;
+  animation: deepLinkReveal 0s 8s forwards;
+}
+@keyframes deepLinkReveal { to { visibility: visible; } }
+
 /* ------------------------------------------------------------------ ask */
 
 /*

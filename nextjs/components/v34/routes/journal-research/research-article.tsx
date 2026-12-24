@@ -4,6 +4,7 @@ import { ArticleLayout, type ArticleBlock } from "@/components/v34/ui/article-la
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Figure } from "@/components/v34/ui/figure";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
+import { FORENSIC_BLOCKS } from "@/lib/forensic-note";
 import { v34Route } from "@/lib/v34/routes";
 import { articleDates } from "../journal/article-dates";
 import { ResearchCover } from "../journal/covers";
@@ -13,7 +14,8 @@ import { RESEARCH_SOURCES } from "./research-sources";
 
 /*
   An evidence register for a literature review. The one outside fact is the published study of
-  chatbot-generated references, cited by its DOI; every other sentence describes a method.
+  chatbot-generated references, cited by its DOI; the other sentences written here describe a
+  method. The forensic note reports our own runs and is written in lib/forensic-note.
 */
 
 const ROUTE = "journal-research";
@@ -64,6 +66,7 @@ export const RESEARCH_BLOCKS: readonly ArticleBlock[] = [
   { kind: "p", text: "A published study of chatbot-generated references reported fabricated references and errors in real citations; it is listed under Sources. Its findings concern the systems and conditions it studied. A practical evaluation checks that the identifier exists, that the bibliographic details match and that each citation supports the statement it is attached to. Report each of those dimensions separately and include questions that have no eligible source." },
   { kind: "h2", text: "Publish the method with the result" },
   { kind: "p", text: "Record the search date, repositories used, query, inclusion rules, excluded sources and review decisions. Retain accessible evidence links where licences permit, and use bibliographic metadata and authorized access when redistribution is restricted. A reproducible evidence record can then take in a new study and leave the historical review as it was." },
+  ...FORENSIC_BLOCKS,
   {
     kind: "figure",
     node: (

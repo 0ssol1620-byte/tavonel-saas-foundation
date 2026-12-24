@@ -740,7 +740,7 @@ describe("the public trust contract keeps topology in the maintained legal recor
 describe("G2-012 /benchmarks publishes the GDP.pdf evaluation design", () => {
   const page = read("app/benchmarks/page.tsx");
   const block = withoutComments(
-    page.slice(page.indexOf("GDP.pdf evaluation design"), page.indexOf("The eight metric families")),
+    page.slice(page.indexOf("GDP.pdf evaluation design"), page.indexOf("<TrustNext from=")),
   );
 
   it("distinguishes the published two-arm result from the unrun arms", () => {

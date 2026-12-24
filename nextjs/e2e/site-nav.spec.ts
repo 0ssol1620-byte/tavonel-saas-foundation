@@ -48,7 +48,6 @@
 
 import { existsSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
-import { v34Route, type V34RouteKey } from "../lib/v34/routes";
 
 /*
   No trace from this file, and that is load-bearing rather than a preference.
@@ -110,13 +109,11 @@ const TASKS = [
 ] as const;
 
 /*
-  The bar's five links, `V34_PRIMARY_NAV` (lib/v34/nav.ts) by registry key. The spec cannot import that
-  module (it reaches next/navigation, which Playwright's loader cannot resolve), so the keys are
-  listed here, the paths come from the registry, a held route is dropped as the shell drops it, and
-  the scenarios below fail if this list and the rendered bar disagree.
+  The bar's five links, `V34_PRIMARY_NAV` (lib/v34/nav.ts). The spec cannot import that module (it reaches
+  next/navigation, which Playwright's loader cannot resolve), so the paths are listed here and the scenarios below
+  fail if this list and the rendered bar disagree.
 */
-const PRIMARY_KEYS = ["platform", "solutions", "connect", "pricing", "journal"] as const satisfies readonly V34RouteKey[];
-const CUSTOMER_HREFS = PRIMARY_KEYS.filter((key) => v34Route(key).release !== "held").map((key) => v34Route(key).path as string);
+const CUSTOMER_HREFS = ["/platform", "/solutions", "/benchmarks", "/developers", "/pricing"];
 
 const HEADER = "[data-v34-header]";
 const BAR = `${HEADER} nav[aria-label="Primary"]`;
@@ -238,15 +235,15 @@ const DESKTOP: Scenario[] = [
       // V34 `current()` (lib/v34/nav.ts): the exact page is "page", a page inside the item's section is "true".
       for (const entry of [
         { path: "/platform", owner: "/platform", current: "page" },
-        { path: "/connect", owner: "/connect", current: "page" },
-        { path: "/journal/compiler", owner: "/journal", current: "true" },
+        { path: "/developers", owner: "/developers", current: "page" },
+        { path: "/benchmarks", owner: "/benchmarks", current: "page" },
         { path: "/solutions/knowledge-graph", owner: "/solutions", current: "true" },
         // WO-CI-5a D3: a retained page and the hand-assembled /pricing hand the bar their path on the server.
         { path: "/solutions/source-grounded-assistants", owner: "/solutions", current: "true" },
         { path: "/pricing", owner: "/pricing", current: "page" },
       ]) {
         await page.goto(entry.path);
-        // The bar item, not the More panel row with the same href.
+        // The bar item only.
         await expect(page.locator(`${BAR} a[href="${entry.owner}"]`)).toHaveAttribute("aria-current", entry.current);
         expect(await page.locator(`${BAR} a[aria-current]`).count(), entry.path).toBe(1);
         expect(await page.locator(`${BAR} a[aria-current="page"]`).count(), entry.path)
@@ -289,57 +286,17 @@ const DESKTOP: Scenario[] = [
     },
   },
   {
-    /*
-      NAV PANELS, 2026-11-09 put the other destinations behind the bar in panels. The V34 bar puts
-      them behind one disclosure, More (components/v34/shell/more-menu.tsx), which a press opens --
-      it does not open on hover. The promise is the same: the panel's open state is its button's
-      `aria-expanded`, so each step asserts what assistive technology is told as well as what is on
-      screen; Escape closes it from anywhere and hands focus back to its button; a press outside
-      closes it; and the bar's labels are links.
-    */
-    name: "More reveals the other destinations, and Escape or a press outside closes it",
+    // 2026-12-24: the desktop bar is five links, Sign in and the start action; every other destination is a footer row.
+    name: "the bar has no disclosure and the other destinations are footer links",
     width: 1440,
     run: async (page) => {
       await page.goto("/platform");
-      const toggle = page.locator(HEADER).getByRole("button", { name: "More", exact: true });
-      const panel = page.locator(`${HEADER} nav[aria-label="All pages"]`);
-      await expect(toggle).toHaveAttribute("aria-expanded", "false");
-      await expect(panel).toBeHidden();
-
-      // The panel opens from a hydrated handler; press until it says it is open.
-      await expect(async () => {
-        if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-        await expect(toggle).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
-      }).toPass({ timeout: 15_000 });
-      for (const href of ["/world", "/evidence", "/changes", "/compiler", "/developers", "/security"]) {
-        await expect(panel.locator(`a[href="${href}"]`)).toBeVisible();
+      await expect(page.locator(`${HEADER} > div > :not(dialog) button[aria-expanded]`)).toHaveCount(0);
+      for (const href of ["/connect", "/journal", "/world", "/evidence", "/security"]) {
+        await expect(page.locator(`${FOOTER} a[href="${href}"]`)).toHaveCount(1);
       }
-      await page.keyboard.press("Escape");
-      await expect(toggle).toHaveAttribute("aria-expanded", "false");
-      await expect(panel).toBeHidden();
-      await expect(toggle).toBeFocused();
-
-      // A press outside the bar closes it.
-      await toggle.click();
-      await expect(toggle).toHaveAttribute("aria-expanded", "true");
-      await page.mouse.click(720, 700);
-      await expect(toggle).toHaveAttribute("aria-expanded", "false");
-      await expect(panel).toBeHidden();
-
-      // Keyboard: the button opens it, Escape hands focus back to the button.
-      await toggle.focus();
-      await page.keyboard.press("Enter");
-      await expect(toggle).toHaveAttribute("aria-expanded", "true");
-      await expect(panel.locator('a[href="/world"]')).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(toggle).toHaveAttribute("aria-expanded", "false");
-      await expect(toggle).toBeFocused();
-
-      // One disclosure in the bar; on its own page an item is "page", so no bar item is "true"; its labels are links.
-      await expect(page.locator(`${HEADER} > div > :not(dialog) button[aria-expanded]`)).toHaveCount(1);
-      await expect(page.locator(`${BAR} [aria-current="true"]`)).toHaveCount(0);
-      await activateLink(page, page.locator(`${BAR} a[href="/journal"]`));
-      await expect(page).toHaveURL(arrivedAt("/journal"));
+      await activateLink(page, page.locator(`${BAR} a[href="/developers"]`));
+      await expect(page).toHaveURL(arrivedAt("/developers"));
     },
   },
 ];

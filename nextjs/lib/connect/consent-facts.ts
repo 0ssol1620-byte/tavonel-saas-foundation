@@ -103,14 +103,14 @@ export const CONSENT_FACTS: Readonly<Record<string, readonly ConsentFactBinding[
     { kind: "built", file: "nextjs/public/policy/TAVONEL_PROCESSING_ADDENDUM_2026-09-30.md", line: 19, contains: "The service does not guarantee that all document processing remains in Korea." },
   ],
   "ROUTE_CONSENT.cloud.kept": [
-    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 158, contains: "Data remains until workspace deletion, a verified deletion request, or a legal retention duty applies." },
+    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 159, contains: "Data remains until workspace deletion, a verified deletion request, or a legal retention duty applies." },
   ],
   "ROUTE_CONSENT.cloud.protected": [
-    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 158, contains: "A source is written once under a content hash" },
+    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 159, contains: "A source is written once under a content hash" },
     { kind: "built", file: "nextjs/public/policy/TAVONEL_PROCESSING_ADDENDUM_2026-09-30.md", line: 39, contains: "during which the storage provider refuses their removal" },
   ],
   "ROUTE_CONSENT.cloud.delete": [
-    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 180, contains: "A workspace owner or administrator can request" },
+    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 181, contains: "A workspace owner or administrator can request" },
     { kind: "built", file: "nextjs/public/policy/TAVONEL_PROCESSING_ADDENDUM_2026-09-30.md", line: 39, contains: "makes affected material eligible for physical purge" },
   ],
   "ROUTE_CONSENT.cloud.training": [

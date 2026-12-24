@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   applySelectionToUrl,
+  DEEP_LINK_GUARD_SCRIPT,
+  DEEP_LINK_PENDING_ATTRIBUTE,
   DEFAULT_EXPLORE_VIEW,
   EXPLORE_VIEWS,
   exploreViewFromQuery,
@@ -34,6 +36,29 @@ const layout = {
   ],
   edges: [],
 } as unknown as VisualLayout;
+
+describe("deep-link guard script", () => {
+  const marks = (search: string) => {
+    const set: string[] = [];
+    new Function("window", "document", DEEP_LINK_GUARD_SCRIPT)(
+      { location: { search } },
+      { documentElement: { setAttribute: (name: string) => set.push(name) } },
+    );
+    return set;
+  };
+
+  it("marks a load whose URL names something other than the entry act", () => {
+    for (const search of ["?act=evidence&evidence=r-1", "?evidence=r-1", "?object=n", "?act=world", "?act=change"]) {
+      expect(marks(search), search).toEqual([DEEP_LINK_PENDING_ATTRIBUTE]);
+    }
+  });
+
+  it("leaves the entry load alone", () => {
+    for (const search of ["", "?question=1", "?view=table", "?act=constructor"]) {
+      expect(marks(search), search).toEqual([]);
+    }
+  });
+});
 
 describe("explore view query", () => {
   it("accepts the three named views and rejects anything else to Globe", () => {

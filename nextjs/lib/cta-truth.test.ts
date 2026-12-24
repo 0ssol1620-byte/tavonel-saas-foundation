@@ -133,8 +133,8 @@ async function header(): Promise<Action> {
 }
 
 /*
-  V34 (decision 2, 2026-11-16). The shell's filled action reads "Create your World" in every state; where it
-  goes is what `primaryCallToAction()` computes, so the label is the blueprint's and the gating stays ours.
+  2026-12-24: the V34 bar's filled action is what `primaryCallToAction()` computes, label and destination:
+  "Start free" where live commerce is on, "Request access" where it is not.
   Read out of the rendered header, by its analytics hook, not recomputed.
 */
 async function v34Header(): Promise<Action> {
@@ -258,14 +258,12 @@ const CLOSED = {
 const OPEN_INTENT =
   "Personal is held for you. $29/month for 500 standard pages, with a full refund within 14 days if you have used fewer than 50 of them. Paddle is the merchant of record. Sign in and accept the processing terms, and checkout opens by itself. Nothing is charged by signing in.";
 
-const V34_CLOSED = { href: "/contact", label: "Create your World" };
-
 const TABLE = {
-  S0: { ...CLOSED, v34Header: V34_CLOSED },
-  S1: { ...CLOSED, v34Header: V34_CLOSED },
+  S0: { ...CLOSED, v34Header: CLOSED.header },
+  S1: { ...CLOSED, v34Header: CLOSED.header },
   S2: {
     ...CLOSED,
-    v34Header: { href: "/login", label: "Create your World" },
+    v34Header: { href: "/login", label: "Start free" },
     header: { href: "/login", label: "Start free" },
     home: { ...CLOSED.home, primary: { href: "/login", label: "Start free" } },
     homeKo: { ...CLOSED.homeKo, primary: { href: "/login", label: "사용 신청하기" } },
@@ -337,7 +335,7 @@ describe.each(STATES)("CTA truth in %s", (state) => {
     expect(seen.header).toEqual(expected.header);
   });
 
-  it("V34 header filled action: the label is Create your World, the destination is the computed start", () => {
+  it("V34 header filled action is the computed start", () => {
     expect(seen.v34Header).toEqual(expected.v34Header);
   });
 

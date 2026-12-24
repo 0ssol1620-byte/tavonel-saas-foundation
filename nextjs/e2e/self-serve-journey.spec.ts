@@ -274,11 +274,11 @@ test.describe("launch approval withheld (purchase closed; customer processing sw
     const paddle = await installFakePaddle(page);
 
     // H0. The hero's access action is a conversation, a contact form. Home is the V34 reference route (5dc6cb59): its
-    // hero and its header both carry the one filled action, "Create your World" (`CREATE_WORLD_LABEL`), to /contact.
+    // hero carries "Create your World" (`CREATE_WORLD_LABEL`) and the header the computed start, both to /contact.
     await page.goto("/");
     const hero = page.locator("main").getByRole("region").first();
     await expect(hero.getByRole("link", { name: "Create your World", exact: true })).toHaveAttribute("href", "/contact");
-    await expect(page.getByRole("banner").getByRole("link", { name: "Create your World", exact: true })).toHaveAttribute("href", "/contact");
+    await expect(page.getByRole("banner").getByRole("link", { name: "Request access", exact: true })).toHaveAttribute("href", "/contact");
     await expectNoCheckoutDoor(page);
     await hero.getByRole("link", { name: "Create your World", exact: true }).click();
     await expect(page).toHaveURL(/\/contact$/);

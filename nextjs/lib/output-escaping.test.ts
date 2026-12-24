@@ -31,15 +31,24 @@ const SOURCES = [...sourceFiles("app"), ...sourceFiles("components")].map((path)
 }));
 
 describe("raw HTML injection", () => {
-  it("has exactly three dangerouslySetInnerHTML sinks, and all render JSON-LD from literals", () => {
+  it("has only the listed dangerouslySetInnerHTML sinks, and each renders authored literals", () => {
     const users = SOURCES.filter((file) => file.text.includes("dangerouslySetInnerHTML"));
     expect(
       users.map((file) => file.path).sort(),
       "a further raw-HTML sink is a design decision, not a refactor: justify it here or do not add it",
     ).toEqual([
       "app/layout.tsx", "components/breadcrumb-json-ld.tsx",
+      "components/explore/explore-stage.tsx",
       "components/pricing-page-client.tsx", "components/v34/shell/route-json-ld.tsx",
     ]);
+    /*
+      The one executable sink: /explore is prerendered, so only a script that runs during parsing can
+      keep a deep link from painting the entry act. It is a module-level string constant; it reads the
+      query to decide whether to set one fixed attribute, and nothing from the query is interpolated,
+      evaluated or written into the page.
+    */
+    expect(users.find((file) => file.path === "components/explore/explore-stage.tsx")?.text.match(/__html:[^}]*/g))
+      .toEqual(["__html: DEEP_LINK_GUARD_SCRIPT "]);
     /*
       All three serialise JSON-LD only. layout.tsx inlines an object literal; the breadcrumb
       component (2026-09-08 exposure lane) serialises `breadcrumbList(trail)`, whose trail is a
