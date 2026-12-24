@@ -12,7 +12,7 @@ export const PATENT_CASE = {
   headline: "Which number is missing from the text?",
   question:
     "In FIG. 1, what reference numerals label the pair of rolls at the top gripping the board, and the pair of rolls at the very bottom?",
-  /** Mistral OCR 4.1, page 29, whole markdown output. */
+  /** One OCR model reading of page 29, whole markdown output. */
   ocrOutput: ["U.S. Patent", "Oct. 10, 1995", "Sheet 1 of 6", "5,456,789", "![img-0.jpeg](img-0.jpeg)", "FIG. 1"].join("\n"),
   numerals: ["20", "22", "46", "48"],
   answerKey: "The top pair is 20 and 22; the bottom pair is 46 and 48.",

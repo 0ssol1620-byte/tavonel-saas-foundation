@@ -90,7 +90,7 @@ function PatentCase() {
           </p>
         </>
       }
-      run="One Mistral OCR 4.1 reading of the scanned page. No question answering."
+      run="One reading of the scanned page by an OCR model. No question answering."
     />
   );
 }
