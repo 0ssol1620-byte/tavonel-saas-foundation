@@ -209,6 +209,85 @@
   text-underline-offset: 3px;
 }
 
+/* Benchmark tables: one panel each, our rows on the same faint tint as the TAVONEL column above. */
+.bench {
+  min-width: 0;
+  margin-bottom: 32px;
+}
+
+.benchTable {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink-2);
+  border: 1px solid var(--v34-fg-rule);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.benchTitle {
+  padding: 0 0 12px;
+  color: var(--v34-fg);
+  font-size: var(--v34-h3);
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.benchCell {
+  padding: 12px 16px;
+  border-top: 1px solid var(--v34-fg-rule);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+th.benchCell {
+  color: var(--v34-fg);
+  font-weight: 650;
+}
+
+.colSystem {
+  width: 26%;
+}
+
+.colScore {
+  width: 18%;
+}
+
+th.benchGroup {
+  background: var(--v34-d-ground);
+  color: var(--v34-fg-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.benchUs {
+  background: var(--v34-d-hair-08);
+  color: var(--v34-fg);
+}
+
+.score {
+  color: var(--v34-fg);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.count {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.benchNote {
+  margin: 10px 0 0;
+  color: var(--v34-d-ink-2);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .textLink:hover {
     color: var(--v34-fg);
@@ -267,5 +346,13 @@
 
   .limits {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .benchTable {
+    font-size: 0.8125rem;
+  }
+
+  .benchCell {
+    padding: 10px 8px;
   }
 }

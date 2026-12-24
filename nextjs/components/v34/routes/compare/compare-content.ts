@@ -9,7 +9,7 @@ import { sharedAcceptedLimitationLabels } from "../../../../../shared/capability
   every sentence in one place.
 
   Rules for everything here:
-  - The first two columns describe a category, not a product. They say "typically" or "depends on
+  - In the comparison table, the first two columns describe a category, not a product. They say "typically" or "depends on
     the product", name no competitor and carry no number, price or result.
   - The TAVONEL column says only what the product ships, in the words the pages it points to use:
     evidence regions and source versions (/evidence), a candidate compared before it changes
@@ -17,6 +17,7 @@ import { sharedAcceptedLimitationLabels } from "../../../../../shared/capability
     (/connect), abstention when no region matches (the docs).
   - The limits are the compile-limits module's own sentence and the capability manifest's own list,
     so a limit is never typed twice.
+  - Named systems and figures appear only in the benchmark section (lib/compare-benchmarks).
   - A destination is a registry key, except the compiled sample and the Sources page, which are
     retained pages.
 */
@@ -31,7 +32,7 @@ const SOURCES: Route = "/sources";
 
 export const HERO = {
   eyebrow: "Tavonel C-1 · Compare",
-  lead: "A chat app's file upload, a parser-and-RAG or unverified graph pipeline, and the Tavonel C-1 knowledge compiler, compared on what each takes in, what it hands back and where an answer points. The first two columns describe a category, not a product.",
+  lead: "A chat app's file upload, a parser-and-RAG or unverified graph pipeline, and the Tavonel C-1 knowledge compiler, compared on what each takes in, what it hands back and where an answer points. The first two columns describe a category, not a product. Published benchmark figures follow in their own section.",
 } as const;
 
 export const COLUMNS = {
