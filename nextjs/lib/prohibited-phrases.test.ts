@@ -148,6 +148,14 @@ const FROZEN_PENDING: Readonly<Record<string, string>> = {
   "lib/capabilities.ts": "BA-075 cross-lane -> copy-home-product: the live capability grid row the clause is asserted against",
 };
 
+/*
+  The one place a parser vendor is named: the sourced benchmark table on /compare. The section prints
+  no rank and says its rows are not like-for-like (lib/compare-benchmarks.test.ts holds that). The
+  exemption covers this rule and this file only, and the test below fails once the name is gone.
+*/
+const NAMED_RULE = "beats / outperforms a named competitor";
+const NAMED_IN = "lib/compare-benchmarks.ts";
+
 describe("prohibited public phrases", () => {
   it("has a tree to check", () => {
     expect(SOURCES.length).toBeGreaterThan(50);
@@ -176,9 +184,16 @@ describe("prohibited public phrases", () => {
     and `production-route-surface.test.ts` already use here, and the failure message carries both
     halves a reader needs: which file, and which phrase.
   */
-  it.each(CONTRACT_PHRASES)("finds no %s anywhere in app/, components/ or lib/", (_name, pattern) => {
-    const offenders = [...SOURCES, ...LIB_SOURCES].filter((surface) => pattern.test(sourceOf(surface)));
+  it.each(CONTRACT_PHRASES)("finds no %s anywhere in app/, components/ or lib/", (name, pattern) => {
+    const offenders = [...SOURCES, ...LIB_SOURCES]
+      .filter((surface) => pattern.test(sourceOf(surface)))
+      .filter((surface) => !(name === NAMED_RULE && surface === NAMED_IN));
     expect(offenders, "this is a claim no evidence in this repository supports").toEqual([]);
+  });
+
+  it("keeps the named-vendor exemption only while the table names one", () => {
+    const rule = CONTRACT_PHRASES.find(([name]) => name === NAMED_RULE)![1];
+    expect(rule.test(sourceOf(NAMED_IN))).toBe(true);
   });
 
   it.each(FROZEN_MECHANISMS)("finds no %s anywhere in app/ or components/", (_name, pattern) => {
