@@ -169,12 +169,11 @@ const EVALUATION: Plan = {
   name: "Evaluation",
   price: `$${PRICE_BOOK_EXTRA.free.priceUsd} USD`,
   unit: `for ${TRIAL_ALLOWANCE.days} days`,
-  description: "Try TAVONEL with your own files. No card required.",
+  description: "Try TAVONEL with your own files.",
   features: [
-    `Up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages`,
+    `${TRIAL_ALLOWANCE.days} days free · No card required · Up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages`,
     "1 Compiled World with Evidence and Ask",
     "Signed export",
-    `${TRIAL_ALLOWANCE.days} days, no card required`,
   ],
   notYetSold: [],
   included: null,
@@ -248,7 +247,7 @@ function planPath(
 ) {
   if (plan.kind === "evaluation") {
     return state.selfService
-      ? `Sign in → workspace owner accepts processing terms → ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} pages, your first World`
+      ? `Sign in → workspace owner accepts processing terms → ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages, your first World`
       : "Explore the public World → inspect its evidence → discuss your sources";
   }
   if (plan.kind === "enterprise") return "Talk to us → we scope it against your material → a written quote";
@@ -668,10 +667,10 @@ const PURCHASE_FAQ: Array<[string, string, Route, string, string]> = [
   ["Can I verify an answer?", "Every object carries the regions that support it, and an export carries a manifest with a digest for each file, signed on the way out. The public key is published, so a recipient can check a package without asking us.", "/evidence" as Route, "How evidence is bound", "What a review will find"],
   ["What happens when a source document changes?", "The new bytes are a new version, and compiling produces a new candidate rather than editing the World in place. The active revision moves only when a person activates it, and the previous one stays readable.", "/journal/compiler" as Route, "Questions people ask", "What it is"],
   ["Can it read Office files, images and tables?", "It accepts them. Every accepted source is sanitized to PDF and read by OCR, and what survives is the page, the paragraph text and the bounding box — a spreadsheet's cells and formulas do not.", "/sources" as Route, "What TAVONEL reads", "What a review will find"],
-  ["Can my agent use it?", `A read-only MCP server and an HTTP API are published, with ${MCP_TOOL_COUNT_WORD} core tools over sources, Worlds, one World, search, Ask, objects, relations, evidence and package, and ${MCP_LIVE_TOOL_COUNT_WORD} read-only tools on the remote connector. There is no write tool.`, "/developers" as Route, "API and MCP", "What a review will find"],
+  ["Can my agent use it?", `A read-only MCP server and an HTTP API are published, with ${MCP_TOOL_COUNT_WORD} core tools over sources, Worlds, one World, search, Ask, objects, relations, evidence and package, and ${MCP_LIVE_TOOL_COUNT_WORD} read-only tools on the remote connector. There is no write tool. Connecting to your own workspace needs a paid plan: the free evaluation includes neither API keys nor MCP.`, "/developers" as Route, "API and MCP", "What a review will find"],
   ["What does it do when it is uncertain?", "It abstains and says which sources it looked at. A composed answer with no region behind it would be indistinguishable from a correct one, which is the failure the whole contract exists to prevent.", "/journal/compiler" as Route, "Questions people ask", "What it is"],
-  ["Is my data safe?", "Your sources go to a tenant-scoped quarantine, are sanitized before anything reads them, and TAVONEL does not use them to train shared models. A reader receives the sanitized document, never the upload, and an external OCR provider's terms allow it to use API input to improve its models unless the account opts out.", "/security" as Route, "Where your documents go", "What happens to my data"],
-  ["What is ready to use?", "A finished public World is available to read today, with source-linked Evidence, Ask, a public HTTP API and a digest-bound sample download. MCP access to your own workspace requires an API key and an arranged evaluation. Current service status stays visible on the linked page.", "/status" as Route, "Current service status", "What it costs"],
+  ["Is my data safe?", "Your sources go to a tenant-scoped quarantine and are sanitized before anything reads them. A reader receives the sanitized document, never the upload. Your documents are not used to train shared models. Direct scan OCR uses provider ZDR where enabled.", "/security" as Route, "Where your documents go", "What happens to my data"],
+  ["What is ready to use?", "A finished public World is available to read today, with source-linked Evidence, Ask, a public HTTP API and a digest-bound sample download. MCP access to your own workspace requires a paid plan and an API key or approved connection. Current service status stays visible on the linked page.", "/status" as Route, "Current service status", "What it costs"],
   ["How much does it cost?", "A monthly subscription with included pages, as shown above. Volume past the included pages is arranged with us, and the most any run can use is shown before it starts.", "/refunds" as Route, "Cancellation and refunds", "What it costs"],
   ["How much setup is required?", "Explore the public World and its evidence without a card. To evaluate your own sources, contact us to agree the scope and intake path before any processing or payment.", "/docs" as Route, "Documentation", "What it costs"],
   ["Will I be locked in?", "The package is open formats — canonical JSON, Turtle, JSON-LD, CSV and JSONL — and the two verifiers are readable scripts rather than a service, so a package can be checked and loaded without us.", "/docs/exports" as Route, "The package format", "What happens to my data"],
@@ -1333,7 +1332,7 @@ export default function PricingPageClient({
             </div>
             <p className="fine">
               Those are the plan differences. Once your source-processing access is approved,
-              every plan includes compiling, evidence, Ask, signed export, API and MCP access,
+              every paid plan includes compiling, evidence, Ask, signed export, API and MCP access,
               reviewing a candidate, activating a World and rolling one back, under the same
               limits below. The
               capability table compares those plan entitlements. It does not open a closed
