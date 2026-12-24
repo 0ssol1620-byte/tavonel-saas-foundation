@@ -11077,3 +11077,9 @@ test('affected source-origin-unproven-20261111 owner: 3 exact paths select 12 di
     assert.throws(() => affectedAskPlan(unknown), /clean fail-closed map/, adjacent);
   }
 });
+
+import { HARDEST_CASES_S56_AFFECTED_PATHS, HARDEST_CASES_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected hardest-cases-s56 owner: 5 exact paths select 3 direct suites', () => {
+  assert.deepEqual([...HARDEST_CASES_S56_AFFECTED_PATHS], ['app/benchmarks/cases/page.tsx', 'components/benchmarks/hardest-cases.module.css', 'components/benchmarks/hardest-cases.tsx', 'lib/hardest-cases.test.ts', 'lib/hardest-cases.ts']);
+  assert.deepEqual([...HARDEST_CASES_S56_AFFECTED_UNIT_FILES], ['lib/hardest-cases.test.ts', 'lib/route-canonical-metadata.test.ts', 'lib/v34/route-design.test.ts']);
+});

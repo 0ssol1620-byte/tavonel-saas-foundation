@@ -3226,6 +3226,15 @@ export const ASK_VISION_ROUTE_S56_AFFECTED_PATHS = Object.freeze([
 export const ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES = Object.freeze([
   'lib/ask-sota-reader.test.ts', 'lib/ask-vision-reader.test.ts', 'lib/ask-vision-route.test.ts',
 ]);
+// s56 worked benchmark cases (/benchmarks/cases): the page, its component, data and suite. lib/v34/route-design.ts and its test keep
+// their owners. Public copy, so never nativeReuse; exact paths.
+export const HARDEST_CASES_S56_AFFECTED_PATHS = Object.freeze([
+  'app/benchmarks/cases/page.tsx', 'components/benchmarks/hardest-cases.module.css', 'components/benchmarks/hardest-cases.tsx',
+  'lib/hardest-cases.test.ts', 'lib/hardest-cases.ts',
+]);
+export const HARDEST_CASES_S56_AFFECTED_UNIT_FILES = Object.freeze([
+  'lib/hardest-cases.test.ts', 'lib/route-canonical-metadata.test.ts', 'lib/v34/route-design.test.ts',
+]);
 // Library organize B2 (codex/w2-b2-20261108): the near-duplicate, document-type and topic-tag shadow methods, their intake
 // recorder and Library DTOs, and their suite. The compile-run hook keeps its compile-source-observations owner, which already
 // selects collection-compile-run.test.ts; this owner selects it too because the recorder is asserted from the compile side.
@@ -4645,6 +4654,8 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES }),
   affectedGroup('ask-vision-route-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_VISION_ROUTE_S56_AFFECTED_PATHS)})$`),
     { unitFiles: ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES }),
+  affectedGroup('hardest-cases-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(HARDEST_CASES_S56_AFFECTED_PATHS)})$`),
+    { unitFiles: HARDEST_CASES_S56_AFFECTED_UNIT_FILES }),
   // library-organize-b2 (W2-B2): the 3 exact paths above select 2 direct suites and no browser suite.
   affectedGroup('library-organize-b2', new RegExp(`^nextjs/(?:${exactPathAlternation(LIBRARY_ORGANIZE_B2_AFFECTED_PATHS)})$`),
     { unitFiles: LIBRARY_ORGANIZE_B2_AFFECTED_UNIT_FILES }),

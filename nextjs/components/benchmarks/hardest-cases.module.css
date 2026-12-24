@@ -1,0 +1,243 @@
+/*
+  Dark ground from the site tokens, one accent. The mint is this showcase's own and marks the
+  recorded side; an open case is drawn in --unresolved. Nothing else is coloured, and every state
+  is also written in words.
+*/
+
+.cases {
+  --case-mint: #6cf4c3;
+  display: grid;
+  gap: 28px;
+}
+
+.case {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid var(--hairline-hi);
+  border-radius: 6px;
+  background: var(--g1);
+}
+
+.head,
+.shortcut,
+.trace,
+.contrast {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+}
+
+.case p,
+.case ul,
+.case ol,
+.case dl,
+.case dd,
+.case h2,
+.case h3,
+.case h4 {
+  margin: 0;
+}
+
+.case ul,
+.case ol {
+  padding: 0;
+  list-style: none;
+}
+
+.meta,
+.run {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-mid);
+  overflow-wrap: anywhere;
+}
+
+.headline {
+  font-size: clamp(20px, 2.6vw, 28px);
+  line-height: 1.25;
+  font-weight: 500;
+  color: var(--text-hi);
+}
+
+.question,
+.text {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-mid);
+  max-width: 68ch;
+}
+
+.status {
+  justify-self: start;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--text-hi);
+  border: 1px solid var(--unresolved);
+  border-radius: 3px;
+}
+
+.status[data-tone="recorded"] {
+  border-color: var(--case-mint);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 14px;
+}
+
+.shortcut,
+.trace,
+.contrast {
+  padding: 16px;
+  border: 1px solid var(--hairline-hi);
+  border-radius: 4px;
+}
+
+.trace {
+  border-color: color-mix(in srgb, var(--case-mint) 45%, var(--hairline-hi));
+}
+
+.columnTitle {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-hi);
+}
+
+.trace .columnTitle,
+.mint {
+  color: var(--case-mint);
+}
+
+.output {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-hi);
+  border: 1px solid var(--hairline-hi);
+}
+
+.answer {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text-hi);
+}
+
+.case ul.numerals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.numerals li {
+  min-width: 48px;
+  padding: 6px 10px;
+  text-align: center;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--case-mint);
+  border: 1px dashed var(--case-mint);
+}
+
+.verdicts li,
+.lines > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-mid);
+  border-bottom: 1px solid var(--hairline-hi);
+}
+
+.verdicts b,
+.lines dd {
+  font-weight: 500;
+  color: var(--text-hi);
+  font-variant-numeric: tabular-nums;
+}
+
+.lines dd.mint {
+  color: var(--case-mint);
+}
+
+.timeline {
+  display: grid;
+  gap: 10px;
+}
+
+.timeline li {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-mid);
+}
+
+.timeline q {
+  color: var(--text-hi);
+}
+
+.change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 34px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-hi);
+}
+
+.changeLabel {
+  font-size: 12px;
+  color: var(--text-mid);
+}
+
+.math {
+  border: 1px solid var(--hairline-hi);
+  border-radius: 4px;
+}
+
+.math summary {
+  min-height: 44px;
+  padding: 12px 16px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--case-mint);
+}
+
+.math summary:focus-visible {
+  outline: 2px solid var(--case-mint);
+  outline-offset: 2px;
+}
+
+.mathBody {
+  display: grid;
+  gap: 8px;
+  padding: 0 16px 16px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-mid);
+  max-width: 72ch;
+}
+
+.mathBody h4 {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-hi);
+}
+
+.abstained {
+  justify-self: start;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--text-hi);
+  border: 1px solid var(--case-mint);
+  border-radius: 3px;
+}
