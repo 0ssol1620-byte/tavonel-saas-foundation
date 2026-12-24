@@ -7,9 +7,10 @@ import { describe, expect, it } from "vitest";
 import { h1Text, typedCounts } from "./route-test-support";
 import { CompareBody } from "@/components/v34/routes/compare/compare";
 import {
-  COLUMNS, COMPARE_DESTINATIONS, COMPARE_RETAINED, FINAL, LIMITS, TABLE,
+  COLUMNS, COMPARE_DESTINATIONS, COMPARE_RETAINED, FINAL, LANES, LIMITS, TABLE,
 } from "@/components/v34/routes/compare/compare-content";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
+import { BENCHMARK_SOURCES } from "@/lib/compare-benchmarks";
 import { COMPILE_MAX_DOCUMENTS, CORPUS_MAX_DOCUMENTS, PER_FILE_LIMIT_SENTENCE } from "@/lib/compile-limits";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { resolveGroups, V34_FOOTER_GROUPS, V34_MORE_GROUPS, V34_PRIMARY_NAV, resolveEntries } from "./nav";
@@ -20,8 +21,9 @@ import { v34Route, v34RouteByPath } from "./routes";
   Source-level guards for the /compare route (components/v34/routes/compare/** and app/compare/page.tsx),
   plus one server render, in the style of the other routes-*.test.ts files: one h1, a registry heading,
   no held-route link, no figure typed by hand, and the honesty rules this page adds. The first two
-  columns describe a category and name no product; the TAVONEL column says only what the pages it
-  points to already say.
+  columns of the comparison table describe a category and name no product; the TAVONEL column says
+  only what the pages it points to already say. Named systems and figures live only in the benchmark
+  section, whose data and guard are lib/compare-benchmarks(.test).ts.
 */
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -126,9 +128,9 @@ describe("the comparison", () => {
     }
   });
 
-  it("names no competitor and no product in any column", () => {
+  it("names no competitor and no product in any column of the comparison", () => {
     const names = /\b(?:ChatGPT|GPT|OpenAI|Claude|Anthropic|Gemini|Copilot|Perplexity|NotebookLM|LangChain|LlamaIndex|Pinecone|Weaviate|Elastic|Glean|Notion AI|Zep|Mem0|PageIndex|Mafin|LoCoMo)\b/i;
-    expect(visible).not.toMatch(names);
+    expect(JSON.stringify([TABLE, LANES])).not.toMatch(names);
   });
 
   it("claims nothing for TAVONEL that is not shipped", () => {
@@ -180,7 +182,7 @@ describe("links", () => {
     }
     for (const path of COMPARE_RETAINED) expect(existsSync(join(root, "app", path, "page.tsx")), `${path} has no page`).toBe(true);
     const hrefs = [...html.matchAll(/<a [^>]*href="([^"#]+)"/g)].map((m) => m[1]!);
-    const allowed = new Set<string>([...COMPARE_DESTINATIONS, ...COMPARE_RETAINED]);
+    const allowed = new Set<string>([...COMPARE_DESTINATIONS, ...COMPARE_RETAINED, ...BENCHMARK_SOURCES]);
     for (const href of hrefs) {
       if (v34RouteByPath(href)) expect(v34RouteByPath(href)!.release, `${href} is held`).toBe("live");
       else expect(allowed.has(href as never) || href.startsWith("/login") || href.startsWith("/access") || href === "/", `${href} is a destination nobody declared`).toBe(true);

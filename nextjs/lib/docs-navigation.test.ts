@@ -377,6 +377,11 @@ describe("the reference pages sit on the V34 reference layout", () => {
     expect(tocCss).toContain("top: calc(var(--v34-header-h) + 24px)");
   });
 
+  it("an opened example scrolls inside its own box instead of widening a phone page", () => {
+    // 390px: an implicit grid track took the <pre>'s min-content and stretched the document with it.
+    expect(apiCss).toMatch(/\.examples\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  });
+
   it("the page's own index is closed by default and shown as a side rail only where the engine can show a closed body", () => {
     expect(sectionPage).toContain('<details className={layout.localIndex} data-sticky-allowed="">');
     expect(sectionPage).not.toMatch(/<details[^>]*\sopen/);

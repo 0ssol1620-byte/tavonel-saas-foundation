@@ -1,0 +1,231 @@
+/**
+ * The published-figures section of /compare: our benchmark runs and, apart from them, the figures
+ * others publish. Sources were read and our result files counted on `CHECKED_ON`.
+ *
+ * Rows under one benchmark do not share a protocol (reader, judge, sample, or what the system is
+ * given), so the page prints no rank and every row carries its own condition. None of our rows is a
+ * measurement of the shipped product. A figure with no source found is left out, not carried over.
+ */
+
+export const CHECKED_ON = "2026-12-24";
+
+export interface OurRow {
+  readonly system: string;
+  readonly passed: number;
+  readonly total: number;
+  /** What `total` counts. */
+  readonly unit: "fields" | "questions";
+  readonly condition: string;
+}
+
+export interface PublishedRow {
+  readonly system: string;
+  /** Percent, to one decimal, as the source prints it or rounded from two decimals. */
+  readonly score: number;
+  readonly condition: string;
+  readonly source: string;
+}
+
+export interface Benchmark {
+  readonly id: string;
+  readonly title: string;
+  /** Why the rows below cannot be read as a ranking. */
+  readonly note: string;
+  readonly footnote?: string;
+  readonly attribution?: string;
+  readonly ours: readonly OurRow[];
+  /** Alphabetical by system, so the order says nothing about the figures. */
+  readonly published: readonly PublishedRow[];
+}
+
+export const BENCHMARKS_COPY = {
+  eyebrow: "Published figures",
+  title: "Benchmark figures, with their conditions.",
+  lead: `Our research runs next to figures other teams publish, as read on ${CHECKED_ON}. Protocols differ between rows, so these tables do not rank the systems. Our runs are benchmark harnesses, not measurements of the shipped product.`,
+  columns: { system: "System", score: "Score", condition: "Condition and source" },
+  oursGroup: "Our research runs",
+  publishedGroup: "Published by others",
+  sourceLabel: "Source",
+} as const;
+
+/** The score of one of our rows, from its own counts, so a percentage is never typed beside them. */
+export const ourScore = (row: OurRow): number => Math.round((row.passed / row.total) * 1000) / 10;
+
+export const BENCHMARKS: readonly Benchmark[] = [
+  {
+    id: "realdocbench",
+    title: "RealDoc-Bench, document questions",
+    note: "Not a like-for-like comparison. The published figures are per-field accuracy over 3,742 fields. Ours cover 292 fields from a 50-document subset, with a different reader model. Extend wrote the benchmark and is also one of the systems measured.",
+    ours: [
+      {
+        system: "Tavonel C-1, routed vision",
+        passed: 273,
+        total: 292,
+        unit: "fields",
+        condition: "Page image sent when a routing rule selects it; the rule was written from errors on these same documents. Claude Sonnet 5.6 reader, measured 2026-12-22.",
+      },
+      {
+        system: "Tavonel C-1, vision on every page",
+        passed: 278,
+        total: 292,
+        unit: "fields",
+        condition: "Page image sent with every question. Claude Sonnet 5.6 reader, measured 2026-12-22.",
+      },
+    ],
+    published: [
+      {
+        system: "Extend Parse 2.0",
+        score: 96.0,
+        condition: "Repository leaderboard. Extend's own web pages print 95.7.",
+        source: "https://github.com/extend-hq/realdoc-bench",
+      },
+      {
+        system: "Reducto",
+        score: 88.7,
+        condition: "Repository leaderboard, run by Extend. Extend's web page prints 88.5.",
+        source: "https://github.com/extend-hq/realdoc-bench",
+      },
+      {
+        system: "Reducto (Agentic)",
+        score: 91.4,
+        condition: "Repository leaderboard, run by Extend. Extend's web page prints 91.1.",
+        source: "https://github.com/extend-hq/realdoc-bench",
+      },
+    ],
+  },
+  {
+    id: "longmemeval",
+    title: "LongMemEval-S, 500 questions",
+    note: "Readers, judges, retrieval depth and even the metric differ between rows. Our reranker and session count were chosen after inspecting retrieval results on these same questions.",
+    attribution: "Dataset: LongMemEval, MIT license.",
+    ours: [
+      {
+        system: "Tavonel C-1, gpt-4o judge",
+        passed: 487,
+        total: 500,
+        unit: "questions",
+        condition: "Judge gpt-4o-2024-08-06, the benchmark's own. Reader claude-opus-5-6, bge-reranker-v2-m3, top 10 sessions. Measured 2026-12-24.",
+      },
+      {
+        system: "Tavonel C-1, gpt-4o-mini judge",
+        passed: 490,
+        total: 500,
+        unit: "questions",
+        condition: "The same answers as the row above, graded by gpt-4o-mini.",
+      },
+    ],
+    published: [
+      {
+        system: "Augmem",
+        score: 98.0,
+        condition: "End-to-end answers. Reader claude-opus-5-5, judge gpt-4o-2024-08-06. The hosted system includes a private encoder.",
+        source: "https://github.com/augmentation-ai/augmem/blob/main/bench/longmemeval-s-20261212/README.md",
+      },
+      {
+        system: "Hindsight",
+        score: 94.6,
+        condition: "Labelled retrieval accuracy. Reader, judge and question count not stated.",
+        source: "https://hindsight.ai/benchmarks",
+      },
+      {
+        system: "Mem0",
+        score: 94.8,
+        condition: "Top 50 results; the same table gives 94.4 at top 200. Reader and judge not stated.",
+        source: "https://github.com/mem0ai/memory-benchmarks",
+      },
+      {
+        system: "Supermemory",
+        score: 97.0,
+        condition: "Labelled Recall@20 with aggregation, GPT-4o answering. A later run by the same vendor reports 94.0 with another reader.",
+        source: "https://supermemory.ai/research/longmembench/",
+      },
+      {
+        system: "Zep",
+        score: 90.2,
+        condition: "End-to-end answers, 451 of 500. GPT-5.4 reader and judge.",
+        source: "https://www.getzep.com/research/memory-benchmarks",
+      },
+    ],
+  },
+  {
+    id: "financebench",
+    title: "FinanceBench, 150 questions",
+    note: "What each system is given differs. In the oracle-page condition the page holding the evidence is handed to the model, which is not retrieval over full filings. Judges differ as well.",
+    attribution: "Dataset: FinanceBench, Patronus AI, CC BY-NC 4.0.",
+    ours: [
+      {
+        system: "Tavonel C-1, self-graded",
+        passed: 144,
+        total: 150,
+        unit: "questions",
+        condition: "Oracle page. claude-opus-5-6 at high effort answers and grades; its prompt was revised after reviewing errors on these questions. Measured 2026-12-24.",
+      },
+      {
+        system: "Tavonel C-1, gpt-4o judge",
+        passed: 133,
+        total: 150,
+        unit: "questions",
+        condition: "The same oracle-page answers, graded by gpt-4o-2024-08-06.",
+      },
+    ],
+    published: [
+      {
+        system: "GPT-4-Turbo",
+        score: 85.0,
+        condition: "Oracle page, human-graded, from the benchmark's own paper.",
+        source: "https://arxiv.org/abs/2311.11944",
+      },
+      {
+        system: "GPT-5-mini",
+        score: 94.0,
+        condition: "Oracle full page, a baseline in a third-party paper. Judge model not named.",
+        source: "https://arxiv.org/abs/2605.05538",
+      },
+      {
+        system: "Mafin 2.5",
+        score: 98.7,
+        condition: "Retrieves from the full documents, not an oracle page. Question count and judge not stated.",
+        source: "https://github.com/VectifyAI/Mafin2.5-FinanceBench",
+      },
+    ],
+  },
+  {
+    id: "multihop-rag",
+    title: "MultiHop-RAG",
+    note: "Question samples, reader models and grading differ between rows. Our run is 200 sampled questions with a general-purpose reader over a retrieval pipeline built for this benchmark.",
+    footnote: "Outlet-slot rule: when a question names a news outlet, up to six of the 20 retrieved passages are reserved for that outlet. It relies on this dataset naming its outlets in the question.",
+    attribution: "Source: MultiHop-RAG dataset, ODC-BY.",
+    ours: [
+      {
+        system: "Tavonel C-1, with outlet-slot rule¹",
+        passed: 180,
+        total: 200,
+        unit: "questions",
+        condition: "Strict answer matching. claude-opus-5-6 reader; BM25, dense retrieval and reranker. Measured 2026-12-24.",
+      },
+    ],
+    published: [
+      {
+        system: "EntiGraph",
+        score: 85.4,
+        condition: "As reported in the SPA paper, adapting Qwen2.5-7B.",
+        source: "https://arxiv.org/abs/2603.22213",
+      },
+      {
+        system: "HippoRAG 2",
+        score: 70.3,
+        condition: "Llama-3.1-8B reader, from an independent evaluation paper.",
+        source: "https://arxiv.org/abs/2502.11371",
+      },
+      {
+        system: "SPA",
+        score: 88.4,
+        condition: "Authors' paper, adapting Llama-3-8B; 86.6 when adapting Qwen2.5-7B.",
+        source: "https://arxiv.org/abs/2603.22213",
+      },
+    ],
+  },
+];
+
+/** Every outside address the section links to, for the route's link guard. */
+export const BENCHMARK_SOURCES: readonly string[] = BENCHMARKS.flatMap((b) => b.published.map((row) => row.source));

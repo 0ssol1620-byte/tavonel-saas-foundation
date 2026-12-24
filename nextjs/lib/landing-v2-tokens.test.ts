@@ -352,7 +352,7 @@ describe("app/layout.tsx fonts", () => {
     expect(layout).toContain('import { IBM_Plex_Mono } from "next/font/google";');
     expect(layout).toContain("IBM_Plex_Mono({");
     expect(layout).toContain('variable: "--font-mono"');
-    expect(layout).toContain("<html lang=\"en\" className={mono.variable}>");
+    expect(layout).toContain("<html lang=\"en\" className={mono.variable} suppressHydrationWarning>");
     const code = layout.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(code, "no retired face is loaded").not.toMatch(/Geist|Instrument_Serif|--font-geist|--font-serif/);
     expect(layout).toContain('const WANTED_SANS_LATIN_CORE = "/fonts/wanted-sans-latin-core.woff2";');

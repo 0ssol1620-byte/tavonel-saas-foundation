@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import sitemap from "@/app/sitemap";
@@ -206,6 +206,24 @@ describe("redirects", () => {
       }
     },
   );
+
+  it("answers every relative link inside the bundled SEC filings, with a file or a redirect", async () => {
+    const sourceDir = "public/explore-sample/sec-source";
+    const redirected = new Set((await redirects()).map((entry) => entry.source));
+    const links = readdirSync(join(root, sourceDir))
+      .filter((name) => name.endsWith(".html"))
+      .flatMap((name) =>
+        [...read(`${sourceDir}/${name}`).matchAll(/<a\b[^>]*?\shref="([^"#][^"]*)"/gi)].map(
+          (match) => new URL(match[1], `https://tavonel.com/explore-sample/sec-source/${name}`),
+        ),
+      )
+      .filter((url) => url.hostname === "tavonel.com");
+
+    expect(links.length, "the filings still carry relative links, so this test is not vacuous").toBeGreaterThan(0);
+    for (const { pathname } of links) {
+      expect(redirected.has(pathname) || existsSync(join(root, "public", pathname)), pathname).toBe(true);
+    }
+  });
 
   it("keeps the three older redirects", async () => {
     const all = await redirects();
