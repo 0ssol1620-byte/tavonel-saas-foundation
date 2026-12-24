@@ -2,7 +2,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fixtureDocument, installFixtureSession, installWorkspaceRoutes, sseFrames } from "./fixtures/workspace-fixture";
 import { primaryCallToAction } from "../lib/commercial-state";
 import { HERO } from "../components/v34/routes/home/home-content";
-import { ACCESS_CTA, SELF_SERVE_CTA } from "../lib/site-navigation";
+import { SELF_SERVE_CTA } from "../lib/site-navigation";
+import { CREATE_WORLD_LABEL } from "../components/v34/ui/create-world";
 
 /*
   Founder asks 2026-10-27: "pdf 어디에 올리라는거야? ... 파일 드래그앤드랍도 할 수 있게 해야하는거아냐?" (Home), and
@@ -94,7 +95,7 @@ const ACCESS = primaryCallToAction();
 const HERO_ENTRY = "main a[data-analytics='hero-primary']";
 const HERO_ACTIONS = "main a[data-analytics^='hero-']";
 const SELF_SERVE = ACCESS.href !== "/contact";
-for (const [path, label, href] of [["/", ACCESS.href === SELF_SERVE_CTA.href ? SELF_SERVE_CTA.label : ACCESS_CTA.label, ACCESS.href]] as const) {
+for (const [path, label, href] of [["/", ACCESS.href === SELF_SERVE_CTA.href ? SELF_SERVE_CTA.label : CREATE_WORLD_LABEL, ACCESS.href]] as const) {
   test(`Home's first screen names where your documents go, and the screen it opens keeps that promise (${path})`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "1440" && testInfo.project.name !== "390", "1440 and 390");
     // A first visit: no session, no fixture user.

@@ -1150,6 +1150,13 @@
   text-underline-offset: 3px;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .barSource:hover {
+    color: var(--v34-lime-hover);
+    text-decoration-thickness: 2px;
+  }
+}
+
 .barSource:focus-visible {
   outline: 3px solid var(--v34-fg-focus);
   outline-offset: 4px;

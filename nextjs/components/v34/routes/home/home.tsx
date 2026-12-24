@@ -4,7 +4,7 @@ import V34Page from "@/components/v34/shell/v34-page";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { createWorldAction } from "@/components/v34/ui/create-world";
-import { ACCESS_CTA, SELF_SERVE_CTA } from "@/lib/site-navigation";
+import { SELF_SERVE_CTA } from "@/lib/site-navigation";
 import { appleBridge, MEMORY_CHART, PROOF_STRIP, TRIAL_NOTE, type ProofTile } from "@/lib/v34/home-benchmarks";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
@@ -176,7 +176,7 @@ export function HomeBody() {
         lead={HERO.lead}
         actions={
           <>
-            <ButtonLink href={action.href} tone="onDark" analytics="hero-primary">{selfServe ? SELF_SERVE_CTA.label : ACCESS_CTA.label}</ButtonLink>
+            <ButtonLink href={action.href} tone="onDark" analytics="hero-primary">{selfServe ? SELF_SERVE_CTA.label : action.label}</ButtonLink>
             <a className={s.watch} href={`#${HERO.secondaryAnchor}`} data-analytics="hero-secondary">{HERO.secondary}</a>
             {selfServe ? <p className={s.note}>{TRIAL_NOTE}</p> : null}
           </>

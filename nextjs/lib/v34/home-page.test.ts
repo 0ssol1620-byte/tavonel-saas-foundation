@@ -8,7 +8,7 @@ import { typedCounts } from "./route-test-support";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
 import { primaryCallToAction } from "@/lib/commercial-state";
 import { MARKETING_EVENTS } from "@/lib/marketing-analytics";
-import { ACCESS_CTA, BRAND_LINE, SELF_SERVE_CTA } from "@/lib/site-navigation";
+import { BRAND_LINE, SELF_SERVE_CTA } from "@/lib/site-navigation";
 import { CREATE_WORLD_LABEL, createWorldAction } from "@/components/v34/ui/create-world";
 import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
 import { HomeBody } from "@/components/v34/routes/home/home";
@@ -244,7 +244,7 @@ describe("links and the primary action", () => {
     const primary = html.indexOf('data-analytics="hero-primary"');
     expect(primary).toBeGreaterThan(-1);
     expect(primary).toBeLessThan(html.indexOf("data-film-state"));
-    const label = createWorldAction().href === SELF_SERVE_CTA.href ? SELF_SERVE_CTA.label : ACCESS_CTA.label;
+    const label = createWorldAction().href === SELF_SERVE_CTA.href ? SELF_SERVE_CTA.label : createWorldAction().label;
     expect(html).toMatch(new RegExp(`data-analytics="hero-primary"[^>]*>(?:<[^>]*>)*${label}`));
     // The trial terms are printed only where the action really starts a trial.
     expect(html.includes(TRIAL_NOTE)).toBe(createWorldAction().href === SELF_SERVE_CTA.href);
