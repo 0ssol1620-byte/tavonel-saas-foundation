@@ -773,11 +773,11 @@ export async function GET(request: Request) {
         servers: unversioned,
         post: {
           operationId: "retryCompileJob",
-          summary: "Retry a failed compile job",
+          summary: "Retry a failed or cancelled compile job",
           tags: ["Compile"],
           "x-tavonel-scope": "collections:compile",
           parameters: [{ $ref: "#/components/parameters/CompileJobId" }],
-          description: "Enqueues a rerun of a failed job. The rerun follows the settled job, so a second press returns the same rerun instead of starting another compile. Only failures a retry can change are accepted -- a Core timeout, a failed artifact write, a reading that was not ready, or an expired blocked decision, which retries only the documents that read cleanly. A corpus part or a global-collection job is refused: its slot is held by the settled run.",
+          description: "Enqueues a rerun of a failed or cancelled job. The rerun follows the settled job, so a second press returns the same rerun instead of starting another compile. A cancelled job can be rerun about a minute after the cancel, once the stopped run can no longer be in flight (409 COMPILE_JOB_CANCEL_SETTLING with Retry-After until then). Of failed jobs, only failures a retry can change are accepted -- a Core timeout, a failed artifact write, a reading that was not ready, or an expired blocked decision, which retries only the documents that read cleanly. A corpus part or a global-collection job is refused: its slot is held by the settled run.",
           responses: {
             "202": ok(
               "The rerun job.",
@@ -800,7 +800,7 @@ export async function GET(request: Request) {
             "402": err("TRIAL_WORLD_LIMIT_REACHED", "TRIAL_COMPILE_ATTEMPTS_EXHAUSTED"),
             "403": err("CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE", "CONNECTOR_SOURCE_ACCESS_DENIED"),
             "404": err("COMPILE_JOB_NOT_FOUND"),
-            "409": err("COMPILE_JOB_ALREADY_SETTLED", "COMPILE_JOB_NOT_FAILED", "COMPILE_JOB_NOT_RETRYABLE"),
+            "409": err("COMPILE_JOB_ALREADY_SETTLED", "COMPILE_JOB_NOT_FAILED", "COMPILE_JOB_NOT_RETRYABLE", "COMPILE_JOB_CANCEL_SETTLING", "COMPILE_JOB_APPROVED_PLAN_REQUIRED"),
             "415": err("METADATA_ONLY_ENDPOINT"),
           },
         },
