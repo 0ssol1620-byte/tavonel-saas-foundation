@@ -148,6 +148,15 @@ const FROZEN_PENDING: Readonly<Record<string, string>> = {
   "lib/capabilities.ts": "BA-075 cross-lane -> copy-home-product: the live capability grid row the clause is asserted against",
 };
 
+/*
+  The places a parser vendor is named: the sourced benchmark table on /compare and the RealDoc-Bench
+  board on /benchmarks. Both print the benchmark author's published rows with a source and no rank,
+  and say the rows are not like-for-like. The exemption covers this rule and these two data files
+  only, and the test below fails once a file stops naming one.
+*/
+const NAMED_RULE = "beats / outperforms a named competitor";
+const NAMED_IN = ["lib/compare-benchmarks.ts", "lib/e2e-results.ts"];
+
 describe("prohibited public phrases", () => {
   it("has a tree to check", () => {
     expect(SOURCES.length).toBeGreaterThan(50);
@@ -176,9 +185,16 @@ describe("prohibited public phrases", () => {
     and `production-route-surface.test.ts` already use here, and the failure message carries both
     halves a reader needs: which file, and which phrase.
   */
-  it.each(CONTRACT_PHRASES)("finds no %s anywhere in app/, components/ or lib/", (_name, pattern) => {
-    const offenders = [...SOURCES, ...LIB_SOURCES].filter((surface) => pattern.test(sourceOf(surface)));
+  it.each(CONTRACT_PHRASES)("finds no %s anywhere in app/, components/ or lib/", (name, pattern) => {
+    const offenders = [...SOURCES, ...LIB_SOURCES]
+      .filter((surface) => pattern.test(sourceOf(surface)))
+      .filter((surface) => !(name === NAMED_RULE && NAMED_IN.includes(surface)));
     expect(offenders, "this is a claim no evidence in this repository supports").toEqual([]);
+  });
+
+  it("keeps the named-vendor exemption only while the table names one", () => {
+    const rule = CONTRACT_PHRASES.find(([name]) => name === NAMED_RULE)![1];
+    for (const surface of NAMED_IN) expect(rule.test(sourceOf(surface)), surface).toBe(true);
   });
 
   it.each(FROZEN_MECHANISMS)("finds no %s anywhere in app/ or components/", (_name, pattern) => {

@@ -22,7 +22,9 @@ import {
   RECEIPT_FIELDS,
   qualifiedBenchmarkRecords,
 } from "@/lib/benchmark-registry";
+import { E2eResults } from "./e2e-results";
 import { LmeCompetitorChart } from "./lme-chart";
+import { gdpPacketSummary } from "@/lib/e2e-results";
 import styles from "./benchmarks.module.css";
 
 export const viewport = routeViewport("/benchmarks");
@@ -31,7 +33,7 @@ export const metadata = {
   ...pageMetadata({
     title: "Knowledge compilation benchmark and receipts — Tavonel C-1",
     description:
-      "Review the Tavonel C-1 benchmark protocol, metrics and receipt requirements, plus the GDP.pdf evaluation and scoring design.",
+      "Tavonel C-1 benchmark results with counts, readers, judges and dates, plus the benchmark protocol and receipt requirements.",
     canonical: "/benchmarks",
   }),
   robots: { index: true, follow: true },
@@ -128,6 +130,8 @@ const METRIC_LABEL: Record<string, string> = {
 
 const metricLabel = (metric: string) => METRIC_LABEL[metric] ?? metric;
 
+const GDP_PDF_RESULT = gdpPacketSummary();
+
 const GDP_PDF_ARMS = [
   [
     "Native PDF",
@@ -166,8 +170,8 @@ export default function BenchmarksPage() {
 
             <div className="stack">
               <p className="lede">
-                The benchmark protocol defines how we measure a compile. The GDP.pdf evaluation
-                shows how we test compiled context on professional tasks.
+                Results from our runs, each with its count and date and what was measured,
+                followed by the protocol a qualified result has to meet.
               </p>
 
               <p className={styles.state}>
@@ -187,35 +191,13 @@ export default function BenchmarksPage() {
                 exact wording. What is gone is the count.
               */}
 
-              <h2 className={styles.sectionTitle}>GDP.pdf evaluation design</h2>
+              <h2 className={styles.sectionTitle}>Results from our runs</h2>
               <p className={styles.para}>
-                GDP.pdf is a public set of 100 held-out tasks across ten professional domains. We
-                have published the PDF-alone and PDF-plus-compiled-context arms with their actual
-                conditions and deviations. Fixed retrieval and adaptive routing remain unrun; the
-                four-arm design is not a completed benchmark or a leaderboard score.
+                Mint bars are our runs. Grey bars are figures other systems publish, under their
+                own readers, judges and evidence settings, so a longer bar is not by itself a
+                better system. These are run results without downloadable receipts.
               </p>
-              <p className={styles.para}>
-                Review the{" "}
-                <a href="https://surgehq.ai/benchmarks/gdp-pdf">GDP.pdf benchmark</a>{" "}
-                and the <a href="https://github.com/surge-ai/gdp-pdf">reference harness</a>.
-              </p>
-              <div className="chain">
-                {GDP_PDF_ARMS.map(([title, body, state]) => (
-                  <article className="link" key={title}>
-                    <span className="st">{state}</span>
-                    <h3>{title}</h3>
-                    <p>{body}</p>
-                  </article>
-                ))}
-              </div>
-
-              <h2 className={styles.sectionTitle}>LongMemEval-S, retrieval stage</h2>
-              <p className={styles.para}>
-                Our figures are for the retrieval stage of LongMemEval-S: whether the sessions that hold
-                the answer were selected. The figures next to them are what other memory systems report
-                about themselves, under setups that differ from ours.
-              </p>
-              <LmeCompetitorChart />
+              <E2eResults />
 
               <h2 className={styles.sectionTitle}>The eight metric families</h2>
               <div className="tiles">
@@ -368,6 +350,47 @@ export default function BenchmarksPage() {
                   ))}
                 </>
               ) : null}
+
+              <h2 className={styles.sectionTitle}>Archive and transparency</h2>
+              <p className={styles.para}>
+                Earlier measurements, kept as they were published, and a test that showed no gain.
+              </p>
+
+              <h2 className={styles.sectionTitle}>LongMemEval-S, retrieval stage</h2>
+              <p className={styles.para}>
+                An earlier run of the retrieval stage alone: whether the sessions that hold the
+                answer were among the five selected. It is a different unit from the end-to-end
+                figures above.
+              </p>
+              <LmeCompetitorChart />
+
+              <h2 className={styles.sectionTitle}>GDP.pdf evaluation design</h2>
+              <p className={styles.para}>
+                GDP.pdf is a public set of 100 held-out tasks across ten professional domains. We
+                have published the PDF-alone and PDF-plus-compiled-context arms with their actual
+                conditions and deviations. Fixed retrieval and adaptive routing remain unrun; the
+                four-arm design is not a completed benchmark or a leaderboard score.
+              </p>
+              <p className={styles.para}>
+                Review the{" "}
+                <a href="https://surgehq.ai/benchmarks/gdp-pdf">GDP.pdf benchmark</a>{" "}
+                and the <a href="https://github.com/surge-ai/gdp-pdf">reference harness</a>.
+              </p>
+              <p className={styles.para}>
+                The compiled context packet, version 1, gave no gain. The measured rates and
+                how they were read are in the{" "}
+                <Link href={"/journal/research" as Route}>forensic note</Link>.
+              </p>
+              <p className={styles.para} data-gdp-result="true">{GDP_PDF_RESULT}</p>
+              <div className="chain">
+                {GDP_PDF_ARMS.map(([title, body, state]) => (
+                  <article className="link" key={title}>
+                    <span className="st">{state}</span>
+                    <h3>{title}</h3>
+                    <p>{body}</p>
+                  </article>
+                ))}
+              </div>
 
               {/*
                 BA-095. Two ghosts in their own mono-labelled row, immediately above a TrustNext

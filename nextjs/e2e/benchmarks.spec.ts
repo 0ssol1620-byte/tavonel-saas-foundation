@@ -62,26 +62,28 @@ test("publishes the compilation protocol and GDP.pdf design", async ({ page }) =
     this test exists against.
   */
   /*
-    2026-12-23: intended re-pin of PR #576. The only tables that may render without a qualified
-    record are the two LongMemEval-S ones, and only while labelled as what they are: our
-    retrieval-stage counts, and apart from them the vendors' self-reported figures, with no
-    registry record and no receipt. Every other table is still the thing this test exists against,
-    and so is every other percentage on the page.
+    2026-12-24: intended re-pin. Run results now print without a registry record, as boards that
+    say so, each row with its own conditions. The one table left without a record is the archived
+    LongMemEval-S retrieval count. Every other table is still the thing this test exists against,
+    and every percentage sits inside a board, that archive figure or the GDP.pdf result line.
   */
-  const chart = page.locator("figure[data-lme-self-reported]");
-  await expect(chart).toHaveCount(1);
-  await expect(chart).toContainText("self-reported");
-  await expect(chart).toContainText("None of this is a benchmark registry record and has no downloadable receipt");
-  expect(await chart.locator("table").count(), "our figures and the vendors' are separate tables").toBe(2);
+  await expect(page.locator("figure[data-result-board]")).toHaveCount(6);
+  await expect(stated).toContainText("These are run results without downloadable receipts");
+  const archived = page.locator("figure[data-lme-retrieval]");
+  await expect(archived).toHaveCount(1);
+  await expect(archived).toContainText("This is not a benchmark registry record and has no downloadable receipt");
+  expect(await archived.locator("table").count()).toBe(1);
   expect(
     await page.locator("table").count(),
-    "no table renders without a qualified record, apart from the labelled LongMemEval-S figure",
-  ).toBe(2);
+    "no table renders without a qualified record, apart from the archived retrieval figure",
+  ).toBe(1);
 
   const body = (
     await page.locator("main").evaluate((main) => {
       const clone = main.cloneNode(true) as HTMLElement;
-      clone.querySelectorAll("figure[data-lme-self-reported]").forEach((node) => node.remove());
+      clone
+        .querySelectorAll("figure[data-result-board], figure[data-lme-retrieval], [data-gdp-result]")
+        .forEach((node) => node.remove());
       return clone.innerText;
     })
   ).replace(/\s+/g, " ");
@@ -91,7 +93,7 @@ test("publishes the compilation protocol and GDP.pdf design", async ({ page }) =
     expect(body, `${internal} is internal material`).not.toContain(internal);
   }
   for (const vendor of ["Mistral", "Gemini", "GPT-", "Qwen"]) {
-    expect(body, `${vendor} has no place on a page that publishes only our own run`).not.toContain(vendor);
+    expect(body, `${vendor} has no place outside the sourced result boards`).not.toContain(vendor);
   }
 });
 

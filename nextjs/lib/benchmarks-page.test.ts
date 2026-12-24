@@ -46,6 +46,8 @@ describe("the rendered /benchmarks page", () => {
 
   it("still publishes the evaluation design and the qualification protocol", () => {
     expect(text).toContain("GDP.pdf evaluation design");
+    expect(text.indexOf("Results from our runs")).toBeLessThan(text.indexOf("Archive and transparency"));
+    expect(text.indexOf("Archive and transparency")).toBeLessThan(text.indexOf("GDP.pdf evaluation design"));
     expect(text).toContain("The qualification contract");
     expect(html).toContain('href="/research/notes"');
   });
@@ -62,8 +64,10 @@ describe("the rendered /benchmarks page", () => {
     expect(read("app/benchmarks/page.tsx")).not.toMatch(/from\s+["'].*benchmarks\/gdp-pdf/);
   });
 
-  it("does not restate a competitor's leaderboard row as a result", () => {
-    for (const name of ["Reducto", "LlamaParse", "LlamaIndex", "Mistral OCR", "Unstructured"]) {
+  /* 2026-12-24: the RealDoc-Bench board prints Extend's published Reducto rows, under Extend's name and source. */
+  it("restates no other parser's row outside that sourced board", () => {
+    expect(text).toContain("Published by Extend");
+    for (const name of ["LlamaParse", "LlamaIndex", "Mistral OCR", "Unstructured"]) {
       expect(text).not.toContain(name);
     }
   });

@@ -45,6 +45,12 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/*
+  A label that is only a function word is in nearly every passage, so finding it there states
+  nothing: the compiler's Entity "For" claimed the $416.2B passage ("For 2025, we reported ...").
+*/
+const FUNCTION_WORD_LABEL = /^(?:a|an|and|as|at|by|for|from|in|of|on|or|our|the|these|this|to|we|with)$/i;
+
 /**
  * Does this region itself state the object? Documents and Evidence (source) nodes ARE their
  * regions, so their regions are direct. A Claim, Entity or Topic is supported only by a passage
@@ -57,7 +63,7 @@ export function regionSupportsObject(
 ): boolean {
   if (node.kind === "Document" || node.kind === "Evidence") return true;
   const label = node.label.replace(/\s+/g, " ").trim();
-  if (!label || isFrontMatterExcerpt(region.excerpt)) return false;
+  if (!label || FUNCTION_WORD_LABEL.test(label) || isFrontMatterExcerpt(region.excerpt)) return false;
   const text = region.excerpt.replace(/\s+/g, " ");
   return new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegExp(label)}(?![\\p{L}\\p{N}])`, "iu").test(text);
 }
