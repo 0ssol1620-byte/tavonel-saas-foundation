@@ -48,7 +48,7 @@ describe("the Apple evidence bridge", () => {
     const needles = { "10-k": "416,161", proxy: "$416.2 billion" } as const;
     for (const filing of appleBridge().filings) {
       const data = new Uint8Array(readFileSync(join(process.cwd(), "public", "explore-sample", filing.file)));
-      const page = await (await pdfjs.getDocument({ data, useSystemFonts: false, isEvalSupported: false }).promise).getPage(filing.page);
+      const page = await (await pdfjs.getDocument({ data, useSystemFonts: false }).promise).getPage(filing.page);
       // The geometry of scripts/render-source-pages.mjs: a 1400px page, crops cut from twice that.
       const viewport = page.getViewport({ scale: (1400 / page.getViewport({ scale: 1 }).width) * 2 });
       const [left, top] = [(filing.bbox1000[0] / 1000) * viewport.width, (filing.bbox1000[1] / 1000) * viewport.height];
