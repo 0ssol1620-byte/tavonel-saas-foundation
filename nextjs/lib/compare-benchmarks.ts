@@ -135,9 +135,9 @@ export const BENCHMARKS: readonly Benchmark[] = [
       },
       {
         system: "Supermemory",
-        score: 97.0,
-        condition: "Labelled Recall@20 with aggregation, GPT-4o answering. A later run by the same vendor reports 94.0 with another reader.",
-        source: "https://supermemory.ai/research/longmembench/",
+        score: 94.0,
+        condition: "Vendor's November 2026 run. Claude Sonnet 5.5 reader, gpt-4o-2024-08-06 judge, 30 search results; prompts tuned on 31 of the questions.",
+        source: "https://supermemory.ai/research/runs/longmemeval.md",
       },
       {
         system: "Zep",

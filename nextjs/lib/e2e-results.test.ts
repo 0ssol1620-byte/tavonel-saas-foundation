@@ -1,7 +1,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { BENCHMARKS } from "./compare-benchmarks";
 import { RESULT_BOARDS } from "./e2e-results";
+import { MEMORY_CHART } from "./v34/home-benchmarks";
 import { E2eResults } from "../app/benchmarks/e2e-results";
 
 const html = renderToStaticMarkup(createElement(E2eResults));
@@ -44,6 +46,21 @@ describe("result boards", () => {
     expect(row("realdoc-bench", "Extend Parse 2.0").value).toBe(96.0);
     expect(row("realdoc-bench", "Reducto Agentic").value).toBe(91.4);
     expect(row("realdoc-bench", "Reducto").value).toBe(88.7);
+  });
+
+  it("prints one Supermemory figure and source on home, /benchmarks and /compare", () => {
+    const home = MEMORY_CHART.rows.find((entry) => entry.name === "Supermemory")!;
+    const compare = BENCHMARKS.find((entry) => entry.id === "longmemeval")!.published.find((entry) => entry.system === "Supermemory")!;
+    const benchmarks = row("longmemeval-s", "Supermemory");
+    expect([home.value, benchmarks.value, compare.score]).toEqual([94.0, 94.0, 94.0]);
+    expect([benchmarks.source, compare.source]).toEqual([home.source, home.source]);
+  });
+
+  it("cites the GPT-4.1 oracle-page figure to the table that prints it", () => {
+    const entry = row("financebench", "GPT-4.1");
+    expect([entry.value, entry.passed, entry.total]).toEqual([93.3, 140, 150]);
+    expect(entry.detail).toContain("Table 5");
+    expect(entry.source).toBe("https://arxiv.org/pdf/2605.25030");
   });
 
   it("calls the 40-question figures retrieval and nothing else", () => {

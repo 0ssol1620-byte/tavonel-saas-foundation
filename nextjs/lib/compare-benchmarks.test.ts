@@ -22,7 +22,7 @@ describe("/compare benchmark figures", () => {
   });
 
   it("carries the published figures that have a source", () => {
-    expect(published("longmemeval")).toEqual({ Augmem: 98.0, Hindsight: 94.6, Mem0: 94.8, Supermemory: 97.0, Zep: 90.2 });
+    expect(published("longmemeval")).toEqual({ Augmem: 98.0, Hindsight: 94.6, Mem0: 94.8, Supermemory: 94.0, Zep: 90.2 });
     expect(published("financebench")).toEqual({ "GPT-4-Turbo": 85.0, "GPT-5-mini": 94.0, "Mafin 2.5": 98.7 });
     expect(published("multihop-rag")).toEqual({ EntiGraph: 85.4, "HippoRAG 2": 70.3, SPA: 88.4 });
   });
