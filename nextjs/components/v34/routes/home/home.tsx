@@ -126,7 +126,7 @@ function ProofNumbers() {
           <li key={tile.id} className={s.tile}>
             <h3 className={s.tileTitle}>{tile.title}</h3>
             <p className={s.tileValue}>{tile.value}</p>
-            <p className={s.tileCount}>{tile.passed} of {tile.questions} correct</p>
+            <p className={s.tileCount}>{tile.passed} of {tile.questions} {tile.counted ?? "correct"}</p>
             <p className={s.tileText}>{tile.detail}</p>
             {tile.link ? <a className={s.textLink} href={tile.link.href}>{tile.link.label}</a> : null}
           </li>

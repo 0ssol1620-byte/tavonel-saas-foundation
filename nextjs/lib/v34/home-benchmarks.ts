@@ -23,6 +23,8 @@ export interface ProofTile {
   readonly passed: number;
   readonly questions: number;
   readonly value: string;
+  /** What `passed` counts, when it is not correct answers. */
+  readonly counted?: string;
   readonly detail: string;
   readonly link?: { readonly href: string; readonly label: string };
 }
@@ -51,11 +53,13 @@ export const PROOF_STRIP = {
     },
     {
       id: "documents",
-      title: "Real documents and patents",
+      title: "Finding the answer page",
       passed: 39,
       questions: 40,
       value: "97.5%",
-      detail: "Our own set of 40 questions on scanned patents and technical and financial documents.",
+      counted: "retrieval hits",
+      detail:
+        "Retrieval only, not answer accuracy: the answer page was in the top ten. Our own 40 questions on patents and technical documents; no answer was generated or judged.",
     },
   ] satisfies readonly ProofTile[],
 } as const;

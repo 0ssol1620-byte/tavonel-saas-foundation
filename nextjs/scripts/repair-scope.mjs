@@ -3243,6 +3243,18 @@ export const HARDEST_CASES_S56_AFFECTED_PATHS = Object.freeze([
 export const HARDEST_CASES_S56_AFFECTED_UNIT_FILES = Object.freeze([
   'lib/hardest-cases.test.ts', 'lib/route-canonical-metadata.test.ts', 'lib/v34/route-design.test.ts',
 ]);
+// s56 home launch (PR #650): the home proof figures and their suite, the published LongMemEval-S misses and the two crops of the
+// Apple 10-K p.32 the evidence bridge shows. The home route files, pages.manifest.json and render-source-pages.mjs keep their
+// owners. Public copy, so never nativeReuse; exact paths.
+export const HOME_LAUNCH_S56_AFFECTED_PATHS = Object.freeze([
+  'lib/v34/home-benchmarks.test.ts', 'lib/v34/home-benchmarks.ts', 'public/benchmark-data/longmemeval-s-500q-misses.json',
+  'public/explore-sample/pages/apple-2025-form-10-k-p032-r31-140-965-234.webp', 'public/explore-sample/pages/apple-2025-form-10-k-p032.webp',
+]);
+export const HOME_LAUNCH_S56_AFFECTED_UNIT_FILES = Object.freeze([
+  'lib/source-page-rasters.test.ts', 'lib/v34/home-benchmarks.test.ts', 'lib/v34/home-page.test.ts', 'lib/v34/route-bodies.test.ts',
+  'lib/v34/source-licenses.test.ts',
+]);
+export const HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES = Object.freeze(['e2e/home-v34.spec.ts']);
 // Library organize B2 (codex/w2-b2-20261108): the near-duplicate, document-type and topic-tag shadow methods, their intake
 // recorder and Library DTOs, and their suite. The compile-run hook keeps its compile-source-observations owner, which already
 // selects collection-compile-run.test.ts; this owner selects it too because the recorder is asserted from the compile side.
@@ -4666,6 +4678,8 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('hardest-cases-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(HARDEST_CASES_S56_AFFECTED_PATHS)})$`),
     { unitFiles: HARDEST_CASES_S56_AFFECTED_UNIT_FILES }),
+  affectedGroup('home-launch-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(HOME_LAUNCH_S56_AFFECTED_PATHS)})$`),
+    { unitFiles: HOME_LAUNCH_S56_AFFECTED_UNIT_FILES, browserFiles: HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES }),
   // library-organize-b2 (W2-B2): the 3 exact paths above select 2 direct suites and no browser suite.
   affectedGroup('library-organize-b2', new RegExp(`^nextjs/(?:${exactPathAlternation(LIBRARY_ORGANIZE_B2_AFFECTED_PATHS)})$`),
     { unitFiles: LIBRARY_ORGANIZE_B2_AFFECTED_UNIT_FILES }),
