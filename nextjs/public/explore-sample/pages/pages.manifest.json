@@ -31,6 +31,32 @@
       ]
     },
     {
+      "sourceFile": "apple-2025-form-10-k.pdf",
+      "sourceSha256": "sha256:108590052c3ba5400c63660d787fe7ed4e43868292946d7a7facebe9ab7d1aab",
+      "page": 32,
+      "pageCount": 80,
+      "file": "/explore-sample/pages/apple-2025-form-10-k-p032.webp",
+      "width": 1400,
+      "height": 1812,
+      "bytes": 80038,
+      "sha256": "sha256:f928ac38e17a7ea53e2aa904e8801fc7cc1da7db06d75e8f0954fce00a13dc2e",
+      "regions": [
+        {
+          "bbox1000": [
+            31,
+            140,
+            965,
+            234
+          ],
+          "file": "/explore-sample/pages/apple-2025-form-10-k-p032-r31-140-965-234.webp",
+          "width": 2615,
+          "height": 341,
+          "bytes": 30462,
+          "sha256": "sha256:af01fce0bd924fe18d5be4d476cb68b3b440d0b2ab596582d671f3297fee41af"
+        }
+      ]
+    },
+    {
       "sourceFile": "apple-2026-proxy-def14a-reference.pdf",
       "sourceSha256": "sha256:aa84ce73eb0f181844ccd0bb8a4a53f670fae6a007c086ccdb55f705f8d7a0c2",
       "page": 11,

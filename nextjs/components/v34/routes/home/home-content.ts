@@ -17,11 +17,12 @@ const to = (key: V34RouteKey): Route => v34Route(key).path;
 
 export const HERO = {
   eyebrow: "Tavonel C-1 · Knowledge compiler for AI",
-  titleLead: "Turn your files into ",
-  titleAccent: "knowledge your AI can trust.",
-  lead: "Compile raw documents into proof-backed Worlds—every claim tied to its raw snippet, bounding box and supersede timeline, ready for your AI over MCP in minutes.",
-  note: "Your sources. Your choice of AI. Zero guessing.",
-  secondary: "See how C-1 works ↓",
+  titleLead: "Ask your documents. ",
+  titleAccent: "Check the answer.",
+  lead: "Open the exact passage, table, or drawing behind an answer. See which version it came from and what changed.",
+  secondary: "Check the number ↓",
+  /** The id the secondary action scrolls to: the evidence bridge. */
+  secondaryAnchor: "check-the-number",
   worldLink: { href: to("world"), label: "Inspect the World →" },
 } as const;
 
@@ -42,12 +43,8 @@ export const WALKTHROUGH = {
 export const PROOF_TRACE = {
   title: "Proof trace",
   regionLabel: "Proof trace",
-  scope: "Public reference corpus",
-  answerLabel: "Answer",
-  sourceLabel: "Source",
-  citeLabel: "Cited to",
-  locatorLabel: "Locator",
-  locatorText: "NIST's Summary of Changes for this release, first page. Page and region, as a bbox1000 box in per mille of the page.",
+  scope: "Public Apple filings",
+  openLabel: "Open the cited page",
 } as const;
 
 /**
@@ -77,7 +74,8 @@ export const ARCHITECTURE = {
     ],
   },
   explainer: "A fixed, hash-verified snapshot of public sources. Open the World to inspect every record and the original it cites.",
-  link: { href: to("world"), label: "Inspect the layers in the World →" },
+  summary: "How the corpus is layered",
+  link: { href: to("compiler"), label: "How the compiler builds these layers →" },
   releaseSummary: "Release context",
 } as const;
 
@@ -127,21 +125,24 @@ export const CASES = {
 /* The two ways to read a World that ship today: the stdio MCP server and the HTTP API. */
 export const CONNECT = {
   eyebrow: "Bring your own AI",
-  title: "One World. Many ways to work.",
-  lead: "Skip weeks of custom RAG and graph plumbing. Serve compact compiled context over read-only MCP tools or the versioned HTTP API instead of dumping raw documents into your agent prompt.",
+  title: "Use the AI you already work with.",
+  lead: "Add your World to Claude, Cursor or ChatGPT over remote MCP, or call the versioned HTTP API from your own code.",
+  eligibility: "MCP connections and API keys are part of a paid plan. Your AI app's own plan and workspace settings also decide whether it can add a remote MCP server.",
   primary: { href: to("connect"), label: "Connect your AI →" },
   secondary: { href: to("developers"), label: "Build with the API →" },
   origin: { name: "Your World", detail: "Versioned records with their evidence" },
   toolsLabel: "MCP tools on the remote connector",
   hosts: [
-    { name: "MCP client", detail: "Reads through the stdio server" },
+    { name: "Claude", detail: "Connects over remote MCP" },
+    { name: "Cursor", detail: "Connects over remote MCP" },
+    { name: "ChatGPT", detail: "Connects over remote MCP" },
     { name: "HTTP API", detail: "Calls the versioned API" },
   ],
 } as const;
 
 export const TRUST = {
   title: "Trust is something you can inspect.",
-  lead: "Knowledge stays accountable to its original source and its history.",
+  lead: "Your documents are not used to train shared models. You control which version becomes active.",
   items: [
     { kicker: "Provenance", title: "Follow the source.", text: "Inspect the evidence behind a claim and what remains unresolved.", label: "Explore evidence →", href: to("evidence") },
     { kicker: "Time", title: "Keep the history.", text: "Compare two versions of a World and see what changed between them.", label: "Explore changes →", href: to("changes") },

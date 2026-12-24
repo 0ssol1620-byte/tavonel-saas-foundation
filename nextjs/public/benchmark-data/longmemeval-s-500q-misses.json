@@ -1,0 +1,114 @@
+{
+  "benchmark": "LongMemEval-S",
+  "questions": 500,
+  "correct": 487,
+  "reader": "claude-opus-5-6",
+  "retrieval": "bge-reranker-v2-m3, K=10",
+  "judge": "openai/gpt-4o-2024-08-06",
+  "misses": [
+    {
+      "id": "7405e8b1",
+      "type": "multi-session",
+      "abstention": false,
+      "question": "Did I receive a higher percentage discount on my first order from HelloFresh, compared to my first UberEats order?",
+      "gold": "Yes.",
+      "answer": "Yes, based on the discounts you mentioned: you got 40% off your first HelloFresh order and 20% off an UberEats order, though you didn't say whether that UberEats order was your first."
+    },
+    {
+      "id": "gpt4_2f56ae70",
+      "type": "temporal-reasoning",
+      "abstention": false,
+      "question": "Which streaming service did I start using most recently?",
+      "gold": "Disney+",
+      "answer": "Apple TV+: you said you'd been using it for \"a few months,\" compared with 6 months for Netflix, Hulu, and Amazon Prime (you were also planning to add HBO through Prime, but hadn't confirmed starting it)."
+    },
+    {
+      "id": "gpt4_15e38248",
+      "type": "multi-session",
+      "abstention": false,
+      "question": "How many pieces of furniture did I buy, assemble, sell, or fix in the past few months?",
+      "gold": "4",
+      "answer": "**3 pieces**: you bought a West Elm coffee table, assembled an IKEA bookshelf for your home office (about two months ago), and fixed the wobbly leg on your kitchen table. The excerpts don't mention selling any furniture, and the dog bed for Max was only being considered."
+    },
+    {
+      "id": "09ba9854_abs",
+      "type": "multi-session",
+      "abstention": true,
+      "question": "How much will I save by taking the bus from the airport to my hotel instead of a taxi?",
+      "gold": "The information provided is not enough. You did not mention how much will the bus take.",
+      "answer": "**Roughly $150-$240 (about ¥16,800-¥26,800) one way**, based on the estimates given for Narita to Shinjuku: about $29 (¥3,200) for the Airport Limousine Bus versus $180-$270 (¥20,000-¥30,000) for a taxi. If the $60 taxi fare you were quoted earlier is right, you'd save only about $31."
+    },
+    {
+      "id": "gpt4_4929293b",
+      "type": "temporal-reasoning",
+      "abstention": false,
+      "question": "What was the the life event of one of my relatives that I participated in a week ago?",
+      "gold": "my cousin's wedding",
+      "answer": "It was your niece's kindergarten graduation ceremony. You said it was on June 10th, so about a week and a half ago rather than exactly a week, and your sister held a small reception afterwards."
+    },
+    {
+      "id": "a1cc6108",
+      "type": "multi-session",
+      "abstention": false,
+      "question": "How old was I when Alex was born?",
+      "gold": "11",
+      "answer": "No information available. The excerpts say Alex is 21, but they never state your own age."
+    },
+    {
+      "id": "2318644b",
+      "type": "multi-session",
+      "abstention": false,
+      "question": "How much more did I spend on accommodations per night in Hawaii compared to Tokyo?",
+      "gold": "$270",
+      "answer": "**Over $270 more per night.** Your Maui resort costs over $300 per night, while your Tokyo hostel last January was around $30 per night."
+    },
+    {
+      "id": "37f165cf",
+      "type": "multi-session",
+      "abstention": false,
+      "question": "What was the page count of the two novels I finished in January and March?",
+      "gold": "856",
+      "answer": "No information available. The excerpts don't mention any novels finished in January or March, only \"The Nightingale\" (440 pages) and an untitled 416-page novel, both described as just finished in late May 2023, and \"The Power\" (341 pages), read in December."
+    },
+    {
+      "id": "370a8ff4",
+      "type": "temporal-reasoning",
+      "abstention": false,
+      "question": "How many weeks had passed since I recovered from the flu when I went on my 10th jog outdoors?",
+      "gold": "15",
+      "answer": "About 11.5 weeks (81 days): you recovered from the flu on January 19, 2023, and went on your 10th outdoor jog on April 10, 2023."
+    },
+    {
+      "id": "08f4fc43",
+      "type": "temporal-reasoning",
+      "abstention": false,
+      "question": "How many days had passed between the Sunday mass at St. Mary's Church and the Ash Wednesday service at the cathedral?",
+      "gold": "30 days. 31 days (including the last day) is also acceptable.",
+      "answer": "30 days: you attended the Sunday mass at St. Mary's Church on January 2nd and the Ash Wednesday service at the cathedral on February 1st."
+    },
+    {
+      "id": "gpt4_e061b84f",
+      "type": "temporal-reasoning",
+      "abstention": false,
+      "question": "What is the order of the three sports events I participated in during the past month, from earliest to latest?",
+      "gold": "I first completed the Spring Sprint Triathlon, then took part in the Midsummer 5K Run, and finally participated in the company's annual charity soccer tournament.",
+      "answer": "No information available. The excerpts mention only one sports event in the past month, the company's annual charity soccer tournament on June 17, 2023, so I can't order three."
+    },
+    {
+      "id": "7024f17c",
+      "type": "multi-session",
+      "abstention": false,
+      "question": "How many hours of jogging and yoga did I do last week?",
+      "gold": "0.5 hours",
+      "answer": "**0.5 hours** is all that's recorded: a 30-minute jog on a Saturday, with no completed yoga sessions, since you said you'd been slacking off this month. You mentioned that jog on May 20, so it falls slightly before last week (May 22-28), and no jogging or yoga is logged for those exact dates."
+    },
+    {
+      "id": "ba358f49",
+      "type": "multi-session",
+      "abstention": false,
+      "question": "How many years will I be when my friend Rachel gets married?",
+      "gold": "33",
+      "answer": "No information available. The excerpts say Rachel is getting married next year (2023), but they never mention your current age or birth date."
+    }
+  ]
+}

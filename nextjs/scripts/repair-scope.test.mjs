@@ -11084,3 +11084,15 @@ test('affected hardest-cases-s56 owner: 5 exact paths select 3 direct suites', (
   assert.deepEqual([...HARDEST_CASES_S56_AFFECTED_PATHS], ['app/benchmarks/cases/page.tsx', 'components/benchmarks/hardest-cases.module.css', 'components/benchmarks/hardest-cases.tsx', 'lib/hardest-cases.test.ts', 'lib/hardest-cases.ts']);
   assert.deepEqual([...HARDEST_CASES_S56_AFFECTED_UNIT_FILES], ['lib/hardest-cases.test.ts', 'lib/route-canonical-metadata.test.ts', 'lib/v34/route-design.test.ts']);
 });
+
+import { HOME_LAUNCH_S56_AFFECTED_PATHS, HOME_LAUNCH_S56_AFFECTED_UNIT_FILES, HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES } from './repair-scope.mjs';
+test('affected v34-home-launch-s56 owner: 5 exact paths select 5 direct suites and the home browser suite', () => {
+  const paths = ['lib/v34/home-benchmarks.test.ts', 'lib/v34/home-benchmarks.ts', 'public/benchmark-data/longmemeval-s-500q-misses.json', 'public/explore-sample/pages/apple-2025-form-10-k-p032-r31-140-965-234.webp', 'public/explore-sample/pages/apple-2025-form-10-k-p032.webp'];
+  const suites = ['lib/source-page-rasters.test.ts', 'lib/v34/home-benchmarks.test.ts', 'lib/v34/home-page.test.ts', 'lib/v34/route-bodies.test.ts', 'lib/v34/source-licenses.test.ts'];
+  assert.deepEqual([...HOME_LAUNCH_S56_AFFECTED_PATHS], paths);
+  assert.deepEqual([...HOME_LAUNCH_S56_AFFECTED_UNIT_FILES], suites);
+  assert.deepEqual([...HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES], ['e2e/home-v34.spec.ts']);
+  const map = marketingMap(paths.map(path => affectedRecord('A', [`nextjs/${path}`], '000000')));
+  assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles], [[], ['v34-home-launch-s56'], [], suites, ['e2e/home-v34.spec.ts']]);
+  assert.equal(map.nativeEvidence.invalidatingPaths.length, paths.length);
+});

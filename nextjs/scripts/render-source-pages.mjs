@@ -43,7 +43,7 @@ const QUALITY = 82;
  * opens.
  */
 const PAGES = [
-  { file: "apple-2025-form-10-k.pdf", pages: [4] },
+  { file: "apple-2025-form-10-k.pdf", pages: [4, 32] },
   { file: "apple-2026-q1-10-q-reference.pdf", pages: [4, 19] },
   { file: "apple-2026-q2-10-q-reference.pdf", pages: [4] },
   { file: "apple-2026-q3-10-q-reference.pdf", pages: [4] },
@@ -53,6 +53,8 @@ const PAGES = [
 /** The regions those picks highlight, in per-mille page coordinates as the compiler emitted them. */
 const REGIONS = [
   { file: "apple-2025-form-10-k.pdf", page: 4, bbox1000: [30, 291, 971, 380] },
+  // Home evidence bridge: total net sales on the FY2025 income statement.
+  { file: "apple-2025-form-10-k.pdf", page: 32, bbox1000: [31, 140, 965, 234] },
   { file: "apple-2026-q1-10-q-reference.pdf", page: 4, bbox1000: [188, 174, 813, 224] },
   // CompilerSpecimen: the operating-expenses row carried through all five homepage stages.
   { file: "apple-2026-q1-10-q-reference.pdf", page: 4, bbox1000: [64, 476, 932, 538] },

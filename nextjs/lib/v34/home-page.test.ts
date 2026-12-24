@@ -8,12 +8,13 @@ import { typedCounts } from "./route-test-support";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
 import { primaryCallToAction } from "@/lib/commercial-state";
 import { MARKETING_EVENTS } from "@/lib/marketing-analytics";
-import { BRAND_LINE } from "@/lib/site-navigation";
+import { BRAND_LINE, SELF_SERVE_CTA } from "@/lib/site-navigation";
 import { CREATE_WORLD_LABEL, createWorldAction } from "@/components/v34/ui/create-world";
 import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
 import { HomeBody } from "@/components/v34/routes/home/home";
 import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
 import { ARCHITECTURE, HOME_DESTINATIONS } from "@/components/v34/routes/home/home-content";
+import { TRIAL_NOTE } from "./home-benchmarks";
 import { PUBLIC_CORPUS_STATS } from "./public-corpus";
 import { routeMetadata } from "./route-metadata";
 import { v34Route, v34RouteByPath } from "./routes";
@@ -86,7 +87,7 @@ describe("one h1", () => {
   it("renders exactly one h1 and it reads as the page title", () => {
     const html = renderToStaticMarkup(createElement(HomeBody));
     expect(html.match(/<h1\b/g)).toHaveLength(1);
-    expect(html).toMatch(/<h1[^>]*>Turn your files into <span[^>]*>knowledge your AI can trust\.<\/span><\/h1>/);
+    expect(html).toMatch(/<h1[^>]*>Ask your documents\. <span[^>]*>Check the answer\.<\/span><\/h1>/);
   });
 });
 
@@ -137,7 +138,7 @@ describe("numbers come from the corpus, prices and plans from the catalog", () =
     expect(html).not.toMatch(/undefined|NaN/);
   });
 
-  it("keeps the corpus architecture, the trace bar and the locator free of digits other than step ordinals", () => {
+  it("keeps the corpus architecture and the trace bar free of digits other than step ordinals", () => {
     const html = renderToStaticMarkup(createElement(HomeBody));
     const at = (marker: string) => {
       const index = html.indexOf(marker);
@@ -146,9 +147,8 @@ describe("numbers come from the corpus, prices and plans from the catalog", () =
     };
     const text = (markup: string) => markup.replace(/<[^>]*>/g, " ").replace(/&#x?[0-9a-f]+;/gi, " ");
     const regions = {
-      "corpus architecture": html.slice(at('data-corpus-index=""'), at("<details")),
+      "corpus architecture": html.slice(at('data-corpus-index=""'), html.lastIndexOf("<details", at("data-release-context"))),
       "trace bar": html.slice(at('data-proof-trace=""'), at("answerFirst")),
-      locator: html.slice(at('data-locator=""'), at("</figure>")),
     };
     for (const [name, markup] of Object.entries(regions)) {
       const digits = (text(markup).match(/\d+/g) ?? []).filter((d) => !/^0[1-5]$/.test(d) && d !== "1000");
@@ -244,7 +244,10 @@ describe("links and the primary action", () => {
     const primary = html.indexOf('data-analytics="hero-primary"');
     expect(primary).toBeGreaterThan(-1);
     expect(primary).toBeLessThan(html.indexOf("data-film-state"));
-    expect(html).toContain(createWorldAction().label);
+    const label = createWorldAction().href === SELF_SERVE_CTA.href ? SELF_SERVE_CTA.label : createWorldAction().label;
+    expect(html).toMatch(new RegExp(`data-analytics="hero-primary"[^>]*>(?:<[^>]*>)*${label}`));
+    // The trial terms are printed only where the action really starts a trial.
+    expect(html.includes(TRIAL_NOTE)).toBe(createWorldAction().href === SELF_SERVE_CTA.href);
   });
 
   /*
@@ -264,7 +267,8 @@ describe("links and the primary action", () => {
 
   it("scrolls the secondary action to a section that exists", () => {
     const html = renderToStaticMarkup(createElement(HomeBody));
-    expect(html).toContain('href="#walkthrough"');
+    expect(html).toContain('href="#check-the-number"');
+    expect(html).toContain('id="check-the-number"');
     expect(html).toContain('id="walkthrough"');
   });
 });
@@ -281,7 +285,10 @@ describe("analytics use only existing event names", () => {
 describe("copy", () => {
   it("states what things are, with no defensive disclaimer", () => {
     const content = stripped(code).find((f) => f.file.endsWith("home-content.ts"))!;
-    expect(content.text).not.toMatch(/\b(?:not|never|no longer)\b|n't\b/i);
+    // One plain statement about customer data is the exception; it is pinned word for word.
+    const statement = "Your documents are not used to train shared models.";
+    expect(content.text).toContain(statement);
+    expect(content.text.replace(statement, "")).not.toMatch(/\b(?:not|never|no longer)\b|n't\b/i);
   });
 });
 

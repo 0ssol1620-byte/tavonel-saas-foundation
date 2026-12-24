@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createWorldAction } from "../components/v34/ui/create-world";
+import { SELF_SERVE_CTA } from "../lib/site-navigation";
 
 /*
   The ways in, checked where a visitor actually decides.
@@ -34,9 +35,9 @@ test("the entry page keeps its public product routes actionable, with no console
   const hero = page.locator('[aria-labelledby="v34-title"]');
   const primary = hero.locator('[data-analytics="hero-primary"]');
   await expect(primary).toHaveAttribute("href", createWorldAction().href);
-  await expect(primary).toHaveText(createWorldAction().label);
+  await expect(primary).toHaveText(createWorldAction().href === SELF_SERVE_CTA.href ? SELF_SERVE_CTA.label : createWorldAction().label);
   const secondary = hero.locator('[data-analytics="hero-secondary"]');
-  await expect(secondary).toHaveAttribute("href", "#walkthrough");
+  await expect(secondary).toHaveAttribute("href", "#check-the-number");
   await expect(page.locator("#walkthrough")).toHaveCount(1);
   await expect(hero.locator('a[href="/world"]')).toHaveCount(1);
 

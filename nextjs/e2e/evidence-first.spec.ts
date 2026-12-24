@@ -46,10 +46,10 @@ test("the landing makes no proof-shaped claim of its own", async ({ page }) => {
   await expect(page.locator(`[aria-labelledby="v34-title"] [data-film-state]`)).toHaveCount(1);
   const claims = await page.locator("main").evaluate(main => {
     const copy = main.cloneNode(true) as HTMLElement;
-    // The figures the corpus computes are the one place a number may be printed.
+    // The figures the corpus computes, and the measured results with their counts (lib/v34/home-benchmarks.ts), are the places a number may be printed.
     // PR #363: the compile window prints the corpus counts it was given (records, relationships, the
     // layer rows) as the evidence block's figures -- the same allowance the walkthrough already had.
-    copy.querySelectorAll("[data-world-instrument], dl, [aria-label=\"Record layers, source to change\"], [data-v34-walkthrough], [data-hero-window], [data-corpus-index]").forEach(node => node.remove());
+    copy.querySelectorAll("[data-world-instrument], dl, [aria-label=\"Record layers, source to change\"], [data-v34-walkthrough], [data-hero-window], [data-corpus-index], [data-proof-strip], [data-memory-chart]").forEach(node => node.remove());
     return copy.innerText;
   });
   expect(claims, "a figure printed outside the corpus").not.toMatch(/\b\d{1,3}(?:,\d{3})+\b|\d\s?%|[$€£₩]\s?\d/);
