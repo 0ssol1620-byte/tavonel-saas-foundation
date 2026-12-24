@@ -135,13 +135,12 @@ describe("the V34 shell's client modules stay light", () => {
   it("finds the client modules it guards", () => {
     expect(entries).toEqual(expect.arrayContaining([
       "components/v34/shell/mobile-drawer.tsx",
-      "components/v34/shell/more-menu.tsx",
       "components/v34/routes/home/home-analytics.tsx",
       "components/v34/routes/home/home-drop-guard.tsx",
     ]));
-    // The walker reads real edges: the drawer reaches the menu and the account actions.
+    // The walker reads real edges: the drawer reaches the Escape helper and the account actions.
     expect([...staticGraph(root, "components/v34/shell/mobile-drawer.tsx").keys()]).toEqual(expect.arrayContaining([
-      "components/v34/shell/more-menu.tsx", "components/site-nav/desktop-primary-nav.tsx", "components/v34/shell/current.ts",
+      "components/v34/shell/shell-escape.ts", "components/site-nav/desktop-primary-nav.tsx", "components/v34/shell/current.ts",
     ]));
   });
 

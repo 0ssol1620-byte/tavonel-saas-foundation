@@ -3,19 +3,14 @@ const playwrightModule = await import(playwrightPackage);
 const { expect, test } = "test" in playwrightModule ? playwrightModule : playwrightModule.default;
 
 /* D2's five customer sections, read from the site's own table rather than typed into a test. */
-import { v34Route, type V34RouteKey } from "../lib/v34/routes";
 
 /*
   V34 (WO-CI-5a): the chrome is the V34 shell. The bar's items are `V34_PRIMARY_NAV` (lib/v34/nav.ts,
-  which this spec cannot import because it reaches next/navigation): paths from the registry, held
-  routes dropped as the shell drops them. The bar shows its items, More and the action from 1001px;
+  which this spec cannot import because it reaches next/navigation): the paths are listed
+  below. The bar shows its items, Sign in and the action from 1001px;
   at 1000 and below the drawer takes them.
 */
-const HEADER_NAV = (["platform", "solutions", "connect", "pricing", "journal"] as const satisfies readonly V34RouteKey[])
-  .filter((key) => v34Route(key).release !== "held")
-  .map((key) => ({ href: v34Route(key).path as string }));
-const HEADER = "[data-v34-header]";
-const DRAWER_MAX = 1000;
+const HEADER_NAV = ["/platform", "/solutions", "/benchmarks", "/developers", "/pricing"].map((href) => ({ href }));
 
 /*
   /sources, in a browser.
@@ -212,7 +207,7 @@ test("carries no empty structural cell and never overflows its viewport", async 
   test is what fails if the row stops fitting.
 */
 test("keeps the header's primary action reachable at the width the section row appears", async ({ page }) => {
-  // V34: the row (items, More, Sign in and the filled action) appears at 1001px; at 1000 the drawer
+  // V34: the row (items, Sign in and the filled action) appears at 1001px; at 1000 the drawer
   // holds all of them. At the first width that shows the row the whole group must fit.
   await page.setViewportSize({ width: DRAWER_MAX, height: 900 });
   await page.goto("/sources");
@@ -272,12 +267,7 @@ test("is reachable from the footer and /integrations, and no bar item claims to 
   await expect(bar.locator('a[href="/pricing"]')).toHaveCount(1);
   await expect(items.and(page.locator('[href="/integrations"]'))).toHaveCount(0);
   await expect(items.and(page.locator('[href="/sources"]'))).toHaveCount(0);
-  /*
-    NAV PANELS 2026-11-09 put /sources in the panel behind the bar. V34 More carries live registry routes
-    only (D33 §3.5, held by lib/site-nav-model.test.ts and lib/v34/nav.test.ts), and /sources is a retained
-    route, so its one step is the footer row (WO-CI-5a D7) and More does not list it.
-  */
-  await expect(page.locator(`${HEADER} nav[aria-label="All pages"] a[href="/sources"]`)).toHaveCount(0);
+  // /sources is a retained page outside the bar: its one step is the footer row (WO-CI-5a D7).
   /*
     And none of the five is marked current here. `customerNavOwns` returns false for every bar
     href on this path; a bar that highlighted one anyway would be the false-location defect the

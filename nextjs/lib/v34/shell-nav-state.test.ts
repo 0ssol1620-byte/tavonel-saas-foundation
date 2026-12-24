@@ -100,9 +100,9 @@ function pages(dir = join(root, "app")): { file: string; path: string }[] {
 function handedPath(source: string): string | null {
   const registry = source.match(/<V34Page\b[^>]*\broute="([\w-]+)"/);
   if (registry) return v34Route(registry[1] as V34RouteKey).path;
-  const given = source.match(/<(?:SiteHeader\b[^>]*\bcurrentPath|(?:PublicPageShell|PublicSitePage|V34Page)\b[^>]*\bpath)=\{(`[^`]*`|"[^"]*"|[^{}]*)\}/);
+  const given = source.match(/<(?:SiteHeader\b[^>]*\bcurrentPath|(?:PublicPageShell|PublicSitePage|V34Page)\b[^>]*\bpath)=(?:\{(`[^`]*`|"[^"]*"|[^{}]*)\}|("[^"]*"))/);
   if (!given) return null;
-  const value = given[1].trim();
+  const value = (given[1] ?? given[2]).trim();
   const key = value.match(/^v34Route\("([\w-]+)"\)\.path$/);
   if (key) return v34Route(key[1] as V34RouteKey).path;
   const literal = value.match(/^[`"]([^`"]+)[`"]$/);

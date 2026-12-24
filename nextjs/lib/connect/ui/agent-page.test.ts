@@ -222,7 +222,7 @@ describe("the page route", () => {
   });
 
   it("is linked from nowhere that a customer or a crawler reads while the flag is off", () => {
-    for (const file of ["lib/v34/routes.ts", "app/sitemap.ts", "app/robots.ts", "public/llms.txt", "lib/site-navigation.ts", "components/v34/shell/site-header.tsx", "components/v34/shell/site-footer.tsx", "components/v34/shell/more-menu.tsx", "components/v34/routes/connect/connect.tsx"]) {
+    for (const file of ["lib/v34/routes.ts", "app/sitemap.ts", "app/robots.ts", "public/llms.txt", "lib/site-navigation.ts", "components/v34/shell/site-header.tsx", "components/v34/shell/site-footer.tsx", "components/v34/shell/mobile-drawer.tsx", "components/v34/routes/connect/connect.tsx"]) {
       expect(read(file), file).not.toMatch(/connect\/(?:agent|device)/);
     }
   });

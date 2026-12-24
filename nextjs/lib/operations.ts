@@ -61,6 +61,9 @@ export const LEGAL_EFFECTIVE_DATE = "2026-08-30";
   2026-12-24: the Mistral admin console showed the API training setting and Labs models off on
   2026-12-18 (saved screenshot). The pages state that dated setting beside what the terms allow. It is not
   a contract term, and nothing is claimed for calls before 2026-12-18.
+
+  2026-12-24: /privacy, /trust, /security and /docs/mcp carry one scope summary
+  (`RETENTION_SCOPE_CLAIM`, lib/security-claims.ts). No data flow changed.
 */
 export const LEGAL_LAST_UPDATED = "2026-12-24";
 

@@ -1,3 +1,4 @@
+import { RETENTION_SCOPE_CLAIM } from "./security-claims";
 import { ACTIVATION_RATE_LIMIT } from "./activation-rate-limit";
 import { activationPolicy } from "./activation-policy";
 import { API_VERSION } from "./api-version";
@@ -1298,6 +1299,12 @@ console.log("compile job:", accepted.jobId);` },
       description: "Connect your AI to Tavonel C-1 through MCP. Explore the connectors, read-only tools and source evidence available from Compiled Worlds.",
     },
     blocks: [
+      /* 2026-12-24: the URL connector is the recommended path wherever this deployment serves it; the stdio server stays below. */
+      ...(remoteMcpEnabled() ? ([
+        { kind: "heading", text: "Recommended: remote MCP" },
+        { kind: "prose", text: "Connect by URL: https://tavonel.com/api/mcp. There is nothing to install or update on your machine, and the client signs in with OAuth. Who may connect is set out under Remote MCP endpoint below, with the steps for each client. Use the stdio server when your client only launches local processes, or when you need to pin and read the file you run." },
+        { kind: "code", label: "Claude Code, remote MCP", language: "bash", body: ["claude mcp add --transport http tavonel https://tavonel.com/api/mcp", "# then run /mcp inside Claude Code and choose tavonel to sign in"].join("\n") },
+      ] satisfies DocsBlock[]) : []),
       { kind: "heading", text: "The server, and how to pin it" },
       { kind: "prose", text: "A read-only MCP server is published on the Developers page as tavonel-mcp.mjs, pinned by sha256 in the channel manifest. It speaks JSON-RPC over stdio with no dependency and no build step, so it can be read before it is pointed at anything. Set TAVONEL_API_KEY and register it; TAVONEL_BASE_URL defaults to https://tavonel.com. Run `node tavonel-mcp.mjs --doctor` first: it checks the key, the channel pin and one real read, so a failure names which of the three is wrong instead of surfacing as a silent agent." },
       /*
@@ -1313,7 +1320,7 @@ console.log("compile job:", accepted.jobId);` },
         `tavonel-mcp`, never a scoped one.
       */
       { kind: "heading", text: "Installing it" },
-      { kind: "note", text: "**Two ways to install the stdio server, both supported.** The npm package is `tavonel-mcp` (0.1.4, npm's latest since 2026-12-23; 0.1.0 published 2026-12-10): `npx -y tavonel-mcp` starts it. The official MCP Registry lists it as `com.tavonel/tavonel`, and the latest entry there still names npm 0.1.0. **Known fault in 0.1.4:** it differs from the tavonel-mcp.mjs file /developer/channel.json pins by sha256 in one line, and that line removes every capital E and every ^ from the text `search_world` returns (its structuredContent JSON is not affected). Until a corrected release, run the downloaded file if you use `search_world`. The audited path stays as it was: download tavonel-mcp.mjs, check it against that digest, and point your client at the absolute path. There is no PyPI package: pip install tavonel does not resolve." },
+      { kind: "note", text: "**Two ways to install the stdio server, both supported.** The npm package is `tavonel-mcp` (0.1.4, npm's latest since 2026-12-23; 0.1.0 published 2026-12-10): `npx -y tavonel-mcp` starts it. The official MCP Registry lists it as `com.tavonel/tavonel`, and the latest entry there still names npm 0.1.0. **Known fault in 0.1.4:** it differs from the tavonel-mcp.mjs file /developer/channel.json pins by sha256 in one line, and that line removes every capital E and every ^ from the text `search_world` returns (its structuredContent JSON is not affected). `tavonel-mcp` 0.1.5 fixes this text-output fault once it is published; until npm serves 0.1.5, run the downloaded file if you use `search_world`. The audited path stays as it was: download tavonel-mcp.mjs, check it against that digest, and point your client at the absolute path. There is no PyPI package: pip install tavonel does not resolve." },
       { kind: "code", label: "claude_desktop_config.json / .mcp.json, from npm", language: "json", body: ["{", "  \"mcpServers\": {", "    \"tavonel\": {", "      \"command\": \"npx\",", "      \"args\": [\"-y\", \"tavonel-mcp\"],", "      \"env\": { \"TAVONEL_API_KEY\": \"tvnl_live_...\" }", "    }", "  }", "}"].join("\n") },
       { kind: "heading", text: "Registering it with a client" },
       { kind: "prose", text: "The config below is the same object every stdio MCP client accepts, under its own path. Claude Desktop reads `%APPDATA%\\Claude\\claude_desktop_config.json` on Windows and `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, and reads it at launch — restart after editing. Claude Code reads `.mcp.json` at the root of the project you open. The Integration recipes page carries the same block with the platform notes." },
@@ -1337,6 +1344,7 @@ console.log("compile job:", accepted.jobId);` },
         ].join("\n"),
       },
       { kind: "note", text: "The key lives in the client's env block or its secret facility, never in args — arguments show up in process listings. Give it a key scoped to reads and nothing else: the five read scopes, documents:read, collections:read, worlds:read, ask:read and collections:download, because the nine core tools between them use each one." },
+      { kind: "note", text: RETENTION_SCOPE_CLAIM },
       { kind: "heading", text: "The tools it exposes" },
       // G3-006: this table was right and the count beside it was not, on three other surfaces.
       // Both come from lib/mcp-tools.ts now, pinned against the shipped server by a test.
