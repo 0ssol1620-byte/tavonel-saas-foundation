@@ -133,7 +133,7 @@ const ROWS: readonly Row[] = [
   { key: "capabilities", path: "/capabilities", title: "What the knowledge compiler can do today",
     description: "Every capability listed with its current state, from compiler contract clauses to supported formats, so you see what ships today.",
     release: "live", nav: { group: "product", label: "Capabilities" }, schema: "WebPage", ogLabel: "Capabilities" },
-  { key: "compare", path: "/compare", title: "File uploads, RAG pipelines and Tavonel C-1",
+  { key: "compare", path: "/compare", title: "File uploads, RAG pipelines and compiled Worlds",
     description: "Compare file uploads, parser-RAG or unverified graphs, and Tavonel C-1 on evidence regions, version history, and MCP access.",
     release: "live", nav: null, schema: "WebPage", ogLabel: "Compare" },
   { key: "studio", path: "/studio", title: "A reference walkthrough of compiling a World",

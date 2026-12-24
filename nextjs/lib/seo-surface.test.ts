@@ -380,11 +380,22 @@ describe("public surface: robots, sitemap and llms.txt agree", () => {
   it("allows the search and AI crawlers by name, each with the same private list as *", () => {
     expect(ALLOW_RULES.map((rule) => rule.userAgent)).toEqual([...SEARCH_TOKENS, ...AI_TOKENS, "*"]);
     for (const rule of ALLOW_RULES) {
-      expect(rule.allow, `${String(rule.userAgent)} must allow the public surface`).toBe("/");
+      expect(rule.allow, `${String(rule.userAgent)} must allow the public surface`).toEqual(["/", "/api/opengraph-image"]);
       expect(rule.disallow, `${String(rule.userAgent)} disagrees with *`).toEqual(genericDisallow);
     }
     for (const path of ["/api/", "/auth/", "/login", "/workspace", "/customers", "/research/experiments", "/film-2", "/film-3", "/film-4", "/dev/"]) {
       expect(genericDisallow, `${path} must stay withheld from every crawler`).toContain(path);
+    }
+  });
+
+  it("lets every crawler fetch the share card of a page it may read", () => {
+    const cards = findFiles(appDirectory, "opengraph-image.tsx").map((path) => `/${[...segmentsOf(path, "opengraph-image.tsx"), "opengraph-image"].join("/")}`);
+    expect(cards).toContain("/api/opengraph-image");
+    for (const rule of ALLOW_RULES) {
+      /* The longest matching rule wins, and Allow wins a tie. */
+      const longest = (tokens: string | string[] | undefined, path: string) => Math.max(0, ...[tokens ?? []].flat().filter((token) => path.startsWith(token)).map((token) => token.length));
+      const withheld = cards.filter((card) => longest(rule.disallow, card) > longest(rule.allow, card));
+      expect(withheld, `${String(rule.userAgent)} cannot fetch these share cards`).toEqual([]);
     }
   });
 
