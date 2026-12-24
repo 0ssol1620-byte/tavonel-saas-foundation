@@ -2863,8 +2863,9 @@ export const LARGE_INTAKE_SPLIT_UNIT_FILES = Object.freeze(['lib/large-intake/pa
 // only a deleted check leaves the selected unit files (lib/product-left-column.test.ts here, lib/explore-frame.test.ts in trust-copy).
 // s55 lme-competitor-chart (PR #576, 163 -> 167): the /benchmarks LME-S dot plot's component, its css module, its data module and that module's
 // test join as exact paths; the test also joins the unit files (e2e/benchmarks.spec.ts already selects the browser suite).
-// s56 benchmarks result boards (PR #646, five paths): the /benchmarks board component, its css module, its data module, that module's test and
-// the /journal/research forensic note data join as exact paths; the test also joins the unit files.
+// s56 benchmarks result boards (PR #646, six paths): the /benchmarks board component, its css module, its data module, that module's test and
+// the /journal/research forensic note data join as exact paths, with the phrase guard that exempts the sourced board data file; the test also
+// joins the unit files.
 export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "docs/gtm/CLAIMS_REGISTRY.yaml",
   "nextjs/app/arena/page.tsx",
@@ -3024,6 +3025,7 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "nextjs/lib/og-card-frame.test.ts",
   "nextjs/lib/product-left-column.test.ts",
   "nextjs/lib/production-posture.test.ts",
+  "nextjs/lib/prohibited-phrases.test.ts",
   "nextjs/lib/seo-surface.test.ts",
   "nextjs/lib/site-nav-model.test.ts",
   "nextjs/lib/site-navigation.ts",
