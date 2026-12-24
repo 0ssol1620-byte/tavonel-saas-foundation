@@ -10717,6 +10717,7 @@ test('affected v34 home bands and compare: the sixteen new paths select their on
     'components/v34/routes/home/film-slot.module.css', 'components/v34/routes/home/film-slot.tsx',
     'components/v34/routes/home/pipeline.module.css', 'components/v34/routes/home/pipeline.tsx',
     'e2e/home-bands.spec.ts',
+    'lib/compare-benchmarks.test.ts', 'lib/compare-benchmarks.ts', 'lib/prohibited-phrases.test.ts',
     'lib/v34/film-quiet-proof.test.ts', 'lib/v34/film-quiet-proof.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/pipeline.ts', 'lib/v34/routes-compare.test.ts',
     'public/media/README.md',
     // The film slot's three files themselves (2026-12-11): the media the band plays are owned by the same
@@ -10725,7 +10726,7 @@ test('affected v34 home bands and compare: the sixteen new paths select their on
     // The home hero's 40-second Tavonel C1 promo and its poster (2026-12-23).
     'public/media/tavonel-c1-promo-v12-final.mp4', 'public/media/tavonel-c1-promo-v12-poster.jpg',
   ].map(path => `nextjs/${path}`);
-  const suites = ['lib/v34/film-quiet-proof.test.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/routes-compare.test.ts'];
+  const suites = ['lib/compare-benchmarks.test.ts', 'lib/prohibited-phrases.test.ts', 'lib/v34/film-quiet-proof.test.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/routes-compare.test.ts'];
   const owners = AFFECTED_GROUPS.filter(owner => owner.group === 'v34-home-bands-compare');
   assert.equal(owners.length, 1);
   assert.deepEqual([[...owners[0].unitFiles], [...owners[0].browserFiles], owners[0].nativeReuse], [suites, ['e2e/home-bands.spec.ts'], false]);

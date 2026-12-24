@@ -4100,9 +4100,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // guide-content and marketing-analytics by theirs. This owner adds only the paths none of them matches, with the three new
   // suites that read them and the width spec that lays the bands and /compare out. The home film's files (the 40-second Tavonel C1
   // promo and its poster, and the archived 72-second quiet-proof cut) are owned here by exact name. Product UI, so never nativeReuse.
+  // s56: /compare's benchmark figures (lib/compare-benchmarks) and their suite join by exact name,
+  // as does the phrase guard that carries the table's one exemption.
   affectedGroup('v34-home-bands-compare',
-    /^nextjs\/(?:app\/compare\/(?:opengraph-image|page)\.tsx|components\/v34\/routes\/compare\/(?:compare-content\.ts|compare\.module\.css|compare\.tsx)|components\/v34\/routes\/home\/(?:film-player|film-slot|pipeline)\.(?:module\.css|tsx)|e2e\/home-bands\.spec\.ts|lib\/v34\/(?:film-quiet-proof(?:\.test)?|home-bands\.test|pipeline|routes-compare\.test)\.ts|public\/media\/(?:README\.md|quiet-proof-16x9(?:-poster\.jpg|\.en\.vtt|\.mp4)|tavonel-c1-promo-v12(?:-final\.mp4|-poster\.jpg)))$/, 
-    { unitFiles: ['lib/v34/film-quiet-proof.test.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/routes-compare.test.ts'],
+    /^nextjs\/(?:app\/compare\/(?:opengraph-image|page)\.tsx|components\/v34\/routes\/compare\/(?:compare-content\.ts|compare\.module\.css|compare\.tsx)|components\/v34\/routes\/home\/(?:film-player|film-slot|pipeline)\.(?:module\.css|tsx)|e2e\/home-bands\.spec\.ts|lib\/compare-benchmarks(?:\.test)?\.ts|lib\/prohibited-phrases\.test\.ts|lib\/v34\/(?:film-quiet-proof(?:\.test)?|home-bands\.test|pipeline|routes-compare\.test)\.ts|public\/media\/(?:README\.md|quiet-proof-16x9(?:-poster\.jpg|\.en\.vtt|\.mp4)|tavonel-c1-promo-v12(?:-final\.mp4|-poster\.jpg)))$/, 
+    { unitFiles: ['lib/compare-benchmarks.test.ts', 'lib/prohibited-phrases.test.ts', 'lib/v34/film-quiet-proof.test.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/routes-compare.test.ts'],
       browserFiles: ['e2e/home-bands.spec.ts'] }),
   // Grounded Ask: exactly eight paths. Overlaps acl on ask-route-limits.test.ts and workspace-lifecycle on app/workspace/page.tsx;
   // both keep their own selections. Product Ask behavior, so never nativeReuse: any match requires the fresh native run.
