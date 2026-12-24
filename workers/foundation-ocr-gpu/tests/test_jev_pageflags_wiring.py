@@ -66,7 +66,8 @@ def pf_ids():
 @pytest.fixture
 def provider(monkeypatch):
     fake = Provider()
-    monkeypatch.setenv("TAVONEL_JEV_OPENGATEWAY_API_KEY", "fixture-key")
+    monkeypatch.setenv("TAVONEL_JEV_PROVIDER", "mistral")
+    monkeypatch.setenv("MISTRAL_API_KEY", "fixture-key")
     monkeypatch.delenv(shadow.ENV_FLAG, raising=False)
     monkeypatch.delenv(shadow.ENV_LEDGER, raising=False)
     monkeypatch.setattr(jev_gate, "post_decisions", fake)
@@ -173,7 +174,8 @@ def test_pageflags_crash_is_recorded_and_the_response_is_unchanged(monkeypatch, 
     monkeypatch.setenv(shadow.ENV_LEDGER, str(ledger))
     baseline = champion_request(monkeypatch, noop_schedule=True)
     monkeypatch.undo()  # drop the no-op schedule; re-arm the fakes below
-    monkeypatch.setenv("TAVONEL_JEV_OPENGATEWAY_API_KEY", "fixture-key")
+    monkeypatch.setenv("TAVONEL_JEV_PROVIDER", "mistral")
+    monkeypatch.setenv("MISTRAL_API_KEY", "fixture-key")
     monkeypatch.setenv(shadow.ENV_FLAG, "true")
     monkeypatch.setenv(shadow.ENV_LEDGER, str(ledger))
     monkeypatch.setattr(jev_gate, "post_decisions", Provider())
@@ -192,7 +194,8 @@ def test_pageflags_crash_is_recorded_and_the_response_is_unchanged(monkeypatch, 
 
 def test_provider_failure_inside_pageflags_is_a_named_receipt_not_an_error(monkeypatch, tmp_path) -> None:
     ledger = tmp_path / "ledger.jsonl"
-    monkeypatch.setenv("TAVONEL_JEV_OPENGATEWAY_API_KEY", "fixture-key")
+    monkeypatch.setenv("TAVONEL_JEV_PROVIDER", "mistral")
+    monkeypatch.setenv("MISTRAL_API_KEY", "fixture-key")
 
     def down(payload, **kwargs):
         raise OSError("network down")

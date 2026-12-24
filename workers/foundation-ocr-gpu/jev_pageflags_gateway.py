@@ -32,8 +32,7 @@ import jev_pageflags
 LOG = logging.getLogger("uvicorn.error")
 PLACEMENT: Final = "PAGEFLAGS-12"
 SUMMARY_SCHEMA: Final = "tavonel.jev_gateway_run_summary.v1"
-# Date the prompt price entered this repo (commit 871354f3, "Jev A1"); the AKC policy artifact itself carries none.
-PRICE_SNAPSHOT_DATE: Final = "2026-12-14"
+PRICE_SNAPSHOT_DATE: Final = jev_gate.PRICE_SNAPSHOT_DATE
 POLICY: Final = gw.Policy(kind="choice")  # null thresholds: abstain, fail up to the champion
 
 
@@ -46,18 +45,16 @@ class GatewayRefused(Exception):
 
 
 def default_pin() -> dict[str, Any]:
-    """Pin built only from constants the worker already freezes. The completion price is NOT a measurement: the
-    decisions endpoint reports input tokens only, so it multiplies 0; it equals the prompt rate to satisfy G1."""
-    rate = format(jev_gate.PROMPT_USD_PER_TOKEN, "f")
+    """Pin built only from constants the worker already freezes."""
     return {
         "model_id": jev_gate.GATE_MODEL_ID,
         "prompt_sha256": jev_pageflags.PAGEFLAGS_PROMPT_SHA256,
         "schema_sha256": hashlib.sha256(b"page-decision-state-v1").hexdigest(),
         "price_snapshot": {
             "date": PRICE_SNAPSHOT_DATE,
-            "revision": "w36_policy.json prompt_usd_per_token",
-            "prompt_usd_per_token": rate,
-            "completion_usd_per_token": rate,
+            "revision": "docs.mistral.ai pricing, standard tier",
+            "prompt_usd_per_token": format(jev_gate.PROMPT_USD_PER_TOKEN, "f"),
+            "completion_usd_per_token": format(jev_gate.COMPLETION_USD_PER_TOKEN, "f"),
         },
     }
 

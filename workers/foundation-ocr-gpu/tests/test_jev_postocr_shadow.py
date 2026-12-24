@@ -23,8 +23,7 @@ CONTEXT = {"mode": "shadow", "capReservationId": "res-1", "maxPages": 2, "postoc
 
 def _env(tmp_path, **over):
     env = {s.ENV_FLAG: "true", s.ENV_GATEWAY: "true", s.ENV_LEDGER: str(tmp_path / "r.jsonl"),
-           s.ENV_GATEWAY_LEDGER: str(tmp_path / "g.jsonl"), "TAVONEL_JEV_OPENGATEWAY_API_KEY": "fake",
-           "TAVONEL_JEV_OPENGATEWAY_BASE_URL": "https://example.invalid"}
+           s.ENV_GATEWAY_LEDGER: str(tmp_path / "g.jsonl"), "TAVONEL_JEV_PROVIDER": "mistral", "MISTRAL_API_KEY": "fake"}
     env.update(over)
     return env
 
@@ -75,7 +74,7 @@ def test_audit_seed_follows_the_document(tmp_path):
 
 def test_unconfigured_gate_sends_nothing_and_fails_up(tmp_path):
     sent = []
-    env = _env(tmp_path, TAVONEL_JEV_OPENGATEWAY_API_KEY="")
+    env = _env(tmp_path, MISTRAL_API_KEY="")
     assert s.schedule(PAGES, REGIONS, CONTEXT, CORE8, env=env, start=lambda f: f(), post=_post(sent))
     assert not sent
     assert {r["recommended"] for r in _rows(tmp_path / "r.jsonl")} == {"escalate_review"}

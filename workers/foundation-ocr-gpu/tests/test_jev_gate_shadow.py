@@ -33,7 +33,7 @@ from app import PageGeometryRefusal, app, gate_context_signature, ocr_request_si
 from test_app import SCAN, pages_pdf, ready_fake_ocr  # noqa: E402
 
 FIXTURE_SECRET = "fixture-ocr-hmac-secret-that-is-long-enough-123"
-CONFIG = {"api_key": "fixture-key", "base_url": "https://apis.opengateway.ai", "timeout_seconds": 5.0}
+CONFIG = {"api_key": "fixture-key", "base_url": "https://api.mistral.ai", "timeout_seconds": 5.0}
 CONTEXT = {"mode": "shadow", "profile": "CORE-8", "maxPages": 8, "capReservationId": "res-1"}
 
 
@@ -160,7 +160,7 @@ def test_core8_prompt_hash_pin_recomputes() -> None:
 
 
 def test_frozen_thresholds_and_pins() -> None:
-    assert jev_gate.GATE_MODEL_ID == "sionic-ai/jev-omni"
+    assert jev_gate.GATE_MODEL_ID == "mistral-small-2603"
     assert jev_gate.SURE_TOP1 == 0.60
     assert jev_gate.SURE_MARGIN == 0.20
     assert jev_gate.V_CLEAN_MIN_P == 0.75
@@ -177,7 +177,7 @@ def test_frozen_thresholds_and_pins() -> None:
 def test_payload_carries_no_identifiers() -> None:
     payload = jev_gate.build_decisions_payload([page_meta(0), page_meta(1)])
     assert set(payload) == {"model", "state", "questions", "images", "extra"}
-    assert payload["model"] == "sionic-ai/jev-omni"
+    assert payload["model"] == "mistral-small-2603"
     assert len(payload["questions"]) == 16
     wire = json.dumps({k: v for k, v in payload.items() if k != "images"})
     for sentinel in ("filename", "tenant", "workspace", "document_id", "res-1"):
@@ -239,13 +239,81 @@ def test_post_decisions_sets_only_allowlisted_headers(monkeypatch) -> None:
     status, body, _ = jev_gate.post_decisions(
         {"model": jev_gate.GATE_MODEL_ID},
         api_key="fixture-key",
-        base_url="https://apis.opengateway.ai",
+        base_url="https://api.mistral.ai",
         timeout_seconds=5.0,
     )
     assert status == 200
-    assert captured["url"].endswith("/v1/decisions")
+    assert captured["url"] == "https://api.mistral.ai/v1/chat/completions"
+    assert set(captured["json"]) == {"model", "temperature", "max_tokens", "messages", "response_format"}
     assert set(captured["headers"]) == {"Authorization", "Content-Type"}
     assert captured["headers"]["Content-Type"] == "application/json"
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {},
+        {"MISTRAL_API_KEY": "fixture-key"},
+        {"TAVONEL_JEV_PROVIDER": "opengateway", "MISTRAL_API_KEY": "fixture-key"},
+        {"TAVONEL_JEV_PROVIDER": "mistral"},
+        {"TAVONEL_JEV_OPENGATEWAY_API_KEY": "stale-key", "TAVONEL_JEV_OPENGATEWAY_BASE_URL": "https://x.invalid"},
+    ],
+)
+def test_provider_is_off_unless_both_switches_are_set(env) -> None:
+    config = jev_gate.gate_config_from_env(env)
+    assert config["api_key"] is None
+    receipts = jev_gate.evaluate_shadow(
+        [page_meta()], CONTEXT, config=config, post=lambda *a, **k: pytest.fail("must not egress")
+    )
+    assert receipts[0]["reasonCodes"] == ["W36_GATE_CLIENT_UNCONFIGURED"]
+
+
+def test_enabled_config_has_a_fixed_host() -> None:
+    config = jev_gate.gate_config_from_env({
+        "TAVONEL_JEV_PROVIDER": "mistral",
+        "MISTRAL_API_KEY": "fixture-key",
+        "TAVONEL_JEV_OPENGATEWAY_BASE_URL": "https://x.invalid",
+        "MISTRAL_API_BASE": "https://x.invalid",
+    })
+    assert config["api_key"] == "fixture-key"
+    assert config["base_url"] == "https://api.mistral.ai"
+
+
+def test_chat_request_carries_the_payload_and_a_strict_schema() -> None:
+    payload = jev_gate.build_decisions_payload([page_meta(0), page_meta(1)])
+    request = jev_gate.build_chat_request(payload)
+    assert request["model"] == "mistral-small-2603"
+    content = request["messages"][1]["content"]
+    assert [part["image_url"] for part in content if part["type"] == "image_url"] == [
+        f"data:image/png;base64,{image}" for image in payload["images"]
+    ]
+    schema = request["response_format"]["json_schema"]["schema"]
+    assert set(schema["required"]) == set(payload["questions"])
+    assert schema["properties"]["p0__has_table"]["required"] == ["probability"]
+    assert schema["properties"]["p1__visual_category"]["required"] == ["choice", "probabilities"]
+    with pytest.raises(ValueError, match="QUESTION_TYPE_UNSUPPORTED"):
+        jev_gate.build_chat_request({**payload, "questions": {"q": {"type": "free_text"}}})
+
+
+@pytest.mark.parametrize(
+    ("finish_reason", "content", "answers"),
+    [
+        ("stop", '{"a": {"probability": 0.5}}', {"a": {"probability": 0.5}}),
+        ("length", '{"a": {"probability": 0.5}}', {}),
+        ("stop", "not json", {}),
+        ("stop", "[1]", {}),
+    ],
+)
+def test_completion_maps_back_or_fails_closed(finish_reason, content, answers) -> None:
+    body = jev_gate._decisions_body({
+        "id": "cmpl-1",
+        "model": jev_gate.GATE_MODEL_ID,
+        "usage": {"prompt_tokens": 900, "completion_tokens": 100},
+        "choices": [{"finish_reason": finish_reason, "message": {"content": content}}],
+    })
+    assert body["answers"] == answers
+    assert body["usage"] == {"input_tokens": 900, "output_tokens": 100}
+    assert jev_gate._spend_micro_usd(900, 100) == 195  # 900 * 0.15 + 100 * 0.6
 
 
 # --- judging / recommendation ---------------------------------------------
@@ -263,7 +331,7 @@ def test_scored_receipt_schema_and_spend() -> None:
     assert receipt["executedRoute"] == "native"
     assert receipt["divergence"] is False
     assert receipt["batchInputTokens"] == 500
-    assert receipt["batchSpendMicroUsd"] == 7  # ceil(500 * 0.0126)
+    assert receipt["batchSpendMicroUsd"] == 75  # ceil(500 * 0.15)
     assert receipt["capReservationId"] == "res-1"
     assert receipt["promptSha256"] == jev_gate.CORE_8_PROMPT_SHA256
     assert receipt["configSha256"].startswith("37504d42")
@@ -505,7 +573,8 @@ def test_no_context_and_mode_off_are_byte_identical() -> None:
 
 
 def test_shadow_receipts_leave_champion_fields_identical(monkeypatch) -> None:
-    monkeypatch.setenv("TAVONEL_JEV_OPENGATEWAY_API_KEY", "fixture-key")
+    monkeypatch.setenv("TAVONEL_JEV_PROVIDER", "mistral")
+    monkeypatch.setenv("MISTRAL_API_KEY", "fixture-key")
     monkeypatch.setattr(jev_gate, "post_decisions", ok_post())
     client = TestClient(app)
     payload = tiny_text_pdf()
@@ -522,7 +591,7 @@ def test_shadow_receipts_leave_champion_fields_identical(monkeypatch) -> None:
 
 
 def test_shadow_without_key_reports_unconfigured(monkeypatch) -> None:
-    monkeypatch.delenv("TAVONEL_JEV_OPENGATEWAY_API_KEY", raising=False)
+    monkeypatch.delenv("TAVONEL_JEV_PROVIDER", raising=False)
     client = TestClient(app)
     payload = tiny_text_pdf()
     plain = post_pdf(client, payload, signed_headers(payload)).json()
@@ -550,7 +619,8 @@ def test_shadow_without_key_reports_unconfigured(monkeypatch) -> None:
 def test_refused_contexts_never_egress_and_keep_champion(
     monkeypatch, context, forge, code
 ) -> None:
-    monkeypatch.setenv("TAVONEL_JEV_OPENGATEWAY_API_KEY", "fixture-key")
+    monkeypatch.setenv("TAVONEL_JEV_PROVIDER", "mistral")
+    monkeypatch.setenv("MISTRAL_API_KEY", "fixture-key")
     monkeypatch.setattr(
         jev_gate,
         "post_decisions",
@@ -605,7 +675,8 @@ def fake_provider(payload, *, api_key, base_url, timeout_seconds):
 def worker(monkeypatch):
     worker, _ = ready_fake_ocr(monkeypatch, SCAN)
     monkeypatch.setattr(worker, "OCR_GATE_PAGE_SKIP_ENABLED", True)
-    monkeypatch.setenv("TAVONEL_JEV_OPENGATEWAY_API_KEY", "fixture-key")
+    monkeypatch.setenv("TAVONEL_JEV_PROVIDER", "mistral")
+    monkeypatch.setenv("MISTRAL_API_KEY", "fixture-key")
     monkeypatch.setattr(jev_gate, "post_decisions", fake_provider)
     return worker
 

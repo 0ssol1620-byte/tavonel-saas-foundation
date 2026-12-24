@@ -34,8 +34,7 @@ CAPS = [(j01, "docstructMaxCalls", "DOCSTRUCT", 17), (j04, "pagedupMaxCalls", "P
 
 def _env(tmp_path, s, **over):
     env = {s.ENV_FLAG: "true", s.ENV_GATEWAY: "true", s.ENV_LEDGER: str(tmp_path / "r.jsonl"),
-           s.ENV_GATEWAY_LEDGER: str(tmp_path / "g.jsonl"), "TAVONEL_JEV_OPENGATEWAY_API_KEY": "fake-key",
-           "TAVONEL_JEV_OPENGATEWAY_BASE_URL": "https://example.invalid"}
+           s.ENV_GATEWAY_LEDGER: str(tmp_path / "g.jsonl"), "TAVONEL_JEV_PROVIDER": "mistral", "MISTRAL_API_KEY": "fake-key"}
     env.update(over)
     return env
 
@@ -93,7 +92,7 @@ def test_one_gateway_row_per_call_with_placement_and_no_content(tmp_path, s, mod
 @pytest.mark.parametrize("s,module", LADDERS)
 def test_model_drift_is_discarded(tmp_path, s, module):
     s.schedule(PAGES, REGIONS, CONTEXT, CORE8, env=_env(tmp_path, s), start=lambda f: f(),
-               post=_post([], model="sionic-ai/jev-omni-v2"))
+               post=_post([], model="mistral-small-2603-v2"))
     states = {r.get("state") for r in _rows(tmp_path / "r.jsonl")}
     assert "ERROR_CONTRACT" in states and "SCORED" not in states
 

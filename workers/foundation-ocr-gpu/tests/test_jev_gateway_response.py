@@ -40,7 +40,8 @@ SCORED = {"state": "SCORED"}
 @pytest.fixture
 def provider(monkeypatch):
     fake = Provider()
-    monkeypatch.setenv("TAVONEL_JEV_OPENGATEWAY_API_KEY", "fixture-key")
+    monkeypatch.setenv("TAVONEL_JEV_PROVIDER", "mistral")
+    monkeypatch.setenv("MISTRAL_API_KEY", "fixture-key")
     for name in (shadow.ENV_FLAG, shadow.ENV_LEDGER, shadow.ENV_GATEWAY, shadow.ENV_GATEWAY_LEDGER):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(jev_gate, "post_decisions", fake)
@@ -82,7 +83,7 @@ def test_the_response_summary_is_the_ledger_summary(monkeypatch, provider, tmp_p
 def test_the_summary_counts_the_extra_call_next_to_the_core8_cost(monkeypatch, provider, tmp_path) -> None:
     body = json.loads(response(monkeypatch, envs(tmp_path)).content)
     summary = body["gatewaySummary"]
-    assert (summary["extraCalls"], summary["extraInputTokens"], summary["extraSpendMicroUsd"]) == (1, 500, 7)
+    assert (summary["extraCalls"], summary["extraInputTokens"], summary["extraSpendMicroUsd"]) == (1, 500, 75)
     assert summary["capReservationId"] == "res-1" and summary["capReservationCoversExtraCalls"] is False
     assert summary["core8"]["spendMicroUsd"] == body["gateReceipts"][0]["batchSpendMicroUsd"]
 

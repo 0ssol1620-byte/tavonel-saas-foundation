@@ -147,17 +147,24 @@ export function evaluateAdmission(
 
 /*
   Token reserve estimate (tavonel-jev-token-estimation-formula-2026-12-13.md):
-  price 1.26e-8 USD/input token = 0.0126 micro/token, integer math only,
-  micro = ceil(tokens * 126 / 10000). T_text_ub is the UTF-8 byte count of
-  the request JSON without image payloads (byte count bounds BPE tokens);
-  T_img_cap 32000 and T_overhead 1024 are provisional until calibration.
+  priced at Mistral's mistral-small-2603 rate (jev_gate.py, read 2026-12-23):
+  USD 0.15 per 1M input = 0.15 micro/token, USD 0.60 per 1M output = 0.60
+  micro/token, integer math only. The control plane cannot see which provider
+  a reader uses, so it always reserves at this rate; an older jev-omni reader
+  is over-reserved and still settles at the spend it reports. T_text_ub is the
+  UTF-8 byte count of the request JSON without image payloads (byte count
+  bounds BPE tokens); T_img_cap 32000 and T_overhead 1024 are provisional
+  until calibration. Each call also reserves the full completion budget.
+  Extra calls from the worker's HTTP 400 batch halving are not reserved.
 */
 export const JEV_IMAGE_TOKEN_CAP = 32_000;
 export const JEV_OVERHEAD_TOKENS = 1_024;
+/** jev_gate.py MAX_COMPLETION_TOKENS, sent as max_tokens on every call. */
+export const JEV_MAX_COMPLETION_TOKENS = 8_192;
 export const MISTRAL_PAGE_MICRO = 4_000;
 
-function microFromTokens(tokens: number): number {
-  return Math.ceil((tokens * 126) / 10_000);
+function microFromTokens(inputTokens: number, outputTokens = 0): number {
+  return Math.ceil((inputTokens * 15 + outputTokens * 60) / 100);
 }
 
 export function estimateJevReserveMicro(input: { textBytes: number; imageCount: number }): number {
@@ -166,7 +173,8 @@ export function estimateJevReserveMicro(input: { textBytes: number; imageCount: 
       || !Number.isSafeInteger(imageCount) || imageCount < 1 || imageCount > 8) {
     throw new RangeError("estimateJevReserveMicro: textBytes >= 0 and 1 <= imageCount <= 8 required");
   }
-  return microFromTokens(textBytes + imageCount * JEV_IMAGE_TOKEN_CAP + JEV_OVERHEAD_TOKENS);
+  return microFromTokens(
+    textBytes + imageCount * JEV_IMAGE_TOKEN_CAP + JEV_OVERHEAD_TOKENS, JEV_MAX_COMPLETION_TOKENS);
 }
 
 /** Reserve for a whole document judged in batches of at most 8 pages. */

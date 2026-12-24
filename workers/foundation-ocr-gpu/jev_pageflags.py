@@ -398,7 +398,7 @@ def evaluate_pageflags(
             receipts[i].update(
                 servedModelId=served,
                 batchInputTokens=tokens,
-                batchSpendMicroUsd=jev_gate._spend_micro_usd(tokens),
+                batchSpendMicroUsd=jev_gate._spend_micro_usd(tokens, usage.get("output_tokens")),
                 batchLatencyMs=latency_ms,
                 providerRequestId=request_id,
             )
