@@ -1,18 +1,16 @@
-import { LME_CHART, LME_OURS, LME_REPORTED } from "@/lib/lme-competitor-chart";
+import { LME_CHART, LME_OURS } from "@/lib/lme-competitor-chart";
 import styles from "./lme-chart.module.css";
 
 /*
-  Two tables, not one plot. Our figures are retrieval All@5 and most of the vendors' are
-  end-to-end QA; one axis, or one table sorted by value, reads as a ranking across units that
-  cannot be ranked. Each row names its own unit, so a screenshot of either table still says
-  what it counts.
+  The earlier retrieval-stage measurement, kept in the archive on /benchmarks. It counts whether
+  the evidence sessions were selected, so no other system's figure is set beside it here.
 */
 export function LmeCompetitorChart() {
   return (
     <figure className={styles.figure} data-lme-self-reported="true">
       <figcaption className={styles.caption}>
-        <span className={styles.captionTitle}>{LME_CHART.benchmark}: two different measurements</span>
-        <span className={styles.tag}>Not comparable</span>
+        <span className={styles.captionTitle}>{LME_CHART.benchmark}: retrieval only</span>
+        <span className={styles.tag}>Archive</span>
       </figcaption>
 
       <table className={styles.table}>
@@ -48,44 +46,13 @@ export function LmeCompetitorChart() {
         500-question result file, SHA-256 {LME_CHART.resultFileSha256Prefix}.
       </p>
 
-      <table className={styles.table}>
-        <caption className={styles.groupTitle}>
-          Vendors&rsquo; own published figures, other units, not reproduced here
-        </caption>
-        <thead className={styles.srOnly}>
-          <tr>
-            <th scope="col">System</th>
-            <th scope="col">Published score</th>
-            <th scope="col">Unit and setup</th>
-          </tr>
-        </thead>
-        <tbody>
-          {LME_REPORTED.map((row) => (
-            <tr key={row.id}>
-              <th scope="row" className={styles.name}>
-                <a href={row.source}>{row.name}</a>
-                <small>self-reported</small>
-              </th>
-              <td className={styles.value}>{row.value.toFixed(1)}%</td>
-              <td className={styles.detail}>
-                <b>{row.unit}</b>
-                <span>{row.setup}</span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
       <ul className={styles.notes}>
         <li>
           A retrieval figure says whether the evidence was selected. An end-to-end QA figure says
-          whether a model&rsquo;s answer was judged correct. We have not run the second on this
-          benchmark, so this page makes no comparison and is not a ranking.
+          whether a model&rsquo;s answer was judged correct. This table is the first kind and is
+          not a ranking.
         </li>
-        <li>
-          Vendor figures were read from the linked pages on {LME_CHART.checkedOn}. None of this is a
-          benchmark registry record and has no downloadable receipt.
-        </li>
+        <li>This is not a benchmark registry record and has no downloadable receipt.</li>
       </ul>
     </figure>
   );

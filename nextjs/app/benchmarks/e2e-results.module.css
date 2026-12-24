@@ -1,0 +1,135 @@
+/*
+  Result boards on /benchmarks. Neutrals come from app/tavonel.css; the one added colour is the
+  Tavonel mint of the bars measured here. Other systems are muted grey.
+*/
+.boards {
+  --ours-bar: #6cf4c3;
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.board {
+  margin: 0;
+  padding: 0 0 14px;
+  border: 1px solid var(--hairline-hi);
+  border-radius: var(--r-paper-lg);
+  background: var(--g1);
+  min-width: 0;
+}
+.caption {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--hairline);
+}
+.title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text-hi);
+}
+.measure,
+.group,
+.note,
+.checked {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-mid);
+  overflow-wrap: anywhere;
+}
+.group {
+  padding: 12px 18px 2px;
+  font-weight: 500;
+  color: var(--text-hi);
+}
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) 6.5rem;
+  grid-template-areas:
+    "name track value"
+    "detail detail detail";
+  align-items: center;
+  gap: 2px 14px;
+  padding: 8px 18px;
+}
+.name {
+  grid-area: name;
+  font-size: 13.5px;
+  color: var(--text-hi);
+}
+.name a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.value {
+  grid-area: value;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-family: var(--f-mono);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-mid);
+}
+.value small {
+  font-size: 12px;
+}
+.ours .value {
+  color: var(--ours-bar);
+}
+.track {
+  grid-area: track;
+  display: block;
+  height: 10px;
+  background: var(--hairline);
+}
+.bar {
+  display: block;
+  height: 100%;
+  background: var(--text-lo);
+  opacity: 0.7;
+}
+.ours .bar {
+  background: var(--ours-bar);
+  opacity: 1;
+}
+.detail {
+  grid-area: detail;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-lo);
+}
+/* The axis sits in the same column as the tracks: name column and value column are padded out. */
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px calc(18px + 6.5rem + 14px) 8px calc(18px + 13rem + 14px);
+  font-family: var(--f-mono);
+  font-size: 12px;
+  color: var(--text-lo);
+}
+.note {
+  padding: 6px 18px 0;
+  max-width: 82ch;
+}
+
+@media (max-width: 640px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name value"
+      "track track"
+      "detail detail";
+  }
+  .axis {
+    margin-inline: 18px;
+  }
+}
