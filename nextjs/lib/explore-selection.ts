@@ -52,6 +52,15 @@ export function previewObjectId(model: VisualWorldModel, layout: VisualLayout): 
   return fields[0]?.id ?? drawn[0]?.id ?? layout.placements[0]?.id ?? null;
 }
 
+/**
+ * /explore is prerendered, so its HTML is always the entry act (first sample question and all)
+ * and the query is only read after hydration. This runs while the HTML is parsed and marks a
+ * deep-linked load, so the stylesheet can hold the entry act back until the stage has read the
+ * URL. The stage removes the mark.
+ */
+export const DEEP_LINK_PENDING_ATTRIBUTE = "data-explore-deep-link";
+export const DEEP_LINK_GUARD_SCRIPT = `(function(){var q=new URLSearchParams(window.location.search);if(q.has("evidence")||q.has("object")||/^(world|evidence|change)$/.test(q.get("act")||""))document.documentElement.setAttribute("${DEEP_LINK_PENDING_ATTRIBUTE}","")})()`;
+
 export type ExploreSelectionUrlPatch = {
   objectId?: string | null;
   evidenceId?: string | null;
