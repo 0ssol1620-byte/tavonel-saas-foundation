@@ -4678,7 +4678,7 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('hardest-cases-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(HARDEST_CASES_S56_AFFECTED_PATHS)})$`),
     { unitFiles: HARDEST_CASES_S56_AFFECTED_UNIT_FILES }),
-  affectedGroup('home-launch-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(HOME_LAUNCH_S56_AFFECTED_PATHS)})$`),
+  affectedGroup('v34-home-launch-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(HOME_LAUNCH_S56_AFFECTED_PATHS)})$`),
     { unitFiles: HOME_LAUNCH_S56_AFFECTED_UNIT_FILES, browserFiles: HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES }),
   // library-organize-b2 (W2-B2): the 3 exact paths above select 2 direct suites and no browser suite.
   affectedGroup('library-organize-b2', new RegExp(`^nextjs/(?:${exactPathAlternation(LIBRARY_ORGANIZE_B2_AFFECTED_PATHS)})$`),
