@@ -721,11 +721,11 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     const server = json("server.json");
     expect(pkg.name).toBe("tavonel-mcp");
     expect(server.packages[0]).toMatchObject({ registryType: "npm", identifier: pkg.name, version: pkg.version });
-    // The docs name what npm serves, which trails the repository version until that is published.
-    const npmLatest = "0.1.4";
+    // The docs name what npm serves, which can trail the repository version until that is published.
+    const npmLatest = "0.1.5";
     const text = await sectionText("mcp");
-    expect(text).toContain(`\`${pkg.name}\` (${npmLatest}, npm's latest since 2026-12-23; 0.1.0 published 2026-12-10)`);
-    expect(text).toContain("**Known fault in 0.1.4:**");
+    expect(text).toContain(`\`${pkg.name}\` (${npmLatest}, npm's latest since 2026-12-24; 0.1.0 published 2026-12-10)`);
+    expect(text).toContain("**If you pinned 0.1.4, move to 0.1.5:**");
     expect(text).toContain(`npx -y ${pkg.name}`);
     expect(text).toContain(server.name);
     expect(text).toContain("The audited path stays as it was: download tavonel-mcp.mjs");
