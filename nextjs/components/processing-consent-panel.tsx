@@ -147,7 +147,7 @@ export function ProcessingTermsForm({ offer, agreed, submitting, error, onAgreed
       */}
       <ul className={styles.summary} aria-label="The terms in brief">
         <li>We process the files you upload to read them and build your World.</li>
-        <li>Your files are not used to train shared models.</li>
+        <li>TAVONEL does not use your files to train shared models.</li>
         <li>You can export your results and ask us to delete your files.</li>
       </ul>
       <p>

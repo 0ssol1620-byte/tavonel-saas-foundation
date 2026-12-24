@@ -88,7 +88,7 @@ describe("landing scene 08 -- trust", () => {
   */
   it("keeps the OCR provider unnamed in the shared training claim", () => {
     expect(TRAINING_DATA_CLAIM.body).not.toMatch(/\bMistral(?:\s+OCR|\s+AI)?\b|미스트랄/i);
-    expect(TRAINING_DATA_CLAIM.body).toContain("not used to train shared models");
+    expect(TRAINING_DATA_CLAIM.body).toContain("TAVONEL does not use your documents to train shared models");
     expect(TRAINING_DATA_CLAIM.body).toContain("external OCR provider");
     expect(TRAINING_DATA_CLAIM.body).toContain("opts out");
   });

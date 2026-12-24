@@ -32,7 +32,7 @@ function FirstQuestions() {
   const items: Array<{ question: string; answer: ReactNode }> = [
     {
       question: "Are my documents used to train models?",
-      answer: <>No. {TRAINING_DATA_CLAIM.body} <Link className={s.inline} href={security} prefetch={false}>Security</Link></>,
+      answer: <>{TRAINING_DATA_CLAIM.body} <Link className={s.inline} href={security} prefetch={false}>Security</Link></>,
     },
     {
       question: "Which model providers see my documents?",

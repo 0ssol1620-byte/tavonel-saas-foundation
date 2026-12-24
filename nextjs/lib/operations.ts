@@ -54,8 +54,15 @@ export const LEGAL_EFFECTIVE_DATE = "2026-08-30";
   for allow-listed evaluation workspaces only, the RunPod reader sends page images of the sanitized PDF
   to OpenGateway's API (model `sionic-ai/jev-omni`) for page-type classification, and /subprocessors lists
   OpenGateway as a processor (PR #593, founder approved 2026-12-23).
+
+  2026-12-23: the /privacy title and the short training-data sentences on other pages name TAVONEL as the
+  one that does not train. ZDR is a retention commitment and is not cited as a training record.
+
+  2026-12-24: the Mistral admin console showed the API training setting and Labs models off on
+  2026-12-18 (saved screenshot). The pages state that dated setting beside what the terms allow. It is not
+  a contract term, and nothing is claimed for calls before 2026-12-18.
 */
-export const LEGAL_LAST_UPDATED = "2026-12-23";
+export const LEGAL_LAST_UPDATED = "2026-12-24";
 
 /*
   SD-07. One draft label, on every legal document, until counsel signs it off.
