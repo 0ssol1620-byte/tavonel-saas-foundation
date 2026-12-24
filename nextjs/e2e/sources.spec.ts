@@ -11,6 +11,8 @@ const { expect, test } = "test" in playwrightModule ? playwrightModule : playwri
   at 1000 and below the drawer takes them.
 */
 const HEADER_NAV = ["/platform", "/solutions", "/benchmarks", "/developers", "/pricing"].map((href) => ({ href }));
+const HEADER = "[data-v34-header]";
+const DRAWER_MAX = 1000;
 
 /*
   /sources, in a browser.

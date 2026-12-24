@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createWorldAction } from "../components/v34/ui/create-world";
+import { primaryCallToAction } from "../lib/commercial-state";
 
 /*
   V34 Home (WO-CI-5b, retire commit, applied after WO-CI-9). The workbench Evidence Line, its region crop and the keyboard
@@ -9,10 +9,10 @@ import { createWorldAction } from "../components/v34/ui/create-world";
 
 /*
   Founder 2026-11-10: the header's action is the visitor's start, never the public sample ("Open the compiled sample" read
-  as "enter the dashboard"). V34 shell (WO-CI-5b): the bar's filled action is the shared "Create your World", and it goes
-  where `primaryCallToAction()` says (lib/commercial-state.ts: the access action while checkout is closed, Start free once it is live).
+  as "enter the dashboard"). The bar's filled action is what `primaryCallToAction()`
+  says (lib/commercial-state.ts: the access action while checkout is closed, Start free once it is live).
 */
-const HEADER_START = createWorldAction();
+const HEADER_START = primaryCallToAction();
 test("the header CTA is the start action, not the public sample", async ({ page }, testInfo) => {
   test.skip(!["1440", "1920"].includes(testInfo.project.name), "the header actions show from 1001px");
   await page.goto("/pricing");
