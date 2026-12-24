@@ -17,7 +17,7 @@ export const SOTA_ASK_READER_ENV = Object.freeze({
   apiKey: "TAVONEL_SOTA_ASK_READER_API_KEY",
 });
 
-const ASK_TOTAL_TIMEOUT_MS = 30_000; // leaves retrieval and the release checks room inside maxDuration
+export const ASK_TOTAL_TIMEOUT_MS = 30_000; // leaves retrieval and the release checks room inside maxDuration
 
 const CALL_TIMEOUT_MS = 20_000;
 const TOTAL_TIMEOUT_MS = 40_000; // under the route's maxDuration of 60 s
@@ -130,11 +130,13 @@ export async function runAskReader(input: {
   packet: ContextPacket;
   validFromByUnitId?: Readonly<Record<string, string | null>>;
   fetchImpl?: typeof fetch;
+  /** Less than the default only when vision routing has already spent part of the request. */
+  totalMs?: number;
 }) {
   const { evidence, evidenceIdsByUnitId, top1RerankScore, withheld } = readerInputFromPacket(input.packet, input.validFromByUnitId);
   const result = await runSotaReader(
     { question: input.question, evidence, top1RerankScore, config: { enabled: true } },
-    { chat: createReaderTransport(input.endpoint, input.fetchImpl ?? fetch, ASK_TOTAL_TIMEOUT_MS) },
+    { chat: createReaderTransport(input.endpoint, input.fetchImpl ?? fetch, input.totalMs ?? ASK_TOTAL_TIMEOUT_MS) },
   );
   if (!result.ok) return { ok: false as const, code: result.code, withheldUnits: withheld };
   return {

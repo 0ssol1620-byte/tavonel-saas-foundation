@@ -274,8 +274,6 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
 const WITHDRAWING: ReadonlySet<string> = new Set(["OpenGateway"]);
 // Providers whose host is configured by environment variable and never typed in the code, so the scan below cannot see them.
 const ENV_ONLY_OWNERS: ReadonlySet<string> = new Set(["Sentry"]);
-// Providers listed before any code calls them, so that notice comes first.
-const ANNOUNCED_OWNERS: ReadonlySet<string> = new Set(["Anthropic"]);
 const ownerOf = (host: string) =>
   ORIGIN_OWNERS.find(([suffix]) => host === suffix || host.endsWith(`.${suffix}`))?.[1] ?? null;
 
@@ -320,7 +318,7 @@ describe("/subprocessors names every provider the code can send customer data to
     expect(unowned, "add a /subprocessors row, or a reason it receives no customer data").toEqual([]);
     // And no row survives the code that reached it.
     const reached = new Set([...origins.keys()].map(ownerOf));
-    expect(rows.filter((row) => !reached.has(row) && !ENV_ONLY_OWNERS.has(row) && !ANNOUNCED_OWNERS.has(row) && !WITHDRAWING.has(row))).toEqual([]);
+    expect(rows.filter((row) => !reached.has(row) && !ENV_ONLY_OWNERS.has(row) && !WITHDRAWING.has(row))).toEqual([]);
   });
 
   it("does not let a new provider pass as a known one", () => {

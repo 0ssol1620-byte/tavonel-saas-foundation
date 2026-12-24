@@ -17,7 +17,8 @@ import { gateStoredCandidate } from "@/lib/review-clearance-store";
 import { answerFromContextPacket, answerGroundedQuestion, parseChunks } from "@/lib/grounded-ask";
 import { recordAnswerabilityShadow } from "@/lib/answerability-shadow";
 import { recordAskClaimShadow } from "@/lib/ask-claim-shadow";
-import { recordAskVisionShadow } from "@/lib/ask-vision-route";
+import { runAskVisionReader } from "@/lib/ask-vision-reader";
+import { recordAskVisionShadow, visionRoutedEnabled } from "@/lib/ask-vision-route";
 import { trustOf } from "@/lib/document-content-trust";
 import { applyAnswerReceipt } from "@/lib/answer-receipt-signing";
 import { COLLECTION_ID_PATTERN } from "@/lib/immutable-keys";
@@ -209,12 +210,18 @@ async function answerQuestion(
       }),
     });
     // Only over a grounded answer: the model never answers around a World Gate abstention.
-    // s56 vision routing shadow (default off) runs beside the reader: it logs one line and returns nothing.
+    // s56 vision routing (default off). shadow runs beside the reader, logs one line and returns nothing;
+    // routed takes the reader's place and falls back to it.
     const [reader] = readerEndpoint && answer.status === "grounded"
       ? await Promise.all([
-        runAskReader({
-          endpoint: readerEndpoint, question, packet: pipeline.packet, validFromByUnitId: pipeline.validFromByUnitId,
-        }),
+        visionRoutedEnabled(process.env, id)
+          ? runAskVisionReader({
+            endpoint: readerEndpoint, collectionId: id, workspaceKey, documentIds, question,
+            packet: pipeline.packet, validFromByUnitId: pipeline.validFromByUnitId,
+          })
+          : runAskReader({
+            endpoint: readerEndpoint, question, packet: pipeline.packet, validFromByUnitId: pipeline.validFromByUnitId,
+          }),
         recordAskVisionShadow({ collectionId: id, workspaceKey, documentIds, question, packet: pipeline.packet }),
       ])
       : [null];
@@ -399,7 +406,8 @@ async function ask(request: Request, context: { params: Promise<{ id: string }> 
   // superseded World must never be returned merely because the HTTP key was reused.
   const workspaceKey = auth.principal.workspaceKey;
   const idempotencyKey = request.headers.get("idempotency-key");
-  const requestDigest = `${id}\n${question}${readerEndpoint ? "\nreader" : ""}`;
+  const requestDigest = `${id}\n${question}${readerEndpoint ? "\nreader" : ""}${
+    readerEndpoint && visionRoutedEnabled(process.env, id) ? "\nvision" : ""}`;
   // A bound context resolves its exact World here, which is that same "before a cache".
   const resolution = bound ? await resolveBoundSnapshot(bound, workspaceKey) : null;
   if (resolution && !resolution.ok) {

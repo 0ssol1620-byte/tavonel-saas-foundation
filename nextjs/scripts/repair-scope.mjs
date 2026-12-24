@@ -3143,9 +3143,12 @@ export const PUBLIC_MARKETING_AFFECTED_BROWSER_FILES = Object.freeze([
 // V35 (INTEGRATION-FND step 03, W35-08b): both pins re-pinned after review of the one delta, ADR lock L9: nextjs/package.json adds the single
 // exact-pinned devDependency "@electric-sql/pglite": "0.5.17" (in-process PostgreSQL for the job-ledger SQL suites; no script, engine or
 // other dependency change); the lockfile adds only that package's importer entry, its integrity line and its snapshot (8 lines).
+// s56 vision reader: both pins re-pinned for two dependency adds, "@anthropic-ai/sdk" ^1.25.0 (the Ask vision reader) and
+// "@napi-rs/canvas" ^1.0.8 (already locked as pdfjs-dist's optional canvas; now direct, for server rendering). The lockfile
+// gains the SDK and its own dependencies; no existing version moves, no script or engine change.
 export const MARKETING_TOOLING_POSTIMAGES = Object.freeze({
-  "nextjs/package.json": "72cb84a55b345741695ea4ddead3821dc634b5643cafbecfb60bd1ce8d9004bc",
-  "nextjs/pnpm-lock.yaml": "510355b0f63a208593b4d93c2f7b392e1056f3cdad358e378c10414f32ef5223"
+  "nextjs/package.json": "503372824d7b1fac3687107a5cc4dc5ac90207966a83b2fc63286f75996c0ffa",
+  "nextjs/pnpm-lock.yaml": "070a620358cdac877406074a5ee714b38300ebe8f21482f955add73aed5adc7b"
 });
 // Shared test discovery: the exact global Vitest config, edited by the product author. A change is admitted only when every
 // existing include survives, the additions are the registered mobile-view suite and the five PR suites that the repair-only
@@ -3215,10 +3218,14 @@ export const ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS = Object.freeze([
   'lib/ask-claim-shadow.test.ts', 'lib/ask-claim-shadow.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-claim-verify.ts',
 ]);
 export const ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES = Object.freeze(['lib/ask-claim-shadow.test.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-sota-reader.test.ts']);
-// s56 vision routing (/ask, shadow, default off): the routing module and its suite, plus the Ask reader route suite that pins
+// s56 vision routing (/ask, shadow and routed, default off): the routing, rendering and vision reader modules and their suites, plus the Ask reader route suite that pins
 // the flag-off response. The Ask route and ask-sota-reader.test.ts keep their owners. Product code, so never nativeReuse; exact paths.
-export const ASK_VISION_ROUTE_S56_AFFECTED_PATHS = Object.freeze(['lib/ask-vision-route.test.ts', 'lib/ask-vision-route.ts']);
-export const ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/ask-sota-reader.test.ts', 'lib/ask-vision-route.test.ts']);
+export const ASK_VISION_ROUTE_S56_AFFECTED_PATHS = Object.freeze([
+  'lib/ask-vision-pages.ts', 'lib/ask-vision-reader.test.ts', 'lib/ask-vision-reader.ts', 'lib/ask-vision-route.test.ts', 'lib/ask-vision-route.ts',
+]);
+export const ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES = Object.freeze([
+  'lib/ask-sota-reader.test.ts', 'lib/ask-vision-reader.test.ts', 'lib/ask-vision-route.test.ts',
+]);
 // Library organize B2 (codex/w2-b2-20261108): the near-duplicate, document-type and topic-tag shadow methods, their intake
 // recorder and Library DTOs, and their suite. The compile-run hook keeps its compile-source-observations owner, which already
 // selects collection-compile-run.test.ts; this owner selects it too because the recorder is asserted from the compile side.
