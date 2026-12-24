@@ -11096,3 +11096,13 @@ test('affected v34-home-launch-s56 owner: 5 exact paths select 5 direct suites a
   assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles], [[], ['v34-home-launch-s56'], [], suites, ['e2e/home-v34.spec.ts']]);
   assert.equal(map.nativeEvidence.invalidatingPaths.length, paths.length);
 });
+
+import { HOME_MEMORY_CHART_S56_AFFECTED_PATHS, HOME_MEMORY_CHART_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected v34-home-memory-chart-s56 owner: 3 exact paths select 5 direct suites and the home browser suite', () => {
+  const paths = ['components/v34/routes/home/memory-chart.module.css', 'components/v34/routes/home/memory-chart.tsx', 'lib/v34/memory-chart.test.ts'];
+  const suites = ['lib/v34/css-containment.test.ts', 'lib/v34/home-benchmarks.test.ts', 'lib/v34/home-page.test.ts', 'lib/v34/memory-chart.test.ts', 'lib/v34/shell-client-weight.test.ts'];
+  assert.deepEqual([...HOME_MEMORY_CHART_S56_AFFECTED_PATHS], paths);
+  assert.deepEqual([...HOME_MEMORY_CHART_S56_AFFECTED_UNIT_FILES], suites);
+  const map = marketingMap(paths.map(path => affectedRecord('A', [`nextjs/${path}`], '000000')));
+  assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles], [[], ['v34-home-memory-chart-s56'], [], suites, ['e2e/home-v34.spec.ts']]);
+});

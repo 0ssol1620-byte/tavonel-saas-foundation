@@ -71,13 +71,31 @@ export interface MemoryRow {
   readonly condition: string;
   readonly source?: string;
   readonly ours?: true;
-  /** Set when the vendor's number counts something other than answer accuracy. */
+  /** Correct answers out of MEMORY_CHART.questions. Absent when the row is not charted as misses. */
+  readonly passed?: number;
+  /** A short label printed beside the name. */
+  readonly tag?: string;
+  /** Set when the vendor's figure cannot be charted as answer misses; the row is then a note. */
   readonly otherMetric?: string;
 }
 
 export const MEMORY_CHART = {
   title: "LongMemEval-S, side by side",
-  axis: ["0%", "50%", "100%"],
+  questions: 500,
+  /** Where the zoomed accuracy axis starts, in percent. */
+  zoomFloor: 85,
+  modes: {
+    misses: "Misses (of 500)",
+    zoom: "Accuracy (85–100% zoom)",
+    full: "Accuracy (0–100%)",
+  },
+  notes: {
+    misses: "Errors out of 500 questions. Shorter is better. Bars start at zero.",
+    zoom: "Zoomed axis starts at 85% to show differences",
+    full: "Full axis from 0% to 100%. Longer is better.",
+  },
+  footnote:
+    "Misses are the questions not answered correctly. Supermemory prints only a percentage, so its count is derived from it.",
   caption:
     `Ours was measured here; the others are each vendor's own published figure. Readers, judges and search depth differ, so read this as context, not as a controlled ranking. Checked ${BENCH_DATE}.`,
   rows: [
@@ -85,43 +103,53 @@ export const MEMORY_CHART = {
       id: "augmem",
       name: "Augmem",
       value: 98.0,
-      condition: "490/500 · Claude Opus 5.5 reader, gpt-4o judge · self-reported",
+      passed: 490,
+      tag: "self-reported · Opus 5.5 reader",
+      condition: "490/500 · gpt-4o judge · hosted system, tuned on part of the set",
       source: "https://github.com/augmentation-ai/augmem/pull/56",
     },
     {
       id: "tavonel",
       name: "Tavonel",
       value: 97.4,
-      condition: "487/500 · Claude Opus 5.6 reader, gpt-4o-2024-08-06 judge · top 10 after reranking",
+      passed: 487,
+      condition: "487/500 · Claude Opus 5.6 reader, gpt-4o-2024-08-06 judge · top 10 after reranking, a setting chosen after an earlier run on these questions",
       ours: true,
     },
     {
       id: "mem0",
       name: "Mem0",
       value: 94.8,
-      condition: "500 questions · top 50 retrieved (94.4% at top 200) · self-reported",
+      passed: 474,
+      tag: "self-reported",
+      condition: "474/500 · top 50 retrieved (472/500 at top 200) · reader and judge not stated",
       source: "https://github.com/mem0ai/memory-benchmarks",
     },
     {
       id: "hindsight",
       name: "Hindsight",
       value: 94.6,
-      condition: "Reader, judge and question count not stated · self-reported",
-      otherMetric: "Retrieval accuracy, not answer accuracy",
+      tag: "self-reported",
+      condition: "Its benchmarks page describes graded answers instead: Gemini 3.1 Pro reader, Gemini 2.5 Flash-Lite judge, 500 questions.",
+      otherMetric: "Labelled retrieval accuracy on the vendor's main page · not charted as misses",
       source: "https://hindsight.ai/benchmarks",
     },
     {
       id: "supermemory",
       name: "Supermemory",
       value: 94.0,
-      condition: "500 questions · Claude Sonnet 5.5 reader, gpt-4o judge · self-reported",
+      passed: 470,
+      tag: "self-reported",
+      condition: "500 questions · Claude Sonnet 5.5 reader, gpt-4o judge · prompts tuned on 31 of them",
       source: "https://supermemory.ai/research/runs/longmemeval.md",
     },
     {
       id: "zep",
       name: "Zep",
       value: 90.2,
-      condition: "451/500 · GPT-5.4 reader and judge · self-reported",
+      passed: 451,
+      tag: "self-reported",
+      condition: "451/500 · GPT-5.4 reader and judge",
       source: "https://www.getzep.com/research/memory-benchmarks",
     },
   ] satisfies readonly MemoryRow[],
