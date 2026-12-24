@@ -19,7 +19,7 @@
  *
  * V34 (WO-CI-5a). The chrome on every public page is now the V34 shell (components/v34/shell): the bar
  * is `[data-v34-header]` with the five `V34_PRIMARY_NAV` links (Pricing is one of them, a plain link),
- * the start action "Create your World" (`createWorldAction()`) and Sign in; below 1001px a native
+ * the start action (`primaryCallToAction()`) and Sign in; below 1001px a native
  * `<dialog>` drawer; the footer is the page's contentinfo landmark. `/product` answers 308 to `/platform`,
  * the page measured here. Colours are the V34 tokens read from components/v34/tokens.module.css, not
  * typed: the bar is the paper surface, the footer the light green one. Two legacy mechanisms have no V34
@@ -30,28 +30,25 @@
 
 import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
-import { createWorldAction } from "../components/v34/ui/create-world";
-import { v34Route, type V34RouteKey } from "../lib/v34/routes";
+import { primaryCallToAction } from "../lib/commercial-state";
 
 /*
   The bar's five links: `V34_PRIMARY_NAV` (lib/v34/nav.ts), whose module this spec cannot import (it
-  reaches next/navigation). Paths from the registry, held routes dropped as the shell drops them.
+  reaches next/navigation). The paths are listed here.
 */
-const CUSTOMER_NAV = ([
-  ["platform", "Product"],
-  ["solutions", "Solutions"],
-  ["connect", "Integrations"],
-  ["pricing", "Pricing"],
-  ["journal", "Journal"],
-] as const satisfies readonly (readonly [V34RouteKey, string])[])
-  .filter(([key]) => v34Route(key).release !== "held")
-  .map(([key, label]) => ({ href: v34Route(key).path as string, label }));
+const CUSTOMER_NAV = [
+  { href: "/platform", label: "Product" },
+  { href: "/solutions", label: "Use cases" },
+  { href: "/benchmarks", label: "Benchmarks" },
+  { href: "/developers", label: "Developers" },
+  { href: "/pricing", label: "Pricing" },
+];
 
 const HEADER = "[data-v34-header]";
 const BAR = `${HEADER} nav[aria-label="Primary"]`;
 const SHEET = `${HEADER} dialog`;
 const FOOTER = "[data-v34-site] > footer";
-const START = createWorldAction();
+const START = primaryCallToAction();
 
 /** A `--v34-*` colour token as tokens.module.css declares it on `.site`, as rgb(). */
 function v34Token(name: string) {
@@ -166,7 +163,7 @@ test.describe("at 1440", () => {
         .map((element) => (element.textContent ?? "").trim().slice(0, 24)),
     );
     // Brief 2026-10-15 move 1: the bar carries exactly one filled control. Founder 2026-11-10: it is the visitor's
-    // start (D33 #2: "Create your World", to where primaryCallToAction() points), not the public sample.
+    // start (`primaryCallToAction()`), not the public sample.
     // Pricing stays a plain link at link weight: the weight of the bar's other links, not emphasised.
     expect(filled, `filled controls in the bar: ${JSON.stringify(filled)}`).toEqual([START.label.slice(0, 24)]);
     const linkWeight = await page.locator(`${BAR} a[href="${CUSTOMER_NAV[0].href}"]`).evaluate((element) => getComputedStyle(element).fontWeight);

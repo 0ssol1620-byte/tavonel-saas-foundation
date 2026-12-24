@@ -62,7 +62,8 @@ describe("every navigation target exists", () => {
   });
 
   it("agrees with the registry about which five routes are primary", () => {
-    const fromNav = V34_PRIMARY_NAV.map((entry) => ("key" in entry ? entry.key : entry.path)).sort();
+    // /benchmarks is a retained page with no registry row, so the registry flags the other four.
+    const fromNav = V34_PRIMARY_NAV.flatMap((entry) => ("key" in entry ? [entry.key as string] : [])).sort();
     const fromRegistry = V34_ROUTES.filter((route: V34RouteRecord) => route.primaryNav).map((route: V34RouteRecord) => route.key as string).sort();
     expect(fromNav).toEqual(fromRegistry);
   });

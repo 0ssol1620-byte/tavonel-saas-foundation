@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { HeaderAccountActions } from "@/components/site-nav/desktop-primary-nav";
 import type { NavGroupLinks, NavLink } from "@/lib/v34/nav";
 import { current } from "./current";
-import { listenShellEscape } from "./more-menu";
+import { listenShellEscape } from "./shell-escape";
 import s from "./mobile-drawer.module.css";
 
 /**

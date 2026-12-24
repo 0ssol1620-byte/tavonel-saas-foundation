@@ -2,8 +2,8 @@
  * The V34 navigation, as data.
  *
  * The shell (`components/v34/shell/**`) renders what this file declares and decides nothing
- * itself: five primary items, the four columns of the More panel and the drawer, and the footer's
- * four groups. At integration this folds into `lib/site-navigation.ts`.
+ * itself: five primary items, the four groups of the phone drawer, and the footer's four groups.
+ * At integration this folds into `lib/site-navigation.ts`.
  *
  * An entry is either a registry key or a retained route's path. A registry key is typed against
  * `V34RouteKey`, so a route that is renamed or dropped in the registry stops compiling here; its
@@ -43,13 +43,13 @@ const retained = (path: string, label: string): NavEntry => ({ path, label });
 /** The five items the bar always carries. */
 export const V34_PRIMARY_NAV: readonly NavEntry[] = [
   route("platform", "Product"),
-  route("solutions", "Solutions"),
-  route("connect", "Integrations"),
+  route("solutions", "Use cases"),
+  retained("/benchmarks", "Benchmarks"),
+  route("developers", "Developers"),
   route("pricing", "Pricing"),
-  route("journal", "Journal"),
 ];
 
-/** The More panel on desktop, and the accordion in the phone drawer. Four columns. */
+/** The accordion in the phone drawer, and the source of the footer's columns. The desktop bar carries none of it. */
 export const V34_MORE_GROUPS: readonly NavGroup[] = [
   {
     title: "Product",

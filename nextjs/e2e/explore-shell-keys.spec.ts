@@ -4,7 +4,7 @@ import { test, expect, type Browser, type BrowserContextOptions, type Page } fro
   WO-CI-6C: a key the V34 shell handles is not also the workbench's.
 
   /explore carries the V34 site header (D33 #4) above a workbench that listens for Escape and "/" on
-  `window`. The header's More panel closes on Escape and its navigation drawer is a modal <dialog>;
+  `window`. The header's navigation drawer is a modal <dialog>;
   neither stops the key, so before the stage's guard (WO-CI-6B, M3) closing the menu also closed the
   Evidence act, dropped `evidence=` from the URL and pushed a history entry, and "/" typed in the open
   drawer opened Ask behind it. The promise, held for every key the workbench handles and every surface
@@ -12,7 +12,7 @@ import { test, expect, type Browser, type BrowserContextOptions, type Page } fro
   and no history entry is added.
 
   The guard has to hold in both engines CI runs, and they differ exactly here: WebKit does not focus a
-  button on click, so a key pressed after a mouse-opened More panel targets <body>, not the header.
+  button on click, so a key pressed after a mouse-opened drawer targets <body>, not the header.
   So every case runs in the project's Chromium and in a WebKit browser this file launches itself, as
   e2e/site-nav.spec.ts does -- Product QA (launch-qa.yml) installs WebKit and runs the 1440 project.
 
@@ -30,23 +30,7 @@ async function evidencePath(page: Page): Promise<string> {
 
 type Surface = { name: string; width: number; open: (page: Page) => Promise<void>; isOpen: (page: Page) => Promise<boolean> };
 
-const header = (page: Page) => page.locator("[data-v34-header]");
 const SURFACES: Surface[] = [
-  {
-    name: "the More panel (mouse) at 1440",
-    width: 1440,
-    open: (page) => header(page).getByRole("button", { name: "More" }).click(),
-    isOpen: async (page) => (await header(page).getByRole("button", { name: "More" }).getAttribute("aria-expanded")) === "true",
-  },
-  {
-    name: "the More panel (keyboard) at 1440",
-    width: 1440,
-    open: async (page) => {
-      await header(page).getByRole("button", { name: "More" }).focus();
-      await page.keyboard.press("Enter");
-    },
-    isOpen: async (page) => (await header(page).getByRole("button", { name: "More" }).getAttribute("aria-expanded")) === "true",
-  },
   {
     name: "the navigation drawer at 390",
     width: 390,

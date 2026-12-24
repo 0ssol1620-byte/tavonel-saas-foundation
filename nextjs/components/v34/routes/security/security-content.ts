@@ -1,5 +1,5 @@
 import type { Route } from "next";
-import { TRAINING_DATA_CLAIM } from "@/lib/security-claims";
+import { RETENTION_SCOPE_CLAIM, TRAINING_DATA_CLAIM } from "@/lib/security-claims";
 import { v34Route } from "@/lib/v34/routes";
 
 /*
@@ -74,7 +74,7 @@ export const CONTROLS = {
     ["Source controls", "A source that is suspended, deleted or cannot be verified is refused before it can be searched, exported or activated."],
     ["Evidence and audit", "Source versions, evidence references, review decisions and sensitive administration events are recorded so an authorized reviewer can trace what happened."],
     ["Human activation", "Automated processing can prepare a candidate. It cannot silently replace the active World."],
-    ["Retention and deletion", "Retention and deletion follow the applicable workspace policy and legal-hold state. The public privacy notice describes the customer-facing process."],
+    ["Retention and deletion", `${RETENTION_SCOPE_CLAIM} Retention and deletion follow the applicable workspace policy and legal-hold state. The public privacy notice describes the customer-facing process.`],
     ["Fail-closed operation", "If a required identity, policy, source or processing check cannot be completed, the protected action is refused rather than treated as successful."],
   ],
 } as const;
