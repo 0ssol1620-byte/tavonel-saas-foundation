@@ -439,7 +439,7 @@ jobs:
     steps:
       - name: Require every V34 matrix shard
         run: test "${{ needs.v34-matrix-shard.result }}" = "success"
-      # Same guard as Product QA: an empty sharded run exits 0. 476 is `playwright test --list` for the two projects below (464 before /compare joined the V34 route table).
+      # Same guard as Product QA: an empty sharded run exits 0. 445 is `playwright test --list` for the two projects below (476 while the header had a More menu, 464 before /compare joined the V34 route table).
       - uses: actions/checkout@v4
         with:
           sparse-checkout: nextjs/scripts/launch-qa
@@ -449,7 +449,7 @@ jobs:
           merge-multiple: true
           path: shard-counts
       - name: Require the pinned V34 test count across all three shards
-        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 3 476
+        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 3 445
 
   v34-matrix-shard:
     name: V34 matrix shard ${{ matrix.shard }}/3
