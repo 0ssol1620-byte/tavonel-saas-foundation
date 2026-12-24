@@ -2,7 +2,7 @@ import { randomFillSync } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/derived-data-admission", () => ({
-  admitsDerivedCustomerData: async () => true,
+  admitsDerivedCustomerData: async () => true, derivedCustomerDataRefusal: async () => null,
   DERIVED_DATA_REFUSED: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE",
 }));
 
