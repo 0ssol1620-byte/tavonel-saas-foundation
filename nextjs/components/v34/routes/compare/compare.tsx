@@ -4,6 +4,7 @@ import V34Page from "@/components/v34/shell/v34-page";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
+import { BENCHMARKS, BENCHMARKS_COPY, ourScore, type Benchmark } from "@/lib/compare-benchmarks";
 import { v34Route } from "@/lib/v34/routes";
 import { COLUMNS, FINAL, HERO, LANES, LIMITS, TABLE, type CompareColumn } from "./compare-content";
 import s from "./compare.module.css";
@@ -68,6 +69,60 @@ function CompareTable() {
   );
 }
 
+/* One native table per benchmark. It keeps its three columns on narrow screens, so it needs no role overrides. */
+function BenchmarkTable({ benchmark }: { benchmark: Benchmark }) {
+  const { columns, oursGroup, publishedGroup, sourceLabel } = BENCHMARKS_COPY;
+  return (
+    <div className={s.bench}>
+      <table className={s.benchTable}>
+        <caption className={s.benchTitle}>{benchmark.title}</caption>
+        <thead>
+          <tr>
+            <th scope="col" className={`${s.benchCell} ${s.colSystem}`}>{columns.system}</th>
+            <th scope="col" className={`${s.benchCell} ${s.colScore}`}>{columns.score}</th>
+            <th scope="col" className={s.benchCell}>{columns.condition}</th>
+          </tr>
+        </thead>
+        <tbody className={s.benchUs}>
+          <tr>
+            <th scope="rowgroup" colSpan={3} className={`${s.benchCell} ${s.benchGroup}`}>{oursGroup}</th>
+          </tr>
+          {benchmark.ours.map((row) => (
+            <tr key={row.system}>
+              <th scope="row" className={s.benchCell}>{row.system}</th>
+              <td className={`${s.benchCell} ${s.score}`}>
+                {ourScore(row).toFixed(1)}%
+                <span className={s.count}>{row.passed} of {row.total} {row.unit}</span>
+              </td>
+              <td className={s.benchCell}>{row.condition}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tbody>
+          <tr>
+            <th scope="rowgroup" colSpan={3} className={`${s.benchCell} ${s.benchGroup}`}>{publishedGroup}</th>
+          </tr>
+          {benchmark.published.map((row) => (
+            <tr key={row.system}>
+              <th scope="row" className={s.benchCell}>{row.system}</th>
+              <td className={`${s.benchCell} ${s.score}`}>{row.score.toFixed(1)}%</td>
+              <td className={s.benchCell}>
+                {row.condition}{" "}
+                <a className={s.textLink} href={row.source} rel="noopener noreferrer" aria-label={`${sourceLabel}: ${row.system}, ${benchmark.title}`}>
+                  {sourceLabel}
+                </a>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className={s.benchNote}>{benchmark.note}</p>
+      {benchmark.footnote ? <p className={s.benchNote}>¹ {benchmark.footnote}</p> : null}
+      {benchmark.attribution ? <p className={s.benchNote}>{benchmark.attribution}</p> : null}
+    </div>
+  );
+}
+
 /** The page body, without the V34 frame, so it can be rendered on its own. */
 export function CompareBody() {
   return (
@@ -78,6 +133,12 @@ export function CompareBody() {
       <Section surface="deep" eyebrow={TABLE.eyebrow} title={TABLE.title} lead={TABLE.lead}>
         <CompareLanes />
         <CompareTable />
+      </Section>
+
+      <Section surface="deep" eyebrow={BENCHMARKS_COPY.eyebrow} title={BENCHMARKS_COPY.title} lead={BENCHMARKS_COPY.lead}>
+        {BENCHMARKS.map((benchmark) => (
+          <BenchmarkTable key={benchmark.id} benchmark={benchmark} />
+        ))}
       </Section>
 
       <Section surface="deep" eyebrow={LIMITS.eyebrow} title={LIMITS.title} lead={LIMITS.lead}>

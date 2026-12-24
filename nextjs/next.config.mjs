@@ -137,6 +137,27 @@ const V34_REDIRECTS = [
 ];
 
 /*
+  The bundled SEC 10-Q documents (public/explore-sample/sec-source/) link their certification
+  exhibits by relative filename, and those files are not bundled. The documents are verbatim copies
+  whose bytes are hashed, so the links are answered here with the same file on EDGAR instead of
+  being edited. Accession numbers: lib/explore-sample.sources.json.
+*/
+const SEC_EXHIBIT_REDIRECTS = [
+  ["000032019326000006", "12272025"],
+  ["000032019326000013", "03282026"],
+  ["000032019326000020", "06272026"],
+].flatMap(([accession, periodEnd]) =>
+  ["311", "312", "321"].map((exhibit) => {
+    const file = `a10-qexhibit${exhibit}${periodEnd}.htm`;
+    return {
+      source: `/explore-sample/sec-source/${file}`,
+      destination: `https://www.sec.gov/Archives/edgar/data/320193/${accession}/${file}`,
+      permanent: false,
+    };
+  }),
+);
+
+/*
   Edge caching for the four public marketing pages (docs/marketing-page-caching.md).
 
   They stay `force-dynamic`: the CTA and /pricing's offer are still rendered at runtime from this
@@ -236,6 +257,7 @@ const nextConfig = {
       // 2026-11-10 (founder direction): /arena is retired. Measured results live on /benchmarks.
       { source: "/arena", destination: "/benchmarks", permanent: true },
       { source: "/docs/api", destination: "/api", permanent: true },
+      ...SEC_EXHIBIT_REDIRECTS,
     ];
   },
   async headers() {

@@ -71,7 +71,7 @@ describe("V34 route registry", () => {
     expect(new Set(V34_ROUTES.map((r) => r.description)).size).toBe(44);
   });
 
-  it("points every nav entry at a registered route and names five primary links", () => {
+  it("points every nav entry at a registered route and names four primary links", () => {
     const groups = new Set(["product", "for-you", "build-trust", "company"]);
     for (const r of V34_ROUTES.filter((x) => x.nav)) {
       expect(groups.has(r.nav!.group), r.key).toBe(true);
@@ -79,7 +79,8 @@ describe("V34 route registry", () => {
       expect(v34RouteByPath(r.path)?.key).toBe(r.key);
     }
     const primary = V34_ROUTES.filter((r) => r.primaryNav);
-    expect(primary).toHaveLength(5);
+    // The fifth bar item, /benchmarks, is a retained page outside the registry.
+    expect(primary).toHaveLength(4);
     for (const r of primary) expect(r.release, r.key).toBe("live");
     expect(v34RouteByPath("/nowhere")).toBeUndefined();
     expect(() => v34Route("nowhere" as never)).toThrow(/unknown key/);

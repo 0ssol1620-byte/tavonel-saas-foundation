@@ -6,7 +6,6 @@
   border-bottom: 1px solid var(--v34-fg-rule);
 }
 
-/* No position here: the More panel positions against the header so it spans the bar's full width. */
 .inner {
   display: flex;
   align-items: center;
@@ -158,7 +157,7 @@
   }
 }
 
-/* At 1000 and below the items, More and the account actions leave; the drawer takes over. */
+/* At 1000 and below the items and the account actions leave; the drawer takes over. */
 @media (max-width: 1000px) {
   .center,
   .actions {

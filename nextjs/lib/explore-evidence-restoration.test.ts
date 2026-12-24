@@ -138,6 +138,26 @@ describe("E03: reloading ?object=&evidence= keeps the object and region", () => 
   });
 });
 
+// The live $416.2B link opened under ENTITY "For" (237 regions): the passage begins "For 2025, ...".
+describe("a function-word label is not a mention", () => {
+  const sales = region("r-416", 45, "For 2025, we reported net sales of $416.2 billion and operating income of $133.1 billion.");
+  const forEntity = node("for", "Entity", "For", [sales.id]);
+  const filing = node("proxy", "Document", "DEF 14A", [sales.id]);
+
+  it("never says the passage states For, and opens under the filing instead", () => {
+    expect(regionSupportsObject(forEntity, sales)).toBe(false);
+    expect(resolveEvidenceOwner([forEntity, filing], sales)?.id).toBe("proxy");
+  });
+
+  it("still restores it when a link names that object", () => {
+    expect(resolveEvidenceOwner([forEntity, filing], sales, "for")?.id).toBe("for");
+  });
+
+  it("only rejects the whole label, not a name that contains such a word", () => {
+    expect(regionSupportsObject(node("n", "Entity", "Bank of America", []), { excerpt: "Bank of America rose." })).toBe(true);
+  });
+});
+
 describe("a cited region opens under an object the passage supports", () => {
   const cited = region("r-9", 4, "Operating expenses: research and development 10,887 8,268 and the rest of the table.");
   const finance = node("finance", "Topic", "Finance", ["r-9"]);

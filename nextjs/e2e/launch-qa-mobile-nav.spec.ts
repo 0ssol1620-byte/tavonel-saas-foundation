@@ -9,7 +9,6 @@
  */
 
 import type { Page } from "@playwright/test";
-import { v34Route, type V34RouteKey } from "../lib/v34/routes";
 
 const playwrightPackage = process.env.PLAYWRIGHT_TEST_PACKAGE ?? "@playwright/test";
 const playwrightModule = await import(playwrightPackage);
@@ -17,19 +16,16 @@ const { expect, test } = "test" in playwrightModule ? playwrightModule : playwri
 
 test.use({ viewport: { width: 390, height: 844 } });
 
-// The items of V34_PRIMARY_NAV (lib/v34/nav.ts), by label and registry key. The spec cannot import that
-// module: it reaches next/navigation, which Playwright's ESM loader cannot resolve. The path comes from
-// the registry and a held route is dropped as the shell drops it; the tests below fail if this list and
+// The items of V34_PRIMARY_NAV (lib/v34/nav.ts). The spec cannot import that module: it reaches
+// next/navigation, which Playwright's ESM loader cannot resolve. The tests below fail if this list and
 // the rendered header ever disagree.
-const PRIMARY = ([
-  ["platform", "Product"],
-  ["solutions", "Solutions"],
-  ["connect", "Integrations"],
-  ["pricing", "Pricing"],
-  ["journal", "Journal"],
-] as const satisfies readonly (readonly [V34RouteKey, string])[])
-  .filter(([key]) => v34Route(key).release !== "held")
-  .map(([key, label]) => ({ href: v34Route(key).path as string, label }));
+const PRIMARY = [
+  { href: "/platform", label: "Product" },
+  { href: "/solutions", label: "Use cases" },
+  { href: "/benchmarks", label: "Benchmarks" },
+  { href: "/developers", label: "Developers" },
+  { href: "/pricing", label: "Pricing" },
+];
 const HEADER = "[data-v34-header]";
 const PRIMARY_LINKS = "nav[aria-label='Site'] > ul > li > a";
 
@@ -145,9 +141,9 @@ for (const item of PRIMARY) {
 }
 
 test("a page inside a section marks that item as a location, not the page", async ({ page }) => {
-  await page.goto("/journal/compiler");
+  await page.goto("/solutions/knowledge-graph");
   const { links } = await openMenu(page);
-  await expect(links.filter({ hasText: "Journal" })).toHaveAttribute("aria-current", "true");
+  await expect(links.filter({ hasText: "Use cases" })).toHaveAttribute("aria-current", "true");
   await expect(links.and(page.locator("[aria-current]"))).toHaveCount(1);
   await expect(links.and(page.locator('[aria-current="page"]'))).toHaveCount(0);
 });

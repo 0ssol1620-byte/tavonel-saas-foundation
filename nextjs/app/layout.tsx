@@ -148,7 +148,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={mono.variable}>
+    // suppressHydrationWarning: /explore marks <html> before hydration (DEEP_LINK_GUARD_SCRIPT).
+    <html lang="en" className={mono.variable} suppressHydrationWarning>
       <body>
         <link rel="preload" as="font" type="font/woff2" href={WANTED_SANS_LATIN_CORE} crossOrigin="anonymous" />
         {/*

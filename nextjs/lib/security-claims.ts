@@ -24,3 +24,11 @@ export const TRAINING_DATA_CLAIM = {
   label: "TAVONEL does not train on your documents",
   body: "TAVONEL does not use your documents to train shared models. Within TAVONEL, models read your sources only to compile your World. An external OCR provider reads a sanitized version of each document, and its terms allow it to use API input to improve its models unless the account opts out; the Subprocessors page names the provider.",
 } as const;
+
+/**
+ * The scope of the training and retention claims, in one sentence pair (2026-12-24). Read by /trust,
+ * /security, /privacy and /docs/mcp. It summarises; the provider's own terms and the dated training
+ * setting stay on /privacy and /subprocessors, and TRAINING_DATA_CLAIM keeps naming the provider terms.
+ */
+export const RETENTION_SCOPE_CLAIM =
+  "Your documents are not used to train shared models. Direct scan OCR requests use provider ZDR where enabled; workspace storage, backups, and user-connected AI tools follow their own retention policies.";

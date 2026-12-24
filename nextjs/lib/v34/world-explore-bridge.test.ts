@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import ExplorePage from "../../app/explore/page";
 import ExploreStage from "../../components/explore/explore-stage";
 import { stableId } from "../collection-compiler";
+import { regionSupportsObject, resolveEvidenceOwner } from "../explore-entry-proof";
 import { evidenceIdFromQuery } from "../explore-story";
 import {
   exploreSampleDocuments,
@@ -160,6 +161,16 @@ describe("the retained /explore model ships every bridge region", () => {
       }
     }
     for (const row of EXPLORE_BRIDGE) expect(() => verifyBridgeRow(row, shipped!.evidence, noteOf(row.recordId)), row.recordId).not.toThrow();
+  });
+
+  it("opens the $416.2B passage under an object it really states, never the stopword Entity For", () => {
+    for (const id of EXPLORE_BRIDGE_REGION_IDS) {
+      const region = shipped!.evidence.find((item) => item.id === id)!;
+      const owner = resolveEvidenceOwner(shipped!.nodes, region);
+      expect(owner).toBeDefined();
+      expect(owner!.label.toLowerCase()).not.toBe("for");
+      expect(owner!.kind === "Document" || regionSupportsObject(owner!, region)).toBe(true);
+    }
   });
 
   it("opens through the stage's own resolver for the bridge href, and for nothing a reader can tamper it into", () => {

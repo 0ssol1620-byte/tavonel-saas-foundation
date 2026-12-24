@@ -2863,10 +2863,14 @@ export const LARGE_INTAKE_SPLIT_UNIT_FILES = Object.freeze(['lib/large-intake/pa
 // only a deleted check leaves the selected unit files (lib/product-left-column.test.ts here, lib/explore-frame.test.ts in trust-copy).
 // s55 lme-competitor-chart (PR #576, 163 -> 167): the /benchmarks LME-S dot plot's component, its css module, its data module and that module's
 // test join as exact paths; the test also joins the unit files (e2e/benchmarks.spec.ts already selects the browser suite).
+// s56 benchmarks result boards (PR #646, five paths): the /benchmarks board component, its css module, its data module, that module's test and
+// the /journal/research forensic note data join as exact paths; the test also joins the unit files.
 export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "docs/gtm/CLAIMS_REGISTRY.yaml",
   "nextjs/app/arena/page.tsx",
   "nextjs/app/benchmarks/benchmarks.module.css",
+  "nextjs/app/benchmarks/e2e-results.module.css",
+  "nextjs/app/benchmarks/e2e-results.tsx",
   "nextjs/app/benchmarks/gdp-pdf/gdp-pdf.module.css",
   "nextjs/app/benchmarks/gdp-pdf/page.tsx",
   "nextjs/app/benchmarks/lme-chart.module.css",
@@ -3000,6 +3004,9 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "nextjs/lib/brand-copy.test.ts",
   "nextjs/lib/brand-tokens.test.ts",
   "nextjs/lib/continuous-knowledge-page.test.ts",
+  "nextjs/lib/e2e-results.test.ts",
+  "nextjs/lib/e2e-results.ts",
+  "nextjs/lib/forensic-note.ts",
   "nextjs/lib/evidence-regions.test.ts",
   "nextjs/lib/funnel-events.ts",
   "nextjs/lib/hero-phone-mode.ts",
@@ -3047,6 +3054,7 @@ export const PUBLIC_MARKETING_AFFECTED_UNIT_FILES = Object.freeze([
   "lib/copy-trust-guard.test.ts",
   "lib/developer-snippets.test.ts",
   "lib/docs-navigation.test.ts",
+  "lib/e2e-results.test.ts",
   "lib/evidence-regions.test.ts",
   "lib/explore-sample-labels.test.ts",
   "lib/explore-sample.test.ts",
@@ -3226,6 +3234,15 @@ export const ASK_VISION_ROUTE_S56_AFFECTED_PATHS = Object.freeze([
 export const ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES = Object.freeze([
   'lib/ask-sota-reader.test.ts', 'lib/ask-vision-reader.test.ts', 'lib/ask-vision-route.test.ts',
 ]);
+// s56 worked benchmark cases (/benchmarks/cases): the page, its component, data and suite. lib/v34/route-design.ts and its test keep
+// their owners. Public copy, so never nativeReuse; exact paths.
+export const HARDEST_CASES_S56_AFFECTED_PATHS = Object.freeze([
+  'app/benchmarks/cases/page.tsx', 'components/benchmarks/hardest-cases.module.css', 'components/benchmarks/hardest-cases.tsx',
+  'lib/hardest-cases.test.ts', 'lib/hardest-cases.ts',
+]);
+export const HARDEST_CASES_S56_AFFECTED_UNIT_FILES = Object.freeze([
+  'lib/hardest-cases.test.ts', 'lib/route-canonical-metadata.test.ts', 'lib/v34/route-design.test.ts',
+]);
 // Library organize B2 (codex/w2-b2-20261108): the near-duplicate, document-type and topic-tag shadow methods, their intake
 // recorder and Library DTOs, and their suite. The compile-run hook keeps its compile-source-observations owner, which already
 // selects collection-compile-run.test.ts; this owner selects it too because the recorder is asserted from the compile side.
@@ -3394,7 +3411,7 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
   // suite that renders them, and the two audits that walk every V34 live route at ten widths, plus contrast over the core routes.
   // Known gap: components/v34/ui/plan-card.tsx and its stylesheet have no importer at this head, so no suite here renders them.
   'v34-shell': Object.freeze({
-    paths: Object.freeze(['components/v34/shell/mobile-drawer.module.css', 'components/v34/shell/mobile-drawer.tsx', 'components/v34/shell/more-menu.module.css', 'components/v34/shell/more-menu.tsx', 'components/v34/shell/route-json-ld.tsx', 'components/v34/shell/site-footer.module.css', 'components/v34/shell/site-footer.tsx', 'components/v34/shell/site-header.module.css', 'components/v34/shell/site-header.tsx', 'components/v34/shell/v34-page.module.css', 'components/v34/shell/v34-page.tsx', 'components/v34/tokens.module.css', 'components/v34/ui/article-layout.module.css', 'components/v34/ui/article-layout.tsx', 'components/v34/ui/bridge.module.css', 'components/v34/ui/bridge.tsx', 'components/v34/ui/button-link.module.css', 'components/v34/ui/button-link.tsx', 'components/v34/ui/corpus-stats.module.css', 'components/v34/ui/corpus-stats.tsx', 'components/v34/ui/create-world.ts', 'components/v34/ui/figure.module.css', 'components/v34/ui/figure.tsx', 'components/v34/ui/final-cta.module.css', 'components/v34/ui/final-cta.tsx', 'components/v34/ui/hero.module.css', 'components/v34/ui/hero.tsx', 'components/v34/ui/plan-card.module.css', 'components/v34/ui/plan-card.tsx', 'components/v34/ui/proof-surface.module.css', 'components/v34/ui/proof-surface.tsx', 'components/v34/ui/record-card.module.css', 'components/v34/ui/record-card.tsx', 'components/v34/ui/scroll-table.module.css', 'components/v34/ui/scroll-table.tsx', 'components/v34/ui/section.module.css', 'components/v34/ui/section.tsx', 'components/v34/ui/surface.ts', 'components/v34/ui/tag.module.css', 'components/v34/ui/tag.tsx', 'components/v34/ui/text.module.css', 'components/v34/ui/text.tsx', 'components/v34/ui/tool-list.module.css', 'components/v34/ui/tool-list.tsx', 'lib/v34/css-containment.test.ts', 'lib/v34/design-decisions.test.ts', 'lib/v34/design-decisions.ts', 'lib/v34/integration.test.ts', 'lib/v34/nav.test.ts', 'lib/v34/nav.ts', 'lib/v34/proof-surface.test.ts', 'lib/v34/tokens.test.ts']),
+    paths: Object.freeze(['components/v34/shell/mobile-drawer.module.css', 'components/v34/shell/mobile-drawer.tsx', 'components/v34/shell/more-menu.module.css', 'components/v34/shell/more-menu.tsx', 'components/v34/shell/route-json-ld.tsx', 'components/v34/shell/shell-escape.ts', 'components/v34/shell/site-footer.module.css', 'components/v34/shell/site-footer.tsx', 'components/v34/shell/site-header.module.css', 'components/v34/shell/site-header.tsx', 'components/v34/shell/v34-page.module.css', 'components/v34/shell/v34-page.tsx', 'components/v34/tokens.module.css', 'components/v34/ui/article-layout.module.css', 'components/v34/ui/article-layout.tsx', 'components/v34/ui/bridge.module.css', 'components/v34/ui/bridge.tsx', 'components/v34/ui/button-link.module.css', 'components/v34/ui/button-link.tsx', 'components/v34/ui/corpus-stats.module.css', 'components/v34/ui/corpus-stats.tsx', 'components/v34/ui/create-world.ts', 'components/v34/ui/figure.module.css', 'components/v34/ui/figure.tsx', 'components/v34/ui/final-cta.module.css', 'components/v34/ui/final-cta.tsx', 'components/v34/ui/hero.module.css', 'components/v34/ui/hero.tsx', 'components/v34/ui/plan-card.module.css', 'components/v34/ui/plan-card.tsx', 'components/v34/ui/proof-surface.module.css', 'components/v34/ui/proof-surface.tsx', 'components/v34/ui/record-card.module.css', 'components/v34/ui/record-card.tsx', 'components/v34/ui/scroll-table.module.css', 'components/v34/ui/scroll-table.tsx', 'components/v34/ui/section.module.css', 'components/v34/ui/section.tsx', 'components/v34/ui/surface.ts', 'components/v34/ui/tag.module.css', 'components/v34/ui/tag.tsx', 'components/v34/ui/text.module.css', 'components/v34/ui/text.tsx', 'components/v34/ui/tool-list.module.css', 'components/v34/ui/tool-list.tsx', 'lib/v34/css-containment.test.ts', 'lib/v34/design-decisions.test.ts', 'lib/v34/design-decisions.ts', 'lib/v34/integration.test.ts', 'lib/v34/nav.test.ts', 'lib/v34/nav.ts', 'lib/v34/proof-surface.test.ts', 'lib/v34/tokens.test.ts']),
     unitFiles: Object.freeze(['lib/cta-truth.test.ts', 'lib/output-escaping.test.ts', 'lib/site-nav-model.test.ts', 'lib/structured-data.test.ts', 'lib/v34/css-containment.test.ts', 'lib/v34/home-page.test.ts', 'lib/v34/integration.test.ts', 'lib/v34/nav.test.ts', 'lib/v34/route-bodies.test.ts', 'lib/v34/routes-catalog.test.ts', 'lib/v34/routes-community.test.ts', 'lib/v34/routes-contact.test.ts', 'lib/v34/routes-federation.test.ts', 'lib/v34/routes-governance.test.ts', 'lib/v34/routes-journal-markets.test.ts', 'lib/v34/routes-journal-property.test.ts', 'lib/v34/routes-journal-research.test.ts', 'lib/v34/routes-journal-revision.test.ts', 'lib/v34/routes-journal.test.ts', 'lib/v34/routes-marketplace.test.ts', 'lib/v34/routes-outcomes.test.ts', 'lib/v34/routes-studio.test.ts', 'lib/v34/tokens.test.ts']),
     browserFiles: Object.freeze(['e2e/contrast-zoom-audit.spec.ts', 'e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts']),
     externalChecks: Object.freeze({}),
@@ -4100,9 +4117,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // guide-content and marketing-analytics by theirs. This owner adds only the paths none of them matches, with the three new
   // suites that read them and the width spec that lays the bands and /compare out. The home film's files (the 40-second Tavonel C1
   // promo and its poster, and the archived 72-second quiet-proof cut) are owned here by exact name. Product UI, so never nativeReuse.
+  // s56: /compare's benchmark figures (lib/compare-benchmarks) and their suite join by exact name,
+  // as does the phrase guard that carries the table's one exemption.
   affectedGroup('v34-home-bands-compare',
-    /^nextjs\/(?:app\/compare\/(?:opengraph-image|page)\.tsx|components\/v34\/routes\/compare\/(?:compare-content\.ts|compare\.module\.css|compare\.tsx)|components\/v34\/routes\/home\/(?:film-player|film-slot|pipeline)\.(?:module\.css|tsx)|e2e\/home-bands\.spec\.ts|lib\/v34\/(?:film-quiet-proof(?:\.test)?|home-bands\.test|pipeline|routes-compare\.test)\.ts|public\/media\/(?:README\.md|quiet-proof-16x9(?:-poster\.jpg|\.en\.vtt|\.mp4)|tavonel-c1-promo-v12(?:-final\.mp4|-poster\.jpg)))$/, 
-    { unitFiles: ['lib/v34/film-quiet-proof.test.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/routes-compare.test.ts'],
+    /^nextjs\/(?:app\/compare\/(?:opengraph-image|page)\.tsx|components\/v34\/routes\/compare\/(?:compare-content\.ts|compare\.module\.css|compare\.tsx)|components\/v34\/routes\/home\/(?:film-player|film-slot|pipeline)\.(?:module\.css|tsx)|e2e\/home-bands\.spec\.ts|lib\/compare-benchmarks(?:\.test)?\.ts|lib\/prohibited-phrases\.test\.ts|lib\/v34\/(?:film-quiet-proof(?:\.test)?|home-bands\.test|pipeline|routes-compare\.test)\.ts|public\/media\/(?:README\.md|quiet-proof-16x9(?:-poster\.jpg|\.en\.vtt|\.mp4)|tavonel-c1-promo-v12(?:-final\.mp4|-poster\.jpg)))$/, 
+    { unitFiles: ['lib/compare-benchmarks.test.ts', 'lib/prohibited-phrases.test.ts', 'lib/v34/film-quiet-proof.test.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/routes-compare.test.ts'],
       browserFiles: ['e2e/home-bands.spec.ts'] }),
   // Grounded Ask: exactly eight paths. Overlaps acl on ask-route-limits.test.ts and workspace-lifecycle on app/workspace/page.tsx;
   // both keep their own selections. Product Ask behavior, so never nativeReuse: any match requires the fresh native run.
@@ -4645,6 +4664,8 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES }),
   affectedGroup('ask-vision-route-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_VISION_ROUTE_S56_AFFECTED_PATHS)})$`),
     { unitFiles: ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES }),
+  affectedGroup('hardest-cases-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(HARDEST_CASES_S56_AFFECTED_PATHS)})$`),
+    { unitFiles: HARDEST_CASES_S56_AFFECTED_UNIT_FILES }),
   // library-organize-b2 (W2-B2): the 3 exact paths above select 2 direct suites and no browser suite.
   affectedGroup('library-organize-b2', new RegExp(`^nextjs/(?:${exactPathAlternation(LIBRARY_ORGANIZE_B2_AFFECTED_PATHS)})$`),
     { unitFiles: LIBRARY_ORGANIZE_B2_AFFECTED_UNIT_FILES }),
