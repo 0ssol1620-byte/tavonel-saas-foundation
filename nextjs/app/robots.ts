@@ -49,11 +49,18 @@ const AI_CRAWLERS = ["GPTBot", "Google-Extended", "anthropic-ai", "Claude-Search
 */
 const BLOCKED_CRAWLERS = ["Bytespider"];
 
+/*
+  The `/api` page's share card is served from under `/api/`, so the line that withholds the endpoints
+  also withheld the image: a crawler that honours robots.txt got the page's og:image URL and was told
+  not to fetch it. The longer Allow wins over `/api/`, and it opens this one card and no endpoint.
+*/
+const ALLOWED_PATHS = ["/", "/api/opengraph-image"];
+
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      ...[...SEARCH_CRAWLERS, ...AI_CRAWLERS].map((userAgent) => ({ userAgent, allow: "/", disallow: [...PRIVATE_PATHS] })),
-      { userAgent: "*", allow: "/", disallow: [...PRIVATE_PATHS] },
+      ...[...SEARCH_CRAWLERS, ...AI_CRAWLERS].map((userAgent) => ({ userAgent, allow: [...ALLOWED_PATHS], disallow: [...PRIVATE_PATHS] })),
+      { userAgent: "*", allow: [...ALLOWED_PATHS], disallow: [...PRIVATE_PATHS] },
       ...BLOCKED_CRAWLERS.map((userAgent) => ({ userAgent, disallow: "/" })),
     ],
     sitemap: "https://tavonel.com/sitemap.xml",
