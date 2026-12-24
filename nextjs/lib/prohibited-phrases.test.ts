@@ -149,12 +149,13 @@ const FROZEN_PENDING: Readonly<Record<string, string>> = {
 };
 
 /*
-  The one place a parser vendor is named: the sourced benchmark table on /compare. The section prints
-  no rank and says its rows are not like-for-like (lib/compare-benchmarks.test.ts holds that). The
-  exemption covers this rule and this file only, and the test below fails once the name is gone.
+  The places a parser vendor is named: the sourced benchmark table on /compare and the RealDoc-Bench
+  board on /benchmarks. Both print the benchmark author's published rows with a source and no rank,
+  and say the rows are not like-for-like. The exemption covers this rule and these two data files
+  only, and the test below fails once a file stops naming one.
 */
 const NAMED_RULE = "beats / outperforms a named competitor";
-const NAMED_IN = "lib/compare-benchmarks.ts";
+const NAMED_IN = ["lib/compare-benchmarks.ts", "lib/e2e-results.ts"];
 
 describe("prohibited public phrases", () => {
   it("has a tree to check", () => {
@@ -187,13 +188,13 @@ describe("prohibited public phrases", () => {
   it.each(CONTRACT_PHRASES)("finds no %s anywhere in app/, components/ or lib/", (name, pattern) => {
     const offenders = [...SOURCES, ...LIB_SOURCES]
       .filter((surface) => pattern.test(sourceOf(surface)))
-      .filter((surface) => !(name === NAMED_RULE && surface === NAMED_IN));
+      .filter((surface) => !(name === NAMED_RULE && NAMED_IN.includes(surface)));
     expect(offenders, "this is a claim no evidence in this repository supports").toEqual([]);
   });
 
   it("keeps the named-vendor exemption only while the table names one", () => {
     const rule = CONTRACT_PHRASES.find(([name]) => name === NAMED_RULE)![1];
-    expect(rule.test(sourceOf(NAMED_IN))).toBe(true);
+    for (const surface of NAMED_IN) expect(rule.test(sourceOf(surface)), surface).toBe(true);
   });
 
   it.each(FROZEN_MECHANISMS)("finds no %s anywhere in app/ or components/", (_name, pattern) => {

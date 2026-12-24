@@ -2863,10 +2863,14 @@ export const LARGE_INTAKE_SPLIT_UNIT_FILES = Object.freeze(['lib/large-intake/pa
 // only a deleted check leaves the selected unit files (lib/product-left-column.test.ts here, lib/explore-frame.test.ts in trust-copy).
 // s55 lme-competitor-chart (PR #576, 163 -> 167): the /benchmarks LME-S dot plot's component, its css module, its data module and that module's
 // test join as exact paths; the test also joins the unit files (e2e/benchmarks.spec.ts already selects the browser suite).
+// s56 benchmarks result boards (PR #646, five paths): the /benchmarks board component, its css module, its data module, that module's test and
+// the /journal/research forensic note data join as exact paths; the test also joins the unit files.
 export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "docs/gtm/CLAIMS_REGISTRY.yaml",
   "nextjs/app/arena/page.tsx",
   "nextjs/app/benchmarks/benchmarks.module.css",
+  "nextjs/app/benchmarks/e2e-results.module.css",
+  "nextjs/app/benchmarks/e2e-results.tsx",
   "nextjs/app/benchmarks/gdp-pdf/gdp-pdf.module.css",
   "nextjs/app/benchmarks/gdp-pdf/page.tsx",
   "nextjs/app/benchmarks/lme-chart.module.css",
@@ -3000,6 +3004,9 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "nextjs/lib/brand-copy.test.ts",
   "nextjs/lib/brand-tokens.test.ts",
   "nextjs/lib/continuous-knowledge-page.test.ts",
+  "nextjs/lib/e2e-results.test.ts",
+  "nextjs/lib/e2e-results.ts",
+  "nextjs/lib/forensic-note.ts",
   "nextjs/lib/evidence-regions.test.ts",
   "nextjs/lib/funnel-events.ts",
   "nextjs/lib/hero-phone-mode.ts",
@@ -3047,6 +3054,7 @@ export const PUBLIC_MARKETING_AFFECTED_UNIT_FILES = Object.freeze([
   "lib/copy-trust-guard.test.ts",
   "lib/developer-snippets.test.ts",
   "lib/docs-navigation.test.ts",
+  "lib/e2e-results.test.ts",
   "lib/evidence-regions.test.ts",
   "lib/explore-sample-labels.test.ts",
   "lib/explore-sample.test.ts",
