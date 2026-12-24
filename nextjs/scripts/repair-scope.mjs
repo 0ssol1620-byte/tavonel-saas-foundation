@@ -3247,6 +3247,7 @@ export const HARDEST_CASES_S56_AFFECTED_UNIT_FILES = Object.freeze([
 // Apple 10-K p.32 the evidence bridge shows. The home route files, pages.manifest.json and render-source-pages.mjs keep their
 // owners. Public copy, so never nativeReuse; exact paths.
 export const HOME_LAUNCH_S56_AFFECTED_PATHS = Object.freeze([
+  'components/v34/routes/home/proof-trace-visual.module.css', 'components/v34/routes/home/proof-trace-visual.tsx',
   'lib/v34/home-benchmarks.test.ts', 'lib/v34/home-benchmarks.ts', 'public/benchmark-data/longmemeval-s-500q-misses.json',
   'public/explore-sample/pages/apple-2025-form-10-k-p032-r31-140-965-234.webp', 'public/explore-sample/pages/apple-2025-form-10-k-p032.webp',
 ]);

@@ -774,16 +774,6 @@
   line-height: 1.5;
 }
 
-/* The evidence row: the source record and the locator a citation carries, under the answer. */
-.evidenceRow {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-  gap: 0;
-  align-items: stretch;
-}
-
 .sourceLink {
   display: inline-flex;
   align-items: center;
@@ -1010,44 +1000,6 @@
   scroll-margin-top: 96px;
 }
 
-.filing {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  min-width: 0;
-  padding: clamp(16px, 2.2vw, 24px) clamp(14px, 2vw, 22px);
-}
-
-.filing:nth-child(n + 2) {
-  border-left: 1px solid var(--v34-fg-rule);
-}
-
-.filing .windowKicker {
-  margin-bottom: 2px;
-}
-
-.filingFigure {
-  margin: 0;
-  color: var(--v34-lime);
-  font-size: clamp(1.5rem, 2.6vw, 2.2rem);
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-}
-
-.filingPage {
-  width: 100%;
-  margin-top: 10px;
-}
-
-.filingImg {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 5px;
-}
-
 /* ---- proof numbers ---------------------------------------------------------------------- */
 
 .tiles {
@@ -1227,11 +1179,6 @@
 }
 
 @media (max-width: 760px) {
-  .filing:nth-child(n + 2) {
-    border-top: 1px solid var(--v34-fg-rule);
-    border-left: 0;
-  }
-
   .barRow,
   .axis {
     grid-template-columns: minmax(0, 1fr) 4rem;
@@ -1357,10 +1304,6 @@
 
   .answerFirst {
     padding: 16px 14px;
-  }
-
-  .evidenceRow {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .locator {

@@ -8,7 +8,6 @@ import { SELF_SERVE_CTA } from "@/lib/site-navigation";
 import { appleBridge, MEMORY_CHART, PROOF_STRIP, TRIAL_NOTE, type ProofTile } from "@/lib/v34/home-benchmarks";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
-import { ProofSurface } from "@/components/v34/ui/proof-surface";
 import { Section } from "@/components/v34/ui/section";
 import { surfaceClass } from "@/components/v34/ui/surface";
 import { Tag } from "@/components/v34/ui/tag";
@@ -27,6 +26,7 @@ import { FilmSlot } from "./film-slot";
 import HomeAnalytics from "./home-analytics";
 import HomeDropGuard from "./home-drop-guard";
 import { Pipeline } from "./pipeline";
+import { ProofTraceVisual } from "./proof-trace-visual";
 import s from "./home.module.css";
 
 /** "01", "02", ... counted from the list position. */
@@ -83,35 +83,7 @@ function EvidenceBridge() {
           <p className={s.windowAnswer}>{bridge.answer}</p>
           <p className={s.windowCite}>{bridge.check}</p>
         </div>
-        <div className={s.evidenceRow}>
-          {bridge.filings.map((filing) => (
-            <div key={filing.id} className={s.filing} data-locator="">
-              <p className={s.windowKicker}>{filing.name}</p>
-              <p className={s.filingFigure}>{filing.figure}</p>
-              <p className={s.windowMeta}>{filing.note}</p>
-              <div className={s.filingPage}>
-                <ProofSurface
-                  assetClass="source-evidence"
-                  evidence={{ source: filing.file, page: filing.page, bbox1000: filing.bbox1000, coordinateSpace: "bbox1000" }}
-                  source={{ world: filing.documentId, digest: filing.sourceSha256.replace("sha256:", ""), origin: "public-source" }}
-                  caption={`${filing.name} · ${filing.representation}`}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- a committed render of the cited region, sized by its own width and height */}
-                  <img
-                    className={s.filingImg}
-                    src={filing.crop.file}
-                    width={filing.crop.width}
-                    height={filing.crop.height}
-                    alt={`${filing.name}, page ${filing.page}: the cited region stating ${filing.figure}`}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </ProofSurface>
-              </div>
-              <a className={s.sourceLink} href={filing.href} target="_blank" rel="noopener noreferrer">{PROOF_TRACE.openLabel} →</a>
-            </div>
-          ))}
-        </div>
+        <ProofTraceVisual filings={bridge.filings} link={bridge.link} />
       </figure>
     </section>
   );

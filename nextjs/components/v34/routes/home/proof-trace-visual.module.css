@@ -1,0 +1,302 @@
+/*
+  Proof trace: two filings, one figure. Two equal columns on a desktop with a bridge across the top;
+  on a phone the same three blocks stack in document order, so the bridge sits between the filings.
+  Colours are --v34-* tokens only. Clipping uses `overflow: clip`, which makes no scroll container.
+*/
+
+.instrument {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas:
+    "bridge bridge"
+    "left right";
+  column-gap: clamp(20px, 2.4vw, 32px);
+  padding: clamp(16px, 2.2vw, 24px) clamp(14px, 2vw, 22px);
+}
+
+.left {
+  grid-area: left;
+}
+
+.right {
+  grid-area: right;
+}
+
+/* The bridge: a rail from the middle of one column to the middle of the other, dropping into each. */
+.bridge {
+  grid-area: bridge;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin: 0 0 14px;
+}
+
+.bridge::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 25%;
+  bottom: -10px;
+  left: 25%;
+  border: 1px solid var(--v34-mint-hair);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  pointer-events: none;
+}
+
+.bridge::after {
+  content: "";
+  position: absolute;
+  bottom: -13px;
+  left: calc(25% - 3px);
+  right: calc(25% - 3px);
+  height: 7px;
+  background-image:
+    radial-gradient(circle, var(--v34-lime) 3px, transparent 3.5px),
+    radial-gradient(circle, var(--v34-lime) 3px, transparent 3.5px);
+  background-position: left center, right center;
+  background-repeat: no-repeat;
+  background-size: 7px 7px;
+  pointer-events: none;
+}
+
+.bridgeLabel {
+  position: relative;
+  z-index: 1;
+  padding: 5px 14px;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: var(--v34-radius-pill);
+  background: var(--v34-d-panel);
+  color: var(--v34-lime);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  text-align: center;
+  box-shadow: 0 0 22px var(--v34-glow-mint);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.head {
+  padding-top: 8px;
+  text-align: center;
+}
+
+.kicker {
+  margin: 0;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-eyebrow);
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.figure {
+  margin: 4px 0 0;
+  color: var(--v34-lime);
+  font-size: clamp(1.7rem, 3vw, 2.6rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-shadow: 0 0 28px var(--v34-glow-mint);
+}
+
+.note {
+  margin: 6px 0 0;
+  color: var(--v34-fg-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* Both captions start on one line: the evidence block is the same height on each side. */
+.evidence {
+  min-width: 0;
+}
+
+.lens {
+  position: relative;
+  overflow: clip;
+  margin: 8px 8px 0;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: 8px;
+  box-shadow: 0 0 34px var(--v34-glow-mint);
+}
+
+.lensImg {
+  position: absolute;
+  display: block;
+  max-width: none;
+  height: auto;
+}
+
+/* One shape for both crops, so the frames match: the taller crop fills it, the table is centred in it. */
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: calc(100% - 16px);
+  aspect-ratio: 4 / 1;
+  overflow: clip;
+  margin: 8px;
+  padding: 0;
+  border: 1px solid var(--v34-fg-rule);
+  border-radius: 8px;
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
+  cursor: zoom-in;
+}
+
+.stage:focus-visible,
+.zoomClose:focus-visible,
+.zoomScroll:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 3px;
+}
+
+.plate,
+.zoomPlate {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.cropImg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.mark {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--v34-lime);
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px var(--v34-glow-mint), 0 0 14px var(--v34-glow-mint-strong);
+  pointer-events: none;
+}
+
+.hint {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 2px 9px;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: var(--v34-radius-pill);
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
+  font-size: var(--v34-eyebrow);
+  font-weight: 650;
+}
+
+/* Colour, underline, focus ring and the phone's 44px floor are home.module.css .sourceLink. */
+.open {
+  align-self: center;
+}
+
+/* The enlarged view: the same file, wide enough to read, panned sideways where the screen is narrow. */
+.zoom {
+  box-sizing: border-box;
+  width: min(1320px, 96vw);
+  max-height: 90vh;
+  padding: 14px;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: 14px;
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
+  box-shadow: 0 34px 90px var(--v34-shadow-deep), 0 0 70px var(--v34-glow-mint);
+}
+
+.zoom::backdrop {
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
+  opacity: 0.86;
+}
+
+.zoomBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.zoomTitle {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.zoomClose {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: var(--v34-radius-pill);
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.zoomScroll {
+  overflow: auto;
+  border-radius: 8px;
+}
+
+.zoomPlate {
+  min-width: 960px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .stage:hover .plate {
+    transform: scale(2);
+  }
+
+  .stage:hover .hint {
+    border-color: var(--v34-lime);
+  }
+}
+
+/* The mark is static: this page animates nothing. Only the hover zoom eases, and not under reduce. */
+@media (prefers-reduced-motion: no-preference) {
+  .plate {
+    transition: transform 320ms ease;
+  }
+}
+
+@media (max-width: 760px) {
+  .instrument {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "left"
+      "bridge"
+      "right";
+    padding: 16px 10px;
+  }
+
+  .bridge {
+    margin: 0;
+    padding: 24px 0;
+  }
+
+  /* The rail turns upright between the stacked filings. */
+  .bridge::before {
+    top: 4px;
+    bottom: 4px;
+    left: 50%;
+    right: auto;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+  }
+
+  .bridge::after {
+    display: none;
+  }
+}
