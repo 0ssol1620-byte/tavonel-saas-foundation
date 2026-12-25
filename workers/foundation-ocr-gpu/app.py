@@ -610,10 +610,13 @@ def require_authentication(
 # `x-tavonel-ocr-gate-signature`, an HMAC over the context bound to this
 # request (timestamp, request id, input digest) under the same secret.
 # No context = the champion exactly as before, byte for byte; that is
-# also the rollback. A context only ever enables shadow observation:
-# the champion result is returned unchanged and per-page gate receipts
-# ride along in the optional `gateReceipts` field. Canary routing is
-# not implemented here and a canary context is refused, fail-closed.
+# also the rollback. A "shadow" context only observes: the champion
+# result is returned unchanged and per-page gate receipts ride along in
+# the optional `gateReceipts` field. An "active" context additionally
+# lets a SURE "ocr" recommendation replace a page's native text with a
+# raster OCR read (apply_active_routing): escalation only, never the
+# other direction, and native text is kept when OCR cannot improve on it.
+# Canary is not implemented here and is refused, fail-closed.
 GATE_CONTEXT_KEYS: Final = {"mode", "profile", "maxPages", "capReservationId", "expiresAt"}
 # Optional signed facts for the extra shadows. A missing flag means unknown; J01/J04 then send nothing.
 # *MaxCalls: extra provider calls reserved for J03 / J01 / J04 in this request; absent means none.
@@ -669,7 +672,7 @@ def parse_gate_context(
     mode = context.get("mode")
     if mode == "off":
         return None, None
-    if mode != "shadow":
+    if mode not in ("shadow", "active"):
         return None, "GATE_MODE_UNSUPPORTED"
     if context.get("profile", jev_gate.PROFILE) != jev_gate.PROFILE:
         return None, "GATE_PROFILE_UNSUPPORTED"
@@ -790,6 +793,79 @@ def gate_shadow_receipts(
     jev_docstruct_shadow.schedule(admitted, regions, context, receipts)
     jev_pagedup_shadow.schedule(admitted, regions, context, receipts)  # J04 keeps every page
     return receipts
+
+
+# Upper bound on extra raster reads per request: they run inside the caller's request timeout.
+ACTIVE_MAX_ESCALATED_PAGES: Final = 16
+
+
+def apply_active_routing(
+    payload: bytes,
+    text: str,
+    regions: list[OcrRegion],
+    receipts: list[dict] | None,
+    context: dict | None,
+) -> tuple[str, list[OcrRegion]]:
+    """Executes Jev's routing for a signed "active" context; anything else returns the inputs unchanged.
+
+    Only one decision is executable: a page the champion read from its text layer, scored with a
+    recommendation of "ocr" (only ever made when SURE), is read again by raster OCR. A page with no
+    text layer is already OCR'd, and "hold" is recorded but never drops content. Every failure keeps
+    the champion's native read and says so in that page's receipt. Receipts are updated in place:
+    `executedRoute` is what actually produced the page's regions. Never raises.
+    """
+    if not receipts or not context or context.get("mode") != "active":
+        return text, regions
+    targets = [
+        receipt for receipt in receipts
+        if receipt["state"] == "SCORED"
+        and receipt["championRoute"] == "native"
+        and receipt["recommendedRoute"] == "ocr"
+    ]
+    if not targets:
+        return text, regions
+    try:
+        document = pdfium.PdfDocument(payload)
+    except Exception:
+        for receipt in targets:
+            receipt["reasonCodes"] = [*receipt["reasonCodes"], "ACTIVE_OCR_FAILED"]
+        return text, regions
+    replaced: dict[int, list[OcrRegion]] = {}
+    conflicts = sum("recognitionConflict" in region for region in regions)
+    try:
+        for position, receipt in enumerate(targets):
+            if position >= ACTIVE_MAX_ESCALATED_PAGES:
+                receipt["reasonCodes"] = [*receipt["reasonCodes"], "ACTIVE_OCR_PAGE_BOUND"]
+                continue
+            index = receipt["pageIndex0"]
+            try:
+                raster = raster_regions(document, None, (index,))
+            except Exception:
+                raster = []
+            added = sum("recognitionConflict" in region for region in raster)
+            # An escalation must never turn an answer that would be accepted into a refused one.
+            if not raster or (added and conflicts + added > MAX_RECOGNITION_CONFLICTS):
+                receipt["reasonCodes"] = [*receipt["reasonCodes"], "ACTIVE_OCR_FAILED"]
+                continue
+            conflicts += added
+            replaced[index] = raster
+            receipt["executedRoute"] = "raster"
+            receipt["reasonCodes"] = [*receipt["reasonCodes"], "ACTIVE_OCR_APPLIED"]
+    finally:
+        document.close()
+    if not replaced:
+        return text, regions
+    merged: list[OcrRegion] = []
+    done: set[int] = set()
+    for region in regions:
+        index = region["pageIndex0"]
+        if index not in replaced:
+            merged.append({**region, "order": len(merged)})
+        elif index not in done:
+            done.add(index)
+            for raster_region in replaced[index]:
+                merged.append({**raster_region, "order": len(merged)})
+    return "\n".join(region["text"] for region in merged).strip(), merged
 
 
 def with_gate_receipts(body: dict, gate_receipts: list[dict] | None, gateway: dict | None = None) -> dict:
@@ -1043,6 +1119,8 @@ def healthz() -> JSONResponse:
             "gatePageSkipEnabled": OCR_GATE_PAGE_SKIP_ENABLED,
             # Signed gate context key set this image accepts; read before setting TAVONEL_JEV_GATE_WORKER_CONTRACT.
             "gateContextContract": 2,
+            # Gate modes this image accepts; "active" is the one that can change which read a page gets.
+            "gateContextModes": ["shadow", "active"],
             # Availability alone says nothing about the actual model sessions or their output.
             "cudaSessionsSelected": _self_test["state"] == "passed",
             "recognitionSelfTest": dict(_self_test),
@@ -1201,6 +1279,7 @@ def ocr(
         receipts = gate_shadow_receipts(
             payload, regions, range(int(match[1]), end0), gate_context, gate_refusal, gateway
         )
+        _, regions = apply_active_routing(payload, "", regions, receipts, gate_context)
         return JSONResponse(
             content=with_gate_receipts(page_range_body(page_count, int(match[1]), end0, regions, expected_digest), receipts, gateway),
             headers={"cache-control": "no-store"},
@@ -1217,6 +1296,7 @@ def ocr(
         receipts = gate_shadow_receipts(
             payload, regions, gate_read_indexes(page_count, skipped), gate_context, gate_refusal, gateway
         )
+        text, regions = apply_active_routing(payload, text, regions, receipts, gate_context)
         return JSONResponse(
             content=with_gate_partial(
                 with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest, conflict_bound_for(skipped), gate_shadow=skipped is not None), receipts, gateway), skipped
@@ -1292,6 +1372,7 @@ def ocr(
             receipts = gate_shadow_receipts(
                 payload, regions, gate_read_indexes(page_count, skipped), gate_context, gate_refusal, gateway
             )
+            text, regions = apply_active_routing(payload, text, regions, receipts, gate_context)
             body = with_gate_partial(
                 with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest, conflict_bound_for(skipped), gate_shadow=skipped is not None), receipts, gateway), skipped
             )

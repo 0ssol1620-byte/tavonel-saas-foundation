@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import {
   completeGateDispatch,
   gatewaySummaryEnabled,
+  jevRoutingStatus,
   parseJevChunk,
   postocrContextEnabled,
   prepareGateDispatch,
@@ -13,7 +14,8 @@ import {
 /*
   Foundation internal dispatch endpoint for the Jev gate (K2 CDR wiring,
   2026-12-13): POST /api/internal/jev-gate/dispatch, actions
-  prepare / complete / release.
+  prepare / complete / release, plus the read-only status
+  ({ action: "status", workspaceKey }, same HMAC).
 
   The CDR worker (quarantine-sidecar/foundation-cdr-worker/src/ocr.ts,
   single-dispatch path only) calls prepare before postToReader, merges the
@@ -178,6 +180,17 @@ export async function handleJevGateDispatch(
     body = null;
   }
   const action = isRecord(body) ? body.action : null;
+  if (isRecord(body) && action === "status") {
+    const workspaceKey = boundedString(body.workspaceKey, 64);
+    if (!workspaceKey || !WORKSPACE_KEY.test(workspaceKey)) {
+      return json({ ok: false, code: "IDENTITY_INVALID" }, 400);
+    }
+    try {
+      return json({ ok: true, status: await jevRoutingStatus({ store: deps.store, workspaceKey, now: now() }) });
+    } catch {
+      return json({ ok: false, code: "GATE_DISPATCH_FAILED" }, 500);
+    }
+  }
   if (!isRecord(body) || (action !== "prepare" && action !== "complete" && action !== "release")) {
     return json({ ok: false, code: "ACTION_INVALID" }, 400);
   }
@@ -296,6 +309,8 @@ export async function handleJevGateDispatch(
       ...(gatewayOn ? { gatewaySummaryEnabled: true } : {}),
       ...(postocrOn ? { postocrContextEnabled: true } : {}),
       ...(workerContract2(deps.env) ? { workerContract2: true } : {}),
+      // Only the CDR's in-line dispatch, whose OCR answer is the customer's result, says this.
+      ...(body.applyRouting === true ? { applyRouting: true } : {}),
     });
     if (plan.kind === "champion") {
       return champion(plan.reasonCodes);
