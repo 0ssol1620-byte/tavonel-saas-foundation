@@ -36,7 +36,7 @@
   min-width: 44px;
   min-height: 44px;
   padding: 8px 12px;
-  border: 1px solid var(--v34-d-hair-16);
+  border: 1px solid var(--v34-fg-border, var(--v34-control-border));
   border-radius: var(--v34-radius-panel);
   background: transparent;
   color: var(--v34-fg);
@@ -107,7 +107,7 @@
 .tab {
   min-height: 44px;
   padding: 8px 14px;
-  border: 1px solid var(--v34-d-hair-16);
+  border: 1px solid var(--v34-fg-border, var(--v34-control-border));
   border-radius: var(--v34-radius-panel);
   background: transparent;
   color: var(--v34-fg);
@@ -123,6 +123,15 @@
 .tab:focus-visible {
   outline: 3px solid var(--v34-fg-focus);
   outline-offset: 4px;
+}
+
+/* After the selected and copied states, so a pointer changes something on those too. */
+@media (hover: hover) and (pointer: fine) {
+  .tab:hover,
+  .copy:hover {
+    background: var(--v34-fg-hover);
+    color: var(--v34-fg);
+  }
 }
 
 .panel {
