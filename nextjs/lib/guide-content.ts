@@ -256,7 +256,7 @@ export const QUICKSTART_BEFORE_AFTER: { test: string; before: string; after: str
   {
     test: "MultiHop-RAG, 200-question sample: correct answers",
     before: `BM25 top 20: ${scored("multihop-rag", "Tavonel, BM25 top 20")}`,
-    after: `Hybrid retrieval with reranking: ${scored("multihop-rag", "Tavonel")}`,
+    after: `Hybrid retrieval with reranking: ${scored("multihop-rag", "Tavonel, rule-graded")}`,
     limits: "Same reader and rule-based grader. The later setup also reserves retrieval slots for news outlets the question names, which relies on how this dataset words its questions.",
   },
   {

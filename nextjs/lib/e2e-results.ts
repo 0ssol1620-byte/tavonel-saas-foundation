@@ -5,7 +5,8 @@
  * reader, the judge, the evidence given to the reader and the population all move the figure.
  * The boards are not rankings, and none of them is a benchmark-registry record.
  *
- * Our counts come from the 2026-12-22 to 2026-12-24 run files. The other figures were read at
+ * Our counts come from the 2026-12-22 to 2026-12-24 run files; the MultiHop-RAG gpt-4o judge count
+ * is a 2026-12-25 cross-grade of the 2026-12-24 answers. The other figures were read at
  * the linked source on `RESULTS_CHECKED_ON`.
  */
 
@@ -25,6 +26,8 @@ export type ResultRow = {
   /** The same answers under another judge: stated in a sentence, not drawn as a bar. */
   readonly secondary?: true;
   readonly source?: string;
+  /** Ours only: held-out status, evidence handed to the reader and receipt availability. */
+  readonly labels?: readonly string[];
 };
 
 export type ResultGroup = { readonly label: string; readonly rows: readonly ResultRow[] };
@@ -40,8 +43,14 @@ export type ResultBoard = {
 
 /** GDP.pdf run gdp100q_v1_clean: criteria pass rate over the 98 tasks graded in both arms. */
 export function gdpPacketSummary(): string {
-  return "Over 98 paired tasks of the 100, the criteria pass rate was 88.9% with the PDF alone and 88.7% with the packet added. Reader and judge were claude-opus-5-6, one run on 2026-12-23.";
+  return "Over 98 paired tasks of the 100, the criteria pass rate was 88.9% with the PDF alone and 88.7% with the packet added, so the packet gave no gain: the rate with it was 0.2 points lower. Tasks passing every criterion were 42 with the PDF alone and 38 with the packet. Reader and judge were claude-opus-5-6, one run on 2026-12-23.";
 }
+
+const NOT_HELD_OUT = "Not held-out";
+const NO_RECEIPT = "No downloadable receipt";
+const LME_RECEIPT = "Partial file only: the 13 misses";
+const GOLD_PAGE = "Gold evidence page given";
+const UNSHOWN = "Not shown to be held-out";
 
 export const RESULT_BOARDS: readonly ResultBoard[] = [
   {
@@ -52,8 +61,8 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
       {
         label: "Tavonel, run 2026-12-24",
         rows: [
-          { ours: true, name: "Tavonel, official judge model", value: 97.4, places: 2, passed: 487, total: 500, detail: "Reader claude-opus-5-6; judge gpt-4o-2024-08-06; 2026-12-24" },
-          { ours: true, name: "Tavonel, gpt-4o-mini judge", value: 98.0, places: 2, passed: 490, total: 500, detail: "Same answers; judge gpt-4o-mini; 2026-12-24", secondary: true },
+          { ours: true, labels: [NOT_HELD_OUT, LME_RECEIPT], name: "Tavonel, official judge model", value: 97.4, places: 2, passed: 487, total: 500, detail: "Reader claude-opus-5-6; judge gpt-4o-2024-08-06; 2026-12-24" },
+          { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], name: "Tavonel, gpt-4o-mini judge", value: 98.0, places: 2, passed: 490, total: 500, detail: "Same answers; judge gpt-4o-mini; 2026-12-24", secondary: true },
         ],
       },
       {
@@ -82,8 +91,8 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
       {
         label: "Tavonel, run 2026-12-24, gold evidence page given to the reader",
         rows: [
-          { ours: true, name: "Tavonel, claude-opus-5-6 judge", value: 96.0, passed: 144, total: 150, detail: "Reader claude-opus-5-6, effort high; judge the same model; 2026-12-24" },
-          { ours: true, name: "Tavonel, strict gpt-4o judge", value: 88.67, places: 2, passed: 133, total: 150, detail: "Same answers; judge gpt-4o-2024-08-06; 8 of the 11 differences are rounding; 2026-12-24" },
+          { ours: true, labels: [GOLD_PAGE, NOT_HELD_OUT, NO_RECEIPT], name: "Tavonel, claude-opus-5-6 judge", value: 96.0, passed: 144, total: 150, detail: "Reader claude-opus-5-6, effort high; judge the same model; 2026-12-24" },
+          { ours: true, labels: [GOLD_PAGE, NOT_HELD_OUT, NO_RECEIPT], name: "Tavonel, strict gpt-4o judge", value: 88.67, places: 2, passed: 133, total: 150, detail: "Same answers; judge gpt-4o-2024-08-06; 8 of the 11 differences are rounding; 2026-12-24" },
         ],
       },
       {
@@ -109,8 +118,8 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
       {
         label: "Tavonel, 50-document sample: 123 questions, 292 fields, run 2026-12-22",
         rows: [
-          { ours: true, name: "Tavonel, page image when needed", value: 93.5, passed: 273, total: 292, detail: "Reader claude-sonnet-5-6 on OCR text plus routed page images; rule grader, no model judge; 2026-12-22" },
-          { ours: true, name: "Tavonel, page image every time", value: 95.2, passed: 278, total: 292, detail: "Reader claude-sonnet-5-6 on OCR text plus page image; rule grader, no model judge; 2026-12-22" },
+          { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], name: "Tavonel, page image when needed", value: 93.5, passed: 273, total: 292, detail: "Reader claude-sonnet-5-6 on OCR text plus routed page images; rule grader, no model judge; 2026-12-22" },
+          { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], name: "Tavonel, page image every time", value: 95.2, passed: 278, total: 292, detail: "Reader claude-sonnet-5-6 on OCR text plus page image; rule grader, no model judge; 2026-12-22" },
         ],
       },
       {
@@ -135,8 +144,8 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
       {
         label: "Tavonel internal set, local replay",
         rows: [
-          { ours: true, name: "Tavonel, baseline", value: 97.5, passed: 39, total: 40, detail: "BM25 retrieval, no reader, no judge; 2026-12-23" },
-          { ours: true, name: "Tavonel, rotated-page OCR", value: 100, passed: 40, total: 40, detail: "Same replay with local OCR that reads sideways pages; no reader, no judge; 2026-12-23" },
+          { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], name: "Tavonel, baseline", value: 97.5, passed: 39, total: 40, detail: "BM25 retrieval, no reader, no judge; 2026-12-23" },
+          { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], name: "Tavonel, rotated-page OCR", value: 100, passed: 40, total: 40, detail: "Same replay with local OCR that reads sideways pages; no reader, no judge; 2026-12-23" },
         ],
       },
     ],
@@ -152,9 +161,10 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
       {
         label: "Tavonel, run 2026-12-24",
         rows: [
-          { ours: true, name: "Tavonel", value: 90.0, passed: 180, total: 200, detail: "BM25 and dense retrieval, bge-reranker-v2-m3, claude-opus-5-6 reader; rule-based strict match, no model judge; 2026-12-24" },
-          { ours: true, name: "Tavonel, BM25 top 20", value: 84.5, passed: 169, total: 200, detail: "Same reader and grader, keyword retrieval only" },
-          { ours: true, name: "Tavonel, baseline", value: 77.0, passed: 154, total: 200, detail: "BM25 top 10 with claude-sonnet-5-6; same grader" },
+          { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], name: "Tavonel, gpt-4o judge", value: 90.5, passed: 181, total: 200, detail: "BM25 and dense retrieval, bge-reranker-v2-m3, claude-opus-5-6 reader, run 2026-12-24; judge gpt-4o-2024-08-06, cross-graded 2026-12-25" },
+          { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], name: "Tavonel, rule-graded", value: 90.0, passed: 180, total: 200, detail: "Same answers; rule-based strict match, no model judge; 2026-12-24" },
+          { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], name: "Tavonel, BM25 top 20", value: 84.5, passed: 169, total: 200, detail: "Same reader, keyword retrieval only; rule-graded" },
+          { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], name: "Tavonel, baseline", value: 77.0, passed: 154, total: 200, detail: "BM25 top 10 with claude-sonnet-5-6; rule-graded" },
         ],
       },
       {
@@ -167,7 +177,8 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
       },
     ],
     notes: [
-      "The 90.0 configuration reserves retrieval slots for any news outlet the question names. That rule relies on how this dataset words its questions.",
+      "The top two rows are the same answers under two graders. Their configuration reserves retrieval slots for any news outlet the question names. That rule relies on how this dataset words its questions.",
+      "Errors on these 200 questions were reviewed after an earlier run, so no row here is a held-out measurement.",
     ],
     attribution: "Source: MultiHop-RAG (Tang and Yang), ODC-BY. Article text belongs to its publishers.",
   },
@@ -179,8 +190,8 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
       {
         label: "Tavonel, run 2026-12-24",
         rows: [
-          { ours: true, name: "Tavonel, claude-opus-5-6 judge", value: 92.92, places: 2, passed: 1431, total: 1540, detail: "Reader and judge claude-opus-5-6, 20 sessions retrieved; 2026-12-24" },
-          { ours: true, name: "Tavonel, gpt-4o-mini judge", value: 86.3, places: 2, passed: 1329, total: 1540, detail: "Same answers; judge gpt-4o-mini; 2026-12-24" },
+          { ours: true, labels: [UNSHOWN, NO_RECEIPT], name: "Tavonel, claude-opus-5-6 judge", value: 92.92, places: 2, passed: 1431, total: 1540, detail: "Reader and judge claude-opus-5-6, 20 sessions retrieved; 2026-12-24" },
+          { ours: true, labels: [UNSHOWN, NO_RECEIPT], name: "Tavonel, gpt-4o-mini judge", value: 86.3, places: 2, passed: 1329, total: 1540, detail: "Same answers; judge gpt-4o-mini; 2026-12-24" },
         ],
       },
     ],

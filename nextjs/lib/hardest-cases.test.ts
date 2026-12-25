@@ -39,7 +39,7 @@ describe("/benchmarks/cases", () => {
     expect(card("patent")).toContain(PATENT_CASE.status);
     expect(card("patent")).not.toMatch(/verified/i);
     expect(PATENT_CASE.status).toMatch(/^Open:/);
-    expect(PATENT_CASE.vision).toContain("outside the product");
+    expect(PATENT_CASE.vision).toContain("not a Tavonel product run");
     expect(PATENT_CASE.routing).toContain("not shown");
   });
 

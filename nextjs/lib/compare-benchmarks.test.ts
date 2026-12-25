@@ -18,7 +18,7 @@ describe("/compare benchmark figures", () => {
     expect(ours("realdocbench")).toEqual([[273, 292, 93.5], [278, 292, 95.2]]);
     expect(ours("longmemeval")).toEqual([[487, 500, 97.4], [490, 500, 98.0]]);
     expect(ours("financebench")).toEqual([[144, 150, 96.0], [133, 150, 88.7]]);
-    expect(ours("multihop-rag")).toEqual([[180, 200, 90.0]]);
+    expect(ours("multihop-rag")).toEqual([[181, 200, 90.5]]);
   });
 
   it("carries the published figures that have a source", () => {

@@ -259,10 +259,10 @@ export const BENCHMARKS: readonly Benchmark[] = [
     ours: [
       {
         system: "Tavonel C-1, with outlet-slot rule¹",
-        passed: 180,
+        passed: 181,
         total: 200,
         unit: "questions",
-        condition: "Strict answer matching. claude-opus-5-6 reader; BM25, dense retrieval and reranker. Measured 2026-12-24.",
+        condition: "gpt-4o-2024-08-06 judge, cross-graded 2026-12-25; rule-based strict matching passed 180 of the same answers. claude-opus-5-6 reader; BM25, dense retrieval and reranker. Run 2026-12-24. Not held-out.",
       },
     ],
     published: [
