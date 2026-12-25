@@ -14,10 +14,11 @@ import { ToolList } from "@/components/v34/ui/tool-list";
 import { activationPolicy } from "@/lib/activation-policy";
 import { OAUTH_CONNECTOR_PROVIDERS, OAUTH_CONNECTOR_SCOPES, type OAuthConnectorProvider } from "@/lib/connector-oauth";
 import { configuredOAuthProviders } from "@/lib/connector-oauth-secrets";
-import { FIRST_CALL_SNIPPETS } from "@/lib/developer-snippets";
+import { MCP_DOCTOR_COMMAND } from "@/lib/developer-snippets";
 import { MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { remoteMcpEnabled } from "@/lib/remote-mcp";
 import { v34Route } from "@/lib/v34/routes";
+import { ClientSetup } from "../developers/client-setup";
 import { CodeBlock } from "../developers/code-block";
 import {
   BRIDGE, CHANNEL_FILE, CLIENTS, DIAGRAM, EXPLORE_HREF, FINAL, HERO, SERVER_FILE, SOURCES, SOURCE_AGENT_FILE,
@@ -29,13 +30,6 @@ import s from "./connect.module.css";
 
 /** "01", "02", ... counted from the list position. */
 const ordinal = (index: number) => String(index + 1).padStart(2, "0");
-
-/** The config block the stdio steps print: the MCP tab of the first-call samples, one source for both pages. */
-function stdioConfig(): string {
-  const snippet = FIRST_CALL_SNIPPETS.find((entry) => entry.label === "MCP");
-  if (!snippet) throw new Error("lib/developer-snippets.ts has no MCP sample for the stdio config block");
-  return snippet.body;
-}
 
 /**
  * A provider the product connects to has a row here, or the page stops: the list cannot drift from the product.
@@ -148,6 +142,8 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
         )}
       />
 
+      <ClientSetup remoteOpen={remoteOpen} />
+
       <Section
         surface="deep"
         eyebrow={TRANSPORTS.eyebrow}
@@ -184,7 +180,7 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
             ))}
           </ol>
           <div className={s.stepAside}>
-            <CodeBlock label={STEPS.config} language={STEPS.configLanguage} body={stdioConfig()} />
+            <CodeBlock label={STEPS.check} language={STEPS.checkLanguage} body={MCP_DOCTOR_COMMAND} />
             <ul className={s.links}>
               <li><TrackedLink className={s.link} event="developer_mcp_started" href={SERVER_FILE} download>{STEPS.files.server}</TrackedLink></li>
               <li><a className={s.link} href={CHANNEL_FILE}>{STEPS.files.channel}</a></li>

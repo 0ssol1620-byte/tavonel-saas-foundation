@@ -10,7 +10,7 @@ import { Check, Copy } from "lucide-react";
  * gesture it recognises, a permission policy -- and a button that always flashes "Copied"
  * whether or not anything reached the clipboard is worse than one that never claims to.
  */
-export function DocsCopyButton({ value, label = "Copy" }: { value: string; label?: string }) {
+export function DocsCopyButton({ value, label = "Copy", icon = true }: { value: string; label?: string; icon?: boolean }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
 
   return (
@@ -28,7 +28,8 @@ export function DocsCopyButton({ value, label = "Copy" }: { value: string; label
         setTimeout(() => setState("idle"), 2_000);
       }}
     >
-      {state === "copied" ? <Check size={12} /> : <Copy size={12} />}
+      {/* The V34 pages take the words alone: their route crawl counts every drawn svg as a visual. */}
+      {icon ? (state === "copied" ? <Check size={12} /> : <Copy size={12} />) : null}
       {/*
         BQ-137. The label changes width when the state does -- "Copy cURL" to "Copied" to
         "Select and copy" -- and the button sits at the right end of a figcaption, so each change

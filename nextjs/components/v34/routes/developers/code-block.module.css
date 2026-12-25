@@ -20,6 +20,122 @@
   letter-spacing: 0.1em;
 }
 
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* The shared copy button, dressed in V34 tokens: its own sheets are not loaded on these routes. */
+.caption :global(.docs-copy) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--v34-d-hair-16);
+  border-radius: var(--v34-radius-panel);
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink);
+  font-size: var(--v34-small);
+  cursor: pointer;
+}
+
+.caption :global(.docs-copy[data-state="copied"]) {
+  border-color: var(--v34-d-signal);
+  color: var(--v34-d-signal);
+}
+
+.caption :global(.docs-copy:focus-visible) {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 4px;
+}
+
+/* The unseen longest label holds the width, so the button stays put while its text changes. */
+.caption :global(.docs-copy-label) {
+  display: inline-grid;
+}
+
+.caption :global(.docs-copy-reserve),
+.caption :global(.docs-copy-text) {
+  grid-area: 1 / 1;
+}
+
+.caption :global(.docs-copy-reserve) {
+  visibility: hidden;
+}
+
+/* ---- client tabs ---------------------------------------------------------------------------- */
+
+.setup {
+  display: grid;
+  gap: 28px;
+  min-width: 0;
+}
+
+.group {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.groupTitle {
+  margin: 0;
+  font-size: var(--v34-h3);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.note {
+  margin: 0;
+  max-width: 56ch;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tab {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--v34-d-hair-16);
+  border-radius: var(--v34-radius-panel);
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink);
+  font-size: var(--v34-small);
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  border-color: var(--v34-d-signal);
+  color: var(--v34-d-signal);
+}
+
+.tab:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 4px;
+}
+
+.panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
 .region {
   max-width: 100%;
   overflow-x: auto;

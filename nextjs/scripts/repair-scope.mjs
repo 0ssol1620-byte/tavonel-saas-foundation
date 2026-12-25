@@ -4055,6 +4055,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // P05 (PR #578): the /billing hub screen, its sheet and the suite that holds its states and links. Product UI, so never nativeReuse.
   affectedGroup('billing-hub', /^nextjs\/(?:components\/v34\/routes\/billing\/billing(?:\.module\.css|\.tsx)|lib\/v34\/billing-hub\.test\.ts)$/,
     { unitFiles: ['lib/v34/billing-hub.test.ts'] }),
+  // s56 one-click connect: the setup tabs /connect and /developers share, and the copy button every code block mounts. Product UI, so never nativeReuse.
+  affectedGroup('one-click-connect', /^nextjs\/components\/(?:docs-copy-button|v34\/routes\/developers\/client-(?:setup|tabs))\.tsx$/,
+    { unitFiles: ['lib/developer-snippets.test.ts', 'lib/keyless-try-it.test.ts', 'lib/public-plan-names.test.ts', 'lib/v34/routes-connect.test.ts', 'lib/v34/routes-developers.test.ts'] }),
   affectedGroup('docs', /^(?:README\.md|nextjs\/(?:README\.md|lib\/(?:docs-[a-z-]+|retrieval-docs-parity)(?:\.test)?\.ts|app\/docs\/.+|components\/(?:docs\/.+|docs-search\.(?:tsx|module\.css))|e2e\/docs-reading-layout\.spec\.ts))$/,
     { unitFiles: ['lib/docs-content.test.ts', 'lib/docs-navigation.test.ts', 'lib/retrieval-docs-parity.test.ts'], browserFiles: ['e2e/docs-reading-layout.spec.ts'], nativeReuse: true }),
   // Retrieval hosting cutover (2026-12-12): the model adapters and the profile that names them, the
