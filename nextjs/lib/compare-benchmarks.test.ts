@@ -11,7 +11,7 @@ const ours = (id: string) => by(id).ours.map((r) => [r.passed, r.total, ourScore
 
 describe("/compare benchmark figures", () => {
   it("attributes each RealDoc-Bench figure to the right system", () => {
-    expect(published("realdocbench")).toEqual({ "Extend Parse 2.0": 96.0, Reducto: 88.7, "Reducto (Agentic)": 91.4 });
+    expect(published("realdocbench")).toEqual({ "Extend Parse 2.0": 96.0, LlamaParse: 89.2, "LlamaParse (Agentic)": 92.2, Reducto: 88.7, "Reducto (Agentic)": 91.4 });
   });
 
   it("derives our scores from the counted results", () => {

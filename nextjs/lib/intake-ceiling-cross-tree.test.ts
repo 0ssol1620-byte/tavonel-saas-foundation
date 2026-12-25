@@ -463,13 +463,12 @@ const ceilingForPin = (pin: CheckedInStagePin) =>
 const STAGE_PIN_ALLOWANCES: readonly StagePinAllowance[] = [
   {
     active: 1,
-    worker: "1b",
+    worker: "1",
     cdr: "0",
     reason:
-      "WO-CEILING-2/3: intake admits 25 MiB / 200 pages, the worker stays at the bytes-only 1b pin " +
-      "(25 MiB / 80 pages) because 81-200 pages are unmeasured end to end, and service.yaml keeps its " +
-      "fail-closed stage-0 declaration (5 MiB / 80 pages); deployed processors take their stage from env " +
-      "in the same release window (RELEASE_ORDER.md W2-D).",
+      "2026-12-26: intake and the live worker are at stage 1 (25 MiB / 200 pages), so the worker pin " +
+      "matches; service.yaml keeps its fail-closed stage-0 declaration (5 MiB / 80 pages); deployed " +
+      "processors take their stage from env in the same release window (RELEASE_ORDER.md W2-D).",
   },
 ];
 
@@ -508,27 +507,27 @@ describe("checked-in processor stage pins against the active intake stage", () =
     expect(parsed.problems).toEqual([]);
     const allowed = STAGE_PIN_ALLOWANCES.find((row) => row.active === INTAKE_CEILING_STAGE);
     if (!allowed) throw new Error(`no documented stage pin relation for active stage ${INTAKE_CEILING_STAGE}`);
-    expect(parsed.worker).toBe("1b");
+    expect(parsed.worker).toBe("1");
     expect(parsed.cdr).toBe("0");
     expect(parsed.worker).toBe(allowed.worker);
     expect(parsed.cdr).toBe(allowed.cdr);
     expect(INTAKE_CEILING_STAGE).toBe(1);
     expect(stagePinDrift(INTAKE_CEILING_STAGE, parsed)).toEqual([]);
-    // The difference is numeric, not just a label: the worker pin covers the active byte ceiling
-    // with stage-0 pages, and service.yaml stays the smaller fail-closed stage 0.
+    // Numeric, not just a label: the worker pin covers the active bytes and pages, and
+    // service.yaml stays the smaller fail-closed stage 0.
     const active = intakeCeilingFor(INTAKE_CEILING_STAGE).PROCESSING_CEILING;
     const worker = ceilingForPin(allowed.worker);
     const cdr = ceilingForPin(allowed.cdr);
     expect(worker.maxSourceBytes).toBe(active.maxSourceBytes);
-    expect(worker.maxSourcePages).toBeLessThan(active.maxSourcePages);
+    expect(worker.maxSourcePages).toBe(active.maxSourcePages);
     expect(cdr.maxSourceBytes).toBeLessThan(active.maxSourceBytes);
     expect(cdr.maxSourcePages).toBeLessThan(active.maxSourcePages);
     for (const row of STAGE_PIN_ALLOWANCES) expect(row.reason.trim().length).toBeGreaterThan(40);
   });
 
   it("fails when a pin, the active stage or a pin declaration drifts without a documented relation", () => {
-    expect(stagePinDrift(1, { worker: "1", cdr: "0" })).toHaveLength(1);
-    expect(stagePinDrift(1, { worker: "1b", cdr: "1" })).toHaveLength(1);
+    expect(stagePinDrift(1, { worker: "1b", cdr: "0" })).toHaveLength(1);
+    expect(stagePinDrift(1, { worker: "1", cdr: "1" })).toHaveLength(1);
     expect(stagePinDrift(1, { worker: "2", cdr: "0" })[0]).toContain("worker pin is 2");
     expect(stagePinDrift(1, { worker: null, cdr: "0" })).toHaveLength(1);
     expect(stagePinDrift(0, { worker: "1b", cdr: "0" })).toEqual(["active intake stage 0 has no documented processor pin relation"]);

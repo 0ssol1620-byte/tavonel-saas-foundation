@@ -8,7 +8,7 @@
  */
 import { LIMITS, TABLE } from "@/components/v34/routes/compare/compare-content";
 import { ANSWER_PATHS } from "./answer-paths";
-import { BENCHMARKS, CHECKED_ON, ourScore, type Benchmark, type OurRow, type PublishedRow } from "./compare-benchmarks";
+import { BENCHMARKS, CHECKED_ON, ourScore, PARSER_PRICES, type Benchmark, type OurRow, type PublishedRow } from "./compare-benchmarks";
 import { QUICKSTART_FLOW, QUICKSTART_LOCAL, QUICKSTART_PROMPTS } from "./guide-content";
 import { MCP_TOOLS } from "./mcp-tools";
 
@@ -88,7 +88,12 @@ const memoryOwn = own(longmemeval, "Tavonel C-1, gpt-4o judge");
 const reducto = published(realdoc, "Reducto");
 const reductoAgentic = published(realdoc, "Reducto (Agentic)");
 const extend = published(realdoc, "Extend Parse 2.0");
+const llama = published(realdoc, "LlamaParse");
+const llamaAgentic = published(realdoc, "LlamaParse (Agentic)");
 const parserOwn = own(realdoc, "Tavonel C-1, routed vision");
+
+const price = (system: (typeof PARSER_PRICES.rows)[number]["system"]) =>
+  `$${PARSER_PRICES.rows.find((row) => row.system === system)!.usdPer1kPages.toFixed(2)}`;
 
 const tool = (name: string) => {
   const found = MCP_TOOLS.find(([entry]) => entry === name);
@@ -236,24 +241,43 @@ export const PARSER_COMPARISON: AnswerPageContent = {
   path: ANSWER_PATHS.parsers,
   eyebrow: "Compare · Document reading",
   title: "Reducto vs LlamaParse vs Tavonel",
-  answer: `On RealDoc-Bench, a leaderboard run by Extend lists Reducto at ${percent(reducto.score)} and Reducto Agentic at ${percent(reductoAgentic.score)}. We have no sourced LlamaParse figure, so we state none. Tavonel's research run scored ${percent(ourScore(parserOwn))} on a ${parserOwn.total}-field subset with a different reader, which is not like-for-like with the leaderboard.`,
+  answer: `On RealDoc-Bench, a paper by Extend, itself a parser vendor, reports LlamaParse Agentic at ${percent(llamaAgentic.score)} and Reducto Agentic at ${percent(reductoAgentic.score)}; in standard mode, ${percent(llama.score)} and ${percent(reducto.score)}. Each pair's confidence intervals overlap. Tavonel's research run scored ${percent(ourScore(parserOwn))} on a ${parserOwn.total}-field subset with a different reader, which is not like-for-like.`,
   trail: [COMPARE, { name: "Reducto vs LlamaParse vs Tavonel", path: ANSWER_PATHS.parsers }],
   table: {
     title: "RealDoc-Bench figures, with their conditions",
-    lead: `Published figures as read on ${CHECKED_ON}.`,
+    lead: `Published figures as read on ${CHECKED_ON}; rows citing the arXiv paper on ${PARSER_PRICES.readOn}.`,
     columns: FIGURE_COLUMNS,
     rows: [
-      ["LlamaParse", "No figure", "We have no sourced figure for this benchmark.", "None"],
+      publishedCells(llama),
+      publishedCells(llamaAgentic, "LlamaParse (Agentic)"),
       publishedCells(reducto),
-      publishedCells(reductoAgentic, "Reducto Agentic"),
+      publishedCells(reductoAgentic),
       publishedCells(extend),
       ...realdoc.ours.map(ownCells),
     ],
-    notes: [realdoc.note],
+    notes: [
+      realdoc.note,
+      "LlamaParse and Reducto's confidence intervals overlap in both standard and agentic mode, so these figures do not separate them.",
+      "The paper gives each parser one fixed prompt and configuration, with no per-system tuning, and names no service version or run date.",
+    ],
   },
+  moreTables: [
+    {
+      title: "List price per 1,000 pages",
+      lead: `From Table 6 of the same paper, read on ${PARSER_PRICES.readOn}.`,
+      columns: ["System", "Price per 1,000 pages", "Source"],
+      rows: PARSER_PRICES.rows.map((row) => [row.system, price(row.system), { text: "Source", href: PARSER_PRICES.source }]),
+      notes: [
+        "Extend, a competing vendor, compiled these from list prices, without enterprise discounts; credit-priced systems are converted to dollars.",
+        "The paper gives no pricing date and says actual costs may vary. Check each vendor's pricing page before you budget.",
+        "Tavonel is not in this table: the paper does not measure it.",
+      ],
+    },
+  ],
   qa: [
     { question: "Is Tavonel more accurate than Reducto?", answer: "These figures cannot say. Our run covers a small subset with a different reader model, and its image-routing rule was written from errors on the same documents." },
-    { question: "Why is LlamaParse in the title with no number?", answer: "People compare the three, and we would rather show the gap than fill it. Run LlamaParse on your own documents to get a figure you can trust." },
+    { question: "Is LlamaParse more accurate than Reducto?", answer: "These figures cannot say. LlamaParse's score is higher in both modes, but the confidence intervals overlap. Run both on your own documents." },
+    { question: "Which costs less per page?", answer: `At the list prices in the paper, LlamaParse: ${price("LlamaParse")} against Reducto's ${price("Reducto")} per 1,000 pages, and ${price("LlamaParse (Agentic)")} against ${price("Reducto (Agentic)")} in agentic mode.` },
     { question: "Why is Extend in the table?", answer: `Extend wrote the benchmark and publishes ${percent(extend.score)} for its own parser, the highest figure here. Leaving it out would flatter the rest.` },
     { question: "Is Tavonel a parser?", answer: "Reading a document is one step. Tavonel C-1 compiles what it reads into a versioned World whose records keep their evidence regions." },
   ],
