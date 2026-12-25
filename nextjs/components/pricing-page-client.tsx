@@ -253,7 +253,7 @@ function planPath(
   if (plan.kind === "enterprise") return "Talk to us → we scope it against your material → a written quote";
   return plan.offerCode && state.liveCheckout
     ? "Sign in → workspace owner accepts processing terms → checkout and first compile"
-    : "Request access → scope your sources → agree a pilot";
+    : "Not sold online today: request access → scope your sources → agree a pilot";
 }
 
 /*
@@ -1273,7 +1273,7 @@ export default function PricingPageClient({
             <p className="fine">
               Every price on this page is in US dollars and excludes tax. Paddle is the merchant of
               record and presents the applicable tax, the renewal terms and the final amount before
-              you pay.
+              you pay. Paid plans are billed monthly; there is no annual billing option today.
             </p>
             {/* BA-119(a). The intake gate, in the policy's own words, as fine print under the grid. */}
             {gates.filter((gate) => gate.id === "customerData" && !gate.enabled).map((gate) => (
@@ -1282,6 +1282,41 @@ export default function PricingPageClient({
                 <Link href={"/status" as Route}>See current availability</Link>
               </p>
             ))}
+            {/*
+              G2-007. The rows on which the paid plans differ, open below the plan grid rather than inside the
+              details fold: it is the one place the four plans are read side by side, including which are
+              bought online and which are requested. The entitlement table, whose cells mostly agree,
+              stays in the fold.
+            */}
+            <h3 id="plan-differences-title" className="plan-differences-title">What changes from plan to plan</h3>
+            <div className="table-scroll">
+            <table className={`docs-table plan-differences ${tableStyles.rowHeader}`} aria-labelledby="plan-differences-title">
+              <thead>
+                <tr>
+                  <th scope="col">&nbsp;</th>
+                  {CURRENT_CODES.map((code) => <th scope="col" key={code}>{BILLING_OFFERS[code].label}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {planDifferences(availability, liveCheckout).map(([label, ...cells]) => (
+                  <tr key={label}>
+                    <th scope="row">{label}</th>
+                    {cells.map((cell, index) => (
+                      <td key={CURRENT_CODES[index]} data-label={BILLING_OFFERS[CURRENT_CODES[index]!].label}>{cell}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            </div>
+            <p className="fine">
+              Those are the plan differences. Once your source-processing access is approved,
+              every paid plan includes compiling, evidence, Ask, signed export, API and MCP access,
+              reviewing a candidate, activating a World and rolling one back, under the same
+              limits. The capability table under Plan limits and capability details compares those
+              plan entitlements. It does not open a closed
+              customer-data gate.
+            </p>
             <details className="status-fold pricing-depth" id="plan-details">
               <summary>Plan limits and capability details</summary>
             <section className="pricing-details" aria-labelledby="pricing-details-title">
@@ -1305,39 +1340,6 @@ export default function PricingPageClient({
                 </article>
               ))}
             </div>
-            {/*
-              G2-007. The rows on which the paid plans differ, before the table on which they do not.
-              A comparison whose every cell reads ✓ answers the wrong question.
-            */}
-            <h3 id="plan-differences-title">What changes from plan to plan</h3>
-            <div className="table-scroll">
-            <table className={`docs-table ${tableStyles.rowHeader}`} aria-labelledby="plan-differences-title">
-              <thead>
-                <tr>
-                  <th scope="col">&nbsp;</th>
-                  {CURRENT_CODES.map((code) => <th scope="col" key={code}>{BILLING_OFFERS[code].label}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {planDifferences(availability, liveCheckout).map(([label, ...cells]) => (
-                  <tr key={label}>
-                    <th scope="row">{label}</th>
-                    {cells.map((cell, index) => (
-                      <td key={CURRENT_CODES[index]} data-label={BILLING_OFFERS[CURRENT_CODES[index]!].label}>{cell}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            </div>
-            <p className="fine">
-              Those are the plan differences. Once your source-processing access is approved,
-              every paid plan includes compiling, evidence, Ask, signed export, API and MCP access,
-              reviewing a candidate, activating a World and rolling one back, under the same
-              limits below. The
-              capability table compares those plan entitlements. It does not open a closed
-              customer-data gate.
-            </p>
             {/*
               G2-008. The ceilings a buyer has to know before they buy, and the three they will
               ask about that do not exist. Written as a list rather than a fourth column because
