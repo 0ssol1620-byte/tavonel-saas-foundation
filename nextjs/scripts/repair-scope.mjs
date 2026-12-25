@@ -3223,9 +3223,10 @@ export const ASK_ANSWERABILITY_E2_AFFECTED_UNIT_FILES = Object.freeze(['eval/ask
 // plus the Ask reader route suite that pins "same response, one hash-only line". The Ask route and ask-sota-reader.test.ts
 // keep their owners. Product code, so never nativeReuse; exact paths.
 export const ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS = Object.freeze([
-  'lib/ask-claim-shadow.test.ts', 'lib/ask-claim-shadow.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-claim-verify.ts',
+  'lib/ask-claim-judge.test.ts', 'lib/ask-claim-judge.ts', 'lib/ask-claim-shadow.test.ts', 'lib/ask-claim-shadow.ts', 'lib/ask-claim-verify.test.ts',
+  'lib/ask-claim-verify.ts', 'lib/jev-decision-gateway.ts',
 ]);
-export const ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES = Object.freeze(['lib/ask-claim-shadow.test.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-sota-reader.test.ts']);
+export const ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES = Object.freeze(['lib/ask-claim-judge.test.ts', 'lib/ask-claim-shadow.test.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-sota-reader.test.ts']);
 // J13 (de-identified ops/failure triage, shadow, default off): the classifier and its suite, which also pins the one
 // call in operations-alert-triggers.ts (that file keeps its owner). Product code, so never nativeReuse; exact paths.
 export const JEV_OPS_TRIAGE_J13_AFFECTED_PATHS = Object.freeze(['lib/jev-ops-triage.test.ts', 'lib/jev-ops-triage.ts']);
@@ -4703,7 +4704,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // jev-ops-triage-j13: the 2 exact paths above select 1 direct suite and no browser suite.
   affectedGroup('jev-ops-triage-j13', new RegExp(`^nextjs/(?:${exactPathAlternation(JEV_OPS_TRIAGE_J13_AFFECTED_PATHS)})$`),
     { unitFiles: JEV_OPS_TRIAGE_J13_AFFECTED_UNIT_FILES }),
-  // ask-claim-grounding-j10: the 4 exact paths above select 3 direct suites and no browser suite.
+  // ask-claim-grounding-j10: the 7 exact paths above select 4 direct suites and no browser suite.
   affectedGroup('ask-claim-grounding-j10', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS)})$`),
     { unitFiles: ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES }),
   affectedGroup('ask-vision-route-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_VISION_ROUTE_S56_AFFECTED_PATHS)})$`),

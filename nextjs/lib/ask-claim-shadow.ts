@@ -14,10 +14,10 @@ import { claimsOf, planClaims, scoreClaims, summarizeClaims, type ClaimReceipt }
   Fail closed: only a whole quoted sentence, or a model score under the accept threshold, is ACCEPT.
   A judge that is absent, not admitted, refusing, throwing, slow or malformed leaves ESCALATE.
 
-  NO JUDGE IS WIRED. The Ask route passes none, so nothing leaves the process. Before one is: the
-  provider's support for a text-only request, the data-transfer policy for question and evidence
-  text, and a spend reservation are all open. A wired judge must also run after the response
-  (`after()`) and after the route's release checks.
+  NO JUDGE IS WIRED. The Ask route passes none, so nothing leaves the process. ask-claim-judge.ts
+  implements one behind the Jev gateway; before the route passes it, the data-transfer policy for
+  claim and evidence text and a durable spend reservation are still open. A wired judge must also run
+  after the response (`after()`) and after the route's release checks.
 */
 
 export const CLAIM_SHADOW_EVENT = "tavonel.ask_claim_shadow.v1" as const;
