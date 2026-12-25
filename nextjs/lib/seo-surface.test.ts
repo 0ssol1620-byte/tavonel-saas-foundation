@@ -1081,6 +1081,15 @@ describe("public surface: the head is in the head, and says its own address", ()
     expect(layout, "the Organization logo is the 512px page seal, sized for search").toContain('"@type": "ImageObject"');
     expect(layout).toContain('url: "https://tavonel.com/brand/page-seal-v22-512.png"');
     expect(layout).toMatch(/width: 512,\s+height: 512/);
+    /* sameAs names only profiles checked to exist (2026-12-25). A new one is checked first, then listed here. */
+    expect([...layout.matchAll(/sameAs: \[([\s\S]*?)\]/g)].flatMap((m) => [...m[1].matchAll(/"(https:[^"]+)"/g)].map((u) => u[1]))).toEqual([
+      "https://x.com/tavonel_",
+      "https://www.threads.com/@tavonel_",
+      "https://github.com/0ssol1620-byte/tavonel-saas-foundation",
+      "https://www.npmjs.com/package/tavonel-mcp",
+      "https://registry.modelcontextprotocol.io/v0.1/servers/com.tavonel%2Ftavonel/versions/latest",
+    ]);
+    expect(layout).toContain("featureList: [");
     expect(layout, "a SearchAction advertises a query endpoint this site does not have").not.toContain("potentialAction");
   });
 

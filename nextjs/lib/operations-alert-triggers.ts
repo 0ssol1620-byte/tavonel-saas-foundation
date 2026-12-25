@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { releaseDecisionQuery } from "../../shared/scopedCustomerDataGate";
+import { recordOpsTriageShadow } from "./jev-ops-triage";
 import { readLatestWatchCode } from "./operational-sli-alert-store";
 import { deliverOperationsAlert, type AlertDelivery } from "./operations-p0";
 import { deployedGateSurface } from "./processing-workspace-grant";
@@ -99,6 +100,8 @@ const SETTLEMENT_STATE: Record<string, string> = {
 export async function alertOcrFailure(input: { workspaceKey: string; documentId: string; reasonCode: string; outcome?: unknown }, now = Date.now()) {
   // The CDR worker's dead-letter consumer: a source that used up every queue retry.
   const deadLetter = input.reasonCode === "QUEUE_RETRIES_EXHAUSTED";
+  // J13 shadow (default off): the reason code only, never the workspace or document id.
+  if (input.outcome !== "settled") await recordOpsTriageShadow({ source: deadLetter ? "cdr" : "ocr", code: input.reasonCode });
   if (!deadLetter && !ALERTED_OCR_REASON_CODES.includes(input.reasonCode)) return null;
   const state = typeof input.outcome === "string" && SETTLEMENT_STATE[input.outcome] ? SETTLEMENT_STATE[input.outcome] : "the settlement outcome was not stated";
   return send(`ocr-failure:${input.workspaceKey}:${input.documentId}:${input.reasonCode}`, {

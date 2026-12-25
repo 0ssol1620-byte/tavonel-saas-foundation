@@ -18,7 +18,7 @@ export const viewport = routeViewport("/guide");
 
 export const metadata: Metadata = pageMetadata({
   title: "Product guide: use TAVONEL screen by screen — TAVONEL",
-  description: "Use what TAVONEL offers today, step by step: the public Compiled World, its evidence and changes, the signed sample, API reads with no key and the MCP bridge.",
+  description: "Use TAVONEL screen by screen: the public Compiled World, its evidence and changes, the signed sample, key-free API reads and MCP.",
   canonical: "/guide",
 });
 

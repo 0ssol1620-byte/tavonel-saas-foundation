@@ -3226,6 +3226,10 @@ export const ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS = Object.freeze([
   'lib/ask-claim-shadow.test.ts', 'lib/ask-claim-shadow.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-claim-verify.ts',
 ]);
 export const ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES = Object.freeze(['lib/ask-claim-shadow.test.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-sota-reader.test.ts']);
+// J13 (de-identified ops/failure triage, shadow, default off): the classifier and its suite, which also pins the one
+// call in operations-alert-triggers.ts (that file keeps its owner). Product code, so never nativeReuse; exact paths.
+export const JEV_OPS_TRIAGE_J13_AFFECTED_PATHS = Object.freeze(['lib/jev-ops-triage.test.ts', 'lib/jev-ops-triage.ts']);
+export const JEV_OPS_TRIAGE_J13_AFFECTED_UNIT_FILES = Object.freeze(['lib/jev-ops-triage.test.ts']);
 // s56 MCP Apps cards (/api/mcp, TAVONEL_REMOTE_MCP_UI, default off): the facade, the two views, the diff pairing and their suite, which
 // drives the route; the stage-2 and facade suites pin what the route answers with the flag off. Product code, so never nativeReuse.
 export const MCP_APPS_CARDS_S56_AFFECTED_PATHS = Object.freeze([
@@ -4700,6 +4704,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // ask-answerability-e2: the 10 exact paths above select 2 direct suites and no browser suite.
   affectedGroup('ask-answerability-e2', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_ANSWERABILITY_E2_AFFECTED_PATHS)})$`),
     { unitFiles: ASK_ANSWERABILITY_E2_AFFECTED_UNIT_FILES }),
+  // jev-ops-triage-j13: the 2 exact paths above select 1 direct suite and no browser suite.
+  affectedGroup('jev-ops-triage-j13', new RegExp(`^nextjs/(?:${exactPathAlternation(JEV_OPS_TRIAGE_J13_AFFECTED_PATHS)})$`),
+    { unitFiles: JEV_OPS_TRIAGE_J13_AFFECTED_UNIT_FILES }),
   // ask-claim-grounding-j10: the 4 exact paths above select 3 direct suites and no browser suite.
   affectedGroup('ask-claim-grounding-j10', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS)})$`),
     { unitFiles: ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES }),

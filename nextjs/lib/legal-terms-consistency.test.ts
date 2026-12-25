@@ -267,6 +267,8 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
   ...["tavonel.com", "schema.org", "w3.org", "rfc-editor.org", "csrc.nist.gov", "arxiv.org", "doi.org", "github.com",
     "huggingface.co", "surgehq.ai", "modelcontextprotocol.io", "developers.openai.com", "gutenberg.org", "sec.gov", "census.gov",
     "eia.gov", "fhfa.gov", "nasa.gov"].map((suffix) => [suffix, NOT_A_PROCESSOR] as const),
+  // TAVONEL's own public profiles, named in the sameAs of the site-wide JSON-LD (app/layout.tsx); nothing is sent to them.
+  ...["x.com", "threads.com", "npmjs.com"].map((suffix) => [suffix, NOT_A_PROCESSOR] as const),
   // Public benchmark citation links on /benchmarks only: a visitor opens them, no customer data is sent to them.
   ...["hindsight.ai", "honcho.dev", "supermemory.ai", "getzep.com"].map((suffix) => [suffix, NOT_A_PROCESSOR] as const),
 ];

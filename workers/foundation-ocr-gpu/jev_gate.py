@@ -1,5 +1,11 @@
 """Jev page-gate shadow for the foundation OCR worker (A1 wiring).
 
+This worker (the RunPod GPU reader) is DEPRECATED for production OCR, which is Mistral
+(``mistral-ocr-4-1``, Zero Data Retention on) in the CDR worker. With a Mistral champion this
+module is reached only through the optional shadow leg, whose OCR answer is discarded; "champion"
+below means this reader's own answer. The Mistral call here is the gate's page classification
+(chat completions), not production OCR, and the OCR ZDR statement does not cover it.
+
 Jev evaluates. Policy decides. The champion still reads every page.
 
 This module is the worker-side transplant of the AKC page gate

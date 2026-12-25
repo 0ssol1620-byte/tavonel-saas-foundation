@@ -104,7 +104,7 @@ function stamp(iso: string | null) {
   naming what will report, and the page opens on configuration rows whose color does not imply
   a successful request.
 */
-const DEPENDENCIES_SENTENCE = "the document sanitizer, GPU OCR, the compiler core, object storage, the database and billing.";
+const DEPENDENCIES_SENTENCE = "the document sanitizer, OCR, the compiler core, object storage, the database and billing.";
 
 const COMPONENT_LABEL: Record<string, string> = {
   website: "Website",
