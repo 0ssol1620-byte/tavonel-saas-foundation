@@ -347,6 +347,11 @@ async function connectAgentBodyOff(): Promise<string> {
 }
 
 const RENDERED_OFF: Record<string, () => Promise<string>> = {
+  // /guide's 5-minute start prints the OAuth route only behind the switch (s56 F4).
+  "components/guide/guide-page.tsx": () => switchedOff(async () => {
+    const { GuidePage } = await import("@/components/guide/guide-page");
+    return renderedText(renderToStaticMarkup(createElement(GuidePage, { language: "en" })));
+  }),
   "lib/docs-content.ts": () => switchedOff(async () => {
     const { DOCS_SECTIONS } = await import("./docs-content");
     return stringsIn(DOCS_SECTIONS).join("\n");

@@ -538,8 +538,15 @@ describe("the getting-started surfaces state no time to a first result", () => {
     expect(durationClaims(JSON.stringify(COOKBOOKS)), "a duration in a cookbook").toEqual([]);
   });
 
+  /*
+    s56 F4 (2026-12-25): the owner asked for the /guide onboarding track to be titled "5-minute start". No TTFR receipt
+    exists, so only that exact title, and only in the two guide files, is let through; any other duration still fails.
+  */
+  const TITLED = ["lib/guide-content.ts", "components/guide/guide-page.tsx"];
+
   it.each(sources)("in %s", (surface) => {
-    expect(durationClaims(readFileSync(resolve(import.meta.dirname, "..", surface), "utf8"))).toEqual([]);
+    const source = readFileSync(resolve(import.meta.dirname, "..", surface), "utf8");
+    expect(durationClaims(TITLED.includes(surface) ? source.replaceAll("5-minute start", "") : source)).toEqual([]);
   });
 
   it("recognises the competitors' phrasings and leaves the rate-limit window alone", () => {
