@@ -20,6 +20,7 @@
 import { qualifyTableRead } from "../../../shared/tableReadContract";
 import { cdrRequestSignature, sha256DigestHeader } from "./hmac";
 import { cdrAuthorization } from "./identity";
+import { routePage, type OcrRouteReason } from "./jev-ocr-skip";
 
 export const TEXT_LAYER_SHADOW_SCHEMA = "tavonel.text_layer_shadow.v1";
 export const TEXT_LAYER_SHADOW_FLAG = "FOUNDATION_CDR_TEXT_LAYER_FIRST";
@@ -58,6 +59,8 @@ export type ShadowPage = {
   ocrChars: number;
   /** Character-multiset agreement on `textlayer` pages; null where the layer gave no text. */
   charDice: number | null;
+  /** What the OCR-skip rule (jev-ocr-skip.ts) would do here; absent when the layer has no metrics. */
+  routeReason?: OcrRouteReason;
 };
 
 export type TextLayerShadowReceipt = {
@@ -143,7 +146,7 @@ function ocrPages(payload: unknown): string[] | null {
   return pages.map((regions) => regions.sort((left, right) => left.order - right.order).map((region) => region.text).join("\n"));
 }
 
-export function textLayerSiblingKey(immutablePdfKey: string, name: "text-layer.json" | "text-layer-shadow.json" | "table-read.json"): string {
+export function textLayerSiblingKey(immutablePdfKey: string, name: "text-layer.json" | "text-layer-shadow.json" | "table-read.json" | "jev-ocr-route.json"): string {
   if (!immutablePdfKey.endsWith("/sanitized.pdf")) throw new Error("immutable PDF key is not a sanitized.pdf object");
   return `${immutablePdfKey.slice(0, -"/sanitized.pdf".length)}/${name}`;
 }
@@ -212,8 +215,83 @@ async function compare(input: TextLayerShadowInput): Promise<TextLayerShadowRece
   if (!ocrText) return base("unavailable", "ocr_json_unreadable");
   const ocrJsonSha256 = await sha256DigestHeader(ocrBytes);
 
+  const fetched = await requestTextLayer(input);
+  if ("failed" in fetched) return base(fetched.failed, fetched.reason, { ocrJsonSha256, ...fetched.extra });
+  const { body, layer, textLayerSha256 } = fetched;
+  if (layer.pages.length !== ocrText.length) {
+    return base("unusable", "text_layer_page_count_mismatch", { ocrJsonSha256, textLayerSha256 });
+  }
+
+  const pages: ShadowPage[] = [];
+  const summary = { ...base("compared", null).summary, pages: ocrText.length };
+  for (const [index, page] of layer.pages.entries()) {
+    if (!isRecord(page) || page.pageNumber1 !== index + 1 || typeof page.path !== "string" || !PATHS.has(page.path)) {
+      return base("unusable", "text_layer_contract_invalid", { ocrJsonSha256, textLayerSha256 });
+    }
+    const ocr = ocrText[index];
+    const route = isRecord(page.routeMetrics) ? { routeReason: routePage(page, index + 1).reason } : {};
+    if (page.path !== "textlayer" || typeof page.text !== "string") {
+      pages.push({ pageNumber1: index + 1, path: page.path, layerChars: null, ocrChars: charAgreement("", ocr).ocrChars, charDice: null, ...route });
+      continue;
+    }
+    const agreement = charAgreement(page.text, ocr);
+    summary.textlayerPages += 1;
+    if (agreement.dice !== null) {
+      summary.comparedPages += 1;
+      summary.layerChars += agreement.layerChars;
+      summary.ocrChars += agreement.ocrChars;
+      summary.matchedChars += agreement.matched;
+    }
+    pages.push({ pageNumber1: index + 1, path: page.path, layerChars: agreement.layerChars, ocrChars: agreement.ocrChars, charDice: agreement.dice, ...route });
+  }
+  const total = summary.layerChars + summary.ocrChars;
+  summary.microDice = summary.comparedPages > 0 && total > 0 ? (2 * summary.matchedChars) / total : null;
+
+  await storeTextLayer(input, body);
+  await storeTableRead(input, layer, layer.pages as Record<string, unknown>[], textLayerSha256);
+  return base("compared", null, { ocrJsonSha256, textLayerSha256, pages, summary });
+}
+
+export type TextLayerSourceInput = Omit<TextLayerShadowInput, "ocrKey">;
+
+type FetchedTextLayer =
+  | { body: ArrayBuffer; layer: Record<string, unknown> & { pages: unknown[] }; textLayerSha256: string }
+  | { failed: "unusable" | "unavailable"; reason: string; extra?: { textLayerSha256: string } };
+
+/**
+ * Stores `text-layer.json` before OCR runs, for the OCR-skip route. Never throws: without a stored
+ * layer every page is read by OCR.
+ */
+export async function prefetchTextLayer(input: TextLayerSourceInput): Promise<void> {
+  try {
+    if (await input.env.FOUNDATION_QUARANTINE.get(textLayerSiblingKey(input.immutablePdfKey, "text-layer.json"))) return;
+    const fetched = await requestTextLayer(input);
+    if ("failed" in fetched) {
+      log({ status: fetched.failed, reason: fetched.reason, stage: "prefetch" });
+      return;
+    }
+    await storeTextLayer(input, fetched.body);
+    if (fetched.layer.pages.every(isRecord)) {
+      await storeTableRead(input, fetched.layer, fetched.layer.pages as Record<string, unknown>[], fetched.textLayerSha256);
+    }
+  } catch {
+    log({ status: "error", reason: "prefetch failed", stage: "prefetch" });
+  }
+}
+
+async function storeTextLayer(input: TextLayerSourceInput, body: ArrayBuffer): Promise<void> {
+  await input.env.FOUNDATION_QUARANTINE.put(textLayerSiblingKey(input.immutablePdfKey, "text-layer.json"), new Uint8Array(body), {
+    httpMetadata: { contentType: "application/json" },
+    customMetadata: { stage: "text-layer" },
+    onlyIf: { etagDoesNotMatch: "*" },
+  });
+}
+
+/** One signed `/v1/text-layer` request, held to the digest and schema contract. */
+async function requestTextLayer(input: TextLayerSourceInput): Promise<FetchedTextLayer> {
+  const unavailable = (reason: string): FetchedTextLayer => ({ failed: "unavailable", reason });
   const url = textLayerUrl(input.env.TAVONEL_CDR_URL);
-  if (!url || !input.env.TAVONEL_CDR_HMAC) return base("unavailable", "cdr_text_layer_not_configured", { ocrJsonSha256 });
+  if (!url || !input.env.TAVONEL_CDR_HMAC) return unavailable("cdr_text_layer_not_configured");
 
   let response: Response;
   try {
@@ -237,75 +315,42 @@ async function compare(input: TextLayerShadowInput): Promise<TextLayerShadowRece
       signal: AbortSignal.timeout(60_000),
     });
   } catch {
-    return base("unavailable", "cdr_text_layer_transport", { ocrJsonSha256 });
+    return unavailable("cdr_text_layer_transport");
   }
   if (response.status !== 200) {
     await response.body?.cancel().catch(() => undefined);
     // 4xx other than auth is the CDR refusing this document (an encrypted PDF is a 422): the layer
     // is unusable for it. 503 is the CDR's own flag off; auth and 5xx say nothing about the document.
     const documentRefusal = response.status >= 400 && response.status < 500 && response.status !== 401 && response.status !== 403;
-    return base(documentRefusal ? "unusable" : "unavailable",
-      response.status === 503 ? "cdr_text_layer_disabled" : `cdr_text_layer_http_${response.status}`, { ocrJsonSha256 });
+    return { failed: documentRefusal ? "unusable" : "unavailable",
+      reason: response.status === 503 ? "cdr_text_layer_disabled" : `cdr_text_layer_http_${response.status}` };
   }
 
   const declared = Number(response.headers.get("content-length") ?? "0");
   if (declared > MAX_TEXT_LAYER_BYTES) {
     await response.body?.cancel().catch(() => undefined);
-    return base("unavailable", "text_layer_too_large", { ocrJsonSha256 });
+    return unavailable("text_layer_too_large");
   }
   const body = await response.arrayBuffer().catch(() => null);
-  if (!body) return base("unavailable", "cdr_text_layer_transport", { ocrJsonSha256 });
-  if (body.byteLength > MAX_TEXT_LAYER_BYTES) return base("unavailable", "text_layer_too_large", { ocrJsonSha256 });
+  if (!body) return unavailable("cdr_text_layer_transport");
+  if (body.byteLength > MAX_TEXT_LAYER_BYTES) return unavailable("text_layer_too_large");
   const textLayerSha256 = await sha256DigestHeader(body);
   if (response.headers.get("x-tavonel-input-sha256") !== input.inputSha256
     || response.headers.get("x-tavonel-text-layer-sha256") !== textLayerSha256) {
-    return base("unusable", "text_layer_digest_mismatch", { ocrJsonSha256 });
+    return { failed: "unusable", reason: "text_layer_digest_mismatch" };
   }
   let layer: unknown = null;
   try { layer = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body)); } catch { /* below */ }
+  const invalid: FetchedTextLayer = { failed: "unusable", reason: "text_layer_contract_invalid", extra: { textLayerSha256 } };
   if (!isRecord(layer) || layer.schemaVersion !== CDR_TEXT_LAYER_SCHEMA || layer.inputSha256 !== input.inputSha256
     || !Array.isArray(layer.pages)) {
-    return base("unusable", "text_layer_contract_invalid", { ocrJsonSha256, textLayerSha256 });
+    return invalid;
   }
   if (layer.status === "refused") {
-    return base("unusable", `layer_refused: ${boundedReason(layer.reason)}`, { ocrJsonSha256, textLayerSha256 });
+    return { failed: "unusable", reason: `layer_refused: ${boundedReason(layer.reason)}`, extra: { textLayerSha256 } };
   }
-  if (layer.status !== "extracted" || layer.pages.length !== ocrText.length) {
-    return base("unusable", layer.status !== "extracted" ? "text_layer_contract_invalid" : "text_layer_page_count_mismatch",
-      { ocrJsonSha256, textLayerSha256 });
-  }
-
-  const pages: ShadowPage[] = [];
-  const summary = { ...base("compared", null).summary, pages: ocrText.length };
-  for (const [index, page] of (layer.pages as unknown[]).entries()) {
-    if (!isRecord(page) || page.pageNumber1 !== index + 1 || typeof page.path !== "string" || !PATHS.has(page.path)) {
-      return base("unusable", "text_layer_contract_invalid", { ocrJsonSha256, textLayerSha256 });
-    }
-    const ocr = ocrText[index];
-    if (page.path !== "textlayer" || typeof page.text !== "string") {
-      pages.push({ pageNumber1: index + 1, path: page.path, layerChars: null, ocrChars: charAgreement("", ocr).ocrChars, charDice: null });
-      continue;
-    }
-    const agreement = charAgreement(page.text, ocr);
-    summary.textlayerPages += 1;
-    if (agreement.dice !== null) {
-      summary.comparedPages += 1;
-      summary.layerChars += agreement.layerChars;
-      summary.ocrChars += agreement.ocrChars;
-      summary.matchedChars += agreement.matched;
-    }
-    pages.push({ pageNumber1: index + 1, path: page.path, layerChars: agreement.layerChars, ocrChars: agreement.ocrChars, charDice: agreement.dice });
-  }
-  const total = summary.layerChars + summary.ocrChars;
-  summary.microDice = summary.comparedPages > 0 && total > 0 ? (2 * summary.matchedChars) / total : null;
-
-  await input.env.FOUNDATION_QUARANTINE.put(textLayerSiblingKey(input.immutablePdfKey, "text-layer.json"), new Uint8Array(body), {
-    httpMetadata: { contentType: "application/json" },
-    customMetadata: { stage: "text-layer" },
-    onlyIf: { etagDoesNotMatch: "*" },
-  });
-  await storeTableRead(input, layer, layer.pages as Record<string, unknown>[], textLayerSha256);
-  return base("compared", null, { ocrJsonSha256, textLayerSha256, pages, summary });
+  if (layer.status !== "extracted") return invalid;
+  return { body, layer: layer as Record<string, unknown> & { pages: unknown[] }, textLayerSha256 };
 }
 
 const CDR_TABLE_READ_SCHEMA = "tavonel.cdr_table_read.v1";
@@ -373,7 +418,7 @@ export function qualifyCdrTableRead(
 }
 
 async function storeTableRead(
-  input: TextLayerShadowInput, layer: Record<string, unknown>, layerPages: Record<string, unknown>[], textLayerSha256: string,
+  input: TextLayerSourceInput, layer: Record<string, unknown>, layerPages: Record<string, unknown>[], textLayerSha256: string,
 ): Promise<void> {
   if (!("tableRead" in layer)) return;
   try {

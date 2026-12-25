@@ -8,6 +8,7 @@ import { RetryableError, isDocumentRejectStatus } from "./errors";
 import { PdfSliceError, buildPdfChunk, planPdfChunks, type PdfByteSource, type PdfSlicePlan } from "./pdf-page-slicer";
 import { streamSha256Header } from "./stream-sha256";
 import { jevEscalationLog, jevTextEscalationEnabled, runJevTextEscalation } from "./jev-text-escalation";
+import { jevOcrSkipEnabled, loadOcrRoutePlan, recordOcrRoute, type OcrRoutePlan } from "./jev-ocr-skip";
 import { parseReaderBinding, readerBindingSha256 } from "../../../shared/completedReadReceipt";
 
 type OcrR2Bucket = {
@@ -963,6 +964,8 @@ export async function dispatchOcrAfterSanitize(
   now: () => Date = () => new Date(),
   newRequestId: () => string = () => crypto.randomUUID(),
   timeoutMs = OCR_REQUEST_TIMEOUT_MS,
+  /** Digest of the original source; only with it can the Mistral path serve pages from text-layer.json. */
+  sourceSha256?: string,
 ): Promise<OcrDispatchResult> {
   const provider = ocrReaderProvider(env);
   const url = (env.FOUNDATION_OCR_URL || "").trim();
@@ -993,7 +996,21 @@ export async function dispatchOcrAfterSanitize(
       return { status: "skipped", reason: "OCR URL is not a Foundation target", computeCredits: 0 };
     }
   }
-  const transport = provider === "mistral" ? createMistralOcrTransport(env, fetcher) : fetcher;
+  // Planned only when the reader is actually asked, from the bytes it would be sent.
+  let routePlan: OcrRoutePlan | null = null;
+  const route = sourceSha256 && jevOcrSkipEnabled(env)
+    ? async (pdfBytes: Uint8Array) => (routePlan = await loadOcrRoutePlan({
+      bucket: env.FOUNDATION_QUARANTINE, immutablePdfKey, inputSha256: await sha256DigestHeader(pdfBytes as Uint8Array<ArrayBuffer>),
+      sourceSha256, pdf: pdfBytes,
+    }))
+    : undefined;
+  const recordRoute = async (result: OcrDispatchResult) => {
+    if (routePlan && result.status === "written") {
+      await recordOcrRoute(env.FOUNDATION_QUARANTINE, immutablePdfKey, routePlan, result.outputSha256);
+    }
+    return result;
+  };
+  const transport = provider === "mistral" ? createMistralOcrTransport(env, fetcher, route) : fetcher;
   const rangeSize = ocrPageRangeSize(env);
   const bounds = ocrBounds(env);
 
@@ -1046,8 +1063,8 @@ export async function dispatchOcrAfterSanitize(
   ocrLog({ log: "ocr_dispatch", provider, mode: rangeSize === null ? "single" : "ranges", rangeSize, pageCountKnown: false,
     readOnly: rangeReadOnly, inputSha256: digestPrefix(inputSha256), bytes: pdfBlob.size });
   if (rangeSize !== null) {
-    return dispatchOcrRanges({ ...reader, immutablePdfKey, size: rangeSize, readOnly: rangeReadOnly,
-      provenance: binding ? { readerRevision: binding.readerRevision, readerBindingSha256: await readerBindingSha256(binding) } : {} });
+    return recordRoute(await dispatchOcrRanges({ ...reader, immutablePdfKey, size: rangeSize, readOnly: rangeReadOnly,
+      provenance: binding ? { readerRevision: binding.readerRevision, readerBindingSha256: await readerBindingSha256(binding) } : {} }));
   }
   // Jev gate, single dispatch to the RunPod reader only. The ranges path
   // returned above and the Mistral provider never reaches here with a gate:
@@ -1210,7 +1227,7 @@ export async function dispatchOcrAfterSanitize(
     throw error;
   }
   await finishGate();
-  return result;
+  return recordRoute(result);
 }
 
 /*

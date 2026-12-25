@@ -1,5 +1,6 @@
 import { RetryableError, isDocumentRejectStatus } from "./errors";
 import { sha256DigestHeader } from "./hmac";
+import type { OcrRoutePlan } from "./jev-ocr-skip";
 
 /**
  * Mistral OCR 4 as the Foundation reader, selected by `TAVONEL_OCR_PROVIDER=mistral`.
@@ -76,6 +77,8 @@ export type MistralReaderPage = {
   /** The page's own average confidence, used for a page-level fallback region. */
   confidence: number;
   blocks: MistralReaderBlock[];
+  /** Set on a page read from the native text layer instead of Mistral (jev-ocr-skip.ts). */
+  source?: "textlayer";
 };
 
 export type MistralReaderDocument = { pages: MistralReaderPage[] };
@@ -138,12 +141,15 @@ function box1000(block: Record<string, unknown>, width: number, height: number):
  * identify the page cannot be trusted to answer a range about it. Blocks are optional — a page
  * whose blocks are missing falls back to its markdown as one whole-page region.
  */
-export function qualifyMistralOcrResponse(payload: unknown): MistralReaderDocument | null {
+export function qualifyMistralOcrResponse(payload: unknown, requested?: readonly number[]): MistralReaderDocument | null {
   if (!isRecord(payload) || !Array.isArray(payload.pages)) return null;
   if (payload.pages.length < 1 || payload.pages.length > MAX_DOCUMENT_PAGES) return null;
+  // A partial request is answered by exactly the pages it named, in that order.
+  if (requested && payload.pages.length !== requested.length) return null;
   const pages: MistralReaderPage[] = [];
   for (const [position, raw] of payload.pages.entries()) {
-    if (!isRecord(raw) || !Number.isInteger(raw.index) || raw.index !== position) return null;
+    const index0 = requested ? requested[position] : position;
+    if (!isRecord(raw) || !Number.isInteger(raw.index) || raw.index !== index0) return null;
     if (typeof raw.markdown !== "string") return null;
     const dimensions = raw.dimensions;
     if (!isRecord(dimensions) || !finite(dimensions.width) || !finite(dimensions.height)
@@ -165,7 +171,7 @@ export function qualifyMistralOcrResponse(payload: unknown): MistralReaderDocume
         confidence: score(entry.confidence_scores, confidence),
       });
     }
-    pages.push({ index0: position, markdown: raw.markdown, confidence, blocks });
+    pages.push({ index0, markdown: raw.markdown, confidence, blocks });
   }
   return { pages };
 }
@@ -203,7 +209,7 @@ function pageRegions(document: MistralReaderDocument, start0: number, end0: numb
     if (page.blocks.length > 0) {
       for (const [position, block] of page.blocks.entries()) {
         regions.push({
-          regionId: `mistral-p${pageNumber1}-b${position}`,
+          regionId: `${page.source ?? "mistral"}-p${pageNumber1}-b${position}`,
           pageIndex0: index,
           pageNumber1,
           order: 0,
@@ -300,6 +306,9 @@ const jsonResponse = (body: unknown): Response =>
 
 type MistralFetch = typeof fetch;
 
+/** Which pages of these bytes need no OCR, or null to read them all. Must not throw. */
+export type MistralRoute = (pdf: Uint8Array) => Promise<OcrRoutePlan | null>;
+
 type MistralRun = {
   document: MistralReaderDocument;
   inputSha256: string;
@@ -352,6 +361,7 @@ export function base64Slices(bytes: Uint8Array): string[] {
  */
 async function readWholeDocument(
   env: MistralOcrEnv, fetcher: MistralFetch, source: Blob, declaredDigest: string, signal?: AbortSignal,
+  route?: MistralRoute,
 ): Promise<MistralRun | Response> {
   const key = (env.MISTRAL_API_KEY ?? "").trim();
   if (!key) return refusal(502, "MISTRAL_API_KEY is not configured for the mistral OCR provider");
@@ -366,12 +376,21 @@ async function readWholeDocument(
   // 4/3 of the source), not the raw bytes as well. The Blob's parts are the JSON text around the
   // Base64 slices, so no `JSON.stringify` copy of the whole document is ever built.
   let requestBody: Blob;
+  let plan: OcrRoutePlan | null = null;
+  let requested: number[] | undefined;
   {
     const bytes = new Uint8Array(await source.arrayBuffer());
     const digest = await sha256DigestHeader(bytes);
     if (digest !== declaredDigest) return refusal(422, "OCR source digest does not match the uploaded body");
+    plan = route ? await route(bytes) : null;
+    if (plan && plan.textPages.size > 0) {
+      requested = Array.from({ length: plan.pageCount }, (_unused, index) => index).filter((index) => !plan!.textPages.has(index));
+      // Every page is native: there is nothing to ask Mistral.
+      if (requested.length === 0) return { document: { pages: [...plan.textPages.values()] }, inputSha256: declaredDigest };
+    }
     const prefix = `{"model":${JSON.stringify(model)},"document":{"type":"document_url","document_url":"data:application/pdf;base64,`;
-    const suffix = '"},"include_blocks":true,"confidence_scores_granularity":"block","table_format":"markdown"}';
+    const suffix = '"},"include_blocks":true,"confidence_scores_granularity":"block","table_format":"markdown"'
+      + (requested ? `,"pages":${JSON.stringify(requested)}}` : "}");
     requestBody = new Blob([prefix, ...base64Slices(bytes), suffix], { type: "application/json" });
   }
 
@@ -389,8 +408,11 @@ async function readWholeDocument(
   if (!answer.ok) {
     return refusal(isDocumentRejectStatus(answer.status) ? 422 : 502, `Mistral OCR returned HTTP ${answer.status}`);
   }
-  const document = qualifyMistralOcrResponse(await readJson(answer));
+  let document = qualifyMistralOcrResponse(await readJson(answer), requested);
   if (!document) return refusal(502, "Mistral OCR response does not hold the reader contract");
+  if (plan && requested) {
+    document = { pages: [...document.pages, ...plan.textPages.values()].sort((a, b) => a.index0 - b.index0) };
+  }
   if (document.pages.every((page) => page.blocks.length === 0 && !page.markdown.trim())) {
     // Same answer the RunPod reader gives a document with no text at all: refused, not empty.
     return refusal(422, "OCR found no text on any page");
@@ -406,7 +428,7 @@ async function readWholeDocument(
  * never forwarded: `RUNPOD_API_KEY` and the RunPod HMAC are for the RunPod reader and must not
  * reach another provider.
  */
-export function createMistralOcrTransport(env: MistralOcrEnv, fetcher: MistralFetch): MistralFetch {
+export function createMistralOcrTransport(env: MistralOcrEnv, fetcher: MistralFetch, route?: MistralRoute): MistralFetch {
   let pending: Promise<MistralRun | Response> | null = null;
   let pendingDigest = "";
 
@@ -422,7 +444,7 @@ export function createMistralOcrTransport(env: MistralOcrEnv, fetcher: MistralFe
 
     if (!pending || pendingDigest !== digest) {
       pendingDigest = digest;
-      pending = readWholeDocument(env, fetcher, source, digest, init?.signal ?? undefined);
+      pending = readWholeDocument(env, fetcher, source, digest, init?.signal ?? undefined, route);
     }
     const run = await pending;
     if (run instanceof Response) {
