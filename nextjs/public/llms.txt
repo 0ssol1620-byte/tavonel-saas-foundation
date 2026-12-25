@@ -63,6 +63,9 @@ Each figure holds only under the reader, judge and conditions written beside it.
 - [How an AI client reads a World through MCP](https://tavonel.com/journal/mcp): What the Model Context Protocol is and how a client connects to TAVONEL.
 - [What changed in a NIST control catalog revision](https://tavonel.com/journal/revision): A worked example of a standards revision, traced to the published notice.
 - [A research record built from public sources](https://tavonel.com/journal/research): A worked method for a literature review, with each claim tied to its source passage.
+- [All 13 misses from our LongMemEval-S run](https://tavonel.com/journal/longmemeval-13-misses): Each question our LongMemEval-S run got wrong, with the expected answer, what we answered, the run setup and a public JSON file.
+- [FinanceBench: 96.0% self vs 88.7% strict judge](https://tavonel.com/journal/financebench-self-vs-strict-judge): The same FinanceBench answers scored by the model that wrote them and by gpt-4o, and why the grader has to be named with a score.
+- [When a PDF page can skip OCR, and the limits](https://tavonel.com/journal/ocr-skip-router): A three-signal rule for reading a PDF page from its text layer, what a 73-page OCR validation found and why the rule is still off.
 - [Pricing](https://tavonel.com/pricing): Free, Personal, Developer, Team, Business and Enterprise, and for each plan whether it is bought online or requested. Personal and Developer each include 500 standard pages per month. Personal includes 1,000 knowledge query units (KQU) per month and Developer includes 5,000. Ask and search share the workspace query allowance.
 - [Billing](https://tavonel.com/billing): Credits pay for the pages a compile reads and the balance is checked before a run. Plans, prices and refund terms are on /pricing.
 - [Security](https://tavonel.com/security): Data path, tenant isolation, retention and security controls.

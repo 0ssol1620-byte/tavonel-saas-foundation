@@ -12,10 +12,12 @@ import { ScrollTable } from "@/components/v34/ui/scroll-table";
 import { Section } from "@/components/v34/ui/section";
 import { Tag } from "@/components/v34/ui/tag";
 import { ToolList } from "@/components/v34/ui/tool-list";
+import { RESULT_BOARDS } from "@/lib/e2e-results";
+import { FINANCE_CASE, millions } from "@/lib/hardest-cases";
 import { EXPLORE_SAMPLE_DIGEST, exploreSampleSources } from "@/lib/explore-sample";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { v34Route } from "@/lib/v34/routes";
-import { ACCESS, FINAL, HERO, JOURNAL, SAMPLE, TIME } from "./markets-content";
+import { ACCESS, FINAL, HERO, JOURNAL, PROOF, SAMPLE, TIME } from "./markets-content";
 import { MarketsArt } from "./markets-art";
 import s from "./markets.module.css";
 
@@ -81,6 +83,20 @@ export function MarketsBody() {
             </li>
           ))}
         </ul>
+      </Section>
+
+      <Section surface="deep" eyebrow={PROOF.eyebrow} title={PROOF.title} lead={PROOF.lead}>
+        <ScrollTable
+          label={PROOF.caption}
+          columns={PROOF.columns}
+          rows={RESULT_BOARDS.find((board) => board.id === "financebench")!.groups[0]!.rows.map((row) => [
+            row.name.replace("Tavonel, ", ""), `${row.passed} / ${row.total}`, `${row.value}%`,
+          ])}
+        />
+        <p className={s.digest}>
+          {PROOF.exampleLabel}: {FINANCE_CASE.source}. {millions(FINANCE_CASE.gross)} − {millions(FINANCE_CASE.depreciation)} = {millions(FINANCE_CASE.net)}.
+        </p>
+        <a className={s.exploreLink} href={PROOF.href}>{PROOF.label} →</a>
       </Section>
 
       <Section surface="deep" eyebrow={ACCESS.eyebrow} title={ACCESS.title} lead={ACCESS.lead}>

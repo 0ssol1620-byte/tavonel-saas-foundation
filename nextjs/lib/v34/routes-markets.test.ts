@@ -36,7 +36,7 @@ describe("markets route", () => {
   it("renders one h1 that is the registry title", () => {
     const html = renderToStaticMarkup(createElement(MarketsBody));
     expect(html.match(/<h1\b/g)).toHaveLength(1);
-    expect(h1Text(html)).toBe("Market filings compiled into a cited World");
+    expect(h1Text(html)).toBe("10-K filings compiled into a cited World");
   });
 
   it("shows the compiled sample, labelled, from computed values", () => {

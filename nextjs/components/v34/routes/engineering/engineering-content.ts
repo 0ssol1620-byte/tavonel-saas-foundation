@@ -51,6 +51,13 @@ export const STEPS = {
   ],
 } as const;
 
+export const PROOF = {
+  eyebrow: "Patent drawing proof reference",
+  title: "Where text alone fails on a drawing.",
+  lead: "On a scanned US patent drawing sheet, the OCR reading came back as an image placeholder and the callout numbers stayed out of the text. A separate reading of the page image found them, outside the product. The case stays open.",
+  label: "Open the recorded case",
+} as const;
+
 export const ACCESS = {
   eyebrow: "Read from your AI",
   title: "Your AI reads the requirement and its source.",

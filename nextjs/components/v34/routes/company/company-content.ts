@@ -48,6 +48,15 @@ export const QUOTE = {
   ],
 } as const;
 
+export const FOUNDER = {
+  title: "A note from the founder",
+  body: [
+    "I want an answer drawn from your documents to be something you can check. So TAVONEL keeps the page and region behind each passage, holds what it cannot verify for review, and lets you leave with a signed export.",
+    "Where a result depends on who graded it, or a method falls short, we would rather print that beside the number.",
+  ],
+  signature: "Founder, TAVONEL",
+} as const;
+
 export const PRINCIPLES = {
   title: "The principles behind the product",
   lead: "They decide what the product does when two good outcomes pull apart.",

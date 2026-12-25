@@ -89,10 +89,60 @@ export function ResearchCover() {
   );
 }
 
+/** Most answers pass and a few are kept in view. */
+export function MissesCover() {
+  return (
+    <svg className={s.art} viewBox="0 0 640 320" role="img" aria-label="A run of accepted answers with the rejected ones kept in view" xmlns="http://www.w3.org/2000/svg">
+      <rect className={s.sheet} x={80} y={96} width={300} height={96} rx={10} />
+      <text className={s.label} x={230} y={152} textAnchor="middle">Accepted</text>
+      <rect className={s.sheet} x={420} y={96} width={140} height={96} rx={10} />
+      <text className={s.label} x={490} y={152} textAnchor="middle">Missed</text>
+      <path className={s.dash} d="M490 192V244" />
+      <text className={s.small} x={490} y={280} textAnchor="middle">Published</text>
+    </svg>
+  );
+}
+
+/** One answer set goes to two judges. */
+export function JudgesCover() {
+  return (
+    <svg className={s.art} viewBox="0 0 640 320" role="img" aria-label="One set of answers is scored by two judges" xmlns="http://www.w3.org/2000/svg">
+      <rect className={s.sheet} x={50} y={112} width={160} height={96} rx={10} />
+      <text className={s.label} x={130} y={168} textAnchor="middle">Answers</text>
+      <path className={s.line} d="M210 160H320V80H420" />
+      <path className={s.line} d="M320 160V240H420" />
+      <rect className={s.sheet} x={420} y={44} width={170} height={72} rx={10} />
+      <rect className={s.sheet} x={420} y={204} width={170} height={72} rx={10} />
+      <text className={s.small} x={505} y={86} textAnchor="middle">Judge A</text>
+      <text className={s.small} x={505} y={246} textAnchor="middle">Judge B</text>
+    </svg>
+  );
+}
+
+/** A page takes one of two paths. */
+export function RouterCover() {
+  return (
+    <svg className={s.art} viewBox="0 0 640 320" role="img" aria-label="A page is routed to its text layer or to OCR" xmlns="http://www.w3.org/2000/svg">
+      <rect className={s.sheet} x={50} y={96} width={110} height={128} rx={6} />
+      <text className={s.small} x={105} y={266} textAnchor="middle">Page</text>
+      <path className={s.line} d="M160 160H300V80H400" />
+      <path className={s.line} d="M300 160V240H400" />
+      <circle className={s.node} cx={300} cy={160} r={10} />
+      <rect className={s.sheet} x={400} y={44} width={190} height={72} rx={10} />
+      <rect className={s.sheet} x={400} y={204} width={190} height={72} rx={10} />
+      <text className={s.small} x={495} y={86} textAnchor="middle">Text layer</text>
+      <text className={s.small} x={495} y={246} textAnchor="middle">OCR</text>
+    </svg>
+  );
+}
+
 /** The cover of each live journal article; a live article without one fails the index test. */
 export const COVERS: Partial<Record<V34RouteKey, ComponentType>> = {
   "journal-compiler": CompilerCover,
   "journal-mcp": McpCover,
   "journal-revision": RevisionCover,
   "journal-research": ResearchCover,
+  "journal-lme-misses": MissesCover,
+  "journal-financebench": JudgesCover,
+  "journal-ocr-skip": RouterCover,
 };

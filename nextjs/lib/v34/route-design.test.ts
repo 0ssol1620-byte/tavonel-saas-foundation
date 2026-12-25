@@ -28,6 +28,9 @@ import { CompilerBody as JournalCompilerBody } from "@/components/v34/routes/jou
 import { MarketsBody as JournalMarketsBody } from "@/components/v34/routes/journal-markets/markets-article";
 import { McpBody } from "@/components/v34/routes/journal-mcp/mcp-article";
 import { PropertyBody } from "@/components/v34/routes/journal-property/property-article";
+import { Body as JournalFinancebenchBody } from "@/components/v34/routes/journal-financebench/article";
+import { Body as JournalLmeMissesBody } from "@/components/v34/routes/journal-lme-misses/article";
+import { Body as JournalOcrSkipBody } from "@/components/v34/routes/journal-ocr-skip/article";
 import { ResearchBody as JournalResearchBody } from "@/components/v34/routes/journal-research/research-article";
 import { RevisionBody } from "@/components/v34/routes/journal-revision/revision-article";
 import { MarketplaceBody } from "@/components/v34/routes/marketplace/marketplace";
@@ -379,6 +382,9 @@ const BODIES: Record<Exclude<V34RouteKey, "pricing">, () => ReactElement> = {
   "journal-markets": () => createElement(JournalMarketsBody, DATES),
   "journal-property": () => createElement(PropertyBody, DATES),
   "journal-research": () => createElement(JournalResearchBody, DATES),
+  "journal-lme-misses": () => createElement(JournalLmeMissesBody, DATES),
+  "journal-financebench": () => createElement(JournalFinancebenchBody, DATES),
+  "journal-ocr-skip": () => createElement(JournalOcrSkipBody, DATES),
 };
 
 /** Dark bands per route body at the time of writing. A count above it fails; a lower one means lower this. */
@@ -426,6 +432,9 @@ const DARK_BAND_BASELINE: Record<Exclude<V34RouteKey, "pricing">, number> = {
   "journal-markets": 0,
   "journal-property": 0,
   "journal-research": 0,
+  "journal-lme-misses": 0,
+  "journal-financebench": 0,
+  "journal-ocr-skip": 0,
 };
 
 describe("dark bands: the counter", () => {

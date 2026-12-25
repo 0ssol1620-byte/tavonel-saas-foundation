@@ -43,7 +43,7 @@ export const BASELINE = {
   "components/v34/routes/evidence/evidence-regions.tsx": {"next/image":1},
   "components/v34/routes/film/film-art.tsx": {svg:1},
   "components/v34/routes/home/film-player.tsx": {video:1},
-  "components/v34/routes/journal/covers.tsx": {svg:4},
+  "components/v34/routes/journal/covers.tsx": {svg:7},
   "components/v34/routes/journal-compiler/proof-line.tsx": {svg:1},
   "components/v34/routes/journal-markets/figures.tsx": {svg:2},
   "components/v34/routes/journal-property/figures.tsx": {svg:2},
