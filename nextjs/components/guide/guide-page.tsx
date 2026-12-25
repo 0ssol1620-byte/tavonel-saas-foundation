@@ -11,15 +11,24 @@ import Link from "next/link";
 import type { Route } from "next";
 import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { CodeTokens } from "@/components/docs/code-tokens";
+import { DocsCopyButton } from "@/components/docs-copy-button";
 import { withMarks } from "@/components/docs/marks";
 import layout from "@/components/docs/docs-toc.module.css";
 import { PublicSitePage } from "@/components/public-site-chrome";
 import { formatReviewDate } from "@/lib/docs-content";
+import { remoteMcpEnabled } from "@/lib/remote-mcp";
 import {
   GUIDE,
   GUIDE_REVIEWED,
   GUIDE_UI,
   guideChapterApiKey,
+  QUICKSTART_BEFORE_AFTER,
+  QUICKSTART_FLOW,
+  QUICKSTART_LOCAL,
+  QUICKSTART_PROMPTS,
+  QUICKSTART_REMOTE,
+  QUICKSTART_STANDING,
+  type QuickstartSnippet,
   type GuideBlock,
   type GuideChapter,
   type GuideLanguage,
@@ -98,12 +107,110 @@ function reviewDate(language: GuideLanguage): string {
   return `${year}년 ${month}월 ${day}일`;
 }
 
+/* The 5-minute start at the top of /guide. The words and figures are in `lib/guide-content.ts`. */
+
+function Snippet({ host, label, body, open }: QuickstartSnippet & { open: boolean }) {
+  return (
+    <details className={styles.host} open={open}>
+      <summary>{host}</summary>
+      <figure className="docs-code">
+        <figcaption>
+          <span>{label}</span>
+          <DocsCopyButton value={body} label={`Copy ${host}`} />
+        </figcaption>
+        <pre tabIndex={0} role="group" aria-label={`${host}: ${label}`}><code><CodeTokens body={body} /></code></pre>
+      </figure>
+    </details>
+  );
+}
+
+export function GuideQuickstart({ remote }: { remote: boolean }) {
+  return (
+    // A div, not a <section>: every <section id> on this page is a chapter and carries an API-key marker.
+    <div id="quick-start" role="region" className={`stack ${styles.chapter}`} aria-labelledby="quick-start-heading">
+      <h2 id="quick-start-heading">5-minute start</h2>
+      <p>Connect your AI client to a World you already have, then ask it for sources. Building a World from your own files takes longer; the steps are below.</p>
+      <p className="docs-note">
+        <strong>No World yet?</strong> The connection reads only your workspace&apos;s active Worlds. Try the public sample in the browser at{" "}
+        <Link href="/explore" prefetch={false}>/explore</Link>, with no account.
+      </p>
+
+      <h3>1. Connect with a local server</h3>
+      <p>
+        You need Node 20 or newer and an API key from Workspace › Developers. Choose <strong>Use MCP read-only scopes</strong> when you create it.
+        Paste your client&apos;s block, replace the placeholder or set TAVONEL_API_KEY in your environment, and restart the client.
+      </p>
+      {QUICKSTART_LOCAL.map((snippet, index) => <Snippet key={snippet.host} {...snippet} open={index === 0} />)}
+      <p className="fine">On native Windows, if npx does not start, set the command to cmd and put /c and npx first in args.</p>
+
+      {remote ? (
+        <>
+          <h3>Or connect by URL with OAuth</h3>
+          <p>
+            No key and nothing to install. It needs an owner or admin of a workspace that may connect, and at least one active World; who may connect is on{" "}
+            <Link href="/docs/mcp" prefetch={false}>/docs/mcp</Link>. These follow each client&apos;s documentation, so treat your first request as the test.
+          </p>
+          {QUICKSTART_REMOTE.map((snippet) => <Snippet key={snippet.host} {...snippet} open={false} />)}
+        </>
+      ) : null}
+
+      <h3>2. Ask your first question</h3>
+      <p>Replace the words in angle brackets. Then open a cited page and check the quote yourself: a prompt asks your client to behave this way, it cannot force it.</p>
+      <ul className={styles.prompts}>
+        {QUICKSTART_PROMPTS.map(({ title, prompt }) => (
+          <li key={title}>
+            <h4>{title}</h4>
+            <p>{prompt}</p>
+            <DocsCopyButton value={prompt} label="Copy prompt" />
+          </li>
+        ))}
+      </ul>
+
+      <h3>3. Build a World from your own files</h3>
+      <ol className={styles.flow}>
+        {QUICKSTART_FLOW.map(({ title, text }) => (
+          <li key={title}>
+            <strong>{title}</strong>
+            <span>{text}</span>
+          </li>
+        ))}
+      </ol>
+
+      <h3>Before and after</h3>
+      <p>Two changes we measured on the same questions, in our own runs. They are not a promise about your documents.</p>
+      <div className="table-scroll">
+        <table className="docs-table">
+          <thead><tr><th>Test</th><th>Before</th><th>After</th><th>Limits</th></tr></thead>
+          <tbody>
+            {QUICKSTART_BEFORE_AFTER.map((row) => (
+              <tr key={row.test}>
+                <td data-label="Test">{row.test}</td>
+                <td data-label="Before">{row.before}</td>
+                <td data-label="After">{row.after}</td>
+                <td data-label="Limits">{row.limits}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>End-to-end runs, with no earlier figure to compare:</p>
+      <ul>
+        {QUICKSTART_STANDING.map(({ test, result }) => <li key={test}>{test}: <strong>{result}</strong></li>)}
+      </ul>
+      <p className="fine">Conditions and other systems&apos; published figures are on <Link href="/benchmarks" prefetch={false}>/benchmarks</Link>.</p>
+    </div>
+  );
+}
+
 export function GuidePage({ language }: { language: GuideLanguage }) {
   const korean = language === "ko";
   const ui = GUIDE_UI[language];
   const chapters = GUIDE[language];
+  const ids = chapters.map((chapter) => chapter.id);
+  if (!korean) ids.unshift("quick-start");
   const list = (
     <ul className={`${layout.list} ${styles.toc}`}>
+      {korean ? null : <li><a className={layout.link} href="#quick-start">5-minute start</a></li>}
       {chapters.map((chapter) => (
         <li key={chapter.id}>
           <a className={layout.link} href={`#${chapter.id}`}>{chapter.title}</a>
@@ -121,7 +228,7 @@ export function GuidePage({ language }: { language: GuideLanguage }) {
       <section className="scene doc docs-reading-surface" aria-labelledby="guide-title">
         <div className="shell"><div className={layout.layout}>
           <div className={`${layout.rail} ${styles.rail}`} data-guide-rail="">
-            <GuideTocSpy ids={chapters.map((chapter) => chapter.id)} />
+            <GuideTocSpy ids={ids} />
             <nav className={layout.column} aria-label={ui.contents}>{list}</nav>
             <details className={layout.disclosure}>
               <summary>{ui.contents}</summary>
@@ -135,6 +242,7 @@ export function GuidePage({ language }: { language: GuideLanguage }) {
             <div className={`stack docs-body ${layout.readingLayout}`}>
               <p className="lede">{ui.lede}</p>
               <div className={`stack ${layout.articleContent}`}>
+                {korean ? null : <GuideQuickstart remote={remoteMcpEnabled()} />}
                 {chapters.map((chapter) => (
                   <section key={chapter.id} id={chapter.id} className={`stack ${styles.chapter}`} aria-labelledby={`${chapter.id}-heading`}>
                     <h2 id={`${chapter.id}-heading`}>{chapter.title}</h2>

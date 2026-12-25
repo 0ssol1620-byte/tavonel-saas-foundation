@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { DOCS_SECTIONS } from "./docs-content";
 import { DEEP_LINK_ACTS } from "./explore-story";
+import { QUICKSTART_BEFORE_AFTER, QUICKSTART_LOCAL, QUICKSTART_MCP_PACKAGE, QUICKSTART_PROMPTS, QUICKSTART_REMOTE, QUICKSTART_STANDING } from "./guide-content";
+import { MCP_TOOL_NAMES } from "./mcp-tools";
 import { GUIDE, GUIDE_API_KEY_CHAPTERS, GUIDE_UI, GUIDE_VIDEOS, GUIDE_VIDEO_VARIANTS, guideChapterApiKey, guideMediaBlock, guideText, guideVideoFiles, type GuideLanguage } from "./guide-content";
 import { koTermDrift } from "./ko-terms";
 import { tocEntries } from "../components/docs/page-toc";
@@ -520,6 +522,52 @@ describe("the two pages", () => {
     expect(en).toContain("mailto:support@tavonel.com?subject=Guide%20feedback%3A%20Product%20guide");
     expect(en).toContain("Reviewed 14 December 2026");
     expect(ko).toContain("검토일 2026년 12월 14일");
+  });
+});
+
+/* -------------------------------------------------------------------------- quickstart */
+
+describe("the 5-minute start", () => {
+  const html = () => renderToStaticMarkup(createElement(EnglishGuide));
+
+  it("leads the English guide and is linked from its rail", () => {
+    const page = html();
+    // e2e/p4-followups counts every <section id> as a chapter with a key marker, so this block is not one.
+    expect((page.match(/<section id=/g) ?? []).length).toBe(GUIDE.en.length);
+    expect(page.indexOf('<div id="quick-start"')).toBeGreaterThan(-1);
+    expect(page.indexOf('<div id="quick-start"')).toBeLessThan(page.indexOf(`<section id="${GUIDE.en[0]!.id}"`));
+    expect(page).toContain('href="#quick-start"');
+    expect(renderToStaticMarkup(createElement(KoreanGuide))).not.toContain("quick-start");
+  });
+
+  it("pins the published MCP build in every local snippet", () => {
+    const published = (JSON.parse(readFileSync(resolve(nextjs, "../server.json"), "utf8")) as { version: string }).version;
+    expect(QUICKSTART_MCP_PACKAGE).toBe(`tavonel-mcp@${published}`);
+    expect(QUICKSTART_LOCAL.map((snippet) => snippet.host)).toEqual(["Claude Desktop", "Claude Code", "Cursor", "Codex"]);
+    for (const { body } of QUICKSTART_LOCAL) expect(body).toContain(QUICKSTART_MCP_PACKAGE);
+  });
+
+  it("offers the OAuth route only where the remote endpoint is served", () => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_ENABLED", "false");
+    expect(html()).not.toContain("connect by URL with OAuth");
+    vi.stubEnv("TAVONEL_REMOTE_MCP_ENABLED", "true");
+    expect(html()).toContain("connect by URL with OAuth");
+    for (const { body } of QUICKSTART_REMOTE) expect(body).toContain("https://tavonel.com/api/mcp");
+    vi.unstubAllEnvs();
+  });
+
+  it("names only tools the stdio server has, in its prompts", () => {
+    const named = QUICKSTART_PROMPTS.flatMap(({ prompt }) => prompt.match(/\b[a-z]+_[a-z]+\b/g) ?? []);
+    expect(named.length).toBeGreaterThan(3);
+    for (const tool of named) expect(MCP_TOOL_NAMES).toContain(tool);
+  });
+
+  it("prints the published counts", () => {
+    expect(QUICKSTART_BEFORE_AFTER.map((row) => [row.before, row.after].join(" | "))).toEqual([
+      "BM25 top 20: 84.5% (169/200) | Hybrid retrieval with reranking: 90.0% (180/200)",
+      "Baseline: 97.5% (39/40) | Rotated-page OCR: 100.0% (40/40)",
+    ]);
+    expect(QUICKSTART_STANDING.map((row) => row.result)).toEqual(["97.40% (487/500)", "88.67% (133/150)", "96.0% (144/150)"]);
   });
 });
 

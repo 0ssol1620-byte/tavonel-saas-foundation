@@ -160,6 +160,8 @@ describe("Jev gate dispatch wiring", () => {
     assert.equal(result.status, "written");
     const [prepare, complete] = gateCalls(calls);
     assert.equal(prepare.body?.action, "prepare");
+    // This dispatch keeps the reader's answer, so foundation may sign an "active" context.
+    assert.equal(prepare.body?.applyRouting, true);
     assert.equal(prepare.body?.workspaceKey, "pilot-jevtest1");
     assert.equal(prepare.body?.documentId, "doc_1");
     for (const fact of ["consentGranted", "externalTransferAllowed", "sensitivity", "facts"]) {

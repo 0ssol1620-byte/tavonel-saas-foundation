@@ -9339,7 +9339,7 @@ const V34_OWNER_PINS = Object.freeze([
   ['global-collection-compile', 3, '665c195e8d63757a', 2, '0a2d088b46946481', [], {}],
   ['router-shadow', 16, 'bac5896b55ca70a1', 6, '2ab03a27475ed998', [], {}],
   // jev-gate-control-plane (A1 prep + K2): the control plane, the single-dispatch handler, its internal route and their two suites (5 paths, 2 suites), plus the two gateway suites (7 paths, 4 suites).
-  ['jev-gate-control-plane', 7, 'c93cff80539cec90', 4, '21f6d9b23302cd97', [], {}],
+  ['jev-gate-control-plane', 9, '4cc7bcd2943e47f3', 5, '2a89d82fb1ef8bb5', [], {}],
   ['workspace-payer-entitlement', 1, 'fa1ec06bdaef5790', 1, 'fa1ec06bdaef5790', [], {}],
   ['agent-u37-matrix', 3, '1f8805f3cee8877d', 2, 'f01b1f3aeedd2c5f', [], {}],
   // WO-WS-5: the workspace's World picture (adapter, component, sheet and the one suite that reads them).
@@ -11086,8 +11086,8 @@ test('affected hardest-cases-s56 owner: 5 exact paths select 3 direct suites', (
 });
 
 import { HOME_LAUNCH_S56_AFFECTED_PATHS, HOME_LAUNCH_S56_AFFECTED_UNIT_FILES, HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES } from './repair-scope.mjs';
-test('affected v34-home-launch-s56 owner: 5 exact paths select 5 direct suites and the home browser suite', () => {
-  const paths = ['lib/v34/home-benchmarks.test.ts', 'lib/v34/home-benchmarks.ts', 'public/benchmark-data/longmemeval-s-500q-misses.json', 'public/explore-sample/pages/apple-2025-form-10-k-p032-r31-140-965-234.webp', 'public/explore-sample/pages/apple-2025-form-10-k-p032.webp'];
+test('affected v34-home-launch-s56 owner: 7 exact paths select 5 direct suites and the home browser suite', () => {
+  const paths = ['components/v34/routes/home/proof-trace-visual.module.css', 'components/v34/routes/home/proof-trace-visual.tsx', 'lib/v34/home-benchmarks.test.ts', 'lib/v34/home-benchmarks.ts', 'public/benchmark-data/longmemeval-s-500q-misses.json', 'public/explore-sample/pages/apple-2025-form-10-k-p032-r31-140-965-234.webp', 'public/explore-sample/pages/apple-2025-form-10-k-p032.webp'];
   const suites = ['lib/source-page-rasters.test.ts', 'lib/v34/home-benchmarks.test.ts', 'lib/v34/home-page.test.ts', 'lib/v34/route-bodies.test.ts', 'lib/v34/source-licenses.test.ts'];
   assert.deepEqual([...HOME_LAUNCH_S56_AFFECTED_PATHS], paths);
   assert.deepEqual([...HOME_LAUNCH_S56_AFFECTED_UNIT_FILES], suites);

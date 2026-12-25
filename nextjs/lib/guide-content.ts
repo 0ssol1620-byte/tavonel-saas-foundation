@@ -1,6 +1,8 @@
 import { activationPolicy } from "./activation-policy";
 import { BILLING_OFFERS } from "./billing-catalog";
+import { buildHostSetup, type HostId } from "./connect/host-setup";
 import type { DocsBlock } from "./docs-content";
+import { RESULT_BOARDS } from "./e2e-results";
 import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOLS, MCP_TOOL_COUNT_WORD } from "./mcp-tools";
 import { KO_CHROME, type SiteLink } from "./site-navigation";
 import { SUPPORT_ACKNOWLEDGEMENT } from "./support-targets";
@@ -165,6 +167,110 @@ const planList = `${paidPlans.slice(0, -1).join(", ")} and ${paidPlans.at(-1)}`;
 // Both are live sentences: `activationPolicy.customerIntake.reason` and the /ko/pricing Developer card.
 const intakeEn = "Uploading your own sources opens for a workspace once its owner accepts the processing terms, and your workspace shows whether it is open.";
 const intakeKo = "내 원문 컴파일은 워크스페이스의 처리 승인 뒤에 시작합니다.";
+
+/* =========================================================================== 5-minute start */
+
+/*
+  The first thing on /guide, ahead of the chapters. English only: /ko/guide answers 308 to /guide.
+  Kept out of `GUIDE` because it is not a chapter (no video, no key marker, no Korean twin).
+*/
+
+/** The published npm build the snippets pin. `lib/guide-content.test.ts` holds it to server.json. */
+export const QUICKSTART_MCP_PACKAGE = "tavonel-mcp@0.1.5";
+
+export type QuickstartSnippet = { host: string; label: string; body: string };
+
+const npxEntry = (key: string) =>
+  JSON.stringify({ mcpServers: { tavonel: { command: "npx", args: ["-y", QUICKSTART_MCP_PACKAGE], env: { TAVONEL_API_KEY: key } } } }, null, 2);
+
+// The key sits in a config file's env block, never in a command line (/docs/mcp).
+export const QUICKSTART_LOCAL: QuickstartSnippet[] = [
+  { host: "Claude Desktop", label: "claude_desktop_config.json", body: npxEntry("tvnl_live_...") },
+  { host: "Claude Code", label: ".mcp.json in your project", body: npxEntry("${TAVONEL_API_KEY}") },
+  { host: "Cursor", label: ".cursor/mcp.json", body: npxEntry("${env:TAVONEL_API_KEY}") },
+  {
+    host: "Codex",
+    label: "~/.codex/config.toml",
+    body: [
+      "[mcp_servers.tavonel]",
+      'command = "npx"',
+      `args = ["-y", "${QUICKSTART_MCP_PACKAGE}"]`,
+      "startup_timeout_sec = 60",
+      "",
+      "[mcp_servers.tavonel.env]",
+      'TAVONEL_API_KEY = "tvnl_live_..."',
+    ].join("\n"),
+  },
+];
+
+/* Remote OAuth, from the same builders the connect model uses, so the URL and commands are written once. */
+export const QUICKSTART_REMOTE: QuickstartSnippet[] = (
+  [["claude", "Claude Desktop"], ["claude-code", "Claude Code"], ["cursor", "Cursor"], ["codex", "Codex"]] as const satisfies readonly (readonly [HostId, string])[]
+).map(([id, host]) => {
+  const artifacts = buildHostSetup(id).remote.filter((artifact) => artifact.verification === "verified" && artifact.format !== "link");
+  const lines = artifacts.flatMap((artifact) => {
+    if (artifact.format === "steps") return artifact.steps.map((step, index) => `${index + 1}. ${step}`);
+    // Codex's config-file alternative and Cursor's mcp.json are both kept: each is a whole paste.
+    return artifact.format === "toml" ? [] : [artifact.body];
+  });
+  return { host, label: id === "claude" ? "Settings steps" : id === "cursor" ? ".cursor/mcp.json" : "Terminal", body: lines.join("\n") };
+});
+
+export const QUICKSTART_PROMPTS: { title: string; prompt: string }[] = [
+  {
+    title: "Find the source, page and region",
+    prompt: "Run list_worlds and pick the World I mean. Use search_world to find where it talks about <topic>. For each hit, give the source version, page and region (bbox) from get_evidence. Do not summarize.",
+  },
+  {
+    title: "Quote it word for word, or abstain",
+    prompt: "Using ask_world, answer: <question>. Quote the supporting text word for word, with its source version and page. If this World does not contain the answer, reply \"Not found in this World\" and stop. Do not use outside knowledge.",
+  },
+  {
+    title: "Compare two revisions",
+    prompt: "Use search_world to find <clause or figure> in both revisions of <document>. Quote each one word for word with its source version, page and region, then list what differs. If the World holds only one revision, say so and do not compare.",
+  },
+];
+
+export const QUICKSTART_FLOW: { title: string; text: string }[] = [
+  { title: "Upload", text: intakeEn },
+  { title: "Compile", text: "TAVONEL builds a candidate World: semantic objects, the relations between them (its ontology) and the evidence each object rests on." },
+  { title: "Review and verify citations", text: "Follow the candidate's citations to their page and region, and check that the source says what the object says." },
+  { title: "Activate", text: "A person activates the candidate in a signed-in session. No API key can do this." },
+  { title: "Ask or connect", text: "Ask the active World, or connect your AI client with the snippets above." },
+];
+
+function ownRow(boardId: string, name: string) {
+  const row = RESULT_BOARDS.find((board) => board.id === boardId)?.groups.flatMap((group) => group.rows).find((candidate) => candidate.ours && candidate.name === name);
+  if (!row?.passed || !row.total) throw new Error(`no counted result ${boardId} / ${name}`);
+  return { score: `${row.value.toFixed(row.places ?? 1)}%`, count: `${row.passed}/${row.total}` };
+}
+const scored = (boardId: string, name: string) => {
+  const { score, count } = ownRow(boardId, name);
+  return `${score} (${count})`;
+};
+
+/* Two changes measured on the same questions. Read from the /benchmarks boards, never retyped. */
+export const QUICKSTART_BEFORE_AFTER: { test: string; before: string; after: string; limits: string }[] = [
+  {
+    test: "MultiHop-RAG, 200-question sample: correct answers",
+    before: `BM25 top 20: ${scored("multihop-rag", "Tavonel, BM25 top 20")}`,
+    after: `Hybrid retrieval with reranking: ${scored("multihop-rag", "Tavonel")}`,
+    limits: "Same reader and rule-based grader. The later setup also reserves retrieval slots for news outlets the question names, which relies on how this dataset words its questions.",
+  },
+  {
+    test: "Our own 40 questions: answer page in the top ten",
+    before: `Baseline: ${scored("forty-questions", "Tavonel, baseline")}`,
+    after: `Rotated-page OCR: ${scored("forty-questions", "Tavonel, rotated-page OCR")}`,
+    limits: "Retrieval only, no answers judged. A local replay; the fix was built from the one missed question, and production OCR was not shown to reach it.",
+  },
+];
+
+/* Where end-to-end runs stand. Two judges on the same answers are not a before and after. */
+export const QUICKSTART_STANDING: { test: string; result: string }[] = [
+  { test: "LongMemEval-S, gpt-4o judge", result: scored("longmemeval-s", "Tavonel, official judge model") },
+  { test: "FinanceBench, evidence page given to the reader, strict gpt-4o judge", result: scored("financebench", "Tavonel, strict gpt-4o judge") },
+  { test: "FinanceBench, same answers, judged by the reader's own model", result: scored("financebench", "Tavonel, claude-opus-5-6 judge") },
+];
 
 /* ================================================================================== English */
 

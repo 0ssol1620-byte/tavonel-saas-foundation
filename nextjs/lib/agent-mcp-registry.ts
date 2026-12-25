@@ -1,6 +1,7 @@
 import type { AgentScope } from "./agent-access";
 import { AGENT_MCP_TOOLS, agentTool, agentToolList, type AgentTool } from "./agent-mcp-tools";
 import { connectAgentToolsFor } from "./agent-mcp-tools-connect";
+import { jevAgentToolsFor } from "./agent-mcp-tools-jev";
 import { workflowAgentToolsFor } from "./agent-mcp-tools-workflow";
 import { workflowV36AgentToolsFor } from "./agent-mcp-tools-workflow-v36";
 
@@ -15,7 +16,7 @@ import { workflowV36AgentToolsFor } from "./agent-mcp-tools-workflow-v36";
 type Env = Readonly<Record<string, string | undefined>>;
 
 export function agentToolsFor(workspaceKey: string, env: Env = process.env): readonly AgentTool[] {
-  const added = [...connectAgentToolsFor(workspaceKey, env), ...workflowAgentToolsFor(workspaceKey, env), ...workflowV36AgentToolsFor(workspaceKey, env)];
+  const added = [...connectAgentToolsFor(workspaceKey, env), ...workflowAgentToolsFor(workspaceKey, env), ...workflowV36AgentToolsFor(workspaceKey, env), ...jevAgentToolsFor(env)];
   return added.length === 0 ? AGENT_MCP_TOOLS : [...AGENT_MCP_TOOLS, ...added];
 }
 

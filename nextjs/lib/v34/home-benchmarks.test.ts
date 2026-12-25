@@ -42,4 +42,37 @@ describe("the Apple evidence bridge", () => {
       expect(filing.href).toContain(`#page=${filing.page}`);
     }
   });
+
+  it("marks the figure where the committed PDF's text layer puts it", { timeout: 120_000 }, async () => {
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const needles = { "10-k": "416,161", proxy: "$416.2 billion" } as const;
+    for (const filing of appleBridge().filings) {
+      const data = new Uint8Array(readFileSync(join(process.cwd(), "public", "explore-sample", filing.file)));
+      const page = await (await pdfjs.getDocument({ data, useSystemFonts: false }).promise).getPage(filing.page);
+      // The geometry of scripts/render-source-pages.mjs: a 1400px page, crops cut from twice that.
+      const viewport = page.getViewport({ scale: (1400 / page.getViewport({ scale: 1 }).width) * 2 });
+      const [left, top] = [(filing.bbox1000[0] / 1000) * viewport.width, (filing.bbox1000[1] / 1000) * viewport.height];
+      const needle = needles[filing.id];
+      // The first line of the region that states the figure.
+      const item = (await page.getTextContent()).items.find((entry) => {
+        if (!("str" in entry) || !entry.str.includes(needle)) return false;
+        const y = viewport.convertToViewportPoint(entry.transform[4], entry.transform[5])[1]! - top;
+        return y > 0 && y <= filing.crop.height;
+      });
+      if (!item || !("str" in item)) throw new Error(`${filing.id}: figure not in the region`);
+      const [x, baseline] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]) as [number, number];
+      const width = item.width * viewport.scale;
+      // Proportional by character: exact when the item is the figure alone, within a few characters inside a justified line.
+      const start = x - left + (item.str.indexOf(needle) / item.str.length) * width;
+      const end = start + (needle.length / item.str.length) * width;
+      const [x0, y0, x1, y1] = filing.markPx;
+      const slack = item.str === needle ? 0 : 60;
+      expect(start, filing.id).toBeGreaterThanOrEqual(x0 - slack);
+      expect(end, filing.id).toBeLessThanOrEqual(x1 + slack);
+      expect(baseline - top, filing.id).toBeGreaterThan(y0);
+      expect(baseline - top, filing.id).toBeLessThanOrEqual(y1);
+      expect(x1).toBeLessThanOrEqual(filing.crop.width);
+      expect(y1).toBeLessThanOrEqual(filing.crop.height);
+    }
+  });
 });

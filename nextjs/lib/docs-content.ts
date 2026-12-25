@@ -1976,7 +1976,7 @@ export const DOCS_VERSION = API_VERSION;
  * it was checked today, which is exactly the assurance a reader is looking for and exactly the
  * one nobody gave. This moves when a person moves it.
  */
-export const DOCS_REVIEWED = "2026-09-11";
+export const DOCS_REVIEWED = "2026-12-25";
 
 /**
  * A date a reader reads as a date (BA-220).
