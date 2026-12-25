@@ -7,7 +7,7 @@ After a successful create-once `sanitized.pdf` write, if an OCR reader is config
 ### Mistral OCR 4 reader (`TAVONEL_OCR_PROVIDER=mistral`)
 
 Mistral OCR (`mistral-ocr-4-1`, Zero Data Retention on) is the sole production OCR path. The RunPod
-reader is DEPRECATED for production OCR (`workers/README.md`); what this README says about it below
+reader is DEPRECATED for production OCR (`docs/OCR_WORKER_STATUS.md`); what this README says about it below
 describes that legacy path.
 
 `TAVONEL_OCR_PROVIDER` selects the reader behind that same `/v1/ocr` contract. `mistral` is what

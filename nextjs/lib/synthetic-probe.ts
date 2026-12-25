@@ -34,8 +34,7 @@
     ocr      real GET /health, only when explicitly enabled.  gated -- see below
     billing  configuration only.                              never proven by this file
 
-  Production OCR is Mistral, which this probe does not check. `FOUNDATION_OCR_URL` names the legacy
-  RunPod reader, serverless with scale-to-zero. A health GET against it can cold-start
+  The OCR endpoint is RunPod serverless with scale-to-zero. A health GET against it can cold-start
   a GPU worker, so probing it every few minutes is a standing spend decision rather than a free
   check: it stays off unless `TAVONEL_PROBE_OCR_HEALTH=1` is set, and the row says why it is off.
 
@@ -119,7 +118,7 @@ export type ProbeRun = {
 
   It is not implemented, and the reason is structural rather than effort: the pipeline is
   asynchronous and cron-driven. Quarantine hands off to a Cloud Run service that calls back in,
-  OCR is dispatched by the CDR worker (to Mistral in production), and the compile turn is taken
+  OCR is dispatched by the CDR worker against a scale-to-zero GPU, and the compile turn is taken
   by /api/internal/jobs/run one batch at a time. A single bounded probe invocation cannot observe
   any of that end to end; doing it properly means a durable probe job that spans invocations,
   which is a piece of work with its own review, not a branch inside this function.

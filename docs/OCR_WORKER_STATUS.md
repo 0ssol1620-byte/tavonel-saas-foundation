@@ -1,10 +1,10 @@
-# workers/
+# OCR worker status (`workers/`)
 
-**Production OCR is not in this directory.** The sole production OCR path is Mistral OCR
+**No directory under `workers/` is in the production OCR path.** The sole production OCR path is Mistral OCR
 (`mistral-ocr-4-1`, Zero Data Retention on), called by `quarantine-sidecar/foundation-cdr-worker`
 (`src/mistral-ocr.ts`).
 
-| Directory | Status | Notes |
+| Directory under `workers/` | Status | Notes |
 | --- | --- | --- |
 | `foundation-ocr-gpu/` | DEPRECATED for production OCR | Former RunPod GPU reader (endpoint `cohlugjzf0dk9i`). Still reachable in code: `TAVONEL_OCR_PROVIDER=reader`, and the Jev shadow leg when its control plane is configured. |
 | `foundation-ocr/` | DEPRECATED, unused in production | Early CPU text-layer extractor. |

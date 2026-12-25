@@ -102,7 +102,7 @@ admission checks described in `docs/CANONICAL_RESPONSIBILITY.md`.
 
 **Production OCR** has one path: Mistral OCR (`mistral-ocr-4-1`, Zero Data Retention on), called by
 `quarantine-sidecar/foundation-cdr-worker`. The OCR workers under `workers/foundation-ocr*` are
-deprecated or unused in production; see `workers/README.md`.
+deprecated or unused in production; see `docs/OCR_WORKER_STATUS.md`.
 
 ## Compiler Contract
 

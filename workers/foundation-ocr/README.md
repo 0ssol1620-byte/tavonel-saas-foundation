@@ -1,8 +1,5 @@
 # tavonel-foundation-ocr
 
-> **DEPRECATED, unused in production.** Production OCR is Mistral OCR (`mistral-ocr-4-1`, Zero Data
-> Retention on). See `workers/README.md`. The text below is the original slice description.
-
 Foundation OCR worker. FastAPI on port **8001**. CPU text extraction from PDF via pypdfium2.
 
 This image is CPU-capable so GHCR build does not need CUDA. RunPod can still schedule the same image on a GPU SKU later. This tree does **not** expose 22, does **not** install OpenSSH, and has no SSH ENTRYPOINT.
