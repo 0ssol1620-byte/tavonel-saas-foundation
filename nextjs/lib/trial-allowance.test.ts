@@ -6,12 +6,12 @@ import { SELF_SERVE_CTA, START_FREE_LABEL, TRIAL_ALLOWANCE } from "./site-naviga
 /*
   The free-evaluation numbers the public copy prints ("Start free — 50 pages, no card") are a copy of
   what the database enforces. The `default` row of `foundation_trial_policy` is inserted once, in
-  migration 0045. 20261225000000 moved the file cap; no other migration may move a limit without this file noticing.
+  migration 0045. 20261225010000 moved the file cap; no other migration may move a limit without this file noticing.
 */
 const MIGRATIONS = resolve(process.cwd(), "../supabase/migrations");
 const INSERT = readFileSync(resolve(MIGRATIONS, "0045_self_service_trial_and_owner_access.sql"), "utf8");
 
-const OPEN = "20261225000000_trial_mcp_open.sql";
+const OPEN = "20261225010000_trial_mcp_open.sql";
 
 describe("TRIAL_ALLOWANCE", () => {
   it("matches the default trial policy row the database enforces", () => {

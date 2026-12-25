@@ -26,7 +26,7 @@ import { listFoundationActiveWorlds } from "./world-store";
   and never count. A shadow read that fails is simply not counted -- it never changes the 402.
 
   F-2 (docs/policy/DECISION_LOG_2026-11-08.md) adopted the 20261104090000 defaults. s56 F1
-  (migration 20261225000000) moved the daily query bound to the column maximum and the file cap to
+  (migration 20261225010000) moved the daily query bound to the column maximum and the file cap to
   50; the trial itself still ends at 7 days, 50 standard pages and 1 World. Still open, and not an agent's
   call: the trial terms wording for AI access (what a free evaluation's key and MCP connection may
   do, and the four bounds as published), any privacy/processing terms update that wording needs,

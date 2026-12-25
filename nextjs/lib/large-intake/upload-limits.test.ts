@@ -17,7 +17,7 @@ describe("the constants describe the SQL that binds today", () => {
   });
 
   it("gives a free evaluation no velocity limit of its own", () => {
-    const open = readFileSync(resolve(import.meta.dirname, "../../../supabase/migrations/20261225000000_trial_mcp_open.sql"), "utf8");
+    const open = readFileSync(resolve(import.meta.dirname, "../../../supabase/migrations/20261225010000_trial_mcp_open.sql"), "utf8");
     expect(open).not.toMatch(/v_(minute|day)_(count|byte)_limit :=/);
     expect(open).toContain(`v_day_count_limit integer := ${CURRENT_LIMITS.perDay.uploads};`);
     expect(CURRENT_TRIAL_LIMITS).toEqual(CURRENT_LIMITS);

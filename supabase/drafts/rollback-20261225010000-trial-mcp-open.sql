@@ -1,11 +1,11 @@
--- Rollback for migration 20261225000000_trial_mcp_open (s56 F1). Not a migration: run by hand, as one transaction.
+-- Rollback for migration 20261225010000_trial_mcp_open (s56 F1). Not a migration: run by hand, as one transaction.
 -- Unset TAVONEL_TRIAL_AI_ACCESS_ENABLED first, so no evaluation is offered a key while its bounds move back.
 --
 --   1. Restores the evaluation to 3 files and 200 queries a day, and the file_limit CHECK to "between 1 and 20".
 --   2. Restores, with create or replace (owner, grants and comment kept), the body 20261206010000 installed.
 --
 -- Files an evaluation already holds beyond three stay; only new admissions are refused. This file does not edit
--- supabase_migrations.schema_migrations: after it commits, delete version 20261225000000 there and record who ran it.
+-- supabase_migrations.schema_migrations: after it commits, delete version 20261225010000 there and record who ran it.
 \set ON_ERROR_STOP on
 begin;
 
