@@ -1,3 +1,4 @@
+import { trustOf } from "./document-content-trust";
 import type { WorldReadModel } from "./world-read-model";
 
 /*
@@ -9,15 +10,20 @@ import type { WorldReadModel } from "./world-read-model";
   Pairing is a display heuristic, not a claim about identity: a row changed under one id, or a removed and an
   added row on the same page that share words or a region. An unpaired row is not shown; the counts in the
   card come from the diff itself.
+
+  Both sides are document text, so each carries the same instruction-like label as an evidence card item.
+  Nothing here authorizes a read: the two models were loaded by GET /api/v1/world/{id} with the caller's
+  bearer, which is where scope, source access and World grants are enforced.
 */
 
 export type MarkKind = "changed" | "rounded" | "reformatted";
 export type Segment = { t: string; k?: MarkKind };
+export type DiffSide = { evidenceId: string | null; segments: Segment[]; instructionLike: boolean };
 export type DiffPair = {
   page: number | null;
   label: string | null;
-  before: { evidenceId: string | null; segments: Segment[] };
-  after: { evidenceId: string | null; segments: Segment[] };
+  before: DiffSide;
+  after: DiffSide;
   kinds: MarkKind[];
 };
 
@@ -160,6 +166,9 @@ function replacedRows(removed: Row[], added: Row[]): Array<[Row, Row]> {
   return pairs;
 }
 
+/** The label is read from the whole passage, not the clipped one the card shows. */
+const side = (evidenceId: string | null, raw: string, segments: Segment[]): DiffSide => ({ evidenceId, segments, instructionLike: trustOf(raw).instructionLike });
+
 /** Up to DIFF_PAIRS_MAX before/after pairs, those with a figure that was rounded or changed first. */
 export function diffPairs(left: WorldReadModel, right: WorldReadModel): DiffPair[] {
   const old = new Map(left.evidence.map((row) => [row.id, row]));
@@ -172,13 +181,13 @@ export function diffPairs(left: WorldReadModel, right: WorldReadModel): DiffPair
   const found: DiffPair[] = [
     ...rows.map(([before, after]) => {
       const marked = markDiff(before.excerpt, after.excerpt);
-      return { page: after.page, label: null, before: { evidenceId: before.id, segments: marked.before }, after: { evidenceId: after.id, segments: marked.after }, kinds: marked.kinds };
+      return { page: after.page, label: null, before: side(before.id, before.excerpt, marked.before), after: side(after.id, after.excerpt, marked.after), kinds: marked.kinds };
     }),
     ...right.objects.flatMap((object): DiffPair[] => {
       const was = oldLabels.get(object.id);
       if (was === undefined || was === object.label) return [];
       const marked = markDiff(was, object.label);
-      return [{ page: null, label: object.type, before: { evidenceId: null, segments: marked.before }, after: { evidenceId: null, segments: marked.after }, kinds: marked.kinds }];
+      return [{ page: null, label: object.type, before: side(null, was, marked.before), after: side(null, object.label, marked.after), kinds: marked.kinds }];
     }),
   ];
   const hasFigure = (pair: DiffPair) => pair.kinds.includes("rounded") || [...pair.before.segments, ...pair.after.segments].some((part) => part.k && /\d/.test(part.t));

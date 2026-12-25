@@ -15,13 +15,20 @@ every flag is the same: unset it and redeploy.
 |---|---|---|
 | `TAVONEL_REMOTE_MCP_STAGE3_TOOLS` | seven more read tools, `snapshot_id` on `search_world`, `_meta` error codes and Retry-After forwarding | off |
 | `TAVONEL_REMOTE_MCP_RESOURCES` | `resources/list`, `resources/templates/list`, `resources/read` (three resources per World) | off |
-| `TAVONEL_REMOTE_MCP_UI` | MCP Apps views `ui://tavonel/evidence` and `ui://tavonel/diff`: `_meta.ui.resourceUri` on six tools, card data in result `_meta`, `structuredContent` where a single JSON text had none. The diff card needs `TAVONEL_REMOTE_MCP_STAGE2_TOOLS`. The card adds one evidence-lens read to `ask_world` and `fetch`. | off |
+| `TAVONEL_REMOTE_MCP_UI` | MCP Apps views `ui://tavonel/evidence` and `ui://tavonel/diff`: `_meta.ui.resourceUri` on six tools, card data in result `_meta`, `structuredContent` where a single JSON text had none. The diff card needs `TAVONEL_REMOTE_MCP_STAGE2_TOOLS`. The card adds one evidence-lens read to `ask_world` and `fetch`. Card data holds document text and goes to every client of the deployment, one without MCP Apps included (see below). | off |
 | `TAVONEL_REMOTE_MCP_AUDIT_TABLE` | one durable audit row per call (`foundation_mcp_audit_events`, or the five-minute rollup for a call with no verified workspace) | off |
 | `TAVONEL_REMOTE_MCP_TOOL_LIMITS` | the per-tool and per-workspace limits below | off |
 | `TAVONEL_MCP_AUDIT_PURGE_ENABLED` | the purge route deletes audit events and rollup counts older than the retention window (otherwise it is an authenticated no-op) | off |
 | `TAVONEL_MCP_DURABLE_LIMITER` | the shared database counter, and the limit on client registration and the CIMD fetch | off |
 | `TAVONEL_REMOTE_MCP_WORLD_GRANTS` | World-granular grants (WO-MCP-3G): the consent page lets a person pick the Worlds a connection may read, the token endpoint writes a grant row per key, and `/api/mcp` reads that row on every call. A connection that names no World is unchanged. Needs migration `20261206085000`. Flag off refuses limited keys (fail closed), see World grants below. | off |
 | `TAVONEL_REMOTE_MCP_CIMD_ENABLED` | client ID metadata documents. Stays off until the durable limiter above is on (or a Vercel Firewall rate rule covers `/api/mcp/oauth/*`) | off |
+
+What the card data may hold (`TAVONEL_REMOTE_MCP_UI`): `get_revision_diff` and `compare_vintages` still answer ids and
+field names only in `content` and `structuredContent`, while `_meta["tavonel.com/card"]` also holds up to 8 before/after
+passages of at most 600 characters each. The server is stateless, so it cannot tell a client that draws MCP Apps from
+one that does not: both receive `_meta`, and keeping it out of the model's context is the host's behaviour, not a
+server control. It grants no new read: the passages come from the same `GET /api/v1/world/{id}` reads as the text answer,
+under the caller's bearer (`worlds:read`, member source scope, connector source access, World grants).
 
 Order of enabling, each after a preview run of the preflight and the tool-list pin tests: audit table, then the durable
 limiter, then tool limits, then stage-3 tools and resources, then CIMD last.
