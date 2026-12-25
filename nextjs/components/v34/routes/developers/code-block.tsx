@@ -16,7 +16,7 @@ export function CodeBlock({ label, language, body }: { label: string; language: 
         <DocsCopyButton value={body} label={`Copy ${language}`} icon={false} classes={{ button: s.copy, label: s.copyLabel, reserve: s.copyReserve, text: s.copyText }} />
       </figcaption>
       <div className={s.region} role="region" tabIndex={0} aria-label={label} data-v34-scroll="">
-        <pre className={s.pre}>
+        <pre className={s.pre} data-language={language}>
           {codeTokens(body).map((token, index) => (
             token.kind === "plain"
               ? <Fragment key={index}>{token.text}</Fragment>

@@ -15,13 +15,13 @@ import { activationPolicy } from "@/lib/activation-policy";
 import { OAUTH_CONNECTOR_PROVIDERS, OAUTH_CONNECTOR_SCOPES, type OAuthConnectorProvider } from "@/lib/connector-oauth";
 import { configuredOAuthProviders } from "@/lib/connector-oauth-secrets";
 import { MCP_DOCTOR_COMMAND } from "@/lib/developer-snippets";
-import { MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
+import { MCP_LIVE_EXTENSION_TOOLS, MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { remoteMcpEnabled } from "@/lib/remote-mcp";
 import { v34Route } from "@/lib/v34/routes";
 import { ClientSetup } from "../developers/client-setup";
 import { CodeBlock } from "../developers/code-block";
 import {
-  BRIDGE, CHANNEL_FILE, CLIENTS, DIAGRAM, EXPLORE_HREF, FINAL, HERO, SERVER_FILE, SOURCES, SOURCE_AGENT_FILE,
+  BRIDGE, CHANNEL_FILE, CLIENTS, DIAGRAM, EXPLORE_HREF, FINAL, HERO, REMOTE_TOOLS_TITLE, SERVER_FILE, SOURCES, SOURCE_AGENT_FILE,
   SOURCE_AGENT_RUNBOOK, STEPS, TOOLS, TRANSPORTS, WORKSPACE_HREF,
 } from "./connect-content";
 import { AGENT_OPERATIONS, CONNECTORS, CUSTOMER_RUN } from "./connect-sources";
@@ -116,6 +116,8 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
   const countWord = MCP_TOOL_COUNT_WORD;
   const gateClosed = !activationPolicy.customerData.enabled;
   const connectors = connectorRows(oauthProviders);
+  // ChatGPT reaches remote servers only, so it has a row while the remote endpoint is open and not otherwise.
+  const clientRows = CLIENTS.rows.filter(([client]) => remoteOpen || client !== "ChatGPT");
   const legend = connectors.length ? SOURCES.legend : SOURCES.legend.filter(([term]) => term !== "Read-only");
   return (
     <>
@@ -135,7 +137,7 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
           <ConnectTopology
             connectors={connectors.map((connector) => connector.name)}
             agentSources={CUSTOMER_RUN.map(([name]) => name)}
-            clients={CLIENTS.rows.map(([client]) => client)}
+            clients={clientRows.map(([client]) => client)}
             remoteOpen={remoteOpen}
             gateClosed={gateClosed}
           />
@@ -162,7 +164,7 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
         <ScrollTable
           label={CLIENTS.table}
           columns={remoteOpen ? [...CLIENTS.columns, CLIENTS.urlColumn] : CLIENTS.columns}
-          rows={CLIENTS.rows.map(([client, local, url]) => (remoteOpen ? [client, local, url] : [client, local]))}
+          rows={clientRows.map(([client, local, url]) => (remoteOpen ? [client, local, url] : [client, local]))}
         />
       </Section>
 
@@ -190,8 +192,14 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
         </div>
       </Section>
 
-      <Section surface="dark" eyebrow={TOOLS.eyebrow} title={TOOLS.title} lead={TOOLS.lead}>
+      <Section surface="dark" eyebrow={TOOLS.eyebrow} title={remoteOpen ? TOOLS.remoteTitle : TOOLS.title} lead={TOOLS.lead}>
         <ToolList />
+        {remoteOpen ? (
+          <>
+            <h3 className={s.toolsMore}>{REMOTE_TOOLS_TITLE}</h3>
+            <ToolList tools={MCP_LIVE_EXTENSION_TOOLS} />
+          </>
+        ) : null}
       </Section>
 
       <Section surface="deep" eyebrow={SOURCES.eyebrow} title={SOURCES.title} lead={SOURCES.lead}>

@@ -171,7 +171,7 @@ describe("connection drawing", () => {
 describe("copy", () => {
   it("labels the client steps as configuration steps and names no listing or directory", () => {
     expect(open).toContain("Configuration steps");
-    for (const word of [/approved listing/i, /\bdirectory listing\b/i, /\bKQU\b/, /\bSDK\b/, /ChatGPT/, /Host documentation checked/i]) {
+    for (const word of [/approved listing/i, /\bdirectory listing\b/i, /\bKQU\b/, /\bSDK\b/, /Host documentation checked/i]) {
       expect(open).not.toMatch(word);
     }
   });
@@ -280,7 +280,8 @@ describe("one-paste client setup", () => {
 
   it("offers the four clients for the local server, and again for the remote connector only while it is open", () => {
     expect(tabNames(closed)).toEqual(clients);
-    expect(tabNames(open)).toEqual([...clients, ...clients]);
+    expect(tabNames(open)).toEqual([...clients, "Claude Desktop", "ChatGPT", "Claude Code", "Cursor", "Codex"]);
+    expect(closed).not.toContain("ChatGPT");
     expect(closed).not.toContain("https://tavonel.com/api/mcp");
     expect(open).toContain("codex mcp login tavonel");
   });

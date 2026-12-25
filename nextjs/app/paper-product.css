@@ -127,7 +127,6 @@ html:has(.evaluation-page) { color-scheme: light; }
   .pricing-page .pricing-context .pricing-utility-links { grid-column: 2; grid-row: 1 / span 2; margin: 0; flex-wrap: nowrap; white-space: nowrap; }
 }
 /* The Developer card says what the step up from Personal buys, from the same catalog figures as the chart below. */
-.pricing-page .plan .plan-step { display: inline-block; margin: 8px 0 0; padding: 3px 10px; border-radius: 999px; background: var(--tv-action); color: #fff; font: 600 13px/1.4 var(--f-sans); }
 .pricing-page .pricing-utility-links a { min-height: 44px; text-underline-offset: 4px; }
 /* A link answers the pointer (v34 matrix state-hover): the underlined utility links drop the underline, and the
    evaluation card's plain secondary link takes one, as body links do on /evaluation. */
@@ -234,7 +233,7 @@ html:has(.evaluation-page) { color-scheme: light; }
 @media (min-width: 761px) {
   .pricing-page .usage-estimator { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .pricing-page .usage-estimator > div:first-child { grid-column: 1; grid-row: 1; }
-  .pricing-page .usage-estimator > dl:not(.usage-estimator-fit) { grid-column: 2; grid-row: 1; }
+  .pricing-page .usage-estimator > .usage-estimator-recommend { grid-column: 2; grid-row: 1; align-self: end; }
   .pricing-page .usage-estimator > .usage-estimator-fit { grid-column: 1 / -1; grid-row: 2; }
 }
 @media (min-width: 1100px) {

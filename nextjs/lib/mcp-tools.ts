@@ -47,8 +47,25 @@ export const MCP_TOOL_COUNT_WORD = spellNumber(MCP_TOOLS.length);
   from lib/remote-mcp.ts here -- that module carries node:crypto and the developer store into
   every page that prints a count -- so it is named once here and pinned against the enforced
   scope tables by lib/mcp-server-card.test.ts, the same shape as the tool list above.
+  /connect lists the fourteen by name, so the count is the length of that list.
 */
-export const MCP_LIVE_EXTENSION_TOOL_COUNT = 14;
+export const MCP_LIVE_EXTENSION_TOOLS: ReadonlyArray<readonly [string, string]> = [
+  ["search", "Matching source regions across active Worlds, each with an id to fetch."],
+  ["fetch", "The cited regions behind one search result, with source version, page and bbox."],
+  ["get_world_context", "One World in summary: revision, freshness, counts and version history."],
+  ["get_revision_diff", "What was added, removed or changed between two revisions."],
+  ["compare_vintages", "The World active at two instants, and what differs between them."],
+  ["explore_graph", "Relations one or two hops around an object, with evidence ids."],
+  ["query_facts", "Subject, predicate and object facts, filtered, with evidence ids."],
+  ["get_changes", "Objects, relations and evidence that differ between two revisions."],
+  ["trace_relationship", "Shortest relation paths between two objects."],
+  ["get_source_span", "The source region behind an evidence id, at a pinned revision."],
+  ["get_compile_status", "State and progress of one compile job."],
+  ["list_recent_changes", "The latest activations of a World, with change counts."],
+  ["get_knowledge_freshness", "When a World was observed, processed, reviewed and activated."],
+  ["explain_answer", "The source regions and objects behind an answer's evidence ids."],
+];
+export const MCP_LIVE_EXTENSION_TOOL_COUNT = MCP_LIVE_EXTENSION_TOOLS.length;
 export const MCP_LIVE_EXTENSION_COUNT_WORD = spellNumber(MCP_LIVE_EXTENSION_TOOL_COUNT);
 export const MCP_LIVE_TOOL_COUNT_WORD = spellNumber(MCP_TOOLS.length + MCP_LIVE_EXTENSION_TOOL_COUNT);
 
