@@ -1926,6 +1926,18 @@ console.log("compile job:", accepted.jobId);` },
     blocks: [
       { kind: "heading", text: "Where bytes live, and what reads them" },
       { kind: "prose", text: "Uploaded bytes go to quarantine storage and are disarmed before anything reads them. A reader never receives the upload, only the sanitized result. A reader is either a RunPod GPU endpoint or Mistral's OCR API, so the sanitized document is sent over the network to that service; the Subprocessors page names each one, what it receives and where it runs. Parsing models get no tools and no broad credentials, and every document is treated as hostile input." },
+      { kind: "heading", text: "Retention and model training" },
+      { kind: "prose", text: RETENTION_SCOPE_CLAIM },
+      {
+        kind: "table",
+        head: ["OCR route", "What is confirmed"],
+        rows: [
+          ["Mistral AI, /v1/ocr (production)", "The sanitized PDF travels inside the request as Base64. Zero Data Retention is active on TAVONEL's Mistral account. The API training setting was off when checked on 18 December 2026."],
+          ["Mistral Files API, /v1/files", "Not used. It is outside Mistral's Zero Data Retention."],
+          ["RunPod GPU reader (fallback)", "Still configured. The Mistral statements above do not apply to it."],
+        ],
+      },
+      { kind: "prose", text: "Two other listed providers have unconfirmed model-training terms: OpenGateway, an evaluation page classifier for allow-listed workspaces that is being withdrawn, and Anthropic, for optional page-image reading that is off by default and sends nothing today." },
       { kind: "heading", text: "What fails closed" },
       { kind: "prose", text: "Integrity violations fail closed. A World with an unresolved link is not emitted, a package whose file digests do not match is not served, and a compile whose inputs cannot be validated does not produce a partial result." },
       { kind: "note", text: "The Security page states the controls in full and the Subprocessors page names every service permitted to touch each class of data. This section does not restate them." },

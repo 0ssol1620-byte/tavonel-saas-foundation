@@ -145,7 +145,7 @@ describe("the old drafts are archived everywhere they are reachable", () => {
     // 2026-12-21 change states that Zero Data Retention is active and the PDF is sent inline to /v1/ocr.
     // The 2026-12-22 change adds the MCP and external AI host connectors section to /privacy, and the
     // 2026-12-23 change names the OpenGateway shadow evaluation leg under International processing.
-    expect(LEGAL_LAST_UPDATED).toBe("2026-12-24");
+    expect(LEGAL_LAST_UPDATED).toBe("2026-12-26");
     expect(LEGAL_DRAFT_NOTICE).not.toContain("Draft v1");
     expect(LEGAL_DRAFT_NOTICE).toContain("versioned self-service terms and processing addendum");
   });

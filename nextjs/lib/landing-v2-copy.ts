@@ -676,7 +676,7 @@ const KO: LandingV2Copy = {
     headline: "TAVONEL이 지키는 선.",
     support: "TAVONEL이 하는 네 가지이며, 각각 확인할 수 있는 곳에 적혀 있습니다.",
     proofs: [
-      { id: "training", label: "TAVONEL은 고객 문서를 학습에 사용하지 않습니다", note: "TAVONEL은 고객 문서를 공용 모델 학습에 사용하지 않습니다. TAVONEL 안에서 모델은 World를 컴파일하기 위해서만 원문을 읽습니다. 외부 OCR 제공업체는 각 문서의 정제된 사본을 읽으며, 직접 스캔 OCR 요청에는 제공업체의 ZDR이 설정된 경우 이를 사용합니다. 업체와 해당 약관은 Subprocessors 페이지에 있습니다.", href: "/security" },
+      { id: "training", label: "TAVONEL은 고객 문서를 학습에 사용하지 않습니다", note: "TAVONEL은 고객 문서를 공용 모델 학습에 사용하지 않습니다. TAVONEL 안에서 모델은 World를 컴파일하기 위해서만 원문을 읽습니다. 외부 OCR 제공업체는 각 문서의 정제된 사본을 읽으며, 직접 스캔 OCR 요청에는 제공업체의 ZDR이 설정된 경우 이를 사용합니다. 업체와 해당 약관은 Subprocessors 페이지에 있습니다. 이는 TAVONEL의 사용에 한한 것이며, 해당 페이지의 모든 업체에 대해 학습 약관이 확인된 것은 아닙니다.", href: "/security" },
       { id: "evidence", label: "근거는 계속 붙어 있습니다", note: "게시된 객체는 그것이 컴파일된 원문 버전, 페이지, 영역을 함께 가지며, 그것이 없으면 게시되지 않습니다.", href: "/evidence" },
       { id: "review", label: "검증되지 않은 지식은 검토를 위해 보류됩니다", note: "검증할 수 없는 구절은 검토를 위해 보류되고 그렇게 표시되며, 검증된 것처럼 게시되지 않습니다. 닫힌 상태로 실패하는 것은 컴파일러의 성질이며 설정이 아닙니다.", href: "/contact" },
       { id: "portable", label: "이식 가능한 결과물과 직접 실행하는 검증기", note: "내려받기는 요청 시점에 서명되거나 거부되며, 서명되지 않은 아카이브는 없습니다. 서명과 내용을 검사하는 검증기를 내려받을 수 있습니다.", href: "/docs/exports" },
