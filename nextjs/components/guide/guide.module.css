@@ -49,6 +49,12 @@
   background-attachment: local, scroll;
 }
 
+/* A phone has no room to scroll a command sideways: it wraps, and the copy button still takes the unwrapped text. */
+@media (max-width: 640px) {
+  .chapter.chapter pre { white-space: pre-wrap; overflow-wrap: anywhere; background-image: none; }
+  .chapter.chapter pre code { width: auto; min-width: 0; max-width: 100%; white-space: inherit; }
+}
+
 /* 5-minute start: one disclosure per client, three prompt cards, and the five steps as a numbered line. */
 .host > summary { display: list-item; padding-block: 10px; line-height: 24px; cursor: pointer; color: var(--text-hi); font-weight: 650; }
 .prompts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }

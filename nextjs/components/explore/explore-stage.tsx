@@ -675,10 +675,6 @@ export default function ExploreStage({ access, model, layout, change, answers, t
           >
             {EXPLORE_COPY.technical}
           </button>
-          <Link href="/" className={styles.close} aria-label={EXPLORE_COPY.closeLabel}>
-            <span aria-hidden="true">←</span>
-            <span className={styles.closeLabel}>{EXPLORE_COPY.closeLabel}</span>
-          </Link>
         </div>
       </header>
 

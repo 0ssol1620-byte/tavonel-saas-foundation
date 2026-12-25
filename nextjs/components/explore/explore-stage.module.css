@@ -253,45 +253,23 @@
   box-shadow: inset 0 0 0 1px #ffffff0d;
 }
 
-/* The quiet way back to the site: same 44px target as the stage actions, no box of its own. */
-/* X-08: the way back stays on a 390px phone as a 44px arrow; only its long label folds. */
-.closeLabel { display: inline; }
-@media (max-width: 430px) {
-  .closeLabel { display: none; }
-  .close { min-width: 44px; justify-content: center; gap: 0; padding-inline: 0; }
-}
-
-.close {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 7px 0;
-  color: var(--text-lo);
-  background: none;
-  border: 0;
-  font: 12px/1.35 var(--f-sans);
-  letter-spacing: 0.02em;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
 /*
-  E1. Five controls of three kinds (two text links, two outlined buttons, the arrow) used to wrap
-  inside one flex line, so where the line broke depended on label widths to the pixel: the arrow
-  fell alone onto a second row at 412-430px and shared one with "Technical details" at 360-390px.
-  A phone gets two fixed rows instead. Row 1: the site links and the arrow. Row 2: MCP and
-  Technical details in equal halves. Four equal tracks keep the links' 3/4 span wider than the
-  longest pair of labels down to 320px, so no label width can move a control between rows.
+  From 1001px the site header draws its own links (components/v34/shell/site-header.module.css), so this row would
+  repeat them a few lines lower. Below that the header is a menu button and these stay the visible way to Pricing.
+  The wordmark in that header is the way home at every width.
 */
+@media (min-width: 1001px) {
+  .siteLinks { display: none; }
+}
+
+/* A phone gets two fixed rows: the site links, then MCP and Technical details in equal halves. */
 @media (max-width: 430px) {
   .headTools {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     width: 100%;
   }
-  .siteLinks { grid-column: 1 / 4; justify-content: flex-start; }
-  .close { grid-column: 4; grid-row: 1; justify-self: end; }
+  .siteLinks { grid-column: 1 / -1; justify-content: flex-start; }
   .mcpButton { grid-column: 1 / 3; }
   .technicalButton { grid-column: 3 / 5; }
 }
@@ -1709,6 +1687,10 @@
   position: absolute;
   right: var(--chrome-edge);
   bottom: calc(clamp(20px, 3vw, 32px) + 54px);
+  /* A long answer scrolls inside the panel: the stage clips overflow, which would take the close button. */
+  max-height: calc(100% - clamp(20px, 3vw, 32px) - 66px);
+  overflow-y: auto;
+  align-content: start;
   left: var(--chrome-edge);
   z-index: 4;
   display: grid;
@@ -2114,7 +2096,6 @@
   .technicalButton:hover,
   .mcpButton:hover,
   .mcpClose:hover,
-  .close:hover { color: var(--green); background: #ffffff12; }
   .openEvidence:hover { background: #a0ffdc; color: #061814; box-shadow: 0 0 24px #59e7b921; }
   .pagerButton:hover { background: #ffffff10; color: white; }
   .pauseButton:hover { color: var(--ink); border-color: #6cf4c355; }

@@ -297,7 +297,8 @@ const NUMBER_ALLOWLIST: Record<string, string> = {
   "2026": "EXPLORE_COPY.changeHint and the change act's own label, lib/explore-story.ts / change-act.tsx ('the 2026 filings arrived')",
   "2026-10-19": "GUIDE_FIRST_EDITION, this guide's first edition",
   "2026-11-09": "GUIDE_VIDEOS_RECORDED, when the guide videos were re-recorded",
-  "2026-12-14": "GUIDE_REVIEWED, this guide's review date",
+  "2026-12-14": "GUIDE_MCP_REVISED, when the MCP chapter told the two tool sets apart",
+  "2026-12-25": "GUIDE_REVIEWED, this guide's review date",
   "2026-12-23": "GUIDE_VIDEOS_RERECORDED, when the guide videos were rebuilt in the dark theme",
   "sha256": "an algorithm name, /developer/channel.json and /docs/concepts",
   "SHA256": "an algorithm name, the certutil argument",
@@ -520,8 +521,8 @@ describe("the two pages", () => {
 
   it("end on the feedback address and the review date", () => {
     expect(en).toContain("mailto:support@tavonel.com?subject=Guide%20feedback%3A%20Product%20guide");
-    expect(en).toContain("Reviewed 14 December 2026");
-    expect(ko).toContain("검토일 2026년 12월 14일");
+    expect(en).toContain("Reviewed 25 December 2026");
+    expect(ko).toContain("검토일 2026년 12월 25일");
   });
 });
 
@@ -650,11 +651,13 @@ describe("each chapter says whether its steps need an API key", () => {
     expect(NEEDS_KEY.test("node tavonel-cli.mjs status prints the public status and needs no key.")).toBe(false);
   });
 
-  it("prints the marker under every chapter heading, in each page's own language", () => {
+  it("says once that no key is needed, and marks only the chapters that need one", () => {
     for (const [Page, language] of [[EnglishGuide, "en"], [KoreanGuide, "ko"]] as const) {
       const html = renderToStaticMarkup(createElement(Page));
-      expect((html.match(/data-api-key="(?:none|some)"/g) ?? []).length, language).toBe(GUIDE[language].length);
-      for (const chapter of GUIDE[language]) {
+      expect(html.split(GUIDE_UI[language].apiKey.none).length - 1, language).toBe(1);
+      const needs = GUIDE[language].filter((chapter) => guideChapterApiKey(chapter.id) === "some");
+      expect((html.match(/data-api-key=/g) ?? []).length, language).toBe(needs.length);
+      for (const chapter of needs) {
         const key = guideChapterApiKey(chapter.id);
         const at = html.indexOf(`<section id="${chapter.id}"`);
         const marker = html.indexOf(`data-api-key="${key}">${GUIDE_UI[language].apiKey[key]}</p>`, at);

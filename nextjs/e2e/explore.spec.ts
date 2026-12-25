@@ -846,6 +846,8 @@ test("the two Pricing links on /explore reach plain /pricing and are counted by 
   const funnel = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("tavonel.funnel-log") ?? "[]") as Array<Record<string, string>>);
   const pricing = (log: Array<Record<string, string>>) => log.filter((record) => record.event === "explore_to_pricing");
   for (const place of ["header", "end"] as const) {
+    // The stage's own links are drawn only where the site header is a menu (1000px and under).
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/explore");
     const link = place === "header"
       ? page.locator('nav[aria-label="TAVONEL"] a[data-phone="pricing"]')

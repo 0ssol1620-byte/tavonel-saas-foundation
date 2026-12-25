@@ -165,9 +165,8 @@ describe("2026-09-05 production hardening", () => {
     expect(block).toMatch(/\.headTools \{[^}]*display:\s*grid/);
     expect(block).toMatch(/\.headTools \{[^}]*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
     expect(block).toMatch(/\.headTools \{[^}]*width:\s*100%/);
-    expect(block).toMatch(/\.siteLinks \{[^}]*grid-column:\s*1 \/ 4/);
+    expect(block).toMatch(/\.siteLinks \{[^}]*grid-column:\s*1 \/ -1/);
     expect(block).toMatch(/\.siteLinks \{[^}]*justify-content:\s*flex-start/);
-    expect(block).toMatch(/\.close \{[^}]*grid-column:\s*4;[^}]*grid-row:\s*1/);
     expect(block).toMatch(/\.mcpButton \{[^}]*grid-column:\s*1 \/ 3/);
     expect(block).toMatch(/\.technicalButton \{[^}]*grid-column:\s*3 \/ 5/);
   });

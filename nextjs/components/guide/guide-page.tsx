@@ -60,7 +60,7 @@ function Block({ block, language }: { block: GuideBlock; language: GuideLanguage
     case "code":
       return (
         <figure className="docs-code">
-          <figcaption><span>{block.label}</span></figcaption>
+          <figcaption><span>{block.label}</span><DocsCopyButton value={block.body} label="Copy" /></figcaption>
           <pre tabIndex={0} role="group" aria-label={block.label}><code><CodeTokens body={block.body} /></code></pre>
         </figure>
       );
@@ -246,13 +246,15 @@ export function GuidePage({ language }: { language: GuideLanguage }) {
               <p className="lede">{ui.lede}</p>
               <div className={`stack ${layout.articleContent}`}>
                 {korean ? null : <GuideQuickstart remote={remoteMcpEnabled()} />}
+                {/* Said once; only the chapters that need a key carry their own line. */}
+                <p className={`fine ${styles.apiKey}`}>{ui.apiKey.none}</p>
                 {chapters.map((chapter) => (
                   <section key={chapter.id} id={chapter.id} className={`stack ${styles.chapter}`} aria-labelledby={`${chapter.id}-heading`}>
                     <h2 id={`${chapter.id}-heading`}>{chapter.title}</h2>
                     {/* Whether this chapter's steps need an API key (ENABLEMENT-GAP §4.0-1), from guide-content.ts. */}
-                    <p className={`fine ${styles.apiKey}`} data-api-key={guideChapterApiKey(chapter.id)}>
-                      {ui.apiKey[guideChapterApiKey(chapter.id)]}
-                    </p>
+                    {guideChapterApiKey(chapter.id) === "some" ? (
+                      <p className={`fine ${styles.apiKey}`} data-api-key="some">{ui.apiKey.some}</p>
+                    ) : null}
                     {chapter.blocks.map((block, index) => <Block key={index} block={block} language={language} />)}
                     <p className={`fine ${styles.where}`}>
                       <span>{ui.where}</span>

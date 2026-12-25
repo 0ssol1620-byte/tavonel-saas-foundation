@@ -218,7 +218,6 @@ export const EXPLORE_COPY = {
   entityCaveatShort:
     "Entity labels in this sample are heuristic; judge the Claims and their page-bound evidence.",
   /* BA-029: the exit names where it goes. It was an unlabelled X with this only as an aria-label. */
-  closeLabel: "Back to TAVONEL",
   /*
     G1-047. The sample's five filings are TAVONEL's own, and the label over them said YOUR SOURCES
     -- on the one page whose whole argument is that a reader can check what is actually there. The
@@ -559,3 +558,12 @@ export type ExploreTechnicalRecord = {
   /** What the page actually sent to the browser -- a bounded projection of the above (§24). */
   shipped: { objects: number; relations: number; regions: number };
 };
+
+/*
+  A statement table's text layer arrives as one run: "... 10,887 8,268 Selling, general and ...". For display only,
+  the space after a row's figures (two or more columns) becomes a line break. No character of the quotation is added,
+  dropped or moved, so offsets still match, and prose with a single figure ("in 2025 Apple") is left alone.
+*/
+const FIGURE = String.raw`\(?\$?\s?\d(?:[\d,.]*\d)?\)?(?:\s?%)?`;
+const ROW_END = new RegExp(String.raw`(${FIGURE}\s+(?:\$\s+)?${FIGURE}) (?=[A-Z])`, "g");
+export const tableRows = (text: string): string => text.replace(ROW_END, "$1\n");

@@ -278,7 +278,7 @@ const DESKTOP: Scenario[] = [
       const acts = stage.getByRole("navigation", { name: "Acts", exact: true });
       await expect(acts.getByRole("button", { name: "WORLD", exact: true })).toHaveAttribute("aria-current", "step");
       await expect(acts.locator("button[aria-current]")).toHaveCount(1);
-      const exit = page.locator("main > header").getByRole("link", { name: /Back to TAVONEL/ });
+      const exit = page.locator(`${HEADER} a[href="/"]`).first();
       await expect(exit).toHaveAttribute("href", "/");
       await activateLink(page, exit);
       await expect(page).toHaveURL(/\/$/);

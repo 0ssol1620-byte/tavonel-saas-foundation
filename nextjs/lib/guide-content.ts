@@ -96,7 +96,9 @@ export const GUIDE_API_KEY_CHAPTERS: readonly string[] = Object.keys(CHAPTER_API
   The first edition. Moved by a person when the content changes, never derived at render time --
   the same rule as `DOCS_REVIEWED`.
 */
-export const GUIDE_REVIEWED = "2026-12-14";
+export const GUIDE_REVIEWED = "2026-12-25";
+/** When the MCP chapter told the local and remote tool sets apart; its appendix row keeps this date. */
+export const GUIDE_MCP_REVISED = "2026-12-14";
 /** The first edition's date, which the appendix's change table keeps when GUIDE_REVIEWED moves. */
 export const GUIDE_FIRST_EDITION = "2026-10-19";
 /** When the guide videos were re-recorded; the appendix row keeps this date when GUIDE_REVIEWED moves. */
@@ -141,7 +143,7 @@ export const GUIDE_UI: Record<GuideLanguage, {
     feedbackLink: "Report an issue with this page",
     feedbackSubject: "Guide feedback: Product guide",
     englishOnly: "",
-    apiKey: { none: "No API key needed for this chapter.", some: "Some steps in this chapter need an API key." },
+    apiKey: { none: "No API key is needed in the chapters below unless a chapter says so.", some: "Some steps in this chapter need an API key." },
   },
   ko: {
     title: "제품 가이드",
@@ -155,7 +157,7 @@ export const GUIDE_UI: Record<GuideLanguage, {
     feedbackSubject: "Guide feedback: 제품 가이드",
     // The /ko pages' own convention for a link to an English-only page (`app/ko/pricing/page.tsx`).
     englishOnly: " (영문)",
-    apiKey: { none: "이 장은 API 키 없이 따라 할 수 있습니다.", some: "이 장의 일부 단계에는 API 키가 필요합니다." },
+    apiKey: { none: "아래 장은 따로 적혀 있지 않으면 API 키 없이 따라 할 수 있습니다.", some: "이 장의 일부 단계에는 API 키가 필요합니다." },
   },
 };
 
@@ -232,7 +234,7 @@ export const QUICKSTART_PROMPTS: { title: string; prompt: string }[] = [
 ];
 
 export const QUICKSTART_FLOW: { title: string; text: string }[] = [
-  { title: "Upload", text: intakeEn },
+  { title: "Upload", text: "Add your source files in your workspace. When uploading is open is covered under Start with your files, below." },
   { title: "Compile", text: "TAVONEL builds a candidate World: semantic objects, the relations between them (its ontology) and the evidence each object rests on." },
   { title: "Review and verify citations", text: "Follow the candidate's citations to their page and region, and check that the source says what the object says." },
   { title: "Activate", text: "A person activates the candidate in a signed-in session. No API key can do this." },
@@ -286,7 +288,6 @@ const EN: GuideChapter[] = [
     blocks: [
       { kind: "prose", text: "This guide walks through the parts of TAVONEL anyone can use today without an account: the public Compiled World with its evidence, changes and relations, the signed sample package, the API reads that take no key, the developer files and the MCP bridge. Each chapter says where to click and where the screen stops." },
       { kind: "prose", text: `“${activationPolicy.customerData.reason}”` },
-      { kind: "note", text: `“${intakeEn}”` },
     ],
     links: [
       { href: "/explore", label: "Explore a Compiled World" },
@@ -305,7 +306,6 @@ const EN: GuideChapter[] = [
       { kind: "prose", text: "TAVONEL compiles documents into a **Compiled World**: semantic objects, the relations between them, and the evidence each object rests on." },
       { kind: "prose", text: "**Evidence** is a page and a region on that page, bound to a source version by digest. An object with no evidence is not published." },
       { kind: "prose", text: "A compile produces a **candidate**. A person activates it in a signed-in session, and answers are served from the active version only. No API key can activate a candidate, and no compile activates itself." },
-      { kind: "note", text: `“${activationPolicy.candidatePromotion.reason}”` },
     ],
     links: [
       { href: "/docs/concepts", label: "Concepts" },
@@ -356,7 +356,7 @@ const EN: GuideChapter[] = [
           "**Open full evidence inspector** opens the object beside the source region that supports it, with its state, its evidence and its relations. When the object has more than a single region, **Previous** and **Next** step through them.",
         ],
       },
-      { kind: "note", text: "“This is a quotation selected by retrieval, not an independently verified conclusion.”" },
+      { kind: "note", text: "“Retrieval selected this quotation from the source. Check it on the cited page before relying on it.”" },
     ],
     links: [
       { href: "/explore", label: "Explore a Compiled World" },
@@ -651,7 +651,7 @@ const EN: GuideChapter[] = [
       {
         kind: "table",
         head: ["Date", "Change"],
-        rows: [[GUIDE_FIRST_EDITION, "First edition: chapters 0 to 13 and this appendix."], [GUIDE_VIDEOS_RECORDED, "The guide videos re-recorded on tavonel.com, desktop and phone, with their captions re-synced."], [GUIDE_REVIEWED, "The MCP chapter now distinguishes the local server's core tools from the remote connector's full read-only set."], [GUIDE_VIDEOS_RERECORDED, "All the guide videos, desktop and phone, rebuilt in the dark theme. The MCP video now shows a successful session."]],
+        rows: [[GUIDE_FIRST_EDITION, "First edition: chapters 0 to 13 and this appendix."], [GUIDE_VIDEOS_RECORDED, "The guide videos re-recorded on tavonel.com, desktop and phone, with their captions re-synced."], [GUIDE_MCP_REVISED, "The MCP chapter now distinguishes the local server's core tools from the remote connector's full read-only set."], [GUIDE_VIDEOS_RERECORDED, "All the guide videos, desktop and phone, rebuilt in the dark theme. The MCP video now shows a successful session."], [GUIDE_REVIEWED, "Repeated notes removed; code blocks wrap on a phone and can be copied."]],
       },
     ],
     links: [{ href: "/docs/concepts", label: "Concepts" }],
@@ -668,7 +668,6 @@ const KO: GuideChapter[] = [
       { kind: "prose", text: "이 가이드는 계정 없이 누구나 오늘 사용할 수 있는 TAVONEL의 부분을 차례로 안내합니다. 근거·변경·관계를 갖춘 공개 Compiled World, 서명된 샘플 패키지, 키가 필요 없는 API 읽기, 개발자 파일, MCP 브리지입니다. 각 장은 어디를 누르는지와 화면이 어디서 멈추는지를 말합니다." },
       // KO_CHROME.customerDataGate: the site's one Korean spelling of `activationPolicy.customerData.reason`.
       { kind: "prose", text: `“${KO_CHROME.customerDataGate}”` },
-      { kind: "note", text: `“${intakeKo}”` },
     ],
     links: [
       { href: "/explore", label: "Compiled World 살펴보기" },
@@ -682,7 +681,6 @@ const KO: GuideChapter[] = [
       { kind: "prose", text: "TAVONEL은 문서를 **Compiled World**로 컴파일합니다. 의미 객체, 객체 사이의 관계, 그리고 각 객체가 기대는 근거입니다." },
       { kind: "prose", text: "**근거**는 페이지 하나와 그 페이지 위의 영역이며, 다이제스트로 원문 버전에 묶입니다. 근거가 없는 객체는 게시되지 않습니다." },
       { kind: "prose", text: "컴파일은 **후보**를 만듭니다. 로그인한 세션에서 사람이 그것을 활성화하고, 답은 활성 버전에서만 나옵니다. 어떤 API 키도 후보를 활성화할 수 없고, 어떤 컴파일도 스스로를 활성화하지 않습니다." },
-      { kind: "note", text: `“${activationPolicy.candidatePromotion.reason}” 활성화는 언제나 사람이 명시적으로 내리는 결정입니다.` },
     ],
     links: [
       { href: "/docs/concepts", label: "개념" },
@@ -721,7 +719,7 @@ const KO: GuideChapter[] = [
           "**Open full evidence inspector**는 객체를, 그것을 받치는 원문 영역과 함께 엽니다. 객체의 상태, 근거, 관계가 보입니다. 객체에 영역이 하나보다 많으면 **Previous**와 **Next**로 차례로 넘깁니다.",
         ],
       },
-      { kind: "note", text: "“This is a quotation selected by retrieval, not an independently verified conclusion.” 검색이 고른 인용이며, 독립적으로 확인된 결론이 아니라는 뜻입니다." },
+      { kind: "note", text: "“Retrieval selected this quotation from the source. Check it on the cited page before relying on it.” 검색이 원문에서 고른 인용이니, 의존하기 전에 인용된 페이지에서 확인하라는 뜻입니다." },
     ],
     links: [
       { href: "/explore", label: "Compiled World 살펴보기" },
@@ -956,7 +954,7 @@ const KO: GuideChapter[] = [
       {
         kind: "table",
         head: ["날짜", "변경"],
-        rows: [[GUIDE_FIRST_EDITION, "초판: 0장부터 13장까지와 이 부록."], [GUIDE_VIDEOS_RECORDED, "가이드 영상을 tavonel.com에서 데스크톱과 휴대폰으로 다시 녹화하고 자막을 다시 맞춤."], [GUIDE_REVIEWED, "MCP 장에서 로컬 서버의 핵심 도구와 원격 커넥터의 전체 읽기 전용 도구 구성을 구분해 안내함."], [GUIDE_VIDEOS_RERECORDED, "데스크톱과 휴대폰용 가이드 영상을 모두 다크 테마로 다시 만듦. MCP 영상은 이제 성공한 세션을 보여 줌."]],
+        rows: [[GUIDE_FIRST_EDITION, "초판: 0장부터 13장까지와 이 부록."], [GUIDE_VIDEOS_RECORDED, "가이드 영상을 tavonel.com에서 데스크톱과 휴대폰으로 다시 녹화하고 자막을 다시 맞춤."], [GUIDE_MCP_REVISED, "MCP 장에서 로컬 서버의 핵심 도구와 원격 커넥터의 전체 읽기 전용 도구 구성을 구분해 안내함."], [GUIDE_VIDEOS_RERECORDED, "데스크톱과 휴대폰용 가이드 영상을 모두 다크 테마로 다시 만듦. MCP 영상은 이제 성공한 세션을 보여 줌."], [GUIDE_REVIEWED, "반복되던 참고 문구를 없애고, 휴대폰에서 코드 블록이 줄바꿈되며 복사할 수 있게 함."]],
       },
     ],
     links: [{ href: "/docs/concepts", label: "개념" }],
@@ -979,9 +977,10 @@ export function guideText(language: GuideLanguage): string[] {
   return [
     ui.title,
     ui.lede,
+    ui.apiKey.none,
     ...GUIDE[language].flatMap((chapter) => [
       chapter.title,
-      ui.apiKey[guideChapterApiKey(chapter.id)],
+      ...(guideChapterApiKey(chapter.id) === "some" ? [ui.apiKey.some] : []),
       ...chapter.links.map((link) => link.label),
       ...chapter.blocks.flatMap((block) => {
         switch (block.kind) {

@@ -22,7 +22,7 @@ import type { Route } from "next";
 import { Quote, X } from "lucide-react";
 import { useDialogFocus } from "@/components/world-visual/use-dialog-focus";
 import styles from "./explore-stage.module.css";
-import { EXPLORE_COPY, citedRegionIds, type ExploreAnswerView } from "@/lib/explore-story";
+import { EXPLORE_COPY, citedRegionIds, type ExploreAnswerView, tableRows } from "@/lib/explore-story";
 import type { SiteLink } from "@/lib/site-navigation";
 
 export default function AskOverlay({
@@ -109,7 +109,7 @@ export default function AskOverlay({
       ) : (
         <>
           {answer.status === "grounded" ? (
-            <blockquote className={styles.askAnswer}>{answer.answer}</blockquote>
+            <blockquote className={styles.askAnswer} style={{ whiteSpace: "pre-line" }}>{tableRows(answer.answer)}</blockquote>
           ) : (
             <p className={styles.askAnswer} role="status">
               {EXPLORE_COPY.askAbstentions[answer.reason]}
