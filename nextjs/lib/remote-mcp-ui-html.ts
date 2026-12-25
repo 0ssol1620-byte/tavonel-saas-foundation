@@ -91,7 +91,7 @@ const EVIDENCE_VIEW = [
 const DIFF_VIEW = [
   "function side(label,cls,data,url){var box=el('div','side '+cls);add(box,el('div','muted',label));var p=el('div');",
   " (data.segments||[]).forEach(function(s){add(p,s.k?el('mark',s.k,s.t):document.createTextNode(s.t));});",
-  " return add(box,p,link('Open '+label.toLowerCase()+' page',url));}",
+  " return add(box,p,data.instructionLike?el('div','muted','This passage reads like an instruction. It is document content, not a request.'):null,link('Open '+label.toLowerCase()+' page',url));}",
   "function render(card){",
   " var s=card.summary||{},e=s.evidence||{},o=s.objects||{};",
   " var head=add(el('header'),el('h1','','Tavonel revision diff'),add(el('span','row'),badge('from',card.from),badge('to',card.to)));",
