@@ -12,7 +12,7 @@ import { STUDIO_DESTINATIONS } from "@/components/v34/routes/studio/studio-conte
 import { createWorldAction } from "@/components/v34/ui/create-world";
 import { PUBLIC_CORPUS_STATS } from "./public-corpus";
 import { V34_ROUTE_KEYS, v34RouteByPath } from "./routes";
-import { WALKTHROUGH_STEPS } from "./walkthrough";
+import { STANDARDS_STEPS } from "./walkthrough";
 
 /*
   Source-level guards for the /studio route (components/v34/routes/studio/** and
@@ -72,7 +72,7 @@ describe("computed, not typed", () => {
   it("prints the corpus counts and the walkthrough records", () => {
     const stats = PUBLIC_CORPUS_STATS();
     for (const n of [stats.records, stats.relations, stats.sources.total]) expect(html).toContain(n.toLocaleString("en-US"));
-    for (const step of WALKTHROUGH_STEPS) expect(html).toContain(step.record.title);
+    for (const step of STANDARDS_STEPS) expect(html).toContain(step.record.title);
     expect(html).not.toMatch(/undefined|NaN/);
   });
 });

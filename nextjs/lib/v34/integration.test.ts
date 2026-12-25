@@ -5,7 +5,7 @@ import sitemap from "@/app/sitemap";
 import nextConfig from "@/next.config.mjs";
 import { PUBLIC_MARKETING_PATHS } from "@/lib/marketing-analytics";
 import { readPublicCorpus } from "@/lib/v34/public-corpus";
-import { WALKTHROUGH_RECORD_IDS } from "@/lib/v34/walkthrough";
+import { STANDARDS_RECORD_IDS, WALKTHROUGH_RECORD_IDS } from "@/lib/v34/walkthrough";
 import { resolveEntries, resolveGroups, V34_FOOTER_GROUPS, V34_MORE_GROUPS, V34_PRIMARY_NAV } from "@/lib/v34/nav";
 import { V34_HELD_ROUTES, V34_LIVE_PATHS, V34_ROUTES, v34Route } from "@/lib/v34/routes";
 
@@ -236,7 +236,7 @@ describe("redirects", () => {
 describe("the corpus file", () => {
   it("holds the records the home walkthrough opens", () => {
     const ids = new Set(readPublicCorpus(join(root, "public")).nodes.map((node) => node.id));
-    for (const id of WALKTHROUGH_RECORD_IDS) expect(ids.has(id), `walkthrough record ${id} is not in the public corpus`).toBe(true);
+    for (const id of [...WALKTHROUGH_RECORD_IDS, ...STANDARDS_RECORD_IDS]) expect(ids.has(id), `walkthrough record ${id} is not in the public corpus`).toBe(true);
   });
 
   it("is cached as immutable at its content-addressed URL and traced into the routes that read it", async () => {

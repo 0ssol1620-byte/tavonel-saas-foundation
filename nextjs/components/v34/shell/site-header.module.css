@@ -157,10 +157,28 @@
   }
 }
 
+.compact {
+  display: none;
+}
+
 /* At 1000 and below the items and the account actions leave; the drawer takes over. */
 @media (max-width: 1000px) {
   .center,
   .actions {
+    display: none;
+  }
+
+  .compact {
+    display: flex;
+    margin-inline-start: auto;
+  }
+
+  .compact .cta {
+    padding: 8px 12px;
+  }
+
+  /* Sign in stays a drawer row. */
+  .compact .compactSignIn {
     display: none;
   }
 }

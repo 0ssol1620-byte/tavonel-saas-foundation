@@ -46,7 +46,7 @@ export function Walkthrough({ onStepChange }: { onStepChange?: (index: number) =
   return (
     <div className={styles.root} data-ready={ready ? "" : undefined} data-v34-walkthrough>
       <div className={styles.bar}>
-        <span className={styles.barTitle}>World / Standards</span>
+        <span className={styles.barTitle}>World / Apple filings</span>
         <span className={styles.barTag}>{WALKTHROUGH_LABEL}</span>
       </div>
       <div role="tablist" aria-label="Knowledge lifecycle" className={styles.tablist}>

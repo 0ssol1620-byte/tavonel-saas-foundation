@@ -79,9 +79,13 @@
   letter-spacing: 0.06em;
 }
 
+/* The caption sits on a dark scrim of its own, so the hero's mint glow and gradient never wash it out. */
 .caption {
   margin-top: 10px;
-  color: var(--v34-fg-muted);
+  padding: 8px 12px;
+  border-radius: var(--v34-radius-panel);
+  background: linear-gradient(to bottom, var(--v34-d-ground), var(--v34-d-panel));
+  color: var(--v34-d-ink);
   font-size: var(--v34-small);
   line-height: 1.5;
 }

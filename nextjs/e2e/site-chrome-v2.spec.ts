@@ -387,7 +387,7 @@ test.describe("Home keeps main's header and footer colours", () => {
     await expect(header).toHaveCSS("background-color", deep ? DEEP.ground : PAPER);
     await expect(header).toHaveCSS("color", ink);
     if (testInfo.project.name === "1440") {
-      await expect(header.locator(':scope > div > :not(dialog) a[data-analytics^="header-start"]')).toHaveCSS("background-color", deep ? DEEP.action : ACTION);
+      await expect(header.locator(':scope > div > :not(dialog) a[data-analytics^="header-start"]:visible')).toHaveCSS("background-color", deep ? DEEP.action : ACTION);
       await expect(header.locator(`nav[aria-label="Primary"] a`).first()).toHaveCSS("color", ink);
     } else {
       await expect(header.getByRole("button", { name: "Open navigation" })).toBeVisible();

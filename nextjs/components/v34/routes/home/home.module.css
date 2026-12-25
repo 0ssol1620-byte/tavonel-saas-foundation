@@ -245,67 +245,6 @@
   line-height: 1.5;
 }
 
-.releaseBody .quote {
-  padding-top: 0;
-}
-
-/* The source's own sentence, then who said it (13px). */
-.quote {
-  margin: 0;
-  padding: 2px 0;
-}
-
-.quoteText {
-  max-width: 62ch;
-  margin: 0;
-  color: var(--v34-fg);
-  font-size: clamp(1.1rem, 1.5vw, 1.35rem);
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  line-height: 1.45;
-  text-wrap: pretty;
-}
-
-.quoteMeta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 8px;
-  margin-top: 10px;
-  color: var(--v34-fg-muted);
-  font-size: 0.8125rem;
-  line-height: 1.5;
-}
-
-.quoteLink {
-  /*
-    A link is a pointer target of its own (WCAG 2.5.8 asks 24px): the citation sits on a 13px meta
-    line, so the box grows to the 24px floor instead of the label's line box, the way .textLink does
-    at 44px for the footer.
-  */
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  color: var(--v34-lime);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .quoteLink:hover {
-    color: var(--v34-lime-hover);
-  }
-}
-
-.quoteLink:focus-visible {
-  outline: 3px solid var(--v34-fg-focus);
-  outline-offset: 4px;
-}
-
-.quoteDate {
-  color: var(--v34-fg-muted);
-}
-
 .demoFoot {
   display: flex;
   flex-wrap: wrap;
@@ -1074,7 +1013,6 @@
   .caseArrow,
   .worldLink,
   .textLink,
-  .quoteLink,
   .sourceLink,
   .releaseSummary {
     transition: color var(--v34-move) ease, background-color var(--v34-move) ease, border-color var(--v34-move) ease, box-shadow 220ms ease;
@@ -1143,7 +1081,6 @@
     citation and the source link are controls, not words inside a sentence, and the 24px desktop
     floor above is not enough.
   */
-  .quoteLink,
   .sourceLink {
     min-height: 44px;
   }

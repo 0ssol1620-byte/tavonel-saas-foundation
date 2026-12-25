@@ -244,8 +244,9 @@ for (const width of WIDTHS) test.describe(`one container (UX-L2, R1) at ${width}
       expect.soft(Math.abs(m.h1! - m.content!), `|H1 − first section| > 1px. ${at}`).toBeLessThanOrEqual(1);
       expect.soft(Math.abs(m.headerHeight! - m.headerToken!), `header height ${m.headerHeight} on ${route}, token row ${m.headerToken}`).toBeLessThanOrEqual(1);
       expect.soft(m.headerClipped, `${route} header labels cut @${m.viewport}`).toEqual([]);
-      // §5.2: the one filled action above the drawer breakpoint, never on the page it points at; wordmark + drawer at and below it.
-      if (m.viewport > DRAWER_MAX && m.ctaHref !== new URL(page.url()).pathname) expect.soft(m.cta, `no header action at ${m.viewport} on ${route}`).not.toBeNull();
+      // §5.2: the one filled action above the drawer breakpoint, never on the page it points at; wordmark + drawer at and below it,
+      // except on Home, which keeps a compact start action beside the menu (audit 2026-12-25).
+      if ((m.viewport > DRAWER_MAX || route === "/") && m.ctaHref !== new URL(page.url()).pathname) expect.soft(m.cta, `no header action at ${m.viewport} on ${route}`).not.toBeNull();
       else expect.soft(m.cta, `a header action at ${m.viewport} on ${route}`).toBeNull();
     });
   }

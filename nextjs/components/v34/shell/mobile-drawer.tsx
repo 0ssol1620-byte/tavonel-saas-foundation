@@ -18,6 +18,14 @@ import s from "./mobile-drawer.module.css";
  * if the viewport grows past the point where the bar shows its own items. Groups arrive already
  * filtered for held routes.
  */
+/** A group named like a bar item is retitled and drops the links the bar rows already carry. */
+export function distinctGroups(primary: readonly NavLink[], groups: readonly NavGroupLinks[]): readonly NavGroupLinks[] {
+  return groups.map((group) =>
+    primary.some((link) => link.label === group.title)
+      ? { title: "All features", links: group.links.filter((link) => !primary.some((row) => row.href === link.href)) }
+      : group);
+}
+
 export default function MobileDrawer({ primary, groups, start }: {
   primary: readonly NavLink[];
   groups: readonly NavGroupLinks[];
@@ -107,7 +115,7 @@ export default function MobileDrawer({ primary, groups, start }: {
             One group open at a time: the groups share a `name`, so opening one closes the others
             (the platform's exclusive accordion; no script).
           */}
-          {groups.map((group) => (
+          {distinctGroups(primary, groups).map((group) => (
             <details key={group.title} name={`${id}-groups`} className={s.group}>
               <summary className={s.summary}>{group.title}</summary>
               <ul className={s.list}>
