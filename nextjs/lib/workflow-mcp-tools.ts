@@ -3,9 +3,11 @@ import { COMPILE_MAX_DOCUMENTS } from "./compile-limits";
 import { isTerminalCompileState, RESTING_COMPILE_STATES, type CompileState } from "./compile-job-store";
 import { sealClaims, unsealClaims } from "./sealed-claims";
 import {
-  WORKFLOW_CONTRACT_TOOLS, envelope, isWorkflowScope, listedTools, requestDigest, toolSupported, validateArguments, workflowToolDef,
-  type WorkflowEnvelope, type WorkflowPrincipal, type WorkflowToolDef,
+  WORKFLOW_CONTRACT_TOOLS, WORKFLOW_ONTOLOGY_TOOLS, envelope, isWorkflowScope, listedTools, requestDigest, toolSupported, validateArguments, workflowToolDef,
+  type WorkflowBacking, type WorkflowEnvelope, type WorkflowPrincipal, type WorkflowToolDef,
 } from "./workflow-mcp";
+import { getOntologyDraft, getOntologySchema, proposeOntologyChange, validateOntologyDraft } from "./workflow-mcp-ontology-tools";
+import type { OntologyDraftPort } from "./workflow-mcp-ontology-store";
 import { classifySources, CLASSIFY_LIMITS } from "./workflow-mcp-classify";
 import { MANIFEST_MAX_READY, SCAN_PAGE_SIZE, scanSources, type SourcesRun, type WorkflowSourcesDeps } from "./workflow-mcp-sources-tools";
 import type { WorkflowJobPort } from "./workflow-mcp-jobs";
@@ -52,7 +54,11 @@ export type WorkflowMcpDeps = {
    * and are not listed.
    */
   sources?: WorkflowSourcesDeps;
+  /** The ontology draft store. Absent (TAVONEL_WORKFLOW_MCP_ONTOLOGY_ENABLED not "true"): the ontology tools are not_supported and not listed. */
+  ontology?: OntologyDraftPort;
 };
+
+const backingOf = (deps: WorkflowMcpDeps): WorkflowBacking => ({ sources: deps.sources !== undefined, ontology: deps.ontology !== undefined });
 export type RpcOutcome = { status: number; body: unknown; scopeNeeded?: string };
 
 const NEWEST_PROTOCOL = "2025-06-18";
@@ -95,12 +101,12 @@ export async function handleWorkflowRpc(deps: WorkflowMcpDeps, principal: Workfl
     case "ping": return rpcResult(id, {});
     case "tools/list":
       return rpcResult(id, {
-        tools: listedTools(principal.scopes, { sources: deps.sources !== undefined }).map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, annotations: tool.annotations })),
+        tools: listedTools(principal.scopes, backingOf(deps)).map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, annotations: tool.annotations })),
       });
     case "tools/call": {
       const def = workflowToolDef(rpcParams.name);
       if (!def) return rpcError(id, -32602, "Unknown tool");
-      if (toolSupported(def, { sources: deps.sources !== undefined }) && !principal.scopes.includes(def.scope as never)) {
+      if (toolSupported(def, backingOf(deps)) && !principal.scopes.includes(def.scope as never)) {
         return rpcError(id, -32001, "API_SCOPE_REQUIRED", 403, { scopeNeeded: def.scope });
       }
       try {
@@ -117,7 +123,7 @@ export async function handleWorkflowRpc(deps: WorkflowMcpDeps, principal: Workfl
 
 async function runTool(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, def: WorkflowToolDef, args: unknown): Promise<WorkflowEnvelope> {
   const epoch = principal.authorizationRevision;
-  if (!toolSupported(def, { sources: deps.sources !== undefined })) {
+  if (!toolSupported(def, backingOf(deps))) {
     return envelope(epoch, { state: "not_supported", code: "NOT_SUPPORTED", missing_capability: def.capability });
   }
   const checked = validateArguments(def, args);
@@ -140,6 +146,10 @@ async function runTool(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, def:
     case "get_job_status": return jobStatus(deps, principal, input);
     case "request_compile": return requestCompile(deps, principal, input);
     case "request_cancel": return requestCancel(deps, principal, input);
+    case "get_ontology_schema": return getOntologySchema(principal);
+    case "validate_ontology_draft": return validateOntologyDraft(principal, input);
+    case "propose_ontology_change": return proposeOntologyChange({ drafts: deps.ontology!, now: deps.now }, principal, input);
+    case "get_ontology_draft": return getOntologyDraft({ drafts: deps.ontology!, now: deps.now }, principal, input);
     default: return envelope(epoch, { state: "not_supported", code: "NOT_SUPPORTED", missing_capability: def.capability });
   }
 }
@@ -155,13 +165,15 @@ function sourcesRun(deps: WorkflowMcpDeps, principal: WorkflowPrincipal): Source
 }
 
 function discover(deps: WorkflowMcpDeps, principal: WorkflowPrincipal): WorkflowEnvelope {
-  const backing = { sources: deps.sources !== undefined };
+  const backing = backingOf(deps);
+  // The ontology tools are named only where they exist, so a server without them answers as before.
+  const operations = [...WORKFLOW_CONTRACT_TOOLS, ...(backing.ontology ? WORKFLOW_ONTOLOGY_TOOLS : [])];
   const unsupported = WORKFLOW_CONTRACT_TOOLS.filter((tool) => !toolSupported(tool, backing)).map((tool) => tool.capability);
   return envelope(principal.authorizationRevision, {
     state: "ok", code: "OK",
     data: {
       supported_modes: ["hosted"],
-      operations: WORKFLOW_CONTRACT_TOOLS.map((tool) => ({
+      operations: operations.map((tool) => ({
         name: tool.name, kind: tool.kind, required_scope: tool.scope, supported: toolSupported(tool, backing), ...(toolSupported(tool, backing) ? {} : { code: "NOT_SUPPORTED" }),
       })),
       granted_scopes: [...principal.scopes].filter(isWorkflowScope),

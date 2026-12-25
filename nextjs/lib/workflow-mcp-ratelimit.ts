@@ -16,7 +16,7 @@ export type RateRpc = { consumeRate(bucket: string, limit: number, windowSeconds
 export type RateLimiter = { consume(bucket: string, limit: number, windowSeconds: number): Promise<RateVerdict> };
 
 export const WORKFLOW_RATE_CLASSES = {
-  /** request_compile, request_cancel: per access token. */
+  /** request_compile, request_cancel, propose_ontology_change: per access token. */
   request: { limit: 10, windowSeconds: 60 },
   /** discover, plan, status: per access token. */
   read: { limit: 60, windowSeconds: 60 },
@@ -38,7 +38,7 @@ export const WORKFLOW_RATE_CLASSES = {
 export type RateClass = keyof typeof WORKFLOW_RATE_CLASSES;
 
 /** The tools whose call writes something: the route records an audit attempt BEFORE each (one list, here, so the route and the limiter cannot drift). */
-export const EFFECT_TOOLS: ReadonlySet<string> = new Set(["request_compile", "request_cancel", "scan_sources", "classify_sources"]);
+export const EFFECT_TOOLS: ReadonlySet<string> = new Set(["request_compile", "request_cancel", "scan_sources", "classify_sources", "propose_ontology_change"]);
 const SOURCE_TOOLS = new Set(["scan_sources", "classify_sources"]);
 export const rateClassOf = (tool: string): "request" | "read" | "source" => (SOURCE_TOOLS.has(tool) ? "source" : EFFECT_TOOLS.has(tool) ? "request" : "read");
 

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { COMPILE_MAX_DOCUMENTS, CORPUS_MAX_DOCUMENTS } from "./compile-limits";
+import { MAX_SCHEMA_CHANGES, SCHEMA_OPS } from "./workflow-mcp-ontology";
 
 /*
   W35-03: the Workflow Control MCP, a SEPARATE resource (`/api/mcp-workflow`) from the read-only
@@ -42,22 +43,32 @@ export function workflowMcpCohortRefusal(workspaceKey: string, env: Env = proces
   return ids.includes(workspaceKey) ? null : "WORKFLOW_COHORT_EXCLUDED";
 }
 
+/**
+ * The ontology tools (and their two scopes) exist only while this is exactly "true", with the server flag and the cohort as
+ * well. It needs the drafts table (migration 20261225000000); without it the two draft tools answer unavailable.
+ */
+export const workflowOntologyEnabled = (env: Env = process.env): boolean => env.TAVONEL_WORKFLOW_MCP_ONTOLOGY_ENABLED === "true";
+
 /** Only the scopes of tools something honestly backs: a scope no tool uses is never granted. */
 export const WORKFLOW_SCOPES = ["compile:request", "job:cancel", "job:read", "knowledge:discover", "workflow:plan"] as const;
 /** W35-55: offered only while workflowSourcesEnabled (workflowScopesFor). They open the workspace's source list and make the server read source text. */
 export const WORKFLOW_SOURCE_SCOPES = ["source:classify", "source:scan"] as const;
-export type WorkflowScope = (typeof WORKFLOW_SCOPES)[number] | (typeof WORKFLOW_SOURCE_SCOPES)[number];
-/** The scopes this deployment offers (metadata, consent): the source scopes only behind their own flag. */
-export const workflowScopesFor = (env: Env = process.env): readonly WorkflowScope[] =>
-  workflowSourcesEnabled(env) ? ([...WORKFLOW_SCOPES, ...WORKFLOW_SOURCE_SCOPES].sort() as WorkflowScope[]) : WORKFLOW_SCOPES;
+/** Offered only while workflowOntologyEnabled. */
+export const WORKFLOW_ONTOLOGY_SCOPES = ["ontology:propose", "ontology:read"] as const;
+export type WorkflowScope = (typeof WORKFLOW_SCOPES)[number] | (typeof WORKFLOW_SOURCE_SCOPES)[number] | (typeof WORKFLOW_ONTOLOGY_SCOPES)[number];
+/** The scopes this deployment offers (metadata, consent): the source and ontology scopes only behind their own flags. */
+export const workflowScopesFor = (env: Env = process.env): readonly WorkflowScope[] => {
+  const extra = [...(workflowSourcesEnabled(env) ? WORKFLOW_SOURCE_SCOPES : []), ...(workflowOntologyEnabled(env) ? WORKFLOW_ONTOLOGY_SCOPES : [])];
+  return extra.length > 0 ? ([...WORKFLOW_SCOPES, ...extra].sort() as WorkflowScope[]) : WORKFLOW_SCOPES;
+};
 /**
  * Scopes that let the model cause an effect: granted only when the person ticks them at consent. The two source scopes cost nothing
  * but are a data boundary (the list of what the person can read, and the server reading it), so they are ticked on purpose too.
  */
-export const WORKFLOW_WRITE_SCOPES: readonly WorkflowScope[] = ["compile:request", "job:cancel", "source:classify", "source:scan"];
+export const WORKFLOW_WRITE_SCOPES: readonly WorkflowScope[] = ["compile:request", "job:cancel", "ontology:propose", "source:classify", "source:scan"];
 /** A scope this server knows (a token is read with this). Whether it is OFFERED today is workflowScopesFor's question. */
 export const isWorkflowScope = (value: unknown): value is WorkflowScope =>
-  typeof value === "string" && ((WORKFLOW_SCOPES as readonly string[]).includes(value) || (WORKFLOW_SOURCE_SCOPES as readonly string[]).includes(value));
+  typeof value === "string" && ([...WORKFLOW_SCOPES, ...WORKFLOW_SOURCE_SCOPES, ...WORKFLOW_ONTOLOGY_SCOPES] as readonly string[]).includes(value);
 
 /** Resolved on the server from the verified token and the live membership; never from a tool argument. */
 export type WorkflowPrincipal = {
@@ -84,7 +95,8 @@ export const requestDigest = (value: unknown): string => `sha256:${createHash("s
 /* ---------------------------------------------------------------- catalogue */
 
 type StringProperty = { type: "string"; pattern?: string; maxLength?: number; minLength?: number; enum?: readonly string[]; description?: string };
-type ArrayProperty = { type: "array"; items: StringProperty; minItems?: number; maxItems?: number; description?: string };
+type ObjectProperty = { type: "object"; properties: Record<string, StringProperty>; required: readonly string[]; additionalProperties: false };
+type ArrayProperty = { type: "array"; items: StringProperty | ObjectProperty; minItems?: number; maxItems?: number; description?: string };
 export type WorkflowProperty = StringProperty | ArrayProperty;
 export type WorkflowInputSchema = {
   type: "object";
@@ -101,7 +113,7 @@ export type WorkflowToolDef = {
   /** The capability named in a not_supported envelope. */
   capability: string;
   /** Backed only when the runtime wires the named adapter (toolSupported); `supported` stays the static, adapter-free answer. */
-  backedBy?: "sources";
+  backedBy?: "sources" | "ontology";
   description: string;
   /** The input names the contract (workflow_tools.json) lists, for the parity test. */
   contractInputs: readonly string[];
@@ -215,16 +227,71 @@ export const WORKFLOW_CONTRACT_TOOLS: readonly WorkflowToolDef[] = [
   unsupported("request_world_sync", "request", "world:sync", ["world_handle", "base_digest", "destination_scope", "approval_receipt_id", "idempotency_key"]),
 ];
 
+const ONTOLOGY_CHANGES: ArrayProperty = {
+  type: "array", minItems: 1, maxItems: MAX_SCHEMA_CHANGES,
+  description: "Applied in order. add_class/remove_class take name; rename_class/rename_relation take name and new_name; add_relation/set_relation_ends take name, from and to; remove_relation takes name.",
+  items: {
+    type: "object", additionalProperties: false, required: ["op", "name"],
+    properties: {
+      op: { type: "string", enum: SCHEMA_OPS },
+      name: { type: "string", minLength: 1, maxLength: 80, description: "The kind of thing (class) or link (relation)." },
+      new_name: { type: "string", minLength: 1, maxLength: 80 },
+      from: { type: "string", minLength: 1, maxLength: 80 },
+      to: { type: "string", minLength: 1, maxLength: 80 },
+      why: { type: "string", maxLength: 120, description: "The person's reason, in their words." },
+    },
+  },
+};
+export const DRAFT_ID_PATTERN = DOCUMENT_UUID_PATTERN;
+
+const ontologyTool = (tool: Pick<WorkflowToolDef, "name" | "kind" | "scope" | "description" | "inputSchema">): WorkflowToolDef => ({
+  ...tool, supported: false, backedBy: "ontology", capability: `workflow.${tool.name}`, contractInputs: Object.keys(tool.inputSchema.properties),
+  annotations: tool.kind === "read" ? READ : DRAFT,
+});
+
+/**
+ * The ontology tools. Kept beside, not inside, the 18-tool contract (workflow_tools.json): the contract's propose_ontology and
+ * preview_ontology_change take a corpus manifest and stay not_supported.
+ */
+export const WORKFLOW_ONTOLOGY_TOOLS: readonly WorkflowToolDef[] = [
+  ontologyTool({
+    name: "get_ontology_schema", kind: "read", scope: "ontology:read", inputSchema: NONE,
+    description: "Show which kinds of things and links are recorded now. Call this first when someone wants to organize their information differently. Then ask them one or two everyday questions at a time about what they need to keep track of; avoid words like schema or ontology. When it is unclear where one kind ends and another begins, offer two concrete examples and let them choose (for example: 'Is a signed quote a Contract, or still a Quote?').",
+  }),
+  ontologyTool({
+    name: "validate_ontology_draft", kind: "read", scope: "ontology:read",
+    description: "Check proposed changes without saving them. Read the review sentences back to the person in plain words. For each problem, ask one short question to settle it, with two concrete examples if the boundary is unclear.",
+    inputSchema: closed({ changes: ONTOLOGY_CHANGES }, ["changes"]),
+  }),
+  ontologyTool({
+    name: "propose_ontology_change", kind: "draft", scope: "ontology:propose",
+    description: "Save checked changes as a draft for a person to review. Save only after the person agrees with the review sentences. Saving changes nothing: no compile reads drafts and no tool can approve or apply one. Say so plainly.",
+    inputSchema: closed({
+      summary: { type: "string", minLength: 3, maxLength: 300, description: "What the person wants and why, in plain words." },
+      base_schema_digest: { type: "string", pattern: DIGEST_PATTERN, description: "schema_digest from get_ontology_schema." },
+      changes: ONTOLOGY_CHANGES,
+      replaces_draft_id: { type: "string", pattern: DRAFT_ID_PATTERN, description: "When editing: your earlier draft. Send the full list of changes again." },
+      idempotency_key: idempotencyKey,
+    }, ["summary", "base_schema_digest", "changes", "idempotency_key"]),
+  }),
+  ontologyTool({
+    name: "get_ontology_draft", kind: "read", scope: "ontology:read",
+    description: "Read one saved draft, or list your recent drafts when draft_id is omitted. A draft is waiting for a person and is not in use.",
+    inputSchema: closed({ draft_id: { type: "string", pattern: DRAFT_ID_PATTERN } }),
+  }),
+];
+
 export const workflowToolDef = (name: unknown): WorkflowToolDef | undefined =>
-  typeof name === "string" ? WORKFLOW_CONTRACT_TOOLS.find((tool) => tool.name === name) : undefined;
+  typeof name === "string" ? [...WORKFLOW_CONTRACT_TOOLS, ...WORKFLOW_ONTOLOGY_TOOLS].find((tool) => tool.name === name) : undefined;
 
 /** Whether this runtime backs the tool: the static answer, or the adapter it names being wired (W35-55). */
-export const toolSupported = (tool: WorkflowToolDef, backing: { sources?: boolean } = {}): boolean =>
-  tool.supported || (tool.backedBy === "sources" && backing.sources === true);
+export type WorkflowBacking = { sources?: boolean; ontology?: boolean };
+export const toolSupported = (tool: WorkflowToolDef, backing: WorkflowBacking = {}): boolean =>
+  tool.supported || (tool.backedBy !== undefined && backing[tool.backedBy] === true);
 
 /** What tools/list shows: backed tools whose scope the token holds. The list depends on scopes and on what the runtime wires. */
-export const listedTools = (scopes: readonly string[], backing: { sources?: boolean } = {}): readonly WorkflowToolDef[] =>
-  WORKFLOW_CONTRACT_TOOLS.filter((tool) => toolSupported(tool, backing) && scopes.includes(tool.scope));
+export const listedTools = (scopes: readonly string[], backing: WorkflowBacking = {}): readonly WorkflowToolDef[] =>
+  [...WORKFLOW_CONTRACT_TOOLS, ...WORKFLOW_ONTOLOGY_TOOLS].filter((tool) => toolSupported(tool, backing) && scopes.includes(tool.scope));
 
 /* --------------------------------------------------------------- validation */
 
@@ -242,7 +309,13 @@ const fold = (name: string) => name.toLowerCase().replace(/[_\-\s]/g, "");
 
 export type ValidationResult = { ok: true; value: Record<string, unknown> } | { ok: false; code: "INPUT_INVALID" | "AUTHORITY_FIELD_REFUSED"; field?: string };
 
-function validValue(property: WorkflowProperty, value: unknown): boolean {
+function validValue(property: WorkflowProperty | ObjectProperty, value: unknown): boolean {
+  if (property.type === "object") {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+    const entries = Object.entries(value);
+    return property.required.every((name) => Object.hasOwn(value, name))
+      && entries.every(([name, item]) => Object.hasOwn(property.properties, name) && validValue(property.properties[name]!, item));
+  }
   if (property.type === "string") {
     if (typeof value !== "string") return false;
     if (property.minLength !== undefined && value.length < property.minLength) return false;
@@ -318,6 +391,12 @@ const SAFE_MESSAGES: Record<string, string> = {
   JOB_NOT_OWNED: "Only the person who started a job can cancel it.",
   COMPILE_JOB_ALREADY_SETTLED: "The job already finished and was left unchanged.",
   WORKFLOW_INTERNAL_ERROR: "The server could not complete the request. Retry later.",
+  ONTOLOGY_DRAFT_VALID: "The changes are consistent. Nothing was saved.",
+  ONTOLOGY_DRAFT_INVALID: "Some changes cannot be made as written. See the listed problems.",
+  ONTOLOGY_DRAFT_SAVED: "Saved as a draft for a person to review. Nothing is changed or in use.",
+  ONTOLOGY_DRAFT_NOT_FOUND: "No such draft is visible to this caller.",
+  ONTOLOGY_SCHEMA_CHANGED: "The schema is not the one these changes were made against. Read it again.",
+  ONTOLOGY_DRAFT_LIMIT: "Too many drafts were saved in the last day. Try again later.",
   SCAN_PARTIAL: "A page of sources was listed. Call again with the next cursor and a new idempotency key until the scan is complete.",
   SCAN_COMPLETE: "The scan is complete and the ready sources are sealed in a manifest.",
   CLASSIFY_PARTIAL: "Some sources are classified. Call again with a new idempotency key until the classification is complete.",
