@@ -31,7 +31,8 @@ const pageFiles = (dir: string): string[] =>
     const path = join(dir, name);
     return statSync(path).isDirectory() ? pageFiles(path) : name === "page.tsx" ? [path] : [];
   });
-const files = pageFiles(appDirectory);
+/* Static routes first, as Next resolves them: /solutions/citation-backed-rag is not /solutions/[slug]. */
+const files = pageFiles(appDirectory).sort((a, b) => a.split("[").length - b.split("[").length);
 
 /* The page module that answers a path, and the dynamic params it answers it with. */
 function resolvePage(path: string): { file: string; params: Record<string, string> } {
