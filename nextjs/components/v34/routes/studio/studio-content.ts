@@ -1,11 +1,11 @@
 import type { Route } from "next";
 import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
-import { WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
+import { STANDARDS_STEPS } from "@/lib/v34/walkthrough";
 
 /*
   The words of the studio page that are not computed. The page title and lead are the registry's;
-  the four middle steps take their heading, body and source record from lib/v34/walkthrough.ts (the
-  same NIST SP 800-53 facts the home walkthrough shows), and the counts come from the corpus
+  the four middle steps take their heading, body and source record from lib/v34/walkthrough.ts (its
+  NIST SP 800-53 steps), and the counts come from the corpus
   snapshot at render time. There is no number in this file: ordinals are counted from the list
   position.
 */
@@ -13,7 +13,7 @@ import { WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
 /** A destination is a registry key, resolved here; the page test fails if it names a held route. */
 const to = (key: V34RouteKey): Route => v34Route(key).path;
 
-type WalkthroughRecord = (typeof WALKTHROUGH_STEPS)[number]["record"];
+type WalkthroughRecord = (typeof STANDARDS_STEPS)[number]["record"];
 
 export interface StudioStep {
   readonly label: string;
@@ -27,7 +27,7 @@ export interface StudioStep {
   readonly action?: { readonly href: Route; readonly label: string };
 }
 
-const [connect, compile, current, answer] = WALKTHROUGH_STEPS;
+const [connect, compile, current, answer] = STANDARDS_STEPS;
 
 const ITEMS: readonly StudioStep[] = [
   {

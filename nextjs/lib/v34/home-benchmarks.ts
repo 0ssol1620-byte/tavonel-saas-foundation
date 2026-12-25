@@ -40,7 +40,7 @@ export const PROOF_STRIP = {
       questions: 500,
       value: "97.4%",
       detail: "LongMemEval-S, questions about long chat histories. Graded by a gpt-4o judge.",
-      link: { href: LME_MISSES_HREF, label: "Read the 13 misses →" },
+      link: { href: LME_MISSES_HREF, label: "See the 13 missed questions (data file) →" },
     },
     {
       id: "financial",
@@ -91,7 +91,7 @@ export const MEMORY_CHART = {
     full: "Accuracy (0–100%)",
   },
   notes: {
-    misses: "Errors out of 500 questions. Shorter is better. Bars start at zero.",
+    misses: "Errors out of 500 questions. Shorter is better. Bars start at zero. Tags compare with Tavonel: “fewer” counts the misses below ours, and “×” is a multiple of ours (2.0× is twice as many).",
     zoom: "Zoomed axis starts at 85% to show differences",
     full: "Full axis from 0% to 100%. Longer is better.",
   },
@@ -227,7 +227,7 @@ export function appleBridge() {
   return {
     question: "What were Apple's net sales for fiscal 2025?",
     answer: "$416.2 billion",
-    check: "$416,161 million in the 10-K rounds to the $416.2 billion the proxy states.",
+    check: "The 10-K's $416,161 million rounds to the figure the proxy statement gives.",
     link: "Same FY2025 net sales · rounded match",
     filings: FILINGS.map((filing) => {
       const crop = sourceRegionRaster(filing.sourceSha256, filing.page, filing.bbox1000);

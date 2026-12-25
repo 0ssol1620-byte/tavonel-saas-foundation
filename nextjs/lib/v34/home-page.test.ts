@@ -332,7 +332,7 @@ describe("the Dots P1 blocks", () => {
     expect(html).toContain('data-locator=""');
     expect(html).toContain("Corpus architecture");
     expect(html).toContain("Source-backed bbox verification");
-    expect(html).toContain("Release context");
+    expect(html).toContain("Filing context");
     // No KPI tiles: the old index printed three counts and their breakdown.
     expect(html).not.toContain("data-corpus-stats");
     for (const old of ["Corpus index", "compiled documents", "catalog-only references", "explicit links between records"]) expect(html).not.toContain(old);
@@ -352,7 +352,7 @@ describe("the landing rebuild: dark ground, mint light, glass cards", () => {
   const sheet = stripped(styles).find((f) => f.file.endsWith("home.module.css"))!.text;
 
   it("draws links in the lime, never in the deep ground's blue", () => {
-    for (const cls of ["worldLink", "textLink", "quoteLink", "sourceLink", "watch"]) {
+    for (const cls of ["worldLink", "textLink", "sourceLink", "watch"]) {
       const body = new RegExp(`(?:^|\\})\\s*\\.${cls}\\s*\\{([^}]*)\\}`).exec(sheet)?.[1] ?? "";
       expect(body, `.${cls}`).toMatch(/(?:^|[;\s])color:\s*var\(--v34-lime\)/);
     }

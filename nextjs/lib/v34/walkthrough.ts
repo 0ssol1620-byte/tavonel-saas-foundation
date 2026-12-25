@@ -1,13 +1,22 @@
 /**
- * Home reference walkthrough (D33 §3.9): four steps over one public source, NIST SP 800-53
- * Rev. 5 and its 2025-08-27 Release 5.2.0 / SA-24 change. Plain module, safe on server and client.
- * Every fact is taken from the public reference corpus records `nist`, `release` and `sa24`.
+ * Reference walkthroughs: four steps over public sources. Plain module, safe on server and client.
+ *
+ * `WALKTHROUGH_STEPS` is the home page's: Apple's fiscal 2025 filings, the same figure and files the
+ * proof trace above it shows (lib/v34/home-benchmarks.ts, public/explore-sample/sec-corpus-manifest.json).
+ * `STANDARDS_STEPS` is /studio's: NIST SP 800-53 Rev. 5 and its Release 5.2.0 / SA-24 change, from
+ * the public reference corpus records `nist`, `release` and `sa24`.
  */
 
 export const WALKTHROUGH_LABEL = "Reference walkthrough";
 export const WALKTHROUGH_ANSWER_LABEL = "Reference answer";
 /** Corpus record ids the steps cite; the test checks them against the corpus snapshot. */
-export const WALKTHROUGH_RECORD_IDS = ["nist", "release", "sa24"] as const;
+export const WALKTHROUGH_RECORD_IDS = ["sec25", "apple", "secproxy"] as const;
+export const STANDARDS_RECORD_IDS = ["nist", "release", "sa24"] as const;
+
+const TEN_K_URL = "https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm";
+const PROXY_URL = "https://www.sec.gov/Archives/edgar/data/320193/000130817926000008/aapl014016-def14a.htm";
+/** The page the net sales figure is read from, in the committed public sample. */
+const TEN_K_PAGE_URL = "/explore-sample/apple-2025-form-10-k.pdf#page=32";
 
 const NEWS_URL = "https://csrc.nist.gov/News/2025/nist-releases-revision-to-sp-800-53-controls";
 const PUBLICATION_URL = "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final";
@@ -32,6 +41,61 @@ export interface WalkthroughStep {
 }
 
 export const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
+  {
+    label: "Connect",
+    heading: "Start with what you already have.",
+    body: "A filing is more than text. Preserve its original identity, source and version.",
+    record: {
+      kind: "Source record",
+      title: "Apple FY2025 Form 10-K",
+      meta: "Annual report · filed October 2025",
+      url: TEN_K_URL,
+      linkLabel: "Read the filing on SEC.gov",
+    },
+    nextLabel: "Next: Compile",
+  },
+  {
+    label: "Compile",
+    heading: "Make the figure addressable.",
+    body: "Keep the number with its source, period and page, so an agent reuses a precise record rather than a loose summary.",
+    record: {
+      kind: "Knowledge object",
+      title: "Total net sales · $416,161 million",
+      meta: "Fiscal year ended September 27, 2025 · income statement, page 32",
+      url: TEN_K_PAGE_URL,
+      linkLabel: "Open the cited page",
+    },
+    nextLabel: "Next: Keep current",
+  },
+  {
+    label: "Keep current",
+    heading: "A new filing adds to what you know.",
+    body: "Four 2026 filings arrived after the 10-K. The same World takes them in, and each statement stays tied to the filing that makes it.",
+    record: {
+      kind: "Later filing",
+      title: "Apple 2026 Proxy Statement",
+      meta: "Filed January 8, 2026 · same FY2025 net sales, rounded match",
+      url: PROXY_URL,
+      linkLabel: "Inspect the later filing",
+    },
+    nextLabel: "Next: Use with AI",
+  },
+  {
+    label: "Use with AI",
+    heading: "Give your agent the evidence.",
+    body: "A scoped answer returns the source passages it rests on, each with its location in the source.",
+    record: {
+      kind: WALKTHROUGH_ANSWER_LABEL,
+      title: "Apple's fiscal 2025 net sales were $416,161 million.",
+      meta: "Source: FY2025 Form 10-K, page 32.",
+      url: TEN_K_PAGE_URL,
+      linkLabel: "Verify the answer",
+    },
+    nextLabel: "Start again",
+  },
+];
+
+export const STANDARDS_STEPS: readonly WalkthroughStep[] = [
   {
     label: "Connect",
     heading: "Start with what you already have.",
@@ -85,21 +149,3 @@ export const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
     nextLabel: "Start again",
   },
 ];
-
-/**
- * The sentence the home page quotes under its figures (taste synthesis 2026-12-12, Top 3: one
- * quotation on a hairline with its source under it).
- *
- * It is the official announcement's own sentence, word for word, from the news release the
- * walkthrough's first step links to. The site carries no customer quotation — no name, logo or quote
- * on this deployment belongs to a customer — so the one quotation on the page is the source
- * speaking about the revision the walkthrough follows, which is also the thing the product is for:
- * words that stay attached to where they came from. `walkthrough.test.ts` holds the URL to the
- * official host and the wording to the release, so an edit here that drifts from the source fails.
- */
-export const WALKTHROUGH_QUOTE = {
-  text: "NIST has issued Special Publication (SP) 800-53 Release 5.2.0, Security and Privacy Controls for Information Systems and Organizations, which focuses on improving the security and reliability of software updates and patches in response to Executive Order 14306 on strengthening the Nation’s cybersecurity.",
-  source: "NIST CSRC: NIST Releases Revision to SP 800-53 Controls",
-  date: "27 August 2025",
-  url: NEWS_URL,
-} as const;

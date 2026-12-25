@@ -221,7 +221,7 @@ for (const route of ["/", "/pricing", "/docs"] as const) {
       expect(overflow, `${route} scrolls ${overflow}px sideways at 200% zoom`).toBeLessThanOrEqual(1);
       if (route === "/") {
         /*
-          V34 (WO-CI-5a): V34 Home's public, no-login evidence action is "Inspect the World" -> /world
+          V34 (WO-CI-5a): V34 Home's public, no-login evidence action is "See a live World" -> /world
           (CI-TRIAGE section 3), not an /explore deep link. Same promise: visible and whole at 200% zoom.
         */
         const explore = page.locator('main a[href^="/world"]').first();

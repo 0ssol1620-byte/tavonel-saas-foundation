@@ -19,7 +19,7 @@ import {
 import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
 import { PIPELINE_CTA, PIPELINE_SECTION, PIPELINE_STEPS } from "@/lib/v34/pipeline";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
-import { WALKTHROUGH_QUOTE, WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
+import { WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
 import {
   ARCHITECTURE, CASES, CONNECT, FINAL, HARD_CASES, HERO, JOURNAL, PROOF_TRACE, TRUST, WALKTHROUGH, WALKTHROUGH_ANCHOR,
 } from "./home-content";
@@ -192,15 +192,6 @@ export function HomeBody() {
             <div className={s.releaseBody}>
               <p className={s.releaseMeta}>{WINDOW_SOURCE.title} · {WINDOW_SOURCE.meta}</p>
               <p className={s.releaseMeta}>{WINDOW_RELATION.title} · {WINDOW_RELATION.meta}</p>
-              <figure className={s.quote}>
-                <blockquote className={s.quoteText}>{WALKTHROUGH_QUOTE.text}</blockquote>
-                <figcaption className={s.quoteMeta}>
-                  <a className={s.quoteLink} href={WALKTHROUGH_QUOTE.url} target="_blank" rel="noopener noreferrer">
-                    {WALKTHROUGH_QUOTE.source}
-                  </a>{" "}
-                  <span className={s.quoteDate}>{WALKTHROUGH_QUOTE.date}</span>
-                </figcaption>
-              </figure>
             </div>
           </details>
             </div>

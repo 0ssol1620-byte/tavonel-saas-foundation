@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { distinctGroups } from "@/components/v34/shell/mobile-drawer";
 import { createWorldAction, CREATE_WORLD_LABEL } from "@/components/v34/ui/create-world";
 import { primaryCallToAction } from "@/lib/commercial-state";
 import {
@@ -157,5 +158,16 @@ describe("the product guide", () => {
   it("is not in the bar or the More panel, which carry live registry routes only", () => {
     const hrefs = [...resolveEntries(V34_PRIMARY_NAV), ...resolveGroups(V34_MORE_GROUPS).flatMap((group) => group.links)].map((link) => link.href);
     expect(hrefs).not.toContain("/guide");
+  });
+});
+
+describe("the phone drawer's groups", () => {
+  it("shows no bar item's name or destination twice", () => {
+    const primary = resolveEntries(V34_PRIMARY_NAV);
+    const shown = distinctGroups(primary, resolveGroups(V34_MORE_GROUPS));
+    const names = primary.map((link) => link.label);
+    for (const group of shown) expect(names).not.toContain(group.title);
+    expect(shown[0]!.title).toBe("All features");
+    expect(shown[0]!.links.map((link) => link.href)).not.toContain("/platform");
   });
 });

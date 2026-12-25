@@ -17,7 +17,7 @@ const { expect, test } = "test" in playwrightModule ? playwrightModule : playwri
 test("the homepage opens the no-login public World on its real evidence", async ({ page }) => {
   /*
     V34 Home (WO-CI-5b). The Verify frame and its "Open in Explore" link are gone with the workbench. The hero's own link
-    ("Inspect the World", components/v34/routes/home/home-content.ts) opens the public reference World: no sign-in, the
+    ("See a live World", components/v34/routes/home/home-content.ts) opens the public reference World: no sign-in, the
     instrument on its real corpus, drawn from the hash-verified file.
   */
   await page.goto("/");

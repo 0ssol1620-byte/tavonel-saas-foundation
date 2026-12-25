@@ -19,11 +19,11 @@ export const HERO = {
   eyebrow: "Tavonel C-1 · Knowledge compiler for AI",
   titleLead: "Ask your documents. ",
   titleAccent: "Check the answer.",
-  lead: "Open the exact passage, table, or drawing behind an answer. See which version it came from and what changed.",
+  lead: "Open the exact passage, table, or drawing behind an answer. See which version it came from and what changed. A World is your documents compiled into versioned records, each linked to its source.",
   secondary: "Check the number ↓",
   /** The id the secondary action scrolls to: the evidence bridge. */
   secondaryAnchor: "check-the-number",
-  worldLink: { href: to("world"), label: "Inspect the World →" },
+  worldLink: { href: to("world"), label: "See a live World →" },
 } as const;
 
 /** The anchor the secondary hero action scrolls to. */
@@ -31,8 +31,8 @@ export const WALKTHROUGH_ANCHOR = "walkthrough";
 
 export const WALKTHROUGH = {
   title: "See the difference knowledge makes.",
-  lead: "Follow one real public source through the knowledge lifecycle, from its original release to an evidence-linked answer.",
-  foot: "Fixed, source-backed records from the public reference corpus.",
+  lead: "Follow one Apple figure through the knowledge lifecycle, from the annual report to an evidence-linked answer.",
+  foot: "Fixed records from Apple's public SEC filings.",
   links: [
     { href: to("compiler"), label: "Understand the compiler →" },
     { href: to("studio"), label: "Open the reference walkthrough →" },
@@ -76,7 +76,7 @@ export const ARCHITECTURE = {
   explainer: "A fixed, hash-verified snapshot of public sources. Open the World to inspect every record and the original it cites.",
   summary: "How the corpus is layered",
   link: { href: to("compiler"), label: "How the compiler builds these layers →" },
-  releaseSummary: "Release context",
+  releaseSummary: "Filing context",
 } as const;
 
 export interface HomeCase {

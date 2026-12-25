@@ -2,12 +2,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  WALKTHROUGH_ANSWER_LABEL, WALKTHROUGH_LABEL, WALKTHROUGH_QUOTE, WALKTHROUGH_STEPS,
+  STANDARDS_STEPS, WALKTHROUGH_ANSWER_LABEL, WALKTHROUGH_LABEL, WALKTHROUGH_STEPS,
 } from "./walkthrough";
 import { identifierRuns } from "@/components/v34/walkthrough/identifiers";
 
 const OFFICIAL_HOSTS = new Set(["nist.gov", "csrc.nist.gov"]);
-const texts = WALKTHROUGH_STEPS.flatMap((s) => [
+const texts = [...WALKTHROUGH_STEPS, ...STANDARDS_STEPS].flatMap((s) => [
   s.label, s.heading, s.body, s.nextLabel,
   s.record.kind, s.record.title, s.record.meta, s.record.linkLabel,
 ]);
@@ -17,11 +17,18 @@ describe("home reference walkthrough data", () => {
     expect(WALKTHROUGH_STEPS.map((s) => s.label)).toEqual(["Connect", "Compile", "Keep current", "Use with AI"]);
   });
 
-  it("links only to https pages on official NIST domains", () => {
-    for (const { record } of WALKTHROUGH_STEPS) {
+  it("links /studio's steps only to https pages on official NIST domains", () => {
+    for (const { record } of STANDARDS_STEPS) {
       const url = new URL(record.url);
       expect(url.protocol).toBe("https:");
       expect(OFFICIAL_HOSTS.has(url.hostname)).toBe(true);
+    }
+  });
+
+  it("links the home steps to SEC filings or the committed public sample, with no standards wording", () => {
+    for (const { record, heading, body } of WALKTHROUGH_STEPS) {
+      expect(record.url).toMatch(/^(?:https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/320193\/|\/explore-sample\/apple-)/);
+      expect([heading, body, record.title, record.meta].join(" ")).not.toMatch(/NIST|800-53|SA-24|5\.2\.0/);
     }
   });
 
@@ -43,24 +50,6 @@ describe("home reference walkthrough data", () => {
       expect(t).not.toMatch(/\bnot an?\b/i);
       expect(t).not.toMatch(/isn['’]t|aren['’]t|\bnot established\b/i);
     }
-  });
-});
-
-describe("the quotation under the figures", () => {
-  it("quotes the release the walkthrough follows, on an official host", () => {
-    const url = new URL(WALKTHROUGH_QUOTE.url);
-    expect(url.protocol).toBe("https:");
-    expect(OFFICIAL_HOSTS.has(url.hostname)).toBe(true);
-    expect(WALKTHROUGH_QUOTE.url).toBe(WALKTHROUGH_STEPS[0]!.record.url);
-  });
-
-  it("is a whole sentence of the announcement, attributed with its date and title", () => {
-    expect(WALKTHROUGH_QUOTE.text.startsWith("NIST has issued")).toBe(true);
-    expect(WALKTHROUGH_QUOTE.text.endsWith(".")).toBe(true);
-    expect(WALKTHROUGH_QUOTE.text.split(/\s+/).length).toBeGreaterThan(20);
-    expect(WALKTHROUGH_QUOTE.text).not.toMatch(/\u2026/);
-    expect(WALKTHROUGH_QUOTE.source).toContain("NIST");
-    expect(WALKTHROUGH_QUOTE.date).toBe("27 August 2025");
   });
 });
 
