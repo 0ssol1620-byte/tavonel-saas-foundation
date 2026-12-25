@@ -133,7 +133,7 @@ export function parseOnboardingInput(value: unknown): OnboardingInput | null {
 // Latin keywords match whole words (with a plural); Korean takes particles, so it matches as a substring.
 const matchers = Object.fromEntries(IDS.map((id) => [id, WORLD_TEMPLATES[id].keywords.map((keyword) =>
   /^[\x20-\x7e]+$/.test(keyword)
-    ? new RegExp(`(?<![a-z0-9])${keyword}(?:e?s)?(?![a-z0-9])`)
+    ? new RegExp(`(?:^|[^a-z0-9])${keyword}(?:e?s)?(?![a-z0-9])`)
     : new RegExp(keyword))])) as Record<WorkflowKind, RegExp[]>;
 
 /** The one template with strictly the most distinct keyword hits, or null. */
