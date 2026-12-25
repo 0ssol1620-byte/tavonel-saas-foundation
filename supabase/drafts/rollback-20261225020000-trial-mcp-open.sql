@@ -1,27 +1,22 @@
--- s56 F1: open the free evaluation to one remote MCP connection and one read-only API key, and drop the tight caps.
+-- Rollback for migration 20261225020000_trial_mcp_open (s56 F1). Not a migration: run by hand, as one transaction.
+-- Unset TAVONEL_TRIAL_AI_ACCESS_ENABLED first, so no evaluation is offered a key while its bounds move back.
 --
--- Bounds after this file: 7 days, 50 standard pages (0046 guard, unchanged), 1 World (unchanged), 50 files as an
--- anti-abuse ceiling (was 3), and the same upload burst/daily limits as any workspace (was 5 a minute, 10 a day).
--- The daily query bound moves to the column maximum, so per-key rate limits are what bounds query velocity; the
--- counter in foundation_self_service_trials is still written.
+--   1. Restores the evaluation to 3 files and 200 queries a day, and the file_limit CHECK to "between 1 and 20".
+--   2. Restores, with create or replace (owner, grants and comment kept), the body 20261206010000 installed.
 --
--- The one function change removes the evaluation-only velocity override from the 20261206010000 body. Nothing else
--- in it differs. Create or replace on the existing signature: owner, grants and comment are kept.
--- The one-MCP-connection and one-API-key rules are application code (nextjs/lib/trial-ai-access.ts), and both stay
--- behind TAVONEL_TRIAL_AI_ACCESS_ENABLED.
--- Rollback: supabase/drafts/rollback-20261225010000-trial-mcp-open.sql.
--- predecessor-hash: public.reserve_foundation_intake_admission_unchecked 820d986f64b5ae6610b55729d9dc820838051c67d30aeee6ab45a2fd99bb688f
--- predecessor: public.reserve_foundation_intake_admission_unchecked 20261206010000
+-- Files an evaluation already holds beyond three stay; only new admissions are refused. This file does not edit
+-- supabase_migrations.schema_migrations: after it commits, delete version 20261225020000 there and record who ran it.
+\set ON_ERROR_STOP on
 begin;
+
+update public.foundation_trial_policy
+   set file_limit = 3, ai_daily_query_limit = 200, updated_at = now()
+ where policy_key = 'default';
 
 alter table public.foundation_trial_policy
   drop constraint if exists foundation_trial_policy_file_limit_check;
 alter table public.foundation_trial_policy
-  add constraint foundation_trial_policy_file_limit_check check (file_limit between 1 and 100);
-
-update public.foundation_trial_policy
-   set file_limit = 50, ai_daily_query_limit = 10000, updated_at = now()
- where policy_key = 'default';
+  add constraint foundation_trial_policy_file_limit_check check (file_limit between 1 and 20);
 
 create or replace function public.reserve_foundation_intake_admission_unchecked(
   p_workspace_key text,
@@ -142,7 +137,11 @@ begin
       if trial_file_count >= v_policy.file_limit then
         raise exception 'foundation_trial_file_limit_exceeded';
       end if;
-      -- No evaluation-only velocity limit: file_limit and the page guard bound it, the ordinary burst limits below apply.
+      -- Trial already has a three-file / fifty-page contract; keep transfer velocity modest too.
+      v_minute_count_limit := 5;
+      v_minute_byte_limit := 104857600; -- 100 MiB
+      v_day_count_limit := 10;
+      v_day_byte_limit := 157286400; -- 150 MiB
     end if;
   end if;
 
