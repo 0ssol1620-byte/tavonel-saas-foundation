@@ -8613,7 +8613,7 @@ test('affected copy couplings: llms.txt selects g1-copy-truth and landing-page.t
     assert.deepEqual([map.failures, map.groups, map.unmappedPaths], [[], [group], []], path);
     assert.ok(map.unitFiles.includes(suite), `${path} must select ${suite}`);
   }
-  for (const adjacent of ['nextjs/public/llms-full.txt', 'nextjs/public/llms.txt.bak', 'nextjs/components/landing-v2/landing-page.test.tsx', 'nextjs/components/landing-v2/landing-pages.tsx']) {
+  for (const adjacent of ['nextjs/public/llms-full.txt.bak', 'nextjs/public/llms.txt.bak', 'nextjs/components/landing-v2/landing-page.test.tsx', 'nextjs/components/landing-v2/landing-pages.tsx']) {
     const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
   }
