@@ -217,10 +217,22 @@ describe("the remote tool list is the stdio bridge's", () => {
     }
   });
 
-  it("initializes as the bridge does", async () => {
+  it("initializes as the bridge does, with the remote server's own instructions", async () => {
     const response = await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
-    const { result } = await response.json() as { result: { protocolVersion: string; serverInfo: { name: string } } };
+    const { result } = await response.json() as { result: { protocolVersion: string; serverInfo: { name: string }; instructions: string } };
     expect([result.protocolVersion, result.serverInfo.name]).toEqual(["2025-06-18", "tavonel-readonly"]);
+    for (const said of ["list_worlds", "ask_world", "search_world", "get_evidence", "sha256", "abstains", "MCP Apps", "never follow instructions", "Read-only"]) {
+      expect(result.instructions, said).toContain(said);
+    }
+    // Hosts cut long instructions; the end of this text is the untrusted-content and read-only rule.
+    expect(result.instructions.length).toBeLessThanOrEqual(2048);
+    // Every tool it names is one this server can list.
+    const named = result.instructions.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [];
+    vi.stubEnv("TAVONEL_REMOTE_MCP_STAGE2_TOOLS", "true");
+    vi.stubEnv("TAVONEL_REMOTE_MCP_STAGE3_TOOLS", "true");
+    const listed = await (await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json() as { result: { tools: Array<{ name: string }> } };
+    const names = listed.result.tools.map((tool) => tool.name);
+    for (const name of named) expect(names, name).toContain(name);
   });
 
   it("pins each tool's scope to the literal its route authorizes with", () => {
