@@ -74,7 +74,8 @@ export default function WorkflowConnectPage() {
         setPhase({
           kind: "invalid",
           description: typeof body.description === "string" ? body.description : failureSentence(String(body.code ?? ""), status),
-          back: back ? { href: back, origin: new URL(back).origin } : null,
+          // A custom-scheme callback (Cursor) has the opaque origin "null": name its scheme and host instead.
+          back: back ? { href: back, origin: new URL(back).origin === "null" ? `${new URL(back).protocol}//${new URL(back).host}` : new URL(back).origin } : null,
         });
         return;
       }
