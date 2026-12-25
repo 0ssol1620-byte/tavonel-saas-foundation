@@ -53,14 +53,14 @@ To edit a draft, send the full change list again with `replaces_draft_id`. Draft
 Default off. All of these are needed:
 
 1. `TAVONEL_WORKFLOW_MCP_ENABLED=true` and the workspace in `TAVONEL_WORKFLOW_MCP_COHORT`.
-2. Migration `supabase/migrations/20261225120000_v37_workflow_ontology_drafts.sql` applied. Without it the
+2. Migration `supabase/migrations/20261225010000_v37_workflow_ontology_drafts.sql` applied. Without it the
    two draft tools answer `ONTOLOGY_STORE_UNAVAILABLE`.
 3. `TAVONEL_WORKFLOW_MCP_ONTOLOGY_ENABLED=true` (redeploy).
 
 Existing tokens do not gain the new scopes; the person connects again.
 
 To stop: unset the flag and redeploy. The tools answer `not_supported` and saved rows stay. Rollback of the
-table (deletes drafts): `supabase/drafts/rollback-20261225120000-v37-workflow-ontology-drafts.sql`.
+table (deletes drafts): `supabase/drafts/rollback-20261225010000-v37-workflow-ontology-drafts.sql`.
 
 ## Not built
 

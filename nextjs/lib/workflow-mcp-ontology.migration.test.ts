@@ -5,8 +5,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 /* The drafts table: additive, re-applicable, append-only for the service role, closed to client roles, reversible. */
 
-const UP = readFileSync(resolve(import.meta.dirname, "../../supabase/migrations/20261225120000_v37_workflow_ontology_drafts.sql"), "utf8");
-const DOWN = readFileSync(resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261225120000-v37-workflow-ontology-drafts.sql"), "utf8")
+const UP = readFileSync(resolve(import.meta.dirname, "../../supabase/migrations/20261225010000_v37_workflow_ontology_drafts.sql"), "utf8");
+const DOWN = readFileSync(resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261225010000-v37-workflow-ontology-drafts.sql"), "utf8")
   .split(/\r?\n/).filter((line) => !line.startsWith("\\")).join("\n");
 const TABLE = "public.v37_workflow_ontology_drafts";
 const digest = `sha256:${"a".repeat(64)}`;
