@@ -1,7 +1,7 @@
 import type { SchemaChange, WorldSchema } from "./workflow-mcp-ontology";
 
 /*
-  Where ontology drafts are kept (migration 20261225000000_v37_workflow_ontology_drafts). Append-only:
+  Where ontology drafts are kept (migration 20261225120000_v37_workflow_ontology_drafts). Append-only:
   the service role may select and insert, nothing else, and the table has no state column -- there is no
   write that could mark a draft approved or live. A draft is visible to the person whose agent saved it.
 

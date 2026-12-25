@@ -3,7 +3,7 @@
 -- NOT applied to the hosted project by this change. Applying it alone turns nothing on: the tools exist only while
 -- TAVONEL_WORKFLOW_MCP_ONTOLOGY_ENABLED is exactly "true". Proven on PGlite by
 -- nextjs/lib/workflow-mcp-ontology.migration.test.ts; real Supabase behaviour is NOT ASSESSED.
--- Rollback: supabase/drafts/rollback-20261225000000-v37-workflow-ontology-drafts.sql.
+-- Rollback: supabase/drafts/rollback-20261225120000-v37-workflow-ontology-drafts.sql.
 --
 -- ADDITIVE ONLY: one new table. It is append-only (service_role gets select and insert, never update or delete) and has
 -- no status column: a saved draft cannot be marked approved or live. Reviewing and applying one is not built.

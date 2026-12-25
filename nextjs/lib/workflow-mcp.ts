@@ -45,7 +45,7 @@ export function workflowMcpCohortRefusal(workspaceKey: string, env: Env = proces
 
 /**
  * The ontology tools (and their two scopes) exist only while this is exactly "true", with the server flag and the cohort as
- * well. It needs the drafts table (migration 20261225000000); without it the two draft tools answer unavailable.
+ * well. It needs the drafts table (migration 20261225120000); without it the two draft tools answer unavailable.
  */
 export const workflowOntologyEnabled = (env: Env = process.env): boolean => env.TAVONEL_WORKFLOW_MCP_ONTOLOGY_ENABLED === "true";
 
