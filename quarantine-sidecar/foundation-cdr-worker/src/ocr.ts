@@ -744,6 +744,8 @@ async function prepareJevGate(
     inputSha256: string;
     timestamp: string;
     requestId: string;
+    /** Set only where the reader's answer becomes ocr.json: lets foundation sign an "active" context. */
+    applyRouting?: true;
   },
 ): Promise<JevGateSession | null> {
   const payload = await callJevGate(env, fetcher, now, { action: "prepare", ...input });
@@ -1063,7 +1065,7 @@ export async function dispatchOcrAfterSanitize(
       reader.timestamp = timestamp;
       reader.requestId = gateRequestId;
       gate = await prepareJevGate(env, fetcher, now, {
-        ...gateIdentity, inputSha256, timestamp, requestId: gateRequestId,
+        ...gateIdentity, inputSha256, timestamp, requestId: gateRequestId, applyRouting: true,
       });
       if (gate) reader.extraHeaders = gate.headers;
       ocrLog({ log: "jev_gate", outcome: gate ? "admitted" : "champion",

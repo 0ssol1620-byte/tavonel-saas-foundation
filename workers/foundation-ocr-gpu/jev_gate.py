@@ -44,8 +44,10 @@ margin >= 0.20, V_CLEAN p >= 0.75) under calibration config
 ``37504d42...``. Those thresholds were calibrated on the legacy
 single-question prompt (hash ``d58aa7b5...``); the CORE-8 question set
 below is authored, not calibrated, so every receipt is marked
-``UNCALIBRATED`` / ``R1_SHADOW`` and no route may be executed from it
-until a calibrated shadow re-measurement promotes the profile. The
+``UNCALIBRATED``. A ``shadow`` context executes nothing. An ``active`` context
+(an operator's explicit DB setting) executes one thing on these uncalibrated
+thresholds: a native page recommended for OCR is read again (app.py); no
+recommendation can skip OCR or drop a page. The
 CORE-8 set itself is hash-pinned: editing one character of an
 instruction or criterion unpins the gate and it refuses to send.
 ROUTE-4 is deliberately absent: its composition is not confirmed, and
@@ -102,6 +104,8 @@ MAX_COMPLETION_TOKENS: Final = 8192
 
 PROFILE: Final = "CORE-8"
 AUTHORITY: Final = "R1_SHADOW"
+# Signed "active" contexts only (app.apply_active_routing): escalation from native text to OCR.
+ACTIVE_AUTHORITY: Final = "R2_ACTIVE_ESCALATE_ONLY"
 CALIBRATION: Final = "UNCALIBRATED"
 RECEIPT_SCHEMA: Final = "tavonel.jev_gate_receipt.v1"
 
@@ -621,13 +625,14 @@ def recommend_route(
 
 
 def _base_receipt(page: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+    active = context.get("mode") == "active"
     return {
         "schemaVersion": RECEIPT_SCHEMA,
         "pageIndex0": page["page_index0"],
         "pageNumber1": page["page_index0"] + 1,
-        "mode": "shadow",
+        "mode": "active" if active else "shadow",
         "profile": PROFILE,
-        "authority": AUTHORITY,
+        "authority": ACTIVE_AUTHORITY if active else AUTHORITY,
         "calibration": CALIBRATION,
         "state": "ERROR_CONTRACT",
         "verdict": None,

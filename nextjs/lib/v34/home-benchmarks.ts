@@ -159,7 +159,12 @@ export const MEMORY_CHART = {
 /*
   The evidence bridge: one Apple figure, stated twice. The page numbers, regions and source digests
   are the compiler's own (lib/explore-sample.w0 and w2 inputs); the crops are renders of the
-  committed PDFs (scripts/render-source-pages.mjs). Nothing here is drawn by hand.
+  committed PDFs (scripts/render-source-pages.mjs). Nothing in a crop is drawn by hand.
+
+  `markPx` and `lensPx` are [left, top, right, bottom] in the committed crop's own pixels. They are a
+  display aid, not a compiler region: the mark surrounds the figure where the PDF's text layer (and,
+  inside the proxy's one-item line, the gaps between words in the crop) puts it, and the lens is the
+  window of the same crop shown magnified. home-benchmarks.test.ts checks the mark against the PDF.
 */
 const FILINGS = [
   {
@@ -173,6 +178,8 @@ const FILINGS = [
     sourceSha256: "sha256:108590052c3ba5400c63660d787fe7ed4e43868292946d7a7facebe9ab7d1aab",
     page: 32,
     bbox1000: [31, 140, 965, 234],
+    markPx: [1746, 307, 1896, 341],
+    lensPx: [1682, 304, 1960, 341],
   },
   {
     id: "proxy",
@@ -185,18 +192,53 @@ const FILINGS = [
     sourceSha256: "sha256:aa84ce73eb0f181844ccd0bb8a4a53f670fae6a007c086ccdb55f705f8d7a0c2",
     page: 45,
     bbox1000: [62, 466, 949, 621],
+    markPx: [650, 4, 904, 52],
+    lensPx: [490, 0, 910, 56],
   },
 ] as const;
+
+type Box = readonly [number, number, number, number];
+
+const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
+
+/** Where the mark sits over the whole crop, as CSS percentages of the image's own box. */
+function markStyle([x0, y0, x1, y1]: Box, crop: { width: number; height: number }) {
+  return {
+    box: { left: percent(x0, crop.width), top: percent(y0, crop.height), width: percent(x1 - x0, crop.width), height: percent(y1 - y0, crop.height) },
+    origin: `${percent((x0 + x1) / 2, crop.width)} ${percent((y0 + y1) / 2, crop.height)}`,
+  };
+}
+
+/**
+ * The lens window as a background of its own box: the same crop file, scaled so the window fills it.
+ * A background rather than an oversized <img>, so no element is laid out past the page's edge.
+ */
+function lensStyle([x0, y0, x1, y1]: Box, crop: { file: string; width: number; height: number }) {
+  const [width, height] = [x1 - x0, y1 - y0];
+  return {
+    aspectRatio: `${width} / ${height}`,
+    backgroundImage: `url(${crop.file})`,
+    backgroundSize: `${percent(crop.width, width)} auto`,
+    backgroundPosition: `${percent(x0, crop.width - width)} ${percent(y0, crop.height - height)}`,
+  };
+}
 
 export function appleBridge() {
   return {
     question: "What were Apple's net sales for fiscal 2025?",
     answer: "$416.2 billion",
     check: "$416,161 million in the 10-K rounds to the $416.2 billion the proxy states.",
+    link: "Same FY2025 net sales · rounded match",
     filings: FILINGS.map((filing) => {
       const crop = sourceRegionRaster(filing.sourceSha256, filing.page, filing.bbox1000);
       if (!crop) throw new Error(`home: no committed crop for ${filing.file} p.${filing.page}`);
-      return { ...filing, crop, href: `/explore-sample/${filing.file}#page=${filing.page}` };
+      return {
+        ...filing,
+        crop,
+        mark: markStyle(filing.markPx, crop),
+        lens: lensStyle(filing.lensPx, crop),
+        href: `/explore-sample/${filing.file}#page=${filing.page}`,
+      };
     }),
   };
 }

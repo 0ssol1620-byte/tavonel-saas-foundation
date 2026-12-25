@@ -153,6 +153,8 @@ describe("Jev split-transmission leg (small-cap override)", () => {
     const prepares = h.gates().filter((g) => g.action === "prepare");
     const completes = h.gates().filter((g) => g.action === "complete");
     assert.equal(completes.length, 3);
+    // The shadow leg discards the reader's answer: it never asks for "active".
+    assert.ok(prepares.every((g) => !Object.hasOwn(g, "applyRouting")));
     let pageOffset = 0;
     const requestIds = new Set<string>();
     const reservations = new Set<unknown>();
