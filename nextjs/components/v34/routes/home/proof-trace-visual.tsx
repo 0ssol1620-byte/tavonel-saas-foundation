@@ -47,13 +47,18 @@ function Card({ filing, side }: { filing: Filing; side: string }) {
         >
           {/* The figure, magnified from the same file. */}
           <div className={s.lens} aria-hidden="true" style={lens} />
-          <button type="button" className={s.stage} popoverTarget={zoomId} aria-label={`Enlarge the cited region of the ${filing.name}`}>
-            <span className={s.plate} style={{ transformOrigin: mark.origin }}>
-              <img className={s.cropImg} src={crop.file} width={crop.width} height={crop.height} alt={alt} loading="lazy" decoding="async" />
-              <span className={s.mark} style={mark.box} aria-hidden="true" data-proof-mark="" />
-            </span>
-            <span className={s.hint} aria-hidden="true">Enlarge</span>
-          </button>
+          {/* The frame is a picture; the control is the button under it, whose hit area reaches up over the frame. */}
+          <div className={s.viewer}>
+            <div className={s.stage}>
+              <span className={s.plate} style={{ transformOrigin: mark.origin }}>
+                <img className={s.cropImg} src={crop.file} width={crop.width} height={crop.height} alt={alt} loading="lazy" decoding="async" />
+                <span className={s.mark} style={mark.box} aria-hidden="true" data-proof-mark="" />
+              </span>
+            </div>
+            <button type="button" className={s.enlarge} popoverTarget={zoomId} aria-label={`Enlarge the cited region of the ${filing.name}`}>
+              Enlarge the region
+            </button>
+          </div>
           <div id={zoomId} popover="auto" className={s.zoom} role="dialog" aria-label={alt}>
             <div className={s.zoomBar}>
               <p className={s.zoomTitle}>{filing.name} · page {filing.page}</p>

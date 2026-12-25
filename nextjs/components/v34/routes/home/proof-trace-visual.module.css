@@ -135,16 +135,45 @@
   width: calc(100% - 16px);
   aspect-ratio: 16 / 5;
   overflow: clip;
-  margin: 8px;
-  padding: 0;
+  margin: 8px 0;
   border: 1px solid var(--v34-fg-rule);
   border-radius: 8px;
-  background: var(--v34-d-panel);
+}
+
+.viewer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+/* Secondary control: no fill, a lime edge. */
+.enlarge {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--v34-lime);
+  border-radius: var(--v34-radius-pill);
+  background: transparent;
   color: var(--v34-fg);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 650;
   cursor: zoom-in;
 }
 
-.stage:focus-visible,
+/* The global press detent transforms a button, which would shrink the hit area below to the button mid-click. */
+.viewer .enlarge:active:not(:disabled) {
+  transform: none;
+}
+
+.enlarge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.enlarge:focus-visible,
 .zoomClose:focus-visible,
 .zoomScroll:focus-visible {
   outline: 3px solid var(--v34-fg-focus);
@@ -172,19 +201,6 @@
   border-radius: 2px;
   box-shadow: 0 0 10px var(--v34-glow-mint-strong);
   pointer-events: none;
-}
-
-.hint {
-  position: absolute;
-  right: 4px;
-  bottom: 2px;
-  padding: 2px 9px;
-  border: 1px solid var(--v34-mint-hair);
-  border-radius: var(--v34-radius-pill);
-  background: var(--v34-d-panel);
-  color: var(--v34-fg);
-  font-size: var(--v34-eyebrow);
-  font-weight: 650;
 }
 
 /* Colour, underline, focus ring and the phone's 44px floor are home.module.css .sourceLink. */
@@ -228,9 +244,9 @@
 .zoomClose {
   min-height: 44px;
   padding: 0 18px;
-  border: 1px solid var(--v34-mint-hair);
+  border: 1px solid var(--v34-lime);
   border-radius: var(--v34-radius-pill);
-  background: var(--v34-d-panel);
+  background: transparent;
   color: var(--v34-fg);
   font: inherit;
   font-size: 0.875rem;
@@ -253,12 +269,12 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .stage:hover .plate {
+  .viewer:hover .plate {
     transform: scale(2);
   }
 
-  .stage:hover .hint {
-    border-color: var(--v34-lime);
+  .enlarge:hover {
+    color: var(--v34-lime-hover);
   }
 }
 
