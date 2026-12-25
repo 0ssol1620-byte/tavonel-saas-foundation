@@ -1,0 +1,17 @@
+import type { Metadata } from "next";
+import AnswerPage from "@/components/v34/answer/answer-page";
+import { PARSER_COMPARISON } from "@/lib/answer-pages";
+import { pageMetadata } from "@/lib/page-seo";
+import { routeViewport } from "@/lib/v34/route-metadata";
+
+export const viewport = routeViewport("/compare");
+
+export const metadata: Metadata = pageMetadata({
+  title: "Reducto vs LlamaParse vs Tavonel — TAVONEL",
+  description: "RealDoc-Bench figures for Reducto and Tavonel with their conditions and sources. No sourced LlamaParse figure, so none is stated.",
+  canonical: "/compare/reducto-vs-llamaparse-vs-tavonel",
+});
+
+export default function Page() {
+  return <AnswerPage content={PARSER_COMPARISON} />;
+}

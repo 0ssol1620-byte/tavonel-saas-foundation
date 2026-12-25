@@ -171,6 +171,13 @@ export const LIMITS = {
   link: { href: SOURCES, label: "Limits for each format →" },
 } as const;
 
+/** The narrower questions this page leads on to, each a page of its own. */
+export const RELATED: readonly { readonly label: string; readonly href: Route }[] = [
+  { label: "Mem0 vs Supermemory vs Zep: published LongMemEval-S figures →", href: "/compare/mem0-vs-supermemory-vs-zep" as Route },
+  { label: "Reducto vs LlamaParse vs Tavonel: document reading figures →", href: "/compare/reducto-vs-llamaparse-vs-tavonel" as Route },
+  { label: "Citation-backed RAG →", href: "/solutions/citation-backed-rag" as Route },
+];
+
 export const FINAL = {
   title: "See it on your own documents.",
   note: "Current availability, including the gate on customer data, is stated with the plans.",
@@ -182,4 +189,4 @@ export const FINAL = {
 export const COMPARE_DESTINATIONS: readonly Route[] = [FINAL.cta.href];
 
 /** The retained destinations the page can render, which the guard checks against the file system. */
-export const COMPARE_RETAINED: readonly Route[] = [SOURCES, SAMPLE];
+export const COMPARE_RETAINED: readonly Route[] = [SOURCES, SAMPLE, ...RELATED.map((link) => link.href)];

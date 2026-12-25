@@ -156,6 +156,9 @@ export function GuideQuickstart({ remote }: { remote: boolean }) {
 
       <h3>2. Ask your first question</h3>
       <p>Replace the words in angle brackets. Then open a cited page and check the quote yourself: a prompt asks your client to behave this way, it cannot force it.</p>
+      <p>
+        Step by step: <Link href="/guide/verify-pdf-citations-in-claude" prefetch={false}>verify PDF citations in Claude</Link>.
+      </p>
       <ul className={styles.prompts}>
         {QUICKSTART_PROMPTS.map(({ title, prompt }) => (
           <li key={title}>

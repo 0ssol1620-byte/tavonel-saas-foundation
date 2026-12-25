@@ -85,7 +85,9 @@ function routeMatcherOf(pagePath: string): { matcher: RegExp; params: RouteParam
 const RETIRED_STUB_BODY = /export default function \w+\(\)\s*\{\s*notFound\(\);\s*\}/;
 const RETIRED_STUB_REASON = "stable 404 for retired inbound URLs";
 
-const pages = findFiles(appDirectory, "page.tsx").map((path) => {
+// Static segments first, as Next resolves them: a static page answers before the `[slug]` beside it.
+const pageFiles = findFiles(appDirectory, "page.tsx").sort((a, b) => Number(a.includes("[")) - Number(b.includes("[")));
+const pages = pageFiles.map((path) => {
   const source = readFileSync(path, "utf8");
   const alwaysNotFound = RETIRED_STUB_BODY.test(source);
   return {
