@@ -174,6 +174,8 @@ export const LIMITS = {
 
 /** The narrower questions this page leads on to, each a page of its own. */
 export const RELATED: readonly { readonly label: string; readonly href: Route }[] = [
+  { label: "Claude Projects and OpenAI file search: when built-in uploads stop working →", href: ANSWER_PATHS.builtInUploads as Route },
+  { label: "NotebookLM: personal notebook or compiled World →", href: ANSWER_PATHS.notebooklm as Route },
   { label: "Mem0 vs Supermemory vs Zep: published LongMemEval-S figures →", href: ANSWER_PATHS.memory as Route },
   { label: "Document reading: published RealDoc-Bench figures →", href: ANSWER_PATHS.parsers as Route },
   { label: "Citation-backed RAG →", href: ANSWER_PATHS.rag as Route },

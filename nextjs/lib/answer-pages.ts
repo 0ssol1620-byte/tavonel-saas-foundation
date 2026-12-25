@@ -1,13 +1,18 @@
 /**
- * The four answer pages: a how-to, two comparisons and a solution, as plain data.
+ * The answer pages: a how-to, comparisons and a solution, as plain data.
  *
  * No score is typed here. Every benchmark figure, its condition and its source are read from
  * `lib/compare-benchmarks.ts`; product behaviour is quoted from the modules that already state it
  * (/compare's copy, the guide's snippets, the MCP tool list). A system with no figure in those
  * records is shown as having none. `lib/answer-pages.test.ts` holds both rules.
+ *
+ * The two product comparisons at the end describe other vendors' products. Every such sentence comes from
+ * the vendor pages listed in that page's `sources`, read on `VENDOR_DOCS_CHECKED_ON`. A thing those pages
+ * do not say is written as not stated, never as absent from the product.
  */
 import { LIMITS, TABLE } from "@/components/v34/routes/compare/compare-content";
 import { ANSWER_PATHS } from "./answer-paths";
+import { CORPUS_RUN_SENTENCE, PER_FILE_LIMIT_SENTENCE } from "./compile-limits";
 import { BENCHMARKS, CHECKED_ON, ourScore, PARSER_PRICES, type Benchmark, type OurRow, type PublishedRow } from "./compare-benchmarks";
 import { QUICKSTART_FLOW, QUICKSTART_LOCAL, QUICKSTART_PROMPTS } from "./guide-content";
 import { MCP_TOOLS } from "./mcp-tools";
@@ -37,6 +42,10 @@ export type AnswerPageContent = {
   readonly moreTables?: readonly AnswerTable[];
   readonly qa: readonly { readonly question: string; readonly answer: string }[];
   readonly related: readonly { readonly label: string; readonly href: string }[];
+  /** The vendor pages behind what the page says about other products. */
+  readonly sources?: readonly { readonly label: string; readonly href: string }[];
+  /** Emit FAQPage JSON-LD for `qa`. The same questions and answers are printed on the page. */
+  readonly faqSchema?: boolean;
 };
 
 function benchmark(id: string): Benchmark {
@@ -295,4 +304,115 @@ export const PARSER_COMPARISON: AnswerPageContent = {
   ],
 };
 
-export const ANSWER_PAGES: readonly AnswerPageContent[] = [CLAUDE_CITATIONS, MEMORY_COMPARISON, CITATION_RAG, PARSER_COMPARISON];
+export const VENDOR_DOCS_CHECKED_ON = "2026-12-26";
+
+const CLAUDE_UPLOADS = "https://support.claude.com/en/articles/8241126-uploading-files-to-claude";
+const CLAUDE_RAG = "https://support.claude.com/en/articles/11473015-retrieval-augmented-generation-rag-for-projects";
+const CLAUDE_API_CITATIONS = "https://platform.claude.com/docs/en/build-with-claude/citations";
+const OPENAI_FILE_SEARCH = "https://developers.openai.com/api/docs/guides/tools-file-search";
+const OPENAI_RETRIEVAL = "https://developers.openai.com/api/docs/guides/retrieval";
+const NOTEBOOK_PLANS = "https://support.google.com/notebooklm/answer/16213268";
+const NOTEBOOK_SOURCES = "https://support.google.com/notebooklm/answer/16215270";
+const NOTEBOOK_CHAT = "https://support.google.com/notebooklm/answer/16179559";
+const NOTEBOOK_ENTERPRISE_API = "https://docs.cloud.google.com/gemini/enterprise/notebooklm-enterprise/docs/api-notebooks";
+
+const AVAILABILITY = "Current availability, including the gate on customer data, is stated with the plans on /pricing.";
+
+export const BUILT_IN_UPLOADS: AnswerPageContent = {
+  path: ANSWER_PATHS.builtInUploads,
+  eyebrow: "Compare · Claude Projects and OpenAI file search",
+  title: "When built-in uploads stop working",
+  answer:
+    "For reading and asking about a handful of files, Claude Projects or OpenAI file search is usually enough, and simpler. Consider Tavonel when you must point to the page and region behind an answer, see what changed between versions, or approve content before an AI reads it. It is not a way to upload bigger files.",
+  trail: [COMPARE, { name: "Tavonel vs Claude Projects and OpenAI file search", path: ANSWER_PATHS.builtInUploads }],
+  table: {
+    title: "Side by side, including where the built-in tools are ahead",
+    lead: `Vendor documentation as read on ${VENDOR_DOCS_CHECKED_ON}. "Not stated" means the pages we read do not say.`,
+    columns: ["Question", "Claude Projects", "OpenAI file search", "TAVONEL (C-1)"],
+    rows: [
+      ["What it is", "A workspace in the Claude app with its own files and chats.", "A retrieval tool your code calls through the API.", "A compiler that turns source files into a versioned World, read over MCP or HTTP."],
+      ["Setup", "Upload files and chat.", "Create a vector store, add files and call the tool.", "Upload, approve a quoted compile, then approve the candidate before it is active."],
+      ["Stated file limits", "30 MB per file and up to 2,000 files in classic projects. Newer projects differ.", "512 MB and 5,000,000 tokens per file.", `${PER_FILE_LIMIT_SENTENCE} Usually the smallest of the three.`],
+      ["Large collections", "Paid plans switch to retrieval as project knowledge nears the context limit.", "Files are chunked and indexed; you can set the chunk sizes.", CORPUS_RUN_SENTENCE],
+      ["What a citation carries", "Page citations are not stated for Projects. Anthropic's API has a separate citations feature that returns PDF page ranges.", "The documented file citation names the file. A page number or region is not stated.", "Source version, page and bounding box of each evidence region."],
+      ["When a source changes", "Not stated: no comparison of revisions.", "Not stated: no comparison of revisions.", "A new candidate is compared with the active World, and earlier versions are kept."],
+      ["Approval before the AI reads it", "Not stated.", "Not stated. Your code decides what is added.", "A person approves before a candidate becomes active."],
+    ],
+    notes: [
+      "A blank in another product's documentation is not proof the product cannot do it. Check the linked pages; they change.",
+      sourceIsNotProof,
+      AVAILABILITY,
+    ],
+  },
+  qa: [
+    { question: "My file is too large to upload. Will Tavonel take it?", answer: `Probably not. ${PER_FILE_LIMIT_SENTENCE} The vendor pages linked here state higher per-file limits, so splitting the file or using one of them is likely the better route.` },
+    { question: "Can Claude or OpenAI cite a PDF page?", answer: "Anthropic's API citations feature returns page ranges for PDFs with extractable text. For OpenAI file search, the documented file citation names the file; we found no page field. We did not find page citations described for Claude Projects." },
+    { question: "When should I stay with the built-in upload?", answer: "When the files are few, change rarely, and a person can check an answer by opening the file. It is faster to set up and needs no compile step." },
+    { question: "Can I keep using Claude with a Tavonel World?", answer: "Yes. Claude Desktop and Claude Code can read an active World over read-only MCP. The model still writes the answer, so open the cited region before relying on it." },
+    { question: "Does a cited region mean the answer is correct?", answer: sourceIsNotProof },
+  ],
+  related: [
+    { label: "All published figures and limits", href: "/compare" },
+    { label: "Tavonel vs NotebookLM", href: ANSWER_PATHS.notebooklm },
+    { label: "How to verify PDF citations in Claude", href: ANSWER_PATHS.claudeCitations },
+    { label: "Supported formats and limits", href: "/sources" },
+  ],
+  sources: [
+    { label: "Claude: uploading files", href: CLAUDE_UPLOADS },
+    { label: "Claude: retrieval for projects", href: CLAUDE_RAG },
+    { label: "Anthropic API: citations", href: CLAUDE_API_CITATIONS },
+    { label: "OpenAI: file search", href: OPENAI_FILE_SEARCH },
+    { label: "OpenAI: retrieval limits", href: OPENAI_RETRIEVAL },
+  ],
+  faqSchema: true,
+};
+
+export const NOTEBOOKLM_COMPARISON: AnswerPageContent = {
+  path: ANSWER_PATHS.notebooklm,
+  eyebrow: "Compare · NotebookLM",
+  title: "Personal notebook vs programmable compiled World",
+  answer:
+    "NotebookLM is a notebook a person reads and chats with, with citations that jump to the quoted passage. Tavonel compiles documents into a versioned World that software reads over MCP or HTTP, with each evidence region tied to a source version, page and bounding box. For personal study, NotebookLM is the easier choice.",
+  trail: [COMPARE, { name: "Tavonel vs NotebookLM", path: ANSWER_PATHS.notebooklm }],
+  table: {
+    title: "A notebook for a person and a World for software",
+    lead: `Google documentation as read on ${VENDOR_DOCS_CHECKED_ON}. "Not stated" means the pages we read do not say.`,
+    columns: ["Question", "NotebookLM", "TAVONEL (C-1)"],
+    rows: [
+      ["Made for", "A person studying their own sources in a browser or app.", "Agents and applications that need records with evidence."],
+      ["Getting started", "Add sources and ask. There is a free tier.", "Upload, approve a quoted compile, then approve the candidate. Plans are on /pricing."],
+      ["Stated source limits", "500,000 words or 200 MB per source; 50 sources per notebook without a paid AI plan, more with one.", `${PER_FILE_LIMIT_SENTENCE} ${CORPUS_RUN_SENTENCE}`],
+      ["Citations", "Show the quoted text and jump to it in the source. Page numbers and bounding boxes are not stated.", "Source version, page and bounding box in a 0-1000 page frame."],
+      ["API", "NotebookLM Enterprise has a preview API to manage notebooks and add sources. A query call is not stated. A public API for the consumer product is not stated.", "HTTP API with a developer key."],
+      ["MCP", "An official MCP server is not stated.", "Read-only MCP tools, including ask_world, search_world and get_evidence."],
+      ["When a source changes", "Not stated: no comparison of revisions.", "A new candidate is compared with the active World, and earlier versions are kept."],
+    ],
+    notes: [
+      "Google's help pages now also call NotebookLM Gemini Notebook. A blank in its documentation is not proof the product cannot do it.",
+      sourceIsNotProof,
+      AVAILABILITY,
+    ],
+  },
+  qa: [
+    { question: "Is Tavonel a replacement for NotebookLM?", answer: "Not for personal study or a quick read of a few sources. It is for work where software, not only a person, has to read the material and point back to its evidence." },
+    { question: "Does NotebookLM have an API?", answer: "Google documents a preview API for NotebookLM Enterprise that manages notebooks and sources. We found no public API for the consumer product and no query call on the Enterprise pages we read." },
+    { question: "What makes a Tavonel PDF citation verifiable?", answer: "Each evidence region names its source version, page and bounding box, so you can open that page and look. It shows where to check; it does not check the claim for you." },
+    { question: "Can an agent change a World over MCP?", answer: "No. The tools are read-only, and activating a World stays with a person in a signed-in session." },
+    { question: "Can I look at a World without an account?", answer: "Yes. The public sample World at /explore opens each result's evidence in the browser." },
+  ],
+  related: [
+    { label: "All published figures and limits", href: "/compare" },
+    { label: "Tavonel vs Claude Projects and OpenAI file search", href: ANSWER_PATHS.builtInUploads },
+    { label: "Evidence regions", href: "/evidence" },
+    { label: "Supported formats and limits", href: "/sources" },
+  ],
+  sources: [
+    { label: "NotebookLM: plans and limits", href: NOTEBOOK_PLANS },
+    { label: "NotebookLM: adding sources", href: NOTEBOOK_SOURCES },
+    { label: "NotebookLM: chat and citations", href: NOTEBOOK_CHAT },
+    { label: "NotebookLM Enterprise: notebooks API", href: NOTEBOOK_ENTERPRISE_API },
+  ],
+  faqSchema: true,
+};
+
+export const ANSWER_PAGES: readonly AnswerPageContent[] = [CLAUDE_CITATIONS, MEMORY_COMPARISON, CITATION_RAG, PARSER_COMPARISON, BUILT_IN_UPLOADS, NOTEBOOKLM_COMPARISON];

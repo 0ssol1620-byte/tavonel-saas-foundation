@@ -54,8 +54,9 @@ export const PUBLIC_MARKETING_PATHS = new Set([
   */
   "/solutions",
   "/trust",
-  // The four answer pages (s56), written out for the same client-bundle reason as the V34 routes below.
+  // The answer pages (s56), written out for the same client-bundle reason as the V34 routes below.
   "/guide/verify-pdf-citations-in-claude", "/compare/mem0-vs-supermemory-vs-zep", "/solutions/citation-backed-rag", "/compare/reducto-vs-llamaparse-vs-tavonel",
+  "/compare/tavonel-vs-claude-projects-openai-file-search", "/compare/tavonel-vs-notebooklm",
   /*
     V34 (D33 §3.6): the live routes of `lib/v34/routes.ts`, written out. This module reaches the
     client through the consent component, and importing the registry would put every route's
