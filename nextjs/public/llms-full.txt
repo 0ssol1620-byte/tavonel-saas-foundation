@@ -1,0 +1,124 @@
+# TAVONEL (full agent guide)
+
+> Knowledge Compiler. Compile documents, scans and connected systems into source-grounded knowledge.
+
+This is the long form of https://tavonel.com/llms.txt: an onboarding and reading map for AI agents and language models. It is not a search-ranking hack and it does not request preferential indexing. The page-by-page map is in llms.txt and is not repeated here.
+
+## What you get
+
+A compile turns source files into a Compiled World: versioned records and relationships, each bound to evidence regions on a source page. A new revision of a source produces a new candidate; the active World changes only when a person activates it. What survives the read is the page, the paragraph text and the bounding box. A table's grid is not recovered, and a spreadsheet's cells and formulas are not kept.
+
+## Try it
+
+A completed public Compiled World can be read without an account: https://tavonel.com/explore. An account is created at https://tavonel.com/login. A workspace opens with a free 7-day evaluation of up to 50 files and 50 standard pages and one World, with no card. It includes one read-only API key and one remote MCP connection. The workspace owner must accept processing terms before uploading or compiling sources. One source file may hold at most 200 pages and 25 MB. Plans are on https://tavonel.com/pricing.
+
+## Connect an agent
+
+### Local stdio server
+
+The npm package is `tavonel-mcp@0.1.5`. It needs Node.js 20 or later and a read-only key in TAVONEL_API_KEY.
+
+```json
+{ "mcpServers": { "tavonel": { "command": "npx", "args": ["-y", "tavonel-mcp@0.1.5"], "env": { "TAVONEL_API_KEY": "<your key>" } } } }
+```
+
+It has 9 tools, all read-only: list_sources, list_worlds, get_world, search_world, ask_world, get_object, get_relation, get_evidence, download_package.
+
+The server is listed in the official MCP Registry as `com.tavonel/tavonel`, version 0.1.5.
+
+### Remote read-only connector
+
+https://tavonel.com/api/mcp speaks streamable HTTP with OAuth 2.1. Discovery is at /.well-known/oauth-authorization-server and /.well-known/oauth-protected-resource. It has read-only tools and grants no write or activation right.
+
+### Workflow Control MCP
+
+https://tavonel.com/api/mcp-workflow is a separate OAuth resource, with discovery at /.well-known/oauth-protected-resource/api/mcp-workflow. It is limited to a small pilot group of workspaces; other workspaces are refused. Its tools say what the server can do, draft a setup plan, start a compile that a person approved on the workspace approval screen, read the job's state and request a cancel. It cannot create or widen an approval and it cannot activate a World.
+
+### HTTP API
+
+The specification is served at https://tavonel.com/openapi.json and rendered at https://tavonel.com/api. Start at https://tavonel.com/docs/quickstart. Ask answers cite evidence, and the system abstains when it has none.
+
+## Measured results (our own runs)
+
+Each figure holds only under the reader, judge and conditions written beside it. Rows on one board do not all share them. These are not rankings and not benchmark-registry records. Figures other systems publish about themselves, with their sources, are on https://tavonel.com/benchmarks (checked 2026-12-24).
+
+### LongMemEval-S, 500 questions
+
+Measure: End-to-end question answering, model-judged.
+
+Tavonel, run 2026-12-24:
+
+- LongMemEval-S, 500 questions | Tavonel, official judge model: 97.40% (487/500). Reader claude-opus-5-6; judge gpt-4o-2024-08-06; 2026-12-24
+- LongMemEval-S, 500 questions | Tavonel, gpt-4o-mini judge: 98.00% (490/500). Same answers; judge gpt-4o-mini; 2026-12-24
+
+The reader receives the ten retrieved sessions in full. That setting was chosen after reading an earlier run over these same questions, so it is not a held-out measurement.
+
+Source: LongMemEval (Wu et al.), MIT License.
+
+### FinanceBench, 150 questions
+
+Measure: Question answering over company filings.
+
+Tavonel, run 2026-12-24, gold evidence page given to the reader:
+
+- FinanceBench, 150 questions | Tavonel, claude-opus-5-6 judge: 96.0% (144/150). Reader claude-opus-5-6, effort high; judge the same model; 2026-12-24
+- FinanceBench, 150 questions | Tavonel, strict gpt-4o judge: 88.67% (133/150). Same answers; judge gpt-4o-2024-08-06; 8 of the 11 differences are rounding; 2026-12-24
+
+Evidence-page results measure reading, not finding the page. The reader prompt was written after reviewing errors from an earlier run over the same questions. A gpt-4o-mini judge passed 128 of 150.
+
+Source: FinanceBench (Patronus AI), CC BY-NC 4.0.
+
+### RealDoc-Bench, field extraction
+
+Measure: Share of fields extracted correctly, rule-graded. The two groups cover different populations.
+
+Tavonel, 50-document sample: 123 questions, 292 fields, run 2026-12-22:
+
+- RealDoc-Bench, field extraction | Tavonel, page image when needed: 93.5% (273/292). Reader claude-sonnet-5-6 on OCR text plus routed page images; rule grader, no model judge; 2026-12-22
+- RealDoc-Bench, field extraction | Tavonel, page image every time: 95.2% (278/292). Reader claude-sonnet-5-6 on OCR text plus page image; rule grader, no model judge; 2026-12-22
+
+Our rows are a sample with a different reader, and the image-routing rule was written on the same sample. They are a test of the reading method, not of the shipped product.
+
+Source: RealDoc-Bench (Extend), Hugging Face dataset Extend-AI/RealDoc-Bench.
+
+### 40 questions on patents and technical documents
+
+Measure: Retrieval only: was the answer page in the top ten. No answer was generated or judged.
+
+Tavonel internal set, local replay:
+
+- 40 questions on patents and technical documents | Tavonel, baseline: 97.5% (39/40). BM25 retrieval, no reader, no judge; 2026-12-23
+- 40 questions on patents and technical documents | Tavonel, rotated-page OCR: 100.0% (40/40). Same replay with local OCR that reads sideways pages; no reader, no judge; 2026-12-23
+
+The set is our own, mixing patents and filings, and the rotation fix was built from its one missed question. Production OCR was not shown to reach the same result.
+
+### MultiHop-RAG, 200-question sample
+
+Measure: Question answering across news articles.
+
+Tavonel, run 2026-12-24:
+
+- MultiHop-RAG, 200-question sample | Tavonel: 90.0% (180/200). BM25 and dense retrieval, bge-reranker-v2-m3, claude-opus-5-6 reader; rule-based strict match, no model judge; 2026-12-24
+- MultiHop-RAG, 200-question sample | Tavonel, BM25 top 20: 84.5% (169/200). Same reader and grader, keyword retrieval only
+- MultiHop-RAG, 200-question sample | Tavonel, baseline: 77.0% (154/200). BM25 top 10 with claude-sonnet-5-6; same grader
+
+The 90.0 configuration reserves retrieval slots for any news outlet the question names. That rule relies on how this dataset words its questions.
+
+Source: MultiHop-RAG (Tang and Yang), ODC-BY. Article text belongs to its publishers.
+
+### LoCoMo, 1,540 questions
+
+Measure: End-to-end question answering over long conversations, model-judged.
+
+Tavonel, run 2026-12-24:
+
+- LoCoMo, 1,540 questions | Tavonel, claude-opus-5-6 judge: 92.92% (1431/1540). Reader and judge claude-opus-5-6, 20 sessions retrieved; 2026-12-24
+- LoCoMo, 1,540 questions | Tavonel, gpt-4o-mini judge: 86.30% (1329/1540). Same answers; judge gpt-4o-mini; 2026-12-24
+
+Twenty sessions is most of a conversation. This is a model judgement, not the benchmark's token-F1 metric, so other published LoCoMo figures are not shown beside it.
+
+Source: LoCoMo (Maharana et al., Snap Research), CC BY-NC 4.0.
+
+### GDP.pdf
+
+Over 98 paired tasks of the 100, the criteria pass rate was 88.9% with the PDF alone and 88.7% with the packet added. Reader and judge were claude-opus-5-6, one run on 2026-12-23.

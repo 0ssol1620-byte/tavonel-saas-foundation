@@ -319,7 +319,7 @@ describe("2026-09-05 production hardening", () => {
     expect(llms, "the deployment state a model is told is the one a visitor is told")
       .toContain("whether it is bought online or requested");
     expect(llms, "and the evaluation is stated with the bounds the page states")
-      .toContain("3 files and 50 standard pages");
+      .toContain("50 files and 50 standard pages");
     expect(llms, "and no name is used that no page uses").not.toContain("self-service evaluation");
   });
 });

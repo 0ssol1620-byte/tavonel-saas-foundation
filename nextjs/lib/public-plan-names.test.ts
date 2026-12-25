@@ -33,7 +33,7 @@ const ROOT = join(__dirname, "..");
   The recorder's own .mjs (locators) is not public text and is not read.
 */
 const SCANNED_DIRS = ["app", "lib", "components", "content", "scripts/guide", "public/guide"];
-const EXTRA_FILES = ["public/llms.txt"];
+const EXTRA_FILES = ["public/llms.txt", "public/llms-full.txt"];
 
 const V22_NAMES = new Set<string>([
   ...Object.values(BILLING_OFFERS).filter((offer) => offer.status !== "retired").map((offer) => offer.label),
@@ -397,6 +397,14 @@ const CLAIMS_LEFT: Record<string, string> = {
       "Bundle C1 2026-12-13: same static-file reason as the Connect line below - llms.txt cannot follow TAVONEL_REMOTE_MCP_ENABLED, the endpoint is live on tavonel.com and listed in the MCP Registry, and if the switch is ever turned off this paragraph has to be edited in the same change",
   "public/llms.txt :: - [Connect](https://tavonel.com/connect): Read a World from an MCP client through the npm package `tavonel-mcp` (a local stdio server), the remote OAuth endpoint at /api/mcp on tavonel.com, or the HTTP API, with read-only tools; a separate workflow connector at /api/agent-mcp on tavonel.com lets an agent prepare proposals for a person to confirm.":
     "MCP audit 2026-12-11: llms.txt is a static file, so it cannot follow TAVONEL_REMOTE_MCP_ENABLED the way the docs and the connect page do. It names the remote endpoint because tavonel.com serves it and lists it in the MCP Registry (server.json remotes); if the switch is ever turned off on tavonel.com this line goes stale and has to be edited in the same change",
+  "public/llms.txt :: - Remote read-only connector: /api/mcp on tavonel.com (OAuth 2.1).":
+    "s56 llms-full: static agent guide files cannot follow the remote or workflow switches; tavonel.com serves both endpoints (checked 2026-12-25), and if either is turned off these lines have to be edited in the same change",
+  "public/llms.txt :: - Workflow Control MCP: /api/mcp-workflow on tavonel.com is a separate OAuth resource for setting up and starting a compile that a person has approved.":
+    "s56 llms-full: static agent guide files cannot follow the remote or workflow switches; tavonel.com serves both endpoints (checked 2026-12-25), and if either is turned off these lines have to be edited in the same change",
+  "public/llms-full.txt :: https://tavonel.com/api/mcp speaks streamable HTTP with OAuth 2.1.":
+    "s56 llms-full: static agent guide files cannot follow the remote or workflow switches; tavonel.com serves both endpoints (checked 2026-12-25), and if either is turned off these lines have to be edited in the same change",
+  "public/llms-full.txt :: https://tavonel.com/api/mcp-workflow is a separate OAuth resource, with discovery at /.well-known/oauth-protected-resource/api/mcp-workflow.":
+    "s56 llms-full: static agent guide files cannot follow the remote or workflow switches; tavonel.com serves both endpoints (checked 2026-12-25), and if either is turned off these lines have to be edited in the same change",
   "lib/connect/host-setup.ts :: https://tavonel.com/api/mcp":
     "TAVONEL_MCP_URL, the default server URL of the pure host-setup builders (WO-CN-02); no page or route imports them yet, so nothing public prints it, and the page that consumes them must gate it on the remote switch before it renders",
   "lib/api-error-codes.ts :: The token is a remote MCP connection's (`tvnl_mcp_`): it works only through the MCP endpoint, /api/mcp, never against the REST API directly.":
