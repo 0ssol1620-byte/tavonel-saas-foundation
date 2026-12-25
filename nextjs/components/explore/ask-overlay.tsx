@@ -1,9 +1,9 @@
 "use client";
 
 /*
-  Ask, as a command on the stage rather than a sidebar (§19).
+  The prepared questions, as a command on the stage rather than a sidebar (§19).
 
-  It offers three questions instead of a text field, and that is the honest shape of this
+  It offers a fixed list (its field only filters that list) instead of a free-form field, and that is the honest shape of this
   surface: the sample's answers come from the retriever running over this artifact at build
   time, so a box that accepted any sentence would either have to ship the retriever and the
   corpus to the browser or quietly fail on the fourth question. A control that only looks like it
@@ -16,11 +16,14 @@
   rather than described.
 */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import type { Route } from "next";
 import { Quote, X } from "lucide-react";
 import { useDialogFocus } from "@/components/world-visual/use-dialog-focus";
 import styles from "./explore-stage.module.css";
 import { EXPLORE_COPY, citedRegionIds, type ExploreAnswerView } from "@/lib/explore-story";
+import type { SiteLink } from "@/lib/site-navigation";
 
 export default function AskOverlay({
   answers,
@@ -28,13 +31,19 @@ export default function AskOverlay({
   onSelectQuestion,
   onOpenRegion,
   onClose,
+  access,
+  onAccess,
 }: {
   answers: ExploreAnswerView[];
   index: number;
   onSelectQuestion: (index: number) => void;
   onOpenRegion: (evidenceId: string, cited?: string[]) => void;
   onClose: () => void;
+  /** Where a reader takes their own question: the site's access action, resolved on the server. */
+  access: SiteLink;
+  onAccess: () => void;
 }) {
+  const [query, setQuery] = useState("");
   const firstRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
   // Tab stays inside while it is open and returns to the Ask bar when it closes (§20).
@@ -58,27 +67,41 @@ export default function AskOverlay({
       className={styles.askPanel}
       role="dialog"
       aria-modal="true"
-      aria-label="Ask this World"
+      aria-label={EXPLORE_COPY.preparedHeading}
     >
       <header>
-        <span>{EXPLORE_COPY.askPlaceholder}</span>
-        <button type="button" onClick={onClose} aria-label="Close Ask">
+        <span>{EXPLORE_COPY.preparedHeading}</span>
+        <button type="button" onClick={onClose} aria-label="Close prepared questions">
           <X size={14} aria-hidden="true" />
         </button>
       </header>
 
-      <div className={styles.askQuestions} role="group" aria-label="Prepared questions">
-        {answers.map((item, position) => (
-          <button
-            key={item.question}
-            type="button"
-            ref={position === 0 ? firstRef : undefined}
-            aria-pressed={position === index}
-            onClick={() => onSelectQuestion(position)}
-          >
-            {item.question}
-          </button>
-        ))}
+      <input
+        type="search"
+        className={styles.askFilter}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        aria-label={EXPLORE_COPY.preparedFilter(answers.length)}
+        placeholder={EXPLORE_COPY.preparedFilter(answers.length)}
+      />
+
+      <div className={styles.askQuestions} role="group" aria-label="Question list">
+        {answers.map((item, position) =>
+          item.question.toLocaleLowerCase().includes(query.toLocaleLowerCase()) ? (
+            <button
+              key={item.question}
+              type="button"
+              ref={position === 0 ? firstRef : undefined}
+              aria-pressed={position === index}
+              onClick={() => onSelectQuestion(position)}
+            >
+              {item.question}
+            </button>
+          ) : null,
+        )}
+        {answers.some((item) => item.question.toLocaleLowerCase().includes(query.toLocaleLowerCase())) ? null : (
+          <p className={styles.askNote} role="status">No prepared question matches.</p>
+        )}
       </div>
 
       {!answer ? (
@@ -109,6 +132,10 @@ export default function AskOverlay({
       )}
 
       <p className={styles.askNote}>{EXPLORE_COPY.askNote}</p>
+      <p className={styles.askOwn}>
+        {EXPLORE_COPY.ownQuestions} <span aria-hidden="true">→</span>{" "}
+        <Link href={access.href as Route} onClick={onAccess}>{access.label}</Link>
+      </p>
     </section>
   );
 }

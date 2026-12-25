@@ -21,6 +21,7 @@ test.use({ viewport: { width: 390, height: 844 } });
 // the rendered header ever disagree.
 const PRIMARY = [
   { href: "/platform", label: "Product" },
+  { href: "/explore", label: "Try it" },
   { href: "/solutions", label: "Use cases" },
   { href: "/benchmarks", label: "Benchmarks" },
   { href: "/developers", label: "Developers" },

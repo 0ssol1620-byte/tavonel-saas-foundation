@@ -56,10 +56,10 @@ test("a World scrolled out of view does not animate", async ({ page }) => {
 
 test("a modal over the World rests the loops behind it", async ({ page }) => {
   await openWorld(page);
-  await page.getByRole("button", { name: /Ask this World/ }).click();
-  await expect(page.getByRole("dialog", { name: "Ask this World" })).toBeVisible();
+  await page.getByRole("button", { name: /^Prepared questions/ }).click();
+  await expect(page.getByRole("dialog", { name: "Prepared questions" })).toBeVisible();
   await expect.poll(() => loops(page)).toBe(0);
-  await page.getByRole("button", { name: "Close Ask" }).click();
+  await page.getByRole("button", { name: "Close prepared questions" }).click();
   await expect.poll(() => loops(page)).toBeGreaterThan(0);
 });
 

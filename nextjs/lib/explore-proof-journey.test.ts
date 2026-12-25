@@ -7,6 +7,8 @@ import {
   EXPLORE_PROOF_COPY,
   EXPLORE_PROOF_STEPS,
   buildExploreProofJourney,
+  parseWalkedSteps,
+  proofStepForAct,
   type ExploreProofExchange,
   type ExploreProofStepId,
 } from "./explore-proof-journey";
@@ -90,7 +92,7 @@ describe("the stage hands each step its existing opener", () => {
 
   it("counts completion once, with no detail and no second copy of a step", () => {
     expect(stage).toContain('trackFunnelOnce("explore_proof_completed")');
-    expect(stage).toContain("if (walkedProofSteps.length === EXPLORE_PROOF_STEPS.length)");
+    expect(stage).toContain('if (next.length === EXPLORE_PROOF_STEPS.length) trackFunnelOnce("explore_proof_completed")');
     const funnel = readFileSync(join(import.meta.dirname, "./funnel-events.ts"), "utf8");
     expect(funnel).toContain('| "explore_proof_completed"');
   });
@@ -254,10 +256,10 @@ describe("every conversion exit of the stage is counted", () => {
     expect(stage).toContain('trackFunnel("explore_to_pricing", { cta })');
     for (const place of ["header", "end"]) expect(stage).toContain(`trackPricing("${place}")`);
     expect(stage).toContain('(cta: "header" | "end") => trackFunnel("explore_to_pricing"');
-    // The closing Pricing line is a sentence in `.nextNote`, not a third action beside the two buttons.
-    const note = stage.slice(stage.indexOf("<p className={styles.nextNote}>"), stage.indexOf("</p>", stage.indexOf("<p className={styles.nextNote}>")));
-    expect(note).toContain('<Link href="/pricing" onClick={() => trackPricing("end")}>Pricing</Link>');
-    expect(note).not.toMatch(/checkout|offer|next=|#/);
+    // The closing Pricing link is its own card under the closing section, not a third action beside the two buttons.
+    const card = stage.slice(stage.indexOf("<aside className={styles.bridge}"), stage.indexOf("</aside>"));
+    expect(card).toContain('<Link href="/pricing" onClick={() => trackPricing("end")}>See pricing');
+    expect(card).not.toMatch(/checkout|offer=|next=/);
     expect(stage).not.toMatch(/\/pricing\?/);
     expect(stage).not.toMatch(/href="\/pricing[^"]+"/);
   });
@@ -279,5 +281,19 @@ describe("every conversion exit of the stage is counted", () => {
     expect(stage).toContain("const nextAct = EXPLORE_ACTS[actIndex + 1]");
     // The phone's object step hands over to the source, not past it to the Change act.
     expect(stage).toMatch(/scene === "object_focus" \? \(\s*\/\/[^\n]*\n\s*<button type="button" onClick=\{\(\) => enter\("evidence"\)\}/);
+  });
+});
+
+describe("a step counts however it was reached", () => {
+  it("maps each act to its step, and the phone's half-way object view to none", () => {
+    expect(["entry", "ask", "object_focus"].map((act) => proofStepForAct(act as "entry"))).toEqual([null, null, null]);
+    expect(proofStepForAct("world")).toBe("world");
+    expect(proofStepForAct("evidence")).toBe("evidence");
+    expect(proofStepForAct("change_compare")).toBe("change");
+  });
+
+  it("restores only known steps from storage, once each, and nothing from a broken value", () => {
+    expect(parseWalkedSteps('["mcp","evidence","evidence","nope"]')).toEqual(["evidence", "mcp"]);
+    for (const raw of [null, "", "{", '"evidence"', "{}"]) expect(parseWalkedSteps(raw)).toEqual([]);
   });
 });

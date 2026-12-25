@@ -15,7 +15,7 @@ const NARROW = ["360", "390", "768"];
 const HEADER = "[data-v34-header]";
 const DRAWER = `${HEADER} dialog`;
 // V34_PRIMARY_NAV's labels and destinations (lib/v34/nav.ts; the module reaches next/navigation, so it is restated here).
-const PRIMARY = [["Product", "/platform"], ["Use cases", "/solutions"], ["Benchmarks", "/benchmarks"], ["Developers", "/developers"], ["Pricing", "/pricing"]] as const;
+const PRIMARY = [["Product", "/platform"], ["Try it", "/explore"], ["Use cases", "/solutions"], ["Benchmarks", "/benchmarks"], ["Developers", "/developers"], ["Pricing", "/pricing"]] as const;
 
 async function openDrawer(page: import("@playwright/test").Page) {
   const trigger = page.locator(HEADER).getByRole("button", { name: "Open navigation" });

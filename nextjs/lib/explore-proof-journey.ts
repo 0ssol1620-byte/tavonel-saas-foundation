@@ -1,4 +1,4 @@
-import type { ExploreAnswerView } from "./explore-story";
+import type { ExploreAct, ExploreAnswerView } from "./explore-story";
 import type { VisualEvidence, VisualWorldModel } from "./visual-world-model";
 import { excerptPreview, resolveEvidenceOwner } from "./explore-entry-proof";
 
@@ -87,6 +87,26 @@ export const EXPLORE_PROOF_STEPS: readonly ExploreProofStep[] = Object.freeze([
       "A connected client reads this World through read-only tools. Open the request and the response this sample produced for step 01 — recorded when this page was built, not called now.",
   },
 ]);
+
+/**
+ * The journey step an act is, so a step reached by the rail, a workbench button or a link counts the
+ * same as one reached from the step list. `object_focus` is the phone's half-way point: no passage yet.
+ */
+export function proofStepForAct(act: ExploreAct): ExploreProofStepId | null {
+  if (act === "evidence" || act === "world") return act;
+  return act === "change_compare" ? "change" : null;
+}
+
+/** The walked steps as stored for the tab. Anything unreadable or unknown is dropped. */
+export function parseWalkedSteps(raw: string | null): ExploreProofStepId[] {
+  try {
+    const stored: unknown = JSON.parse(raw ?? "[]");
+    if (!Array.isArray(stored)) return [];
+    return EXPLORE_PROOF_STEPS.map((step) => step.id).filter((id) => stored.includes(id));
+  } catch {
+    return [];
+  }
+}
 
 /** Reader-facing strings for the journey. Kept here so the copy guard and the tests read one module. */
 export const EXPLORE_PROOF_COPY = {

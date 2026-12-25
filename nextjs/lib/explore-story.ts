@@ -150,7 +150,13 @@ export const EXPLORE_COPY = {
   */
   changeTimelineNote:
     "Each step is a full compile of the corpus as it stood, compared with the one before it. Steps run in reporting-period order.",
-  askPlaceholder: "Ask this World…",
+  /*
+    Not "Ask": nothing here takes a free-form question. The bar opens the prepared ones, and the field
+    inside filters them.
+  */
+  preparedHeading: "Prepared questions",
+  preparedFilter: (count: number) => `Filter the ${count} prepared questions`,
+  ownQuestions: "Your own questions",
   askNote:
     "Choose from the prepared questions above. An answer is source text the retriever selected, not a rewrite of it: from each cited region, the part that matches the question, word for word. “…” marks where a region goes on; open the region to read it whole.",
   /*

@@ -21,7 +21,7 @@ test("the header CTA is the start action, not the public sample", async ({ page 
   await expect(cta).toBeVisible();
   await expect(cta).toHaveAttribute("href", HEADER_START.href);
   await expect(cta).toHaveText(HEADER_START.label);
-  await expect(page.locator('[data-v34-header] a[href="/explore"]')).toHaveCount(0);
+  await expect(page.locator('[data-v34-header] a[data-analytics^="header-start"][href="/explore"]')).toHaveCount(0);
 });
 
 // The header self-link guard is asserted in lib/cta-truth.test.ts, in every commercial state (PR #235 review R2, S2).
