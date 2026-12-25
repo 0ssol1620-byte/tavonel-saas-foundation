@@ -532,7 +532,10 @@ describe("the 5-minute start", () => {
 
   it("leads the English guide and is linked from its rail", () => {
     const page = html();
-    expect(page.indexOf('<section id="quick-start"')).toBeLessThan(page.indexOf(`<section id="${GUIDE.en[0]!.id}"`));
+    // e2e/p4-followups counts every <section id> as a chapter with a key marker, so this block is not one.
+    expect((page.match(/<section id=/g) ?? []).length).toBe(GUIDE.en.length);
+    expect(page.indexOf('<div id="quick-start"')).toBeGreaterThan(-1);
+    expect(page.indexOf('<div id="quick-start"')).toBeLessThan(page.indexOf(`<section id="${GUIDE.en[0]!.id}"`));
     expect(page).toContain('href="#quick-start"');
     expect(renderToStaticMarkup(createElement(KoreanGuide))).not.toContain("quick-start");
   });

@@ -126,7 +126,8 @@ function Snippet({ host, label, body, open }: QuickstartSnippet & { open: boolea
 
 export function GuideQuickstart({ remote }: { remote: boolean }) {
   return (
-    <section id="quick-start" className={`stack ${styles.chapter}`} aria-labelledby="quick-start-heading">
+    // A div, not a <section>: every <section id> on this page is a chapter and carries an API-key marker.
+    <div id="quick-start" role="region" className={`stack ${styles.chapter}`} aria-labelledby="quick-start-heading">
       <h2 id="quick-start-heading">5-minute start</h2>
       <p>Connect your AI client to a World you already have, then ask it for sources. Building a World from your own files takes longer; the steps are below.</p>
       <p className="docs-note">
@@ -197,7 +198,7 @@ export function GuideQuickstart({ remote }: { remote: boolean }) {
         {QUICKSTART_STANDING.map(({ test, result }) => <li key={test}>{test}: <strong>{result}</strong></li>)}
       </ul>
       <p className="fine">Conditions and other systems&apos; published figures are on <Link href="/benchmarks" prefetch={false}>/benchmarks</Link>.</p>
-    </section>
+    </div>
   );
 }
 
