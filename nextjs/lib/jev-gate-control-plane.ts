@@ -53,6 +53,23 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
   private/sensitive AND allowlisted AND mode != off. Jev has ROUTING_ONLY
   authority; receipts never carry document text (TDIL decision receipt).
 
+  Active routing (2026-12-25):
+  - Mode "active" is the only mode whose answer can change the OCR result,
+    and only one way: a page read from its text layer, SURE-recommended
+    "ocr", is read again by raster OCR (worker app.apply_active_routing).
+    OCR is never skipped, "hold" drops nothing, any failure keeps the
+    native read. Admission, daily cap and receipts are shadow's.
+  - "active" is signed only for a caller that says it keeps the reader's
+    answer (prepare applyRouting: true, the CDR in-line single dispatch).
+    Every other caller, the Jev shadow leg and an older CDR included, gets
+    a "shadow" context, so no receipt can claim an execution nobody used.
+  - A reader without active support refuses the context
+    (GATE_MODE_UNSUPPORTED): champion result, full reserve settled.
+  - The DB accepts "active" only after migration
+    20261225000000_jev_gate_active_mode.sql (file only, not applied).
+  - The thresholds are UNCALIBRATED (jev_gate.py); setting "active" is the
+    operator's decision to execute on them anyway.
+
   Canary contract (control-plane side, 2026-12-18):
   - Mode ladder stays "off" (default) -> "shadow" -> "canary". Default
     JEV_GATE_OFF is unchanged: mode "off", cap 0, no allowlist.
@@ -85,12 +102,12 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
     canary context currently settles the full reserve as evidence.
 */
 
-export type JevGateMode = "off" | "shadow" | "canary";
+export type JevGateMode = "off" | "shadow" | "canary" | "active";
 /** Modes a signed gate context and a worker receipt may carry ("off" never gates). */
 export type GateContextMode = Exclude<JevGateMode, "off">;
-export const GATE_CONTEXT_MODES: readonly GateContextMode[] = Object.freeze(["shadow", "canary"]);
+export const GATE_CONTEXT_MODES: readonly GateContextMode[] = Object.freeze(["shadow", "canary", "active"]);
 export function isGateContextMode(value: unknown): value is GateContextMode {
-  return value === "shadow" || value === "canary";
+  return value === "shadow" || value === "canary" || value === "active";
 }
 export type JevProvider = "jev" | "mistral";
 export type SourceSensitivity = "public" | "private" | "sensitive" | "unknown";
@@ -590,6 +607,16 @@ function parseAnswers(value: unknown): WorkerGateReceipt["answers"] | undefined 
   return out;
 }
 
+/*
+  Outside "active" the champion route is what ran. In "active" the only other
+  execution is a SCORED native page, recommended "ocr", read by raster OCR.
+*/
+function executedRouteAllowed(item: Record<string, unknown>): boolean {
+  if (item.executedRoute === item.championRoute) return true;
+  return item.mode === "active" && item.state === "SCORED" && item.championRoute === "native"
+    && item.recommendedRoute === "ocr" && item.executedRoute === "raster";
+}
+
 function parseWorkerReceipt(item: unknown): WorkerGateReceipt | null {
   if (!isRecord(item)) return null;
   const keys = Object.keys(item);
@@ -643,7 +670,7 @@ function parseWorkerReceipt(item: unknown): WorkerGateReceipt | null {
         && item.championRoute !== "none")
       || (item.recommendedRoute !== "champion" && item.recommendedRoute !== "native"
         && item.recommendedRoute !== "ocr" && item.recommendedRoute !== "hold")
-      || item.executedRoute !== item.championRoute
+      || !executedRouteAllowed(item)
       || typeof item.divergence !== "boolean"
       || (item.recommendedRoute === "champion" && item.divergence)
       || reasonCodes === undefined
@@ -1223,6 +1250,16 @@ export function gateReceiptRows(
 
 export type CapResult = { ok: boolean; code: string; reservationId?: string; reservedMicro?: number };
 
+/** PostgREST answers at most this many rows; a count at the bound is reported as truncated. */
+const USAGE_ROWS_MAX = 1000;
+
+export type JevRoutingUsage = {
+  committedMicro: number;
+  activePages: number;
+  escalatedPages: number;
+  truncated: boolean;
+};
+
 export interface JevGateStore {
   readConfig(workspaceKey: string): Promise<JevGateConfig>;
   /**
@@ -1250,6 +1287,8 @@ export interface JevGateStore {
    * a store that cannot read = chunks refused too.
    */
   readChunkRows?(workspaceKey: string, documentId: string): Promise<JevChunkRow[] | null>;
+  /** Today's spend and active-mode page counts, for the status surface. Null = unreadable. */
+  readRoutingUsage?(workspaceKey: string, windowStart: string): Promise<JevRoutingUsage | null>;
   /** True only when an operator cleared these exact bytes. Absent method or any failure = unknown. */
   readInjectionClearance?(workspaceKey: string, inputSha256: string): Promise<boolean>;
 }
@@ -1302,7 +1341,7 @@ export function createSupabaseJevGateStore(
           return JEV_GATE_OFF;
         }
         const row = configRows[0];
-        if (row.mode !== "off" && row.mode !== "shadow" && row.mode !== "canary") return JEV_GATE_OFF;
+        if (row.mode !== "off" && !isGateContextMode(row.mode)) return JEV_GATE_OFF;
         const allow = Array.isArray(allowRows) && isRecord(allowRows[0]) ? allowRows[0] : null;
         return {
           mode: row.mode,
@@ -1375,6 +1414,39 @@ export function createSupabaseJevGateStore(
       const value = await rpc("jev_gate_record_receipts", { p_rows: rows });
       return typeof value === "number" ? value : 0;
     },
+    async readRoutingUsage(workspaceKey, windowStart) {
+      if (!config || !WORKSPACE_KEY.test(workspaceKey)) return null;
+      const who = `workspace_key=eq.${encodeURIComponent(workspaceKey)}`;
+      const since = encodeURIComponent(windowStart);
+      try {
+        const [ledgerResponse, receiptResponse] = await Promise.all([
+          supabaseAdminRequest(config,
+            `/rest/v1/foundation_jev_cap_ledger?${who}&provider=eq.jev&window_start=eq.${since}&status=in.(reserved,settled)&select=status,reserved_micro,settled_micro&limit=${USAGE_ROWS_MAX}`),
+          supabaseAdminRequest(config,
+            `/rest/v1/foundation_jev_gate_receipts?${who}&mode=eq.active&created_at=gte.${since}&select=champion_route,executed_action&limit=${USAGE_ROWS_MAX}`),
+        ]);
+        if (!ledgerResponse.ok || !receiptResponse.ok) return null;
+        const ledger = await ledgerResponse.json() as unknown;
+        const receipts = await receiptResponse.json() as unknown;
+        if (!Array.isArray(ledger) || !Array.isArray(receipts)
+            || !ledger.every(isRecord) || !receipts.every(isRecord)) return null;
+        let committedMicro = 0;
+        for (const row of ledger) {
+          const amount = row.status === "settled" ? row.settled_micro : row.reserved_micro;
+          if (!Number.isSafeInteger(amount)) return null;
+          committedMicro += amount as number;
+        }
+        return {
+          committedMicro,
+          activePages: receipts.length,
+          escalatedPages: receipts.filter(
+            (row) => row.champion_route === "native" && row.executed_action === "raster").length,
+          truncated: ledger.length >= USAGE_ROWS_MAX || receipts.length >= USAGE_ROWS_MAX,
+        };
+      } catch {
+        return null;
+      }
+    },
     async readChunkRows(workspaceKey, documentId) {
       if (!config || !WORKSPACE_KEY.test(workspaceKey)) return null;
       const base = `/rest/v1/foundation_jev_gate_receipts?workspace_key=eq.${encodeURIComponent(workspaceKey)}&document_id=eq.${encodeURIComponent(documentId)}&select=operation_key,page_index0,render_profile&order=operation_key.asc,page_index0.asc&limit=${CHUNK_ROWS_PAGE}`;
@@ -1432,6 +1504,8 @@ export async function prepareGateDispatch(input: {
   postocrContextEnabled?: boolean;
   /** TAVONEL_JEV_GATE_WORKER_CONTRACT === "2": reserve and sign the J01/J04 keys (shadow + gateway only). */
   workerContract2?: boolean;
+  /** The caller keeps the reader's answer. Absent = an "active" config signs "shadow". */
+  applyRouting?: boolean;
 }): Promise<GateDispatchPlan> {
   const config = await input.store.readConfig(input.workspaceKey);
   const admission = evaluateAdmission(input.workspaceKey, config, input.facts);
@@ -1447,6 +1521,8 @@ export async function prepareGateDispatch(input: {
     (GATE_MODE_UNSUPPORTED), so the DB mode must stay off/shadow until
     the paired worker contract lands.
   */
+  const mode: GateContextMode = admission.mode === "active" && input.applyRouting !== true
+    ? "shadow" : admission.mode;
   const reservationTtlSeconds = input.reservationTtlSeconds ?? 900;
   if (!Number.isSafeInteger(reservationTtlSeconds) || reservationTtlSeconds < 1) {
     return { kind: "champion", reasonCodes: ["RESERVATION_TTL_INVALID"] };
@@ -1475,7 +1551,7 @@ export async function prepareGateDispatch(input: {
     maxExtraCalls = maxGatewayCalls(input.pageCount);
   }
   // J03 runs on shadow contexts only; canary keeps the 5-key context and reservation.
-  const postocr = input.postocrContextEnabled === true && admission.mode === "shadow";
+  const postocr = input.postocrContextEnabled === true && mode === "shadow";
   const postocrMaxCalls = postocr ? maxPostocrCalls(input.pageCount) : 0;
   if (postocr) amountMicro += estimatePostocrReserveMicro(input.pageCount);
   const { windowStart, windowEnd } = dailyWindowUtc(input.now);
@@ -1495,7 +1571,7 @@ export async function prepareGateDispatch(input: {
     operationKey: input.operationKey, amountMicro, capMicro: admission.capMicro,
     windowStart, windowEnd, expiresAt,
     metadata: {
-      page_count: input.pageCount, mode: admission.mode,
+      page_count: input.pageCount, mode,
       ...(input.gatewaySummaryEnabled === true ? { gateway_max_calls: maxExtraCalls } : {}),
       ...(postocr ? { postocr_max_calls: postocrMaxCalls } : {}),
     },
@@ -1522,7 +1598,7 @@ export async function prepareGateDispatch(input: {
     settled in full before the context is signed. Any failure leaves the context exactly as without the contract.
   */
   let shadowKeys: Partial<GateContext> = {};
-  if (input.workerContract2 === true && input.gatewaySummaryEnabled === true && admission.mode === "shadow") {
+  if (input.workerContract2 === true && input.gatewaySummaryEnabled === true && mode === "shadow") {
     try {
       if (await input.store.readInjectionClearance?.(input.workspaceKey, input.binding.inputSha256) === true) {
         const { amountMicro: shadowMicro, ...callCaps } = estimateShadowReserve(input.pageCount);
@@ -1548,7 +1624,7 @@ export async function prepareGateDispatch(input: {
     }
   }
   const context: GateContext = {
-    mode: admission.mode,
+    mode,
     profile: GATE_PROFILE,
     /*
       Judge exactly this document's pages, not the workspace page cap:
@@ -1721,6 +1797,40 @@ export async function completeGateDispatch(input: {
     ...(input.chunk || input.chunkRefusal ? { chunkCode } : {}),
     ...(input.gatewaySummaryEnabled === true ? { gatewayCode, gatewaySpendMicro } : {}),
     ...(input.postocrContextEnabled === true ? { postocrBookedMicro } : {}),
+  };
+}
+
+export const JEV_ROUTING_STATUS_SCHEMA = "tavonel.jev_routing_status.v1";
+
+/*
+  Read-only status for one workspace. Reports what the control plane would
+  decide now; whether a given dispatch can apply it depends on the CDR path
+  (appliesTo), which this side cannot see. Reserves and writes nothing.
+*/
+export async function jevRoutingStatus(input: { store: JevGateStore; workspaceKey: string; now: Date }) {
+  const { store, workspaceKey, now } = input;
+  const config = await store.readConfig(workspaceKey);
+  const facts = await store.readAdmissionFacts(workspaceKey);
+  const admission = evaluateAdmission(workspaceKey, config,
+    facts ?? { consentGranted: false, externalTransferAllowed: false, sensitivity: "unknown" });
+  const { windowStart, windowEnd } = dailyWindowUtc(now);
+  const usage = await store.readRoutingUsage?.(workspaceKey, windowStart) ?? null;
+  const dailyCapMicro = config.allowlisted ? config.capMicroOverride ?? config.dailyCapMicro : 0;
+  return {
+    schemaVersion: JEV_ROUTING_STATUS_SCHEMA,
+    mode: config.mode,
+    activeRouting: config.mode === "active" && admission.admitted,
+    admitted: admission.admitted,
+    reasonCodes: admission.admitted ? [] : [...admission.reasonCodes],
+    dailyCapMicro,
+    remainingMicro: usage ? Math.max(0, dailyCapMicro - usage.committedMicro) : null,
+    maxPagesPerDocument: config.maxPagesPerDocument,
+    windowStart,
+    windowEnd,
+    today: usage,
+    calibration: "UNCALIBRATED" as const,
+    policy: "escalate_native_text_to_ocr_only" as const,
+    appliesTo: "single_dispatch_runpod_reader" as const,
   };
 }
 

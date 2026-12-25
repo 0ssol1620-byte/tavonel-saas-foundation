@@ -29,7 +29,7 @@ const CANARY_CONFIG: JevGateConfig = { ...ON, mode: "canary" };
 
 describe("evaluateAdmission", () => {
   it("keeps the default config off with zero budget and empty allowlist", () => {
-    expect(GATE_CONTEXT_MODES).toEqual(["shadow", "canary"]);
+    expect(GATE_CONTEXT_MODES).toEqual(["shadow", "canary", "active"]);
     expect(JEV_GATE_OFF).toEqual({
       mode: "off", dailyCapMicro: 0, maxPagesPerDocument: 0,
       allowlisted: false, capMicroOverride: null,
@@ -240,7 +240,7 @@ describe("gate context signing (worker contract)", () => {
     expect(verifyGateContext(SECRET, BINDING,
       rawGateHeaders({ ...canaryContext, mode: "off" }), NOW)).toBeNull();
     expect(verifyGateContext(SECRET, BINDING,
-      rawGateHeaders({ ...canaryContext, mode: "active" }), NOW)).toBeNull();
+      rawGateHeaders({ ...canaryContext, mode: "autopilot" }), NOW)).toBeNull();
     expect(verifyGateContext(SECRET, BINDING,
       rawGateHeaders({ ...canaryContext, profile: "CORE-9" }), NOW)).toBeNull();
     expect(verifyGateContext(SECRET, BINDING,
@@ -270,7 +270,7 @@ describe("gate context signing (worker contract)", () => {
     expect(() => signGateContext(SECRET, BINDING,
       { ...context, mode: "off" as never })).toThrow(RangeError);
     expect(() => signGateContext(SECRET, BINDING,
-      { ...canaryContext, mode: "active" as never })).toThrow(RangeError);
+      { ...canaryContext, mode: "autopilot" as never })).toThrow(RangeError);
     expect(() => signGateContext(SECRET, BINDING,
       { ...canaryContext, profile: "CORE-9" as never })).toThrow(RangeError);
     expect(() => signGateContext(SECRET, BINDING,
@@ -360,7 +360,7 @@ describe("parseGateReceipts (worker allowlist)", () => {
     expect(parseGateReceipts([{ ...RECEIPT, top1: 1.5 }])).toBeNull();
     // "off" and unknown labels are not receipt modes; only shadow/canary are.
     expect(parseGateReceipts([{ ...RECEIPT, mode: "off" }])).toBeNull();
-    expect(parseGateReceipts([{ ...RECEIPT, mode: "active" }])).toBeNull();
+    expect(parseGateReceipts([{ ...RECEIPT, mode: "autopilot" }])).toBeNull();
     expect(parseGateReceipts([{ ...RECEIPT, mode: null }])).toBeNull();
     expect(parseGateReceipts([{ ...RECEIPT, profile: "CORE-9" }])).toBeNull();
     expect(parseGateReceipts([{ ...RECEIPT, pageNumber1: 7 }])).toBeNull();
