@@ -377,6 +377,14 @@ th.benchGroup {
   font-weight: 400;
 }
 
+/* Hooks for the phone cards below; a table needs nothing from them. */
+.benchBody,
+.benchRow,
+.benchGroupRow,
+.benchText {
+  min-width: 0;
+}
+
 .benchNote {
   margin: 10px 0 0;
   color: var(--v34-d-ink-2);
@@ -459,5 +467,89 @@ th.benchGroup {
 
   .benchCell {
     padding: 10px 8px;
+  }
+}
+
+.token {
+  white-space: nowrap;
+}
+
+/* Phones: one card per row, in the order name, score and count, conditions, source. */
+@media (max-width: 639px) {
+  .benchTable,
+  .benchTable .benchBody,
+  .benchTable .benchRow,
+  .benchTable .benchGroupRow,
+  .benchTable .benchCell {
+    display: block;
+    width: auto;
+  }
+
+  .benchTable {
+    background: transparent;
+    color: var(--v34-d-ink-2);
+    font-size: 0.875rem;
+  }
+
+  .benchCaption {
+    display: block;
+  }
+
+  /* The column names stay for screen readers. */
+  .benchHead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+}
+
+  .benchTable .benchRow {
+    margin-bottom: 8px;
+    padding: 12px 14px;
+    background: var(--v34-d-panel);
+    color: var(--v34-d-ink-2);
+    border: 1px solid var(--v34-fg-rule);
+    border-radius: var(--v34-radius-panel);
+  }
+
+  .benchUs .benchRow {
+    background: var(--v34-d-hair-08);
+    color: var(--v34-fg);
+  }
+
+  .benchTable .benchCell {
+    padding: 0;
+    border: 0;
+  }
+
+  .benchTable .score,
+  .benchTable .benchText {
+    margin-top: 6px;
+  }
+
+  /* The source link gets its own line, so its 44px target does not stretch a line of text. */
+  .benchTable .sourceLink {
+    display: flex;
+    width: fit-content;
+  }
+
+  .benchTable .score {
+    font-size: 1.25rem;
+  }
+
+  .count {
+    display: inline;
+    margin-left: 8px;
+    font-size: 0.875rem;
+  }
+
+  /* A group label is a heading between cards, not a card. */
+  .benchTable .benchGroupRow {
+    padding: 4px 0 0;
+  }
+
+  .benchTable .benchGroup {
+    background: transparent;
+    color: var(--v34-fg-muted);
   }
 }

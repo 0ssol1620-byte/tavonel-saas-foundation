@@ -22,6 +22,8 @@ export type ResultRow = {
   readonly total?: number;
   readonly detail: string;
   readonly ours?: true;
+  /** The same answers under another judge: stated in a sentence, not drawn as a bar. */
+  readonly secondary?: true;
   readonly source?: string;
 };
 
@@ -51,7 +53,7 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
         label: "Tavonel, run 2026-12-24",
         rows: [
           { ours: true, name: "Tavonel, official judge model", value: 97.4, places: 2, passed: 487, total: 500, detail: "Reader claude-opus-5-6; judge gpt-4o-2024-08-06; 2026-12-24" },
-          { ours: true, name: "Tavonel, gpt-4o-mini judge", value: 98.0, places: 2, passed: 490, total: 500, detail: "Same answers; judge gpt-4o-mini; 2026-12-24" },
+          { ours: true, name: "Tavonel, gpt-4o-mini judge", value: 98.0, places: 2, passed: 490, total: 500, detail: "Same answers; judge gpt-4o-mini; 2026-12-24", secondary: true },
         ],
       },
       {
@@ -145,7 +147,7 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
   {
     id: "multihop-rag",
     title: "MultiHop-RAG, 200-question sample",
-    measure: "Question answering across news articles",
+    measure: "Retrieval-augmented generation (RAG): question answering across news articles",
     groups: [
       {
         label: "Tavonel, run 2026-12-24",

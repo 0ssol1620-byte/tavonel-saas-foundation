@@ -25,6 +25,7 @@ import {
 import { E2eResults } from "./e2e-results";
 import { LmeCompetitorChart } from "./lme-chart";
 import { gdpPacketSummary } from "@/lib/e2e-results";
+import { LME_MISSES_HREF } from "@/lib/v34/home-benchmarks";
 import styles from "./benchmarks.module.css";
 
 export const viewport = routeViewport("/benchmarks");
@@ -195,7 +196,16 @@ export default function BenchmarksPage() {
               <p className={styles.para}>
                 Mint bars are our runs. Grey bars are figures other systems publish, under their
                 own readers, judges and evidence settings, so a longer bar is not by itself a
-                better system. These are run results without downloadable receipts.
+                better system.
+              </p>
+              <p className={styles.para}>
+                None of our runs here is yet a qualified result under the rules further down: none has a
+                downloadable receipt holding its complete result. The one file published is partial: the
+                13 LongMemEval-S questions the gpt-4o judge marked wrong, each with the expected answer and
+                ours. The other runs have no file to download.
+              </p>
+              <p className={styles.para}>
+                <a href={LME_MISSES_HREF}>Open the 13 LongMemEval-S misses (JSON)</a>
               </p>
               <E2eResults />
 

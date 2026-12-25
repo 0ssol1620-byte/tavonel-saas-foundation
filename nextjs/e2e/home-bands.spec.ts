@@ -67,7 +67,8 @@ test("the pipeline keeps its text readable and its targets reachable", async ({ 
 test("/compare lays the comparison out without sideways scroll", async ({ page }) => {
   await page.goto("/compare");
   await expect(page.locator("h1")).toHaveCount(1);
-  await expect(page.locator('[role="rowheader"]')).toHaveCount(6);
+  // The comparison table's rows; the benchmark tables below carry their own row headers.
+  await expect(page.getByRole("table", { name: /compared, one row per question/ }).getByRole("rowheader")).toHaveCount(6);
   expect(await overflow(page), "no horizontal overflow").toBeLessThanOrEqual(1);
   const width = page.viewportSize()!.width;
   const cells = await page.locator('[role="cell"]').evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().right));

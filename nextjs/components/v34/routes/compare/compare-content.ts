@@ -33,7 +33,7 @@ const SOURCES: Route = "/sources";
 
 export const HERO = {
   eyebrow: "Tavonel C-1 · Compare",
-  lead: "A chat app's file upload, a parser-and-RAG or unverified graph pipeline, and the Tavonel C-1 knowledge compiler, compared on what each takes in, what it hands back and where an answer points. The first two columns describe a category, not a product. Published benchmark figures follow in their own section.",
+  lead: "A chat app's file upload, a parser pipeline using retrieval-augmented generation (RAG) or an unverified graph, and the Tavonel C-1 knowledge compiler, compared on what each takes in, what it hands back and where an answer points. The first two columns describe a category, not a product. Published benchmark figures follow in their own section.",
 } as const;
 
 export const COLUMNS = {
@@ -143,7 +143,7 @@ export const LANES: { readonly label: string; readonly paths: readonly CompareLa
         { label: "A person approves", kind: "gate" },
         { label: "Active World", kind: "active" },
         { label: "Read-only MCP / HTTP API", kind: "active" },
-        { label: "Snippet · page · bbox", kind: "active" },
+        { label: "Snippet · page · bounding box (bbox)", kind: "active" },
       ],
     },
   ],
