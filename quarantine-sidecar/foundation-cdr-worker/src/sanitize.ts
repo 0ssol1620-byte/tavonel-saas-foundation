@@ -3,7 +3,8 @@ import { PermanentReject, RetryableError } from "./errors";
 import { cdrAuthorization } from "./identity";
 import { assertFoundationOnlyTarget } from "./guards";
 import { cdrRequestSignature, hmacSecretIsConfigured, sha256DigestHeader, sha256Hex } from "./hmac";
-import { runTextLayerShadow } from "./text-layer-shadow";
+import { prefetchTextLayer, runTextLayerShadow } from "./text-layer-shadow";
+import { jevOcrSkipEnabled } from "./jev-ocr-skip";
 import {
   type IntakeCeilingStage,
   MAX_SOURCE_BYTES,
@@ -29,6 +30,7 @@ import {
   type OcrDispatchResult,
   type OcrFailureCode,
 } from "./ocr";
+import { ocrReaderProvider } from "./mistral-ocr";
 
 export type SanitizeResult = {
   sourceKey: string;
@@ -843,6 +845,8 @@ async function readSanitized(
   sourceKey: string,
   stored: StoredImmutable,
   options: SanitizeOptions,
+  /** Set only for a whole document: a segment's pages are not the source's page numbers. */
+  sourceSha256?: string,
 ): Promise<ReadOutcome> {
   const { env, now } = ctx;
   const { immutableKey } = stored;
@@ -855,7 +859,7 @@ async function readSanitized(
   if (recorded) return { ocr: recorded, recorded: true, ocrReview: { key: reviewKey, status: "exists" } };
   let ocr: OcrDispatchResult;
   try {
-    ocr = await dispatchOcrAfterSanitize(env, immutableKey, ctx.fetcher, now, ctx.newRequestId);
+    ocr = await dispatchOcrAfterSanitize(env, immutableKey, ctx.fetcher, now, ctx.newRequestId, undefined, sourceSha256);
   } catch (error) {
     if (error instanceof OcrEvidenceRetryableError) throw error;
     ocr = {
@@ -946,11 +950,20 @@ async function finishWholeDocument(
   stored: StoredImmutable,
   options: SanitizeOptions,
 ): Promise<SanitizeResult> {
-  const read = await readSanitized(ctx, binding.sourceKey, stored, options);
+  const { filename, contentType } = sourcePartFromR2Object(ctx.object);
+  // OCR skip needs the layer before the read; only the Mistral reader can be asked for some pages.
+  const skip = jevOcrSkipEnabled(ctx.env) && ocrReaderProvider(ctx.env as { TAVONEL_OCR_PROVIDER?: string }) === "mistral";
+  if (skip) {
+    await prefetchTextLayer({
+      env: ctx.env, immutablePdfKey: stored.immutableKey, inputSha256: ctx.inputSha256,
+      source: { bytes: ctx.bytes, filename, contentType }, fetcher: ctx.fetcher, now: ctx.now, newRequestId: ctx.newRequestId,
+    });
+  }
+  const read = await readSanitized(ctx, binding.sourceKey, stored, options, skip ? ctx.inputSha256 : undefined);
 
   // D2 shadow: beside a stored ocr.json only, after it, and unable to change it (never throws).
-  if (!read.recorded && (read.ocr.status === "written" || read.ocr.status === "exists") && read.ocr.key) {
-    const { filename, contentType } = sourcePartFromR2Object(ctx.object);
+  // Not while OCR skip serves: ocr.json then holds layer text, which cannot witness the layer.
+  if (!skip && !read.recorded && (read.ocr.status === "written" || read.ocr.status === "exists") && read.ocr.key) {
     await runTextLayerShadow({
       env: ctx.env, immutablePdfKey: stored.immutableKey, ocrKey: read.ocr.key, inputSha256: ctx.inputSha256,
       source: { bytes: ctx.bytes, filename, contentType }, fetcher: ctx.fetcher, now: ctx.now, newRequestId: ctx.newRequestId,

@@ -400,6 +400,75 @@ def _lines(
     return lines
 
 
+def _contains_image(obj: pdfium.PdfObject) -> bool:
+    count = pdfium_c.FPDFFormObj_CountObjects(obj.raw)
+    if count < 0:
+        raise pdfium.PdfiumError("form objects are unavailable")
+    stack = [pdfium_c.FPDFFormObj_GetObject(obj.raw, index) for index in range(count)]
+    while stack:
+        raw = stack.pop()
+        kind = pdfium_c.FPDFPageObj_GetType(raw)
+        if kind == pdfium_c.FPDF_PAGEOBJ_IMAGE:
+            return True
+        if kind == pdfium_c.FPDF_PAGEOBJ_FORM:
+            stack.extend(
+                pdfium_c.FPDFFormObj_GetObject(raw, index) for index in range(pdfium_c.FPDFFormObj_CountObjects(raw))
+            )
+    return False
+
+
+def _route_image_coverage(page: pdfium.PdfPage) -> float:
+    """Share of the page under images, for the worker's OCR-skip rule. Errs upward.
+
+    Unlike `_image_area_share` it sees images inside form XObjects: the whole box of a top-level
+    form that holds one is counted, since a nested object's own bounds are in form coordinates.
+    """
+    width, height = (float(v) for v in page.get_size())
+    covered = 0.0
+    kinds = [pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_FORM]
+    for obj in page.get_objects(filter=kinds, max_depth=1):
+        if obj.type == pdfium_c.FPDF_PAGEOBJ_FORM and not _contains_image(obj):
+            continue
+        left, bottom, right, top = _bounds(obj)
+        w = max(0.0, min(right, width) - max(left, 0.0))
+        h = max(0.0, min(top, height) - max(bottom, 0.0))
+        covered += w * h
+    return min(1.0, covered / (width * height))
+
+
+def _drawn_annotations(page: pdfium.PdfPage) -> int:
+    """Annotations other than links and popups. The raster draws them; the text layer lacks their words."""
+    count = pdfium_c.FPDFPage_GetAnnotCount(page.raw)
+    drawn = 0
+    for index in range(count):
+        annot = pdfium_c.FPDFPage_GetAnnot(page.raw, index)
+        if not annot:
+            drawn += 1
+            continue
+        try:
+            if pdfium_c.FPDFAnnot_GetSubtype(annot) not in (pdfium_c.FPDF_ANNOT_LINK, pdfium_c.FPDF_ANNOT_POPUP):
+                drawn += 1
+        finally:
+            pdfium_c.FPDFPage_CloseAnnot(annot)
+    return drawn
+
+
+def _route_metrics(page: pdfium.PdfPage, chars: list[str], text: str) -> dict[str, object]:
+    """The page facts the worker's OCR-skip rule reads (jev-ocr-skip.ts).
+
+    `garbledRatio` is measured on the raw code points, before `_page_text` drops control
+    characters: a broken ligature map decodes to U+0001, which the served text no longer shows.
+    """
+    raw = [c for c in "".join(chars) if c not in "\t\n\r\f\v "]
+    bad = sum(c == "\ufffd" or unicodedata.category(c) in ("Cc", "Cn", "Co") for c in raw)
+    return {
+        "nativeChars": sum(not c.isspace() for c in text),
+        "imageCoverage": round(_route_image_coverage(page), 4),
+        "garbledRatio": round(bad / len(raw), 4) if raw else 0.0,
+        "drawnAnnotations": _drawn_annotations(page),
+    }
+
+
 def read_page(page: pdfium.PdfPage, scale: float) -> dict[str, object]:
     """One page's decision. Mutates the page (removes its text objects); open a throwaway copy."""
     textpage = page.get_textpage()
@@ -408,6 +477,12 @@ def read_page(page: pdfium.PdfPage, scale: float) -> dict[str, object]:
         chars = _page_chars(textpage)
         text = _page_text(chars)
         record: dict[str, object] = {"chars": len(chars), "flags": []}
+        # Before _unseen_glyphs, which removes objects from the page. Unmeasurable is omitted, and
+        # the worker sends a page without metrics to OCR.
+        try:
+            record["routeMetrics"] = _route_metrics(page, chars, text)
+        except (pdfium.PdfiumError, ZeroDivisionError):
+            pass
         if not _ALNUM.search(text):
             return {**record, "path": NO_TEXT_LAYER}
         if not _geometry_supported(page):

@@ -323,5 +323,51 @@ class EndpointTest(unittest.TestCase):
         self.assertEqual([page["path"] for page in receipt["pages"]], ["textlayer", "ocr:hidden-text-suspect"])
 
 
+class RouteMetricsTest(unittest.TestCase):
+    """The page facts the worker's OCR-skip rule reads (jev-ocr-skip.ts)."""
+
+    def test_a_clean_page_reports_native_chars_and_no_image_or_garble(self) -> None:
+        (page,) = pages_of(read(pdf([VISIBLE % SENTENCE])))
+        metrics = page["routeMetrics"]
+        self.assertEqual(metrics["nativeChars"], len(SENTENCE.replace(b" ", b"")))
+        self.assertEqual((metrics["imageCoverage"], metrics["garbledRatio"]), (0.0, 0.0))
+
+    def test_a_text_annotation_is_counted_and_a_link_is_not(self) -> None:
+        def annotated(annotation: bytes) -> int:
+            document = pdf([VISIBLE % SENTENCE], extra=[annotation]).replace(
+                b"/MediaBox [0 0 612 792] ", b"/MediaBox [0 0 612 792] /Annots [5 0 R] "
+            )
+            (page,) = pages_of(read(document))
+            return page["routeMetrics"]["drawnAnnotations"]
+
+        rect = b"/Rect [72 500 300 540]"
+        self.assertEqual(annotated(b"<< /Type /Annot /Subtype /FreeText /Contents (PAID) %s >>" % rect), 1)
+        self.assertEqual(annotated(b"<< /Type /Annot /Subtype /Link %s >>" % rect), 0)
+
+    def test_an_image_inside_a_form_counts_toward_coverage(self) -> None:
+        draw = b"q 200 0 0 200 0 0 cm /Im1 Do Q"
+        form = (
+            b"<< /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /XObject << /Im1 4 0 R >> >> "
+            b"/Length %d >>\nstream\n%s\nendstream" % (len(draw), draw)
+        )
+        # The helper's resources are fixed; PDFium rebuilds the xref this edit shifts.
+        document = pdf([VISIBLE % SENTENCE + b" q 1 0 0 1 100 100 cm /Fm1 Do Q"], extra=[form]).replace(
+            b"/Im1 4 0 R >> >> /Contents", b"/Im1 4 0 R /Fm1 5 0 R >> >> /Contents"
+        )
+        (page,) = pages_of(read(document))
+        self.assertAlmostEqual(page["routeMetrics"]["imageCoverage"], 200 * 200 / (612 * 792), places=3)
+
+    def test_a_ligature_mapped_to_a_control_character_counts_as_garbled(self) -> None:
+        cmap = (
+            b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T def /CMapType 2 def "
+            b"1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <65> <0001> endbfchar "
+            b"endcmap CMapName currentdict /CMap defineresource pop end end"
+        )
+        font = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 5 0 R >>"
+        stream = b"<< /Length %d >>\nstream\n%s\nendstream" % (len(cmap), cmap)
+        (page,) = pages_of(read(pdf([VISIBLE % SENTENCE], font=font, extra=[stream])))
+        self.assertGreaterEqual(page["routeMetrics"]["garbledRatio"], 0.02)
+
+
 if __name__ == "__main__":
     unittest.main()
