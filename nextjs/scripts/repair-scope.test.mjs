@@ -10994,6 +10994,17 @@ test('affected jev-ops-triage-j13 owner: 2 exact paths select 1 direct suite and
   }
 });
 
+import { ONBOARDING_RECOMMEND_J12_AFFECTED_PATHS, ONBOARDING_RECOMMEND_J12_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected onboarding-recommend-j12 owner: 2 exact paths select 1 direct suite and no browser suite', () => {
+  const paths = ['lib/onboarding-goal-recommend.test.ts', 'lib/onboarding-goal-recommend.ts'];
+  const suites = ['lib/onboarding-goal-recommend.test.ts'];
+  assert.deepEqual([[...ONBOARDING_RECOMMEND_J12_AFFECTED_PATHS], [...ONBOARDING_RECOMMEND_J12_AFFECTED_UNIT_FILES]], [paths, suites]);
+  for (const path of paths) {
+    const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['onboarding-recommend-j12'], [], suites, [], []], path);
+  }
+});
+
 import { ASK_VISION_ROUTE_S56_AFFECTED_PATHS, ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
 test('affected ask-vision-route-s56 owner: 5 exact paths select 3 direct suites and no browser suite; neighbours stay unmapped', () => {
   const paths = ['lib/ask-vision-pages.ts', 'lib/ask-vision-reader.test.ts', 'lib/ask-vision-reader.ts', 'lib/ask-vision-route.test.ts', 'lib/ask-vision-route.ts'];
