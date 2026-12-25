@@ -9,7 +9,7 @@ export const viewport = routeViewport("/compare");
 
 export const metadata: Metadata = pageMetadata({
   title: "Reducto vs LlamaParse vs Tavonel: RealDoc-Bench — TAVONEL",
-  description: "RealDoc-Bench figures for Reducto and Tavonel with their conditions and sources. No sourced LlamaParse figure, so none is stated.",
+  description: "RealDoc-Bench figures for LlamaParse, Reducto and Tavonel, plus parser list prices per 1,000 pages, each with its conditions and source.",
   canonical: "/compare/reducto-vs-llamaparse-vs-tavonel",
 });
 

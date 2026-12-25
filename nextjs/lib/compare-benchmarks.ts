@@ -9,6 +9,25 @@
 
 export const CHECKED_ON = "2026-12-24";
 
+/** RealDoc-Bench paper (arXiv v1, 5 June 2026), written by Extend. Its rows and list prices were read on 2026-12-26. */
+const REALDOC_PAPER = "https://arxiv.org/abs/2606.07401v1";
+
+const paperRow = (interval: string): string =>
+  `Extend's paper (arXiv 2606.07401v1), Table 3, per-field, ±${interval} (95% interval half-width). Read 2026-12-26.`;
+
+/** Table 6 of the same paper: list price per 1,000 pages in US dollars (the paper prints it per page). */
+export const PARSER_PRICES = {
+  source: REALDOC_PAPER,
+  readOn: "2026-12-26",
+  rows: [
+    { system: "Extend (Performance v2)", usdPer1kPages: 40 },
+    { system: "LlamaParse", usdPer1kPages: 3.75 },
+    { system: "LlamaParse (Agentic)", usdPer1kPages: 12.5 },
+    { system: "Reducto", usdPer1kPages: 30 },
+    { system: "Reducto (Agentic)", usdPer1kPages: 60 },
+  ],
+} as const;
+
 export interface OurRow {
   readonly system: string;
   readonly passed: number;
@@ -119,16 +138,28 @@ export const BENCHMARKS: readonly Benchmark[] = [
         source: "https://github.com/extend-hq/realdoc-bench",
       },
       {
+        system: "LlamaParse",
+        score: 89.2,
+        condition: paperRow("2.0"),
+        source: REALDOC_PAPER,
+      },
+      {
+        system: "LlamaParse (Agentic)",
+        score: 92.2,
+        condition: paperRow("1.5"),
+        source: REALDOC_PAPER,
+      },
+      {
         system: "Reducto",
         score: 88.7,
-        condition: "Repository leaderboard, run by Extend. Extend's web page prints 88.5.",
-        source: "https://github.com/extend-hq/realdoc-bench",
+        condition: `${paperRow("2.0")} Extend's web page prints 88.5.`,
+        source: REALDOC_PAPER,
       },
       {
         system: "Reducto (Agentic)",
         score: 91.4,
-        condition: "Repository leaderboard, run by Extend. Extend's web page prints 91.1.",
-        source: "https://github.com/extend-hq/realdoc-bench",
+        condition: `${paperRow("1.7")} Extend's web page prints 91.1.`,
+        source: REALDOC_PAPER,
       },
     ],
   },

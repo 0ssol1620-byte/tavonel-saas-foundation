@@ -64,10 +64,12 @@ describe("answer pages", () => {
     }
   });
 
-  it("shows LlamaParse as having no figure", () => {
-    const row = PARSER_COMPARISON.table.rows.find(([system]) => system === "LlamaParse")!;
-    expect(row.join(" ")).not.toMatch(/\d/);
-    expect(row[1]).toBe("No figure");
+  it("shows both LlamaParse modes from the paper, and each mode's list price", () => {
+    const score = (name: string) => PARSER_COMPARISON.table.rows.find(([system]) => system === name)?.[1];
+    expect([score("LlamaParse"), score("LlamaParse (Agentic)"), score("Reducto"), score("Reducto (Agentic)")]).toEqual(["89.2%", "92.2%", "88.7%", "91.4%"]);
+    const prices = Object.fromEntries(PARSER_COMPARISON.moreTables![0]!.rows.map((row) => [row[0], row[1]]));
+    expect(prices).toMatchObject({ LlamaParse: "$3.75", "LlamaParse (Agentic)": "$12.50", Reducto: "$30.00", "Reducto (Agentic)": "$60.00" });
+    expect(render(3)).not.toContain("No figure");
   });
 
   it("is in the sitemap and linked from /compare or /guide", () => {
