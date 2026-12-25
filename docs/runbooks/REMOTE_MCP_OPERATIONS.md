@@ -15,6 +15,7 @@ every flag is the same: unset it and redeploy.
 |---|---|---|
 | `TAVONEL_REMOTE_MCP_STAGE3_TOOLS` | seven more read tools, `snapshot_id` on `search_world`, `_meta` error codes and Retry-After forwarding | off |
 | `TAVONEL_REMOTE_MCP_RESOURCES` | `resources/list`, `resources/templates/list`, `resources/read` (three resources per World) | off |
+| `TAVONEL_REMOTE_MCP_UI` | MCP Apps views `ui://tavonel/evidence` and `ui://tavonel/diff`: `_meta.ui.resourceUri` on six tools, card data in result `_meta`, `structuredContent` where a single JSON text had none. The diff card needs `TAVONEL_REMOTE_MCP_STAGE2_TOOLS`. The card adds one evidence-lens read to `ask_world` and `fetch`. | off |
 | `TAVONEL_REMOTE_MCP_AUDIT_TABLE` | one durable audit row per call (`foundation_mcp_audit_events`, or the five-minute rollup for a call with no verified workspace) | off |
 | `TAVONEL_REMOTE_MCP_TOOL_LIMITS` | the per-tool and per-workspace limits below | off |
 | `TAVONEL_MCP_AUDIT_PURGE_ENABLED` | the purge route deletes audit events and rollup counts older than the retention window (otherwise it is an authenticated no-op) | off |

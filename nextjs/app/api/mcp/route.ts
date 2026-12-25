@@ -23,6 +23,7 @@ import {
   remoteMcpStage3ToolsEnabled,
   remoteMcpTableLayoutEnabled,
   remoteMcpToolScope,
+  remoteMcpUiEnabled,
   remoteMcpSealingKey,
   requestOrigin,
 } from "@/lib/remote-mcp";
@@ -31,6 +32,7 @@ import { createStage2Facade, withBridgeOutputSchemas } from "@/lib/remote-mcp-st
 import { createStage3Facade } from "@/lib/remote-mcp-stage3";
 import { createTableLayoutFacade } from "@/lib/remote-mcp-table-layout";
 import { createResourcesHandler, isResourceMethod, remoteMcpResourceScope, withResourcesCapability } from "@/lib/remote-mcp-resources";
+import { createUiFacade, staticUiReply, type DiffModels } from "@/lib/remote-mcp-ui";
 import { parseRetryAfter, withToolFailureMeta } from "@/lib/remote-mcp-errors";
 import { checkAuthenticatedLimit } from "@/lib/remote-mcp-limits";
 import { persistRemoteMcpAudit } from "@/lib/remote-mcp-audit-store";
@@ -245,6 +247,13 @@ async function answer(request: Request, seen: Seen) {
   // A notification or a response: accepted, nothing to answer.
   if (typeof method !== "string" || id === undefined || id === null) return new NextResponse(null, { status: 202 });
 
+  // MCP Apps: the views are static and the same for every caller, so they are answered before any token or tool work.
+  const ui = remoteMcpUiEnabled();
+  if (ui) {
+    const view = staticUiReply(message, { resourcesOn: remoteMcpResourcesEnabled() });
+    if (view) return NextResponse.json(withErrorCode(view), { headers: NO_STORE });
+  }
+
   const canonical = remoteMcpCanonicalToolsEnabled();
   const stage2 = remoteMcpStage2ToolsEnabled();
   const stage3 = remoteMcpStage3ToolsEnabled();
@@ -322,16 +331,21 @@ async function answer(request: Request, seen: Seen) {
     ? createCanonicalFacade({ handle: bridge, call, origin, principal, key: remoteMcpSealingKey(), tableLayout: remoteMcpTableLayoutEnabled() })
     : bridge;
   // WO-MCP-STAGES: each layer is built only while its own flag is exactly "true"; both off, the handler is the one above.
-  const staged = stage2 ? createStage2Facade({ handle: canonicalHandle, call, principal, key: remoteMcpSealingKey() }) : canonicalHandle;
+  const diffModels = new WeakMap<object, DiffModels>();
+  const onDiff = ui ? (result: object, left: DiffModels["left"], right: DiffModels["right"]) => { diffModels.set(result, { left, right }); } : undefined;
+  const staged = stage2 ? createStage2Facade({ handle: canonicalHandle, call, principal, key: remoteMcpSealingKey(), onDiff }) : canonicalHandle;
   // WO-MCP-3F: the third layer, built only while TAVONEL_REMOTE_MCP_STAGE3_TOOLS is exactly "true".
   const staged3 = stage3 ? createStage3Facade({ handle: staged, call, principal, key: remoteMcpSealingKey() }) : staged;
   const schemed = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(staged3) : staged3;
   // WO-E2E-1: the page layout on search_world and ask_world, only while TAVONEL_REMOTE_MCP_TABLE_LAYOUT is exactly "true".
   const handle = remoteMcpTableLayoutEnabled() ? createTableLayoutFacade({ handle: schemed, call }) : schemed;
   const resources = resourcesOn ? createResourcesHandler({ call, principal, key: remoteMcpSealingKey() }) : null;
+  const combined = async (input: unknown) => (resources ? await resources(input) : null) ?? await handle(input);
+  // MCP Apps: outermost, so it sees every tool's final result. Off, `combined` is called as it was.
+  const respond = ui ? createUiFacade({ handle: combined, call, origin, diffModels }) : combined;
   let answered: unknown;
   try {
-    answered = (resources ? await resources(message) : null) ?? await handle(message);
+    answered = await respond(message);
   } catch (error) {
     if (method === "tools/call") later(() => recordMcpToolCall(true));
     throw error;
