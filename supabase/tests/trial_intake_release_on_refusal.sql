@@ -176,8 +176,8 @@ reset role;
 select is(md5(pg_get_functiondef('public.refuse_foundation_intake_admission(text, uuid, text)'::regprocedure))
     || ' ' || md5(pg_get_functiondef('public.reserve_foundation_intake_admission_unchecked(text, uuid, uuid, text, integer, text)'::regprocedure))
     || ' ' || md5(pg_get_functiondef('public.confirm_foundation_intake_admission(text, uuid, uuid, text, bigint, text)'::regprocedure)),
-  '6acce3d69b7441bf4adc76b8b438105d dd766bf314bc50434a02fc897fdfc17d 8f559f53a69827ce38727aaf129f4954',
-  'refuse and confirm are the 20261127060000 bodies its rollback draft expects, and the inner function is the 20261206010000 body (WO-CEILING-2)');
+  '6acce3d69b7441bf4adc76b8b438105d be0ea67615414bf3ada805e9c1f9df0d 8f559f53a69827ce38727aaf129f4954',
+  'refuse and confirm are the 20261127060000 bodies its rollback draft expects, and the inner function is the 20261225000000 body (s56 F1)');
 select ok(has_function_privilege('service_role', 'public.refuse_foundation_intake_admission(text, uuid, text)', 'EXECUTE')
     and not has_function_privilege('authenticated', 'public.refuse_foundation_intake_admission(text, uuid, text)', 'EXECUTE')
     and has_function_privilege('service_role', 'public.confirm_foundation_intake_admission(text, uuid, uuid, text, bigint, text)', 'EXECUTE')

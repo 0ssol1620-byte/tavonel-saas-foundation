@@ -899,4 +899,4 @@ A legacy subscriber’s renewal resolves by price id and is the same in every st
 - 순서: **① migration 적용 → ② production에 `TAVONEL_TRIAL_AI_ACCESS_ENABLED=true` 설정 → ③ merge(배포).**
   공개 문구가 평가에 키와 MCP가 포함된다고 말하므로, ②가 빠진 배포는 문구가 사실과 다르다. ②의 F-2 조건(trial 약관 문구,
   창업자 승인 receipt)은 이 변경이 면제하지 않는다. MCP 연결에는 기존 `TAVONEL_REMOTE_MCP_*` 설정도 필요하다.
-- 되돌리기: env flag를 지운다. DB는 `file_limit = 3`, `ai_daily_query_limit = 200`으로 바꾸고 `20261206010000`의 함수를 다시 적용한다.
+- 되돌리기: env flag를 지운다. DB는 `supabase/drafts/rollback-20261225000000-trial-mcp-open.sql`을 실행한다.

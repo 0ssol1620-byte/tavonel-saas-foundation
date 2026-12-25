@@ -9,7 +9,7 @@
 -- in it differs. Create or replace on the existing signature: owner, grants and comment are kept.
 -- The one-MCP-connection and one-API-key rules are application code (nextjs/lib/trial-ai-access.ts), and both stay
 -- behind TAVONEL_TRIAL_AI_ACCESS_ENABLED.
--- Rollback: set file_limit = 3 and ai_daily_query_limit = 200, and re-apply the function from 20261206010000.
+-- Rollback: supabase/drafts/rollback-20261225000000-trial-mcp-open.sql.
 -- predecessor-hash: public.reserve_foundation_intake_admission_unchecked 820d986f64b5ae6610b55729d9dc820838051c67d30aeee6ab45a2fd99bb688f
 -- predecessor: public.reserve_foundation_intake_admission_unchecked 20261206010000
 begin;
