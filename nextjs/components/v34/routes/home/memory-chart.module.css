@@ -1,0 +1,293 @@
+/* The LongMemEval-S comparison. Mint belongs to our row only; every other bar is the muted foreground. */
+
+.chart {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: clamp(26px, 4vw, 44px) 0 0;
+  padding: clamp(16px, 2.6vw, 32px);
+  border: 1px solid var(--v34-glass-edge);
+  border-radius: 18px;
+  background: var(--v34-glass);
+  color: var(--v34-fg);
+}
+
+.head {
+  display: grid;
+  gap: 6px;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--v34-h3);
+  font-weight: 500;
+}
+
+.caption,
+.axisNote,
+.footnote,
+.note {
+  margin: 0;
+  color: var(--v34-fg-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.axisNote {
+  color: var(--v34-fg);
+  font-family: var(--v34-mono);
+}
+
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-self: start;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--v34-glass-edge);
+  border-radius: 24px;
+}
+
+.mode {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--v34-fg-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.mode[aria-pressed="true"] {
+  background: var(--v34-lime);
+  color: var(--v34-lime-ink);
+  font-weight: 650;
+}
+
+.mode:focus-visible,
+.source:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 2px;
+}
+
+.rows,
+.others {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row,
+.other {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  align-items: end;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+
+.ours {
+  border-color: var(--v34-mint-hair);
+  background: var(--v34-mint-wash);
+  color: var(--v34-fg);
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  font-size: var(--v34-small);
+  font-weight: 550;
+}
+
+.ours .name,
+.ours .value {
+  color: var(--v34-lime);
+  font-weight: 650;
+}
+
+.tag {
+  padding: 1px 8px;
+  border: 1px solid var(--v34-fg-rule);
+  border-radius: 999px;
+  color: var(--v34-fg-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.source {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--v34-fg);
+  text-underline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .source:hover {
+    color: var(--v34-lime-hover);
+    text-decoration-thickness: 2px;
+  }
+
+  .mode[aria-pressed="false"]:hover {
+    color: var(--v34-fg);
+  }
+
+  .mode[aria-pressed="true"]:hover {
+    background: var(--v34-lime-hover);
+    color: var(--v34-lime-ink);
+  }
+}
+
+.value {
+  text-align: right;
+}
+
+.number {
+  font-family: var(--v34-mono);
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.unit {
+  color: var(--v34-fg-muted);
+  font-family: var(--v34-mono);
+  font-size: 0.75rem;
+}
+
+.ratio {
+  display: inline-block;
+  min-width: 4.5rem;
+  color: var(--v34-fg);
+  font-family: var(--v34-mono);
+  font-size: var(--v34-small);
+}
+
+.track,
+.note {
+  grid-column: 1 / -1;
+}
+
+.track {
+  display: block;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--v34-glass);
+  color: var(--v34-fg);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--v34-fg-muted);
+  color: var(--v34-fg);
+}
+
+.ours .fill {
+  background: var(--v34-lime);
+  color: var(--v34-lime-ink);
+  box-shadow: 0 0 18px var(--v34-glow-mint-strong);
+}
+
+.scale {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0 12px;
+  color: var(--v34-fg-muted);
+  font-family: var(--v34-mono);
+  font-size: var(--v34-eyebrow);
+}
+
+.others {
+  padding-top: 8px;
+  border-top: 1px dashed var(--v34-fg-rule);
+}
+
+.flag {
+  color: var(--v34-fg);
+}
+
+@media (max-width: 760px) {
+  /* One column: the name and its tag get the full width, the figure sits under them. */
+  .row,
+  .other {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 8px;
+  }
+
+  .value {
+    text-align: left;
+  }
+
+  .modes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-self: stretch;
+    border-radius: 16px;
+  }
+
+  .mode {
+    border-radius: 12px;
+  }
+
+  .scale {
+    padding-inline: 8px;
+  }
+
+  .mode,
+  .source {
+    min-height: 44px;
+  }
+
+  .ratio {
+    min-width: 0;
+    margin-left: 8px;
+  }
+}
+
+@media (forced-colors: active) {
+  .chart,
+  .track {
+    border: 1px solid CanvasText;
+  }
+
+  .mode {
+    border: 1px solid ButtonText;
+  }
+
+  .mode[aria-pressed="true"] {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .fill,
+  .ours .fill {
+    background: CanvasText;
+    color: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fill {
+    transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .mode,
+  .source {
+    transition: color var(--v34-move) ease, background-color var(--v34-move) ease;
+  }
+}
