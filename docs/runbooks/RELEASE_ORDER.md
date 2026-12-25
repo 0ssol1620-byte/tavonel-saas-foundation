@@ -891,7 +891,7 @@ checkout, `/api/status/v2` `purchasePlan`. Prices set while it is not `*` are a 
 read logs `catalog_sale_held_page_meter` with code `PAGE_METER_NOT_ALL_SALE_HELD` (env name only, never the value).
 A legacy subscriber’s renewal resolves by price id and is the same in every state.
 
-## 추가 2026-12-25 — s56 F1: 무료 평가에 MCP 연결 1개 + 읽기 키 1개 (`20261225010000_trial_mcp_open`)
+## 추가 2026-12-25 — s56 F1: 무료 평가에 MCP 연결 1개 + 읽기 키 1개 (`20261225020000_trial_mcp_open`)
 
 - DB: `file_limit` 3 → 50, `ai_daily_query_limit` 200 → 10000(열의 최댓값), 평가 전용 업로드 속도 제한(분 5, 일 10)을 없애고
   일반 한도(분 20, 일 200)를 쓴다. 7일, 50 표준 쪽, World 1개는 그대로다.
@@ -899,4 +899,4 @@ A legacy subscriber’s renewal resolves by price id and is the same in every st
 - 순서: **① migration 적용 → ② production에 `TAVONEL_TRIAL_AI_ACCESS_ENABLED=true` 설정 → ③ merge(배포).**
   공개 문구가 평가에 키와 MCP가 포함된다고 말하므로, ②가 빠진 배포는 문구가 사실과 다르다. ②의 F-2 조건(trial 약관 문구,
   창업자 승인 receipt)은 이 변경이 면제하지 않는다. MCP 연결에는 기존 `TAVONEL_REMOTE_MCP_*` 설정도 필요하다.
-- 되돌리기: env flag를 지운다. DB는 `supabase/drafts/rollback-20261225010000-trial-mcp-open.sql`을 실행한다.
+- 되돌리기: env flag를 지운다. DB는 `supabase/drafts/rollback-20261225020000-trial-mcp-open.sql`을 실행한다.
