@@ -423,7 +423,11 @@ export const limitArg = (input: Json): number => {
   return value as number;
 };
 
-export function createStage2Facade(input: { handle: Handle; call: Call; principal: Principal | null; key: Buffer | null; now?: () => number }): Handle {
+export function createStage2Facade(input: {
+  handle: Handle; call: Call; principal: Principal | null; key: Buffer | null; now?: () => number;
+  /** MCP Apps: told which two revisions a diff result was built from, so a card can show them without reading them again. */
+  onDiff?: (result: Json, left: WorldReadModel, right: WorldReadModel) => void;
+}): Handle {
   const { handle, call, principal, key } = input;
   const now = input.now ?? Date.now;
   const names: readonly string[] = STAGE2_TOOL_DEFINITIONS.map((entry) => entry.name);
@@ -517,7 +521,9 @@ export function createStage2Facade(input: { handle: Handle; call: Call; principa
       const world = worldArg(args), from = digestArg(args, "from", true)!, to = digestArg(args, "to", true)!, limit = limitArg(args);
       const left = await readWorld(world, from);
       const right = from === to ? left : await readWorld(world, to);
-      return fit({ world_id: world, resolved_revision: to, from, to, ...diffOutput(left, right, limit) });
+      const out = fit({ world_id: world, resolved_revision: to, from, to, ...diffOutput(left, right, limit) });
+      input.onDiff?.(out, left, right);
+      return out;
     },
 
     async compare_vintages(raw) {
@@ -549,11 +555,13 @@ export function createStage2Facade(input: { handle: Handle; call: Call; principa
       const from = await resolve("known_at_from", instants[0]!), to = instants[1] === instants[0] ? from : await resolve("known_at_to", instants[1]!);
       const left = await readWorld(world, from);
       const right = from === to ? left : await readWorld(world, to);
-      return fit({
+      const out = fit({
         world_id: world, resolved_revision: to, from, to,
         vintages: [{ known_at: instants[0], resolved_revision: from }, { known_at: instants[1], resolved_revision: to }],
         ...diffOutput(left, right, limit),
       });
+      input.onDiff?.(out, left, right);
+      return out;
     },
 
     async explore_graph(raw) {

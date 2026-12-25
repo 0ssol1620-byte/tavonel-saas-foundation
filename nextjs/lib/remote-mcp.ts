@@ -95,6 +95,8 @@ export const REMOTE_MCP_STAGE3_TOOL_SCOPES: Readonly<Record<string, DeveloperSco
 export const remoteMcpStage3ToolsEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_STAGE3_TOOLS === "true";
 /** WO-MCP-3F: MCP Resources (active-world, compile-status, recent-changes). Exactly "true" turns resources/list, resources/templates/list and resources/read on. */
 export const remoteMcpResourcesEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_RESOURCES === "true";
+/** MCP Apps (lib/remote-mcp-ui.ts): exactly "true" serves the ui://tavonel views, links their tools and adds card data to those results. Any other value is off. */
+export const remoteMcpUiEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_UI === "true";
 /** WO-MCP-3H: exactly "true" persists one audit row per /api/mcp POST (lib/remote-mcp-audit-store.ts). The log line is always written. */
 export const remoteMcpAuditTableEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_AUDIT_TABLE === "true";
 
