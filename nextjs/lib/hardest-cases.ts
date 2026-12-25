@@ -3,7 +3,8 @@
 
   Every quoted output and verdict below is copied from a recorded run; none is written for the page.
   None of the three is a run of the hosted product, and each case says what was run instead. Do not
-  relabel one as a product trace, and do not add an answer to q-a06, until a recorded run exists.
+  relabel one as a product trace. q-a06 stays open until a run through retrieval and routing answers
+  it: the 2026-12-25 page-image read was handed page 29 directly.
 */
 
 export const PATENT_CASE = {
@@ -16,6 +17,12 @@ export const PATENT_CASE = {
   ocrOutput: ["U.S. Patent", "Oct. 10, 1995", "Sheet 1 of 6", "5,456,789", "![img-0.jpeg](img-0.jpeg)", "FIG. 1"].join("\n"),
   numerals: ["20", "22", "46", "48"],
   answerKey: "The top pair is 20 and 22; the bottom pair is 46 and 48.",
+  status: "Open: not answered through retrieval and routing",
+  vision:
+    "Handed page 29 directly, outside the product, Claude Sonnet 5.6 read the page image and matched the answer key in 3 of 3 runs on 2026-12-25.",
+  routing:
+    "Routing is not shown to send that page. In a keyword-search stand-in it ranked third, and the page-image reader, which is off by default, takes two.",
+  run: "One OCR reading of the scanned page, and a separate page-image read outside the product. No run through document search.",
 } as const;
 
 export const FINANCE_CASE = {

@@ -7,6 +7,7 @@ import { createMistralOcrTransport, ocrReaderProvider, type MistralOcrEnv } from
 import { RetryableError, isDocumentRejectStatus } from "./errors";
 import { PdfSliceError, buildPdfChunk, planPdfChunks, type PdfByteSource, type PdfSlicePlan } from "./pdf-page-slicer";
 import { streamSha256Header } from "./stream-sha256";
+import { jevEscalationLog, jevTextEscalationEnabled, runJevTextEscalation } from "./jev-text-escalation";
 import { parseReaderBinding, readerBindingSha256 } from "../../../shared/completedReadReceipt";
 
 type OcrR2Bucket = {
@@ -800,7 +801,7 @@ async function prepareJevGate(
  *               that lacks a boolean `ok`). The endpoint was reached but settlement is not proven and spend may have occurred,
  *               so release would erase it: leave the reserve open fail-closed for the control plane / expire sweep, and log.
  */
-export type JevCompleteAck = { ok: true } | { ok: false; reason: string; then: "none" | "release" | "settle" | "hold" };
+export type JevCompleteAck = { ok: true; /** Single dispatch: receipts the control plane says it stored. */ recorded?: number } | { ok: false; reason: string; then: "none" | "release" | "settle" | "hold" };
 /** One retry of a retryable 503 (the control plane makes it non-settling), then it is a failure. */
 export const JEV_COMPLETE_RETRY_DELAY_MS = 2_000;
 
@@ -898,7 +899,7 @@ async function completeJevGate(
     const raw = await callJevGateRaw(env, fetcher, now, body);
     if (!raw) return { ok: false, reason: "complete_unreachable", then: "release" };
     if (raw.status === 200) {
-      if (raw.answer?.ok === true) return { ok: true };
+      if (raw.answer?.ok === true) return { ok: true, ...(raw.answer.receiptsRefused !== true && typeof raw.answer.receiptsRecorded === "number" ? { recorded: raw.answer.receiptsRecorded } : {}) };
       const reason = raw.answer && typeof raw.answer.ok === "boolean"
         ? "complete_not_ok" : "complete_200_malformed";
       ocrLog({ log: "jev_gate", outcome: "complete_hold", reason, status: raw.status,
@@ -1401,7 +1402,9 @@ type JevLegRound = {
 };
 
 /** One gate prepare, one reader request (+ one retry), one complete or release. Never throws. */
-type JevLegRoundResult = { outcome: JevShadowLegOutcome; receipts: boolean; /** Chunk rounds only: the control plane did not accept this chunk's complete. */ completeFailure?: string };
+type JevLegRoundResult = { outcome: JevShadowLegOutcome; receipts: boolean; /** Chunk rounds only: the control plane did not accept this chunk's complete. */ completeFailure?: string;
+  /** Set only when the control plane stored every receipt: what the text escalation may read. */
+  stored?: { gateReceipts: unknown; capReservationId: string } };
 
 async function runJevLegRound(r: JevLegRound): Promise<JevLegRoundResult> {
   const { env, fetcher, now, inputSha256 } = r;
@@ -1415,13 +1418,14 @@ async function runJevLegRound(r: JevLegRound): Promise<JevLegRoundResult> {
   /** A rejected complete is reported and its reservation closed as the ack's `then` says ("hold"/"none": left open, never released). */
   const settle = async (gateSession: JevGateSession, gateReceipts: unknown, gateway?: JevGatewayExtra): Promise<JevLegRoundResult | null> => {
     const ack = await completeJevGate(env, fetcher, now, gateSession, gateReceipts, r.chunk, r.sleep, gateway);
-    if (ack.ok) return null;
+    if (ack.ok) { storedReceipts = ack.recorded ?? 0; return null; }
     if (ack.then === "release") await releaseJevGate(env, fetcher, now, gateSession);
     else if (ack.then === "settle") await settleFullJevGate(env, fetcher, now, gateSession);
     return { outcome: "completed", receipts: false, completeFailure: ack.reason };
   };
   let gate: JevGateSession | null = null;
   let reached = false;
+  let storedReceipts = 0;
   try {
     const timestamp = now().toISOString();
     const requestId = r.newRequestId();
@@ -1493,7 +1497,9 @@ async function runJevLegRound(r: JevLegRound): Promise<JevLegRoundResult> {
     const rejected = await settle(gate, receipts, gatewayExtra);
     if (rejected) return rejected;
     roundLog("completed");
-    return { outcome: "completed", receipts: receipts !== undefined };
+    const stored = Array.isArray(receipts) && receipts.length > 0 && storedReceipts === receipts.length
+      ? { gateReceipts: receipts, capReservationId: gate.capReservationId } : undefined;
+    return { outcome: "completed", receipts: receipts !== undefined, ...(stored ? { stored } : {}) };
   } catch {
     if (!gate) return { outcome: "off", receipts: false };
     if (reached) return (await settle(gate, undefined)) ?? { outcome: "completed", receipts: false };
@@ -1545,6 +1551,8 @@ export async function dispatchJevShadowLeg(
     // The reported size first, so an oversize object is never copied into memory; then the bytes actually read.
     if (pdf && (pdf.size ?? 0) > maxPdfBytes) {
       if ((env.TAVONEL_JEV_CHUNKED || "").trim() !== "1") return skipOversize(pdf.size as number, "chunked_disabled");
+      // Receipts arrive per chunk, across invocations: not joined into one escalation record.
+      if (jevTextEscalationEnabled(env)) jevEscalationLog("skipped", { reason: "chunked_unsupported" });
       return await runChunkedJevLeg({
         env, url, identity, fetcher, now, newRequestId, sleep, bounds, key: immutablePdfKey, pdf, remainingWallMs, startedMs,
         chunkBytes: limits.chunkBytes ?? JEV_SHADOW_CHUNK_BYTES, skip: skipOversize, continuation,
@@ -1561,6 +1569,8 @@ export async function dispatchJevShadowLeg(
       env, url, identity, fetcher, now, newRequestId, sleep, bounds, immutableKey: immutablePdfKey, blob: legBlob, inputSha256,
       timeoutMs, remainingWallMs, clockStartMs: startedMs, docStartedMs: startedMs,
     });
+    // Off by default; never throws and never touches ocr.json (jev-text-escalation.ts).
+    if (round.stored) await runJevTextEscalation({ env, immutablePdfKey, inputSha256, ...round.stored });
     return round.outcome;
   } catch {
     return "off";

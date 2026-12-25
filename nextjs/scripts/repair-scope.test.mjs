@@ -10978,6 +10978,22 @@ test('affected ask-claim-grounding-j10 owner: 4 exact paths select 3 direct suit
   }
 });
 
+import { JEV_OPS_TRIAGE_J13_AFFECTED_PATHS, JEV_OPS_TRIAGE_J13_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected jev-ops-triage-j13 owner: 2 exact paths select 1 direct suite and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['lib/jev-ops-triage.test.ts', 'lib/jev-ops-triage.ts'];
+  const suites = ['lib/jev-ops-triage.test.ts'];
+  assert.deepEqual([[...JEV_OPS_TRIAGE_J13_AFFECTED_PATHS], [...JEV_OPS_TRIAGE_J13_AFFECTED_UNIT_FILES]], [paths, suites]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test('nextjs/' + path)).map(o => o.group), ['jev-ops-triage-j13'], path);
+    const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['jev-ops-triage-j13'], [], suites, [], []], path);
+  }
+  for (const adjacent of ['nextjs/lib/jev-ops.ts', 'nextjs/lib/jev-ops-triage.tsx', 'lib/jev-ops-triage.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
+});
+
 import { ASK_VISION_ROUTE_S56_AFFECTED_PATHS, ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
 test('affected ask-vision-route-s56 owner: 5 exact paths select 3 direct suites and no browser suite; neighbours stay unmapped', () => {
   const paths = ['lib/ask-vision-pages.ts', 'lib/ask-vision-reader.test.ts', 'lib/ask-vision-reader.ts', 'lib/ask-vision-route.test.ts', 'lib/ask-vision-route.ts'];
@@ -11080,9 +11096,9 @@ test('affected source-origin-unproven-20261111 owner: 3 exact paths select 12 di
 });
 
 import { HARDEST_CASES_S56_AFFECTED_PATHS, HARDEST_CASES_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
-test('affected hardest-cases-s56 owner: 5 exact paths select 3 direct suites', () => {
-  assert.deepEqual([...HARDEST_CASES_S56_AFFECTED_PATHS], ['app/benchmarks/cases/page.tsx', 'components/benchmarks/hardest-cases.module.css', 'components/benchmarks/hardest-cases.tsx', 'lib/hardest-cases.test.ts', 'lib/hardest-cases.ts']);
-  assert.deepEqual([...HARDEST_CASES_S56_AFFECTED_UNIT_FILES], ['lib/hardest-cases.test.ts', 'lib/route-canonical-metadata.test.ts', 'lib/v34/route-design.test.ts']);
+test('affected hardest-cases-s56 owner: 8 exact paths select 4 direct suites', () => {
+  assert.deepEqual([...HARDEST_CASES_S56_AFFECTED_PATHS], ['app/benchmarks/cases/page.tsx', 'components/benchmarks/hardest-cases.module.css', 'components/benchmarks/hardest-cases.tsx', 'components/v34/hard-cases/hard-cases.module.css', 'components/v34/hard-cases/hard-cases.tsx', 'lib/hardest-cases.test.ts', 'lib/hardest-cases.ts', 'lib/v34/hard-cases-home.test.ts']);
+  assert.deepEqual([...HARDEST_CASES_S56_AFFECTED_UNIT_FILES], ['lib/hardest-cases.test.ts', 'lib/route-canonical-metadata.test.ts', 'lib/v34/hard-cases-home.test.ts', 'lib/v34/route-design.test.ts']);
 });
 
 import { HOME_LAUNCH_S56_AFFECTED_PATHS, HOME_LAUNCH_S56_AFFECTED_UNIT_FILES, HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES } from './repair-scope.mjs';

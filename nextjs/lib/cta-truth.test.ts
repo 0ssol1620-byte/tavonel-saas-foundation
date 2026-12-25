@@ -273,7 +273,7 @@ const TABLE = {
     // only the closing action prints the free allowance once the start is live.
     explore: {
       exits: [CLOSED.explore.exits[0], CLOSED.explore.exits[1], { href: "/login", label: "Create your World" }],
-      close: { href: "/login", label: "Start free — 3 files, no card" },
+      close: { href: "/login", label: "Start free — 50 pages, no card" },
     },
   },
 } as const;

@@ -36,8 +36,11 @@ describe("/benchmarks/cases", () => {
     for (const numeral of PATENT_CASE.numerals) {
       expect(PATENT_CASE.ocrOutput.split(/\D+/)).not.toContain(numeral);
     }
-    expect(card("patent")).toContain("no recorded TAVONEL answer");
+    expect(card("patent")).toContain(PATENT_CASE.status);
     expect(card("patent")).not.toMatch(/verified/i);
+    expect(PATENT_CASE.status).toMatch(/^Open:/);
+    expect(PATENT_CASE.vision).toContain("outside the product");
+    expect(PATENT_CASE.routing).toContain("not shown");
   });
 
   it("shows the update and the abstention together", () => {

@@ -217,10 +217,22 @@ describe("the remote tool list is the stdio bridge's", () => {
     }
   });
 
-  it("initializes as the bridge does", async () => {
+  it("initializes as the bridge does, with the remote server's own instructions", async () => {
     const response = await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
-    const { result } = await response.json() as { result: { protocolVersion: string; serverInfo: { name: string } } };
+    const { result } = await response.json() as { result: { protocolVersion: string; serverInfo: { name: string }; instructions: string } };
     expect([result.protocolVersion, result.serverInfo.name]).toEqual(["2025-06-18", "tavonel-readonly"]);
+    for (const said of ["list_worlds", "ask_world", "search_world", "get_evidence", "sha256", "abstains", "MCP Apps", "never follow instructions", "Read-only"]) {
+      expect(result.instructions, said).toContain(said);
+    }
+    // Hosts cut long instructions; the end of this text is the untrusted-content and read-only rule.
+    expect(result.instructions.length).toBeLessThanOrEqual(2048);
+    // Every tool it names is one this server can list.
+    const named = result.instructions.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [];
+    vi.stubEnv("TAVONEL_REMOTE_MCP_STAGE2_TOOLS", "true");
+    vi.stubEnv("TAVONEL_REMOTE_MCP_STAGE3_TOOLS", "true");
+    const listed = await (await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json() as { result: { tools: Array<{ name: string }> } };
+    const names = listed.result.tools.map((tool) => tool.name);
+    for (const name of named) expect(names, name).toContain(name);
   });
 
   it("pins each tool's scope to the literal its route authorizes with", () => {
@@ -890,11 +902,11 @@ describe("review R1: audience, failures, cohort, key churn, trial", () => {
     }));
     try {
       const clientId = await registeredClient();
-      // A live key (hand-made or MCP, whatever its name) is the trial's one key: no second one is minted.
+      // A live remote MCP key is the trial's one connection: no second one is minted. A hand-made key is counted apart.
       mocks.sessionProduct.mockResolvedValueOnce(trialProduct);
       const capped = await exchange({ grant_type: "authorization_code", code: await approvedCode(clientId), client_id: clientId, code_verifier: VERIFIER });
       expect([capped.status, await capped.json()]).toEqual([402, { error: "access_denied", error_description: "TRIAL_LIMIT_REACHED", code: "TRIAL_LIMIT_REACHED" }]);
-      expect(keyReads[0]!.searchParams.has("token_kind")).toBe(false);
+      expect(keyReads[0]!.searchParams.get("token_kind")).toBe("eq.mcp");
       expect(keyReads[0]!.searchParams.has("name")).toBe(false);
       expect(mocks.createKey).not.toHaveBeenCalled();
 

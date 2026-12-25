@@ -3226,6 +3226,10 @@ export const ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS = Object.freeze([
   'lib/ask-claim-shadow.test.ts', 'lib/ask-claim-shadow.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-claim-verify.ts',
 ]);
 export const ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES = Object.freeze(['lib/ask-claim-shadow.test.ts', 'lib/ask-claim-verify.test.ts', 'lib/ask-sota-reader.test.ts']);
+// J13 (de-identified ops/failure triage, shadow, default off): the classifier and its suite, which also pins the one
+// call in operations-alert-triggers.ts (that file keeps its owner). Product code, so never nativeReuse; exact paths.
+export const JEV_OPS_TRIAGE_J13_AFFECTED_PATHS = Object.freeze(['lib/jev-ops-triage.test.ts', 'lib/jev-ops-triage.ts']);
+export const JEV_OPS_TRIAGE_J13_AFFECTED_UNIT_FILES = Object.freeze(['lib/jev-ops-triage.test.ts']);
 // s56 MCP Apps cards (/api/mcp, TAVONEL_REMOTE_MCP_UI, default off): the facade, the two views, the diff pairing and their suite, which
 // drives the route; the stage-2 and facade suites pin what the route answers with the flag off. Product code, so never nativeReuse.
 export const MCP_APPS_CARDS_S56_AFFECTED_PATHS = Object.freeze([
@@ -3246,10 +3250,11 @@ export const ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES = Object.freeze([
 // their owners. Public copy, so never nativeReuse; exact paths.
 export const HARDEST_CASES_S56_AFFECTED_PATHS = Object.freeze([
   'app/benchmarks/cases/page.tsx', 'components/benchmarks/hardest-cases.module.css', 'components/benchmarks/hardest-cases.tsx',
-  'lib/hardest-cases.test.ts', 'lib/hardest-cases.ts',
+  'components/v34/hard-cases/hard-cases.module.css', 'components/v34/hard-cases/hard-cases.tsx',
+  'lib/hardest-cases.test.ts', 'lib/hardest-cases.ts', 'lib/v34/hard-cases-home.test.ts',
 ]);
 export const HARDEST_CASES_S56_AFFECTED_UNIT_FILES = Object.freeze([
-  'lib/hardest-cases.test.ts', 'lib/route-canonical-metadata.test.ts', 'lib/v34/route-design.test.ts',
+  'lib/hardest-cases.test.ts', 'lib/route-canonical-metadata.test.ts', 'lib/v34/hard-cases-home.test.ts', 'lib/v34/route-design.test.ts',
 ]);
 // s56 home launch (PR #650): the home proof figures and their suite, the published LongMemEval-S misses and the two crops of the
 // Apple 10-K p.32 the evidence bridge shows. The home route files, pages.manifest.json and render-source-pages.mjs keep their
@@ -4695,6 +4700,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // ask-answerability-e2: the 10 exact paths above select 2 direct suites and no browser suite.
   affectedGroup('ask-answerability-e2', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_ANSWERABILITY_E2_AFFECTED_PATHS)})$`),
     { unitFiles: ASK_ANSWERABILITY_E2_AFFECTED_UNIT_FILES }),
+  // jev-ops-triage-j13: the 2 exact paths above select 1 direct suite and no browser suite.
+  affectedGroup('jev-ops-triage-j13', new RegExp(`^nextjs/(?:${exactPathAlternation(JEV_OPS_TRIAGE_J13_AFFECTED_PATHS)})$`),
+    { unitFiles: JEV_OPS_TRIAGE_J13_AFFECTED_UNIT_FILES }),
   // ask-claim-grounding-j10: the 4 exact paths above select 3 direct suites and no browser suite.
   affectedGroup('ask-claim-grounding-j10', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS)})$`),
     { unitFiles: ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES }),

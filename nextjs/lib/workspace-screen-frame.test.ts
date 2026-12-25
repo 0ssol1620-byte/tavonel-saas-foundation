@@ -266,7 +266,7 @@ describe("workspace confirmations are in-page (WO-WS-1)", () => {
     expect(read("components/developer-panel.tsx").match(/await confirm\(/g)).toHaveLength(1);
     const page = read("app/workspace/page.tsx");
     expect(page).toContain("<ConnectionsPanel confirm={confirmInPage} />");
-    expect(page).toContain("<DeveloperPanel confirm={confirmInPage} />");
+    expect(page).toContain('<DeveloperPanel confirm={confirmInPage} trial={accessSource === "trial"} />');
   });
 });
 
