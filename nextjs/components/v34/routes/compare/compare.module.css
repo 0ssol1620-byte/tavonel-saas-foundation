@@ -6,6 +6,9 @@
   (--v34-d-hair-08), a fill and never a text or control colour. The comparison is a grid under explicit table roles: four
   columns from 900px up, one stacked block per row below it, so the page never scrolls sideways.
   No animation.
+
+  Accent: in the published figures, mint (--v34-d-signal) marks TAVONEL's rows only. Every other bar and source
+  link is slate.
 */
 
 /*
@@ -152,6 +155,10 @@
   overflow-wrap: break-word;
 }
 
+.head .headCell.us {
+  box-shadow: inset 0 2px 0 var(--v34-d-signal);
+}
+
 /* The TAVONEL column: a faint tint over the panel, with its own ink. */
 .us {
   background: var(--v34-d-hair-08);
@@ -229,12 +236,94 @@
 }
 
 .benchTitle {
-  padding: 0 0 12px;
+  margin: 0 0 12px;
   color: var(--v34-fg);
   font-size: var(--v34-h3);
   font-weight: 500;
   line-height: 1.2;
+}
+
+.benchCaption {
+  padding: 0 0 8px;
+  color: var(--v34-fg-muted);
+  font-size: 0.8125rem;
   text-align: left;
+}
+
+/* The missed-share bars: name and count on one line, the bar across the full width beneath them. */
+.bars {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 18px 20px;
+  list-style: none;
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink-2);
+  border: 1px solid var(--v34-fg-rule);
+  border-radius: var(--v34-radius-panel);
+}
+
+.barRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  align-items: baseline;
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.barName {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.barValue {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  text-align: right;
+}
+
+.barTrack {
+  grid-column: 1 / -1;
+  display: block;
+  height: 10px;
+  background: var(--v34-d-hair-08);
+  color: var(--v34-fg);
+}
+
+.barFill {
+  display: block;
+  min-width: 3px;
+  height: 100%;
+  background: var(--v34-d-control-border);
+  color: var(--v34-fg);
+}
+
+.barUs {
+  color: var(--v34-fg);
+  font-weight: 650;
+}
+
+.barUs .barValue {
+  color: var(--v34-d-signal);
+}
+
+.barUs .barFill {
+  background: var(--v34-d-signal);
+  color: var(--v34-d-ground);
+}
+
+.chartNote {
+  margin: 8px 0 16px;
+  color: var(--v34-fg-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.sourceLink {
+  color: var(--v34-d-ink-2);
+  text-decoration: underline;
 }
 
 .benchCell {
@@ -270,6 +359,10 @@ th.benchGroup {
 .benchUs {
   background: var(--v34-d-hair-08);
   color: var(--v34-fg);
+}
+
+.benchUs .score {
+  color: var(--v34-d-signal);
 }
 
 .score {
@@ -351,8 +444,17 @@ th.benchGroup {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .bars {
+    padding: 14px 12px;
+  }
+
   .benchTable {
     font-size: 0.8125rem;
+  }
+
+  /* Wide enough that the unit under a score does not break inside the word. */
+  .colScore {
+    width: 24%;
   }
 
   .benchCell {

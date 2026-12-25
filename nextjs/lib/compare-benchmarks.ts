@@ -22,6 +22,9 @@ export interface PublishedRow {
   readonly system: string;
   /** Percent, to one decimal, as the source prints it or rounded from two decimals. */
   readonly score: number;
+  /** Set only where the source gives the question count, so the chart can say how many were missed. */
+  readonly passed?: number;
+  readonly total?: number;
   readonly condition: string;
   readonly source: string;
 }
@@ -33,6 +36,8 @@ export interface Benchmark {
   readonly note: string;
   readonly footnote?: string;
   readonly attribution?: string;
+  /** The question count of the whole benchmark. A miss count is shown only for rows run on all of it. */
+  readonly questions?: number;
   readonly ours: readonly OurRow[];
   /** Alphabetical by system, so the order says nothing about the figures. */
   readonly published: readonly PublishedRow[];
@@ -43,6 +48,8 @@ export const BENCHMARKS_COPY = {
   title: "Benchmark figures, with their conditions.",
   lead: `Our research runs next to figures other teams publish, as read on ${CHECKED_ON}. Protocols differ between rows, so these tables do not rank the systems. Our runs are benchmark harnesses, not measurements of the shipped product.`,
   columns: { system: "System", score: "Score", condition: "Condition and source" },
+  chartNote: "Share missed, drawn from zero: a shorter bar means fewer missed. Each chart has its own scale, and rows differ in protocol.",
+  tableCaption: "Scores, conditions and sources",
   oursGroup: "Our research runs",
   publishedGroup: "Published by others",
   sourceLabel: "Source",
@@ -50,6 +57,34 @@ export const BENCHMARKS_COPY = {
 
 /** The score of one of our rows, from its own counts, so a percentage is never typed beside them. */
 export const ourScore = (row: OurRow): number => Math.round((row.passed / row.total) * 1000) / 10;
+
+export interface MissedBar {
+  readonly system: string;
+  readonly ours: boolean;
+  /** "13 of 500 missed" where the row covers the benchmark's question count, otherwise the share. */
+  readonly label: string;
+  /** Bar length as a CSS percentage of the largest share missed in this benchmark. */
+  readonly width: string;
+}
+
+/** The bars of one benchmark, in the table's own order, so the chart implies no ranking either. */
+export function missedBars(benchmark: Benchmark): readonly MissedBar[] {
+  const rows = [
+    ...benchmark.ours.map((row) => ({ ...row, score: ourScore(row), ours: true })),
+    ...benchmark.published.map((row) => ({ ...row, ours: false })),
+  ];
+  const missed = (score: number) => Math.round((100 - score) * 10) / 10;
+  const largest = Math.max(...rows.map((row) => missed(row.score)));
+  return rows.map(({ system, ours, score, passed, total }) => ({
+    system,
+    ours,
+    label:
+      passed !== undefined && total !== undefined && total === benchmark.questions
+        ? `${total - passed} of ${total} missed`
+        : `${missed(score).toFixed(1)}% missed`,
+    width: `${largest > 0 ? Math.round((missed(score) / largest) * 1000) / 10 : 0}%`,
+  }));
+}
 
 export const BENCHMARKS: readonly Benchmark[] = [
   {
@@ -98,6 +133,8 @@ export const BENCHMARKS: readonly Benchmark[] = [
     title: "LongMemEval-S, 500 questions",
     note: "Readers, judges, retrieval depth and even the metric differ between rows. Our reranker and session count were chosen after inspecting retrieval results on these same questions.",
     attribution: "Dataset: LongMemEval, MIT license.",
+    footnote: "Mem0 figures differ by source. The README of Mem0's benchmark repository prints 94.8% (474 of 500) at top 50 and 94.4% at top 200. The longmemeval result files committed in the same repository hold an April 2026 run, answered and judged by gpt-5, that counts 467 of 500 (93.4%) at top 200 and 452 of 500 (90.4%) at top 50. Supermemory's page cites the 93.4%. The row shows the README's current figure, which those files do not reproduce.",
+    questions: 500,
     ours: [
       {
         system: "Tavonel C-1, gpt-4o judge",
@@ -118,6 +155,8 @@ export const BENCHMARKS: readonly Benchmark[] = [
       {
         system: "Augmem",
         score: 98.0,
+        passed: 490,
+        total: 500,
         condition: "End-to-end answers. Reader claude-opus-5-5, judge gpt-4o-2024-08-06. The hosted system includes a private encoder.",
         source: "https://github.com/augmentation-ai/augmem/blob/main/bench/longmemeval-s-20261212/README.md",
       },
@@ -128,20 +167,26 @@ export const BENCHMARKS: readonly Benchmark[] = [
         source: "https://hindsight.ai/benchmarks",
       },
       {
-        system: "Mem0",
+        system: "Mem0¹",
         score: 94.8,
+        passed: 474,
+        total: 500,
         condition: "Top 50 results; the same table gives 94.4 at top 200. Reader and judge not stated.",
         source: "https://github.com/mem0ai/memory-benchmarks",
       },
       {
         system: "Supermemory",
         score: 94.0,
+        passed: 470,
+        total: 500,
         condition: "Vendor's November 2026 run. Claude Sonnet 5.5 reader, gpt-4o-2024-08-06 judge, 30 search results; prompts tuned on 31 of the questions.",
         source: "https://supermemory.ai/research/runs/longmemeval.md",
       },
       {
         system: "Zep",
         score: 90.2,
+        passed: 451,
+        total: 500,
         condition: "End-to-end answers, 451 of 500. GPT-5.4 reader and judge.",
         source: "https://www.getzep.com/research/memory-benchmarks",
       },
@@ -152,6 +197,7 @@ export const BENCHMARKS: readonly Benchmark[] = [
     title: "FinanceBench, 150 questions",
     note: "What each system is given differs. In the oracle-page condition the page holding the evidence is handed to the model, which is not retrieval over full filings. Judges differ as well.",
     attribution: "Dataset: FinanceBench, Patronus AI, CC BY-NC 4.0.",
+    questions: 150,
     ours: [
       {
         system: "Tavonel C-1, self-graded",
@@ -176,8 +222,18 @@ export const BENCHMARKS: readonly Benchmark[] = [
         source: "https://arxiv.org/abs/2311.11944",
       },
       {
+        system: "GPT-4.1",
+        score: 93.3,
+        passed: 140,
+        total: 150,
+        condition: "Evidence pages given, GPT-4o judge. The oracle baseline in the MimirRAG paper (arXiv 2605.25030), Table 5.",
+        source: "https://arxiv.org/abs/2605.25030",
+      },
+      {
         system: "GPT-5-mini",
         score: 94.0,
+        passed: 141,
+        total: 150,
         condition: "Oracle full page, a baseline in a third-party paper. Judge model not named.",
         source: "https://arxiv.org/abs/2605.05538",
       },
