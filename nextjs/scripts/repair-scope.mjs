@@ -3246,10 +3246,11 @@ export const ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES = Object.freeze([
 // their owners. Public copy, so never nativeReuse; exact paths.
 export const HARDEST_CASES_S56_AFFECTED_PATHS = Object.freeze([
   'app/benchmarks/cases/page.tsx', 'components/benchmarks/hardest-cases.module.css', 'components/benchmarks/hardest-cases.tsx',
-  'lib/hardest-cases.test.ts', 'lib/hardest-cases.ts',
+  'components/v34/hard-cases/hard-cases.module.css', 'components/v34/hard-cases/hard-cases.tsx',
+  'lib/hardest-cases.test.ts', 'lib/hardest-cases.ts', 'lib/v34/hard-cases-home.test.ts',
 ]);
 export const HARDEST_CASES_S56_AFFECTED_UNIT_FILES = Object.freeze([
-  'lib/hardest-cases.test.ts', 'lib/route-canonical-metadata.test.ts', 'lib/v34/route-design.test.ts',
+  'lib/hardest-cases.test.ts', 'lib/route-canonical-metadata.test.ts', 'lib/v34/hard-cases-home.test.ts', 'lib/v34/route-design.test.ts',
 ]);
 // s56 home launch (PR #650): the home proof figures and their suite, the published LongMemEval-S misses and the two crops of the
 // Apple 10-K p.32 the evidence bridge shows. The home route files, pages.manifest.json and render-source-pages.mjs keep their

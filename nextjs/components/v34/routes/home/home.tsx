@@ -11,6 +11,7 @@ import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
 import { surfaceClass } from "@/components/v34/ui/surface";
 import { Tag } from "@/components/v34/ui/tag";
+import { HardCases } from "@/components/v34/hard-cases/hard-cases";
 import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
 import {
   FILM_COPY, QUIET_PROOF, quietProofDuration, quietProofFile, quietProofHas, quietProofState,
@@ -20,7 +21,7 @@ import { PIPELINE_CTA, PIPELINE_SECTION, PIPELINE_STEPS } from "@/lib/v34/pipeli
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { WALKTHROUGH_QUOTE, WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
 import {
-  ARCHITECTURE, CASES, CONNECT, FINAL, HERO, JOURNAL, PROOF_TRACE, TRUST, WALKTHROUGH, WALKTHROUGH_ANCHOR,
+  ARCHITECTURE, CASES, CONNECT, FINAL, HARD_CASES, HERO, JOURNAL, PROOF_TRACE, TRUST, WALKTHROUGH, WALKTHROUGH_ANCHOR,
 } from "./home-content";
 import { FilmSlot } from "./film-slot";
 import HomeAnalytics from "./home-analytics";
@@ -137,6 +138,11 @@ export function HomeBody() {
       />
 
       <EvidenceBridge />
+
+      <Section id={HARD_CASES.id} surface="deep" accent title={HARD_CASES.title} lead={HARD_CASES.lead}>
+        <HardCases />
+      </Section>
+
       <ProofNumbers />
 
       <Section id={WALKTHROUGH_ANCHOR} surface="deep" accent title={WALKTHROUGH.title} lead={WALKTHROUGH.lead}>

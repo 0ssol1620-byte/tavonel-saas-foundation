@@ -61,7 +61,7 @@ function PatentCase() {
       source={c.source}
       headline={c.headline}
       question={c.question}
-      status={{ tone: "open", label: "Open: no recorded TAVONEL answer from the page image" }}
+      status={{ tone: "open", label: c.status }}
       shortcutTitle="Why OCR alone fails"
       shortcut={
         <>
@@ -85,12 +85,13 @@ function PatentCase() {
           <p className={styles.answer}>{c.answerKey}</p>
           <p className={styles.text}>
             This is the benchmark&rsquo;s answer key, not model output. Reading it takes the page image: the text says
-            nothing about which rolls are at the top of the drawing. A page-image reader exists in the code, is off by
-            default and has no recorded run on this question.
+            nothing about which rolls are at the top of the drawing.
           </p>
+          <p className={styles.text}><b>Vision.</b> {c.vision}</p>
+          <p className={styles.text}><b>Routing.</b> {c.routing}</p>
         </>
       }
-      run="One reading of the scanned page by an OCR model. No question answering."
+      run={c.run}
     />
   );
 }
@@ -208,7 +209,7 @@ function MemoryCase() {
     >
       <div className={styles.contrast}>
         <p className={styles.meta}>
-          <code>{c.abstention.id}</code> · the same history, a role that never appears
+          <code>{c.abstention.id}</code> · a paired history, asked about a role that never appears
         </p>
         <p className={styles.question}>{c.abstention.question}</p>
         <p className={styles.abstained}>Abstained: insufficient evidence</p>
