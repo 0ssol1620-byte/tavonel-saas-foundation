@@ -119,7 +119,7 @@ export const SELF_SERVE_CTA: SiteLink = { href: "/login", label: "Start free" };
  *
  * Enforced by the database, not here: the `default` row of `foundation_trial_policy` in
  * `supabase/migrations/0045_self_service_trial_and_owner_access.sql` (7 days, 50 standard pages,
- * 1 World), with the file cap moved to 50 by `20261225010000_trial_mcp_open.sql`.
+ * 1 World), with the file cap moved to 50 by `20261225020000_trial_mcp_open.sql`.
  * `lib/trial-allowance.test.ts` reads both and fails if these drift from them.
  */
 export const TRIAL_ALLOWANCE = { days: 7, files: 50, pages: 50 } as const;
