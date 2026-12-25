@@ -3230,6 +3230,12 @@ export const ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES = Object.freeze(['lib/a
 // call in operations-alert-triggers.ts (that file keeps its owner). Product code, so never nativeReuse; exact paths.
 export const JEV_OPS_TRIAGE_J13_AFFECTED_PATHS = Object.freeze(['lib/jev-ops-triage.test.ts', 'lib/jev-ops-triage.ts']);
 export const JEV_OPS_TRIAGE_J13_AFFECTED_UNIT_FILES = Object.freeze(['lib/jev-ops-triage.test.ts']);
+// J12 (onboarding goal and World template recommender, default off): the pure module and its suite. The agent tool file that
+// exposes it stays with jev-gate-control-plane. Product code, so never nativeReuse; exact paths.
+export const ONBOARDING_RECOMMEND_J12_AFFECTED_PATHS = Object.freeze([
+  'lib/onboarding-goal-recommend.test.ts', 'lib/onboarding-goal-recommend.ts',
+]);
+export const ONBOARDING_RECOMMEND_J12_AFFECTED_UNIT_FILES = Object.freeze(['lib/onboarding-goal-recommend.test.ts']);
 // s56 MCP Apps cards (/api/mcp, TAVONEL_REMOTE_MCP_UI, default off): the facade, the two views, the diff pairing and their suite, which
 // drives the route; the stage-2 and facade suites pin what the route answers with the flag off. Product code, so never nativeReuse.
 export const MCP_APPS_CARDS_S56_AFFECTED_PATHS = Object.freeze([
@@ -4706,6 +4712,8 @@ export const AFFECTED_GROUPS = Object.freeze([
   // ask-claim-grounding-j10: the 4 exact paths above select 3 direct suites and no browser suite.
   affectedGroup('ask-claim-grounding-j10', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_CLAIM_GROUNDING_J10_AFFECTED_PATHS)})$`),
     { unitFiles: ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES }),
+  affectedGroup('onboarding-recommend-j12', new RegExp(`^nextjs/(?:${exactPathAlternation(ONBOARDING_RECOMMEND_J12_AFFECTED_PATHS)})$`),
+    { unitFiles: ONBOARDING_RECOMMEND_J12_AFFECTED_UNIT_FILES }),
   affectedGroup('ask-vision-route-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_VISION_ROUTE_S56_AFFECTED_PATHS)})$`),
     { unitFiles: ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('mcp-apps-cards-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(MCP_APPS_CARDS_S56_AFFECTED_PATHS)})$`),
