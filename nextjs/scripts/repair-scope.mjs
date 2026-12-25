@@ -4165,6 +4165,10 @@ export const AFFECTED_GROUPS = Object.freeze([
       'lib/world-promotion-current-source.test.ts', 'lib/world-rollback-source-access.test.ts', 'lib/self-service-trial-compile-capacity.test.ts',
       'lib/collection-download.test.ts', 'lib/workspace-failure-copy.test.ts', 'lib/plain-language.test.ts', 'lib/v36/world-gaps.test.ts', 'lib/api-error-codes.test.ts'],
       browserFiles: ['e2e/world-lifecycle.spec.ts'] }),
+  // s56 SEO: /llms-full.txt and the two suites that hold both llms files (llms.txt itself stays with the public-marketing owner).
+  // Public copy, so never nativeReuse. The served-200 spec runs in the product-qa job's 1440 project.
+  affectedGroup('llms-full', /^nextjs\/(?:public\/llms-full\.txt|lib\/llms-txt\.test\.ts|e2e\/llms-txt\.spec\.ts)$/,
+    { unitFiles: ['lib/llms-txt.test.ts', 'lib/public-plan-names.test.ts'], externalChecks: { 'e2e/llms-txt.spec.ts': productQaClaim('1440') } }),
   // W01 (PR #582): the /login?next= destination allow-list and its suite. Auth redirect behavior, so never nativeReuse.
   affectedGroup('login-next', /^nextjs\/lib\/login-next(?:\.test)?\.ts$/,
     { unitFiles: ['lib/login-next.test.ts', 'lib/recipe-intent.test.ts'] }),

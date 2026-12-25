@@ -2,17 +2,36 @@
 
 > Knowledge Compiler. Compile documents, scans and connected systems into source-grounded knowledge.
 
-This file is a curated map of public TAVONEL pages for language models. It does not request preferential indexing.
+This file is an onboarding and reading map for AI agents and language models. It is not a search-ranking hack, and it does not request preferential indexing. The longer version, served at /llms-full.txt, also has connection steps and every measured result of ours.
 
 Role of this file: a reading map for tools. It asks no search engine for anything and no claim is made here about how any search engine treats it — every page listed below is reachable from the sitemap and the site navigation, so deleting this file would change what a tool has to crawl to find them, not whether they can be found.
 
 Crawler policy, as robots.txt states it: search, answer-engine and AI crawlers may read every public marketing page — Googlebot, OAI-SearchBot, PerplexityBot, ClaudeBot, Claude-SearchBot, anthropic-ai, GPTBot, Google-Extended, CCBot, Applebot-Extended and Meta-ExternalAgent. Bytespider is disallowed everywhere. Authenticated, API-internal and workspace surfaces are excluded from every group. robots.txt is a request an operator chooses to honour, not access control. No crawler of any kind reaches a customer document, and that is authorization rather than this policy.
 
-Deployment state: a completed public Compiled World is open to read in full. An account can be created at /login, and a workspace opens with a free 7-day evaluation of up to 3 files and 50 standard pages, with no card. The workspace owner must accept processing terms before uploading or compiling sources. The pricing page states, for each plan, whether it is bought online or requested. One source file may hold at most 200 pages and 25 MB. Product and research claims should be read from the public pages below; measured evidence and methodology are published separately from product descriptions, and no number is published here without a receipt behind it.
+Deployment state: a completed public Compiled World is open to read in full. An account can be created at /login, and a workspace opens with a free 7-day evaluation of up to 50 files and 50 standard pages and one World, with no card. It includes one read-only API key and one remote MCP connection. The workspace owner must accept processing terms before uploading or compiling sources. The pricing page states, for each plan, whether it is bought online or requested. One source file may hold at most 200 pages and 25 MB. Product and research claims should be read from the public pages below; measured evidence and methodology are published separately from product descriptions.
 
 Indexing: public product, documentation, research and trust pages are indexable. Authenticated, API-internal and workspace surfaces are excluded from search indexing.
 
-For agents connecting directly: the remote MCP endpoint is /api/mcp on tavonel.com (OAuth 2.1, read-only tools; discovery at /.well-known/oauth-authorization-server and /.well-known/oauth-protected-resource). The same tools are published as the npm package `tavonel-mcp` for local stdio use. The HTTP API specification is served at /openapi.json. Tool documentation is under Documentation below; connecting never grants write or activation rights.
+For agents connecting directly: the remote MCP endpoint is /api/mcp on tavonel.com (OAuth 2.1, read-only tools; discovery at /.well-known/oauth-authorization-server and /.well-known/oauth-protected-resource). The same tools are published as the npm package `tavonel-mcp` for local stdio use. The HTTP API specification is served at /openapi.json. Tool documentation is under Documentation below; connecting to the read-only tools never grants write or activation rights.
+
+## Connect an agent
+
+- Local stdio server: npm package `tavonel-mcp@0.1.5` (run `npx -y tavonel-mcp@0.1.5`), with a read-only key in TAVONEL_API_KEY.
+- Official MCP Registry: `com.tavonel/tavonel`, version 0.1.5.
+- Remote read-only connector: /api/mcp on tavonel.com (OAuth 2.1).
+- Workflow Control MCP: /api/mcp-workflow on tavonel.com is a separate OAuth resource for setting up and starting a compile that a person has approved. It is limited to a small pilot group of workspaces; other workspaces are refused.
+
+## Measured results (our own runs)
+
+Each figure holds only under the reader, judge and conditions written beside it. These are not rankings and not benchmark-registry records. Caveats and the remaining runs are in llms-full.txt and on the Benchmarks page listed below.
+
+- LongMemEval-S, 500 questions | Tavonel, official judge model: 97.40% (487/500). Reader claude-opus-5-6; judge gpt-4o-2024-08-06; 2026-12-24
+- LongMemEval-S, 500 questions | Tavonel, gpt-4o-mini judge: 98.00% (490/500). Same answers; judge gpt-4o-mini; 2026-12-24
+- FinanceBench, 150 questions | Tavonel, claude-opus-5-6 judge: 96.0% (144/150). Reader claude-opus-5-6, effort high; judge the same model; 2026-12-24
+- FinanceBench, 150 questions | Tavonel, strict gpt-4o judge: 88.67% (133/150). Same answers; judge gpt-4o-2024-08-06; 8 of the 11 differences are rounding; 2026-12-24
+- LoCoMo, 1,540 questions | Tavonel, claude-opus-5-6 judge: 92.92% (1431/1540). Reader and judge claude-opus-5-6, 20 sessions retrieved; 2026-12-24
+- LoCoMo, 1,540 questions | Tavonel, gpt-4o-mini judge: 86.30% (1329/1540). Same answers; judge gpt-4o-mini; 2026-12-24
+- MultiHop-RAG, 200-question sample | Tavonel: 90.0% (180/200). BM25 and dense retrieval, bge-reranker-v2-m3, claude-opus-5-6 reader; rule-based strict match, no model judge; 2026-12-24
 
 ## Pages
 
@@ -55,7 +74,7 @@ For agents connecting directly: the remote MCP endpoint is /api/mcp on tavonel.c
 - [Cookbooks](https://tavonel.com/cookbooks): Task guides that take one piece of work through the product, each published ahead of a recorded run. The guides themselves are drafts and are not listed here.
 - [Changelog](https://tavonel.com/changelog): What changed in the product and the public interfaces. The same entries are served as an Atom feed at /changelog/feed.xml.
 - [Sources](https://tavonel.com/sources): The capability manifest this deployment reads — every accepted format, its support tier, what survives into the Compiled World, and what does not.
-- [Benchmarks](https://tavonel.com/benchmarks): The metric families and receipt fields a knowledge-compilation result must satisfy before a number is published.
+- [Benchmarks](https://tavonel.com/benchmarks): Result boards for our runs and for figures other systems publish, each row with its own conditions.
 - [Reproducibility](https://tavonel.com/reproducibility): Frozen public fixtures and digest-bound sample artifacts.
 - [Status](https://tavonel.com/status): Current service status.
 
