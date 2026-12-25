@@ -55,8 +55,8 @@ Each figure holds only under the reader, judge and conditions written beside it.
 - [Research](https://tavonel.com/research): Keeping papers, datasets and notes as a World where every claim links to its source.
 - [Research notes](https://tavonel.com/research/notes): How benchmark results are qualified, what evidence each result must carry and how to verify the public reproducibility sample.
 - [Research program](https://tavonel.com/research/program): The open problems in compiling documents into evidence-bound, versioned knowledge.
-- [Markets](https://tavonel.com/markets): Explore a compiled sample of SEC filings, follow each figure to the filing that states it and compare periods side by side.
-- [Engineering](https://tavonel.com/engineering): Keep standards and procedures as a World where each requirement cites its source and a revision shows which controls changed.
+- [Markets](https://tavonel.com/markets): Explore a compiled sample of SEC filings, trace each figure to its filing and see how our 10-K benchmark run was graded.
+- [Engineering](https://tavonel.com/engineering): Keep standards as a World with cited requirements and revisions, and see a patent drawing where OCR missed the callout numbers.
 - [Enterprise](https://tavonel.com/enterprise): What an enterprise engagement covers today, and what is not provided.
 - [Journal](https://tavonel.com/journal): Articles on compiling documents into knowledge an AI can cite, with the sources each piece relies on.
 - [What a knowledge compiler is](https://tavonel.com/journal/compiler): A plain explanation of what a knowledge compiler does differently from search and chat over files.

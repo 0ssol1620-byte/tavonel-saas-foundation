@@ -38,7 +38,7 @@ describe("engineering route", () => {
     const html = renderToStaticMarkup(createElement(EngineeringBody));
     expect(html.match(/<h1\b/g)).toHaveLength(1);
     const h1 = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)![1];
-    expect(h1).toBe("Engineering references with revision history");
+    expect(h1).toBe("Engineering references and patent drawing proof");
     expect(code.filter((x) => /<h1\b/.test(x.text))).toHaveLength(0);
   });
 

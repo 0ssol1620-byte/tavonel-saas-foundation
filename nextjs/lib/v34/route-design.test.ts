@@ -28,9 +28,9 @@ import { CompilerBody as JournalCompilerBody } from "@/components/v34/routes/jou
 import { MarketsBody as JournalMarketsBody } from "@/components/v34/routes/journal-markets/markets-article";
 import { McpBody } from "@/components/v34/routes/journal-mcp/mcp-article";
 import { PropertyBody } from "@/components/v34/routes/journal-property/property-article";
-import { Body as JournalFinancebenchBody } from "@/components/v34/routes/journal-financebench/article";
-import { Body as JournalLmeMissesBody } from "@/components/v34/routes/journal-lme-misses/article";
-import { Body as JournalOcrSkipBody } from "@/components/v34/routes/journal-ocr-skip/article";
+import { Body as JournalFinancebenchBody } from "@/components/v34/routes/journal-financebench/financebench-article";
+import { Body as JournalLmeMissesBody } from "@/components/v34/routes/journal-lme-misses/lme-misses-article";
+import { Body as JournalOcrSkipBody } from "@/components/v34/routes/journal-ocr-skip/ocr-skip-article";
 import { ResearchBody as JournalResearchBody } from "@/components/v34/routes/journal-research/research-article";
 import { RevisionBody } from "@/components/v34/routes/journal-revision/revision-article";
 import { MarketplaceBody } from "@/components/v34/routes/marketplace/marketplace";

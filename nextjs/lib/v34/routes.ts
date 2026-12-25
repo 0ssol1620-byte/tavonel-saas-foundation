@@ -153,7 +153,7 @@ const ROWS: readonly Row[] = [
     description: "See how a source file becomes records with evidence regions, which formats the compiler reads today and how each result is checked.",
     release: "live", nav: { group: "product", label: "Compiler" }, schema: "WebPage", ogLabel: "Compiler" },
   { key: "markets", path: "/markets", title: "10-K filings compiled into a cited World",
-    description: "Explore a compiled sample of SEC filings, trace each figure to its filing and see how our 10-K question run was graded.",
+    description: "Explore a compiled sample of SEC filings, trace each figure to its filing and see how our 10-K benchmark run was graded.",
     release: "live", nav: { group: "for-you", label: "Markets" }, schema: "WebPage", ogLabel: "Markets" },
   { key: "engineering", path: "/engineering", title: "Engineering references and patent drawing proof",
     description: "Keep standards as a World with cited requirements and revisions, and see a patent drawing where OCR missed the callout numbers.",

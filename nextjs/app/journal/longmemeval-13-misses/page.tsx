@@ -1,4 +1,4 @@
-import Article from "@/components/v34/routes/journal-lme-misses/article";
+import Article from "@/components/v34/routes/journal-lme-misses/lme-misses-article";
 import { releaseGate } from "@/lib/v34/release";
 import { routeMetadata, routeViewport } from "@/lib/v34/route-metadata";
 
