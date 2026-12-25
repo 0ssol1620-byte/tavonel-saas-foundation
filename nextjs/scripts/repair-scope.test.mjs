@@ -10978,6 +10978,22 @@ test('affected ask-claim-grounding-j10 owner: 4 exact paths select 3 direct suit
   }
 });
 
+import { JEV_OPS_TRIAGE_J13_AFFECTED_PATHS, JEV_OPS_TRIAGE_J13_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected jev-ops-triage-j13 owner: 2 exact paths select 1 direct suite and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['lib/jev-ops-triage.test.ts', 'lib/jev-ops-triage.ts'];
+  const suites = ['lib/jev-ops-triage.test.ts'];
+  assert.deepEqual([[...JEV_OPS_TRIAGE_J13_AFFECTED_PATHS], [...JEV_OPS_TRIAGE_J13_AFFECTED_UNIT_FILES]], [paths, suites]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test('nextjs/' + path)).map(o => o.group), ['jev-ops-triage-j13'], path);
+    const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['jev-ops-triage-j13'], [], suites, [], []], path);
+  }
+  for (const adjacent of ['nextjs/lib/jev-ops.ts', 'nextjs/lib/jev-ops-triage.tsx', 'lib/jev-ops-triage.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
+});
+
 import { ASK_VISION_ROUTE_S56_AFFECTED_PATHS, ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
 test('affected ask-vision-route-s56 owner: 5 exact paths select 3 direct suites and no browser suite; neighbours stay unmapped', () => {
   const paths = ['lib/ask-vision-pages.ts', 'lib/ask-vision-reader.test.ts', 'lib/ask-vision-reader.ts', 'lib/ask-vision-route.test.ts', 'lib/ask-vision-route.ts'];
