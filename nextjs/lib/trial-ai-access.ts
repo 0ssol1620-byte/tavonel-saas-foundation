@@ -14,8 +14,8 @@ import { listFoundationActiveWorlds } from "./world-store";
   they get exactly that 402 back -- same status, same body -- so turning this file on is an env
   change, never a code change.
 
-  With the flag on, a trial may hold one read-only key (the remote MCP scopes; no connectors) and
-  authorize MCP, inside the bounds `foundation_trial_ai_access` owns in the database
+  With the flag on, a trial may hold one read-only API key and one remote MCP connection (the remote
+  MCP scopes; no connectors), inside the bounds `foundation_trial_ai_access` owns in the database
   (migration 20261104090000): an AI window, standard pages, Worlds and queries per UTC day.
   Over a bound is 402 TRIAL_LIMIT_REACHED. A store that cannot answer is 503 -- a check that
   could not run never reads as an allowance.
@@ -25,21 +25,20 @@ import { listFoundationActiveWorlds } from "./world-store";
   `wouldAllow`; the route turns that into one funnel line. Listing and revoking are not demand
   and never count. A shadow read that fails is simply not counted -- it never changes the 402.
 
-  F-2 (docs/policy/DECISION_LOG_2026-11-08.md): the four bounds are adopted as the migration's
-  defaults -- 14 days, 200 standard pages, 1 World, 200 queries per UTC day -- so
-  foundation_trial_policy needs no change; no connector scope and one live key stay the code rules
-  below. Still open, and not an agent's
+  F-2 (docs/policy/DECISION_LOG_2026-11-08.md) adopted the 20261104090000 defaults. s56 F1
+  (migration 20261225010000) moved the daily query bound to the column maximum and the file cap to
+  50; the trial itself still ends at 7 days, 50 standard pages and 1 World. Still open, and not an agent's
   call: the trial terms wording for AI access (what a free evaluation's key and MCP connection may
   do, and the four bounds as published), any privacy/processing terms update that wording needs,
   the `customerData` launch switch (P2-37), and a founder approval receipt. Until all of them
   exist TAVONEL_TRIAL_AI_ACCESS_ENABLED stays unset and every trial gets the 402 it got before W1.
 
-  The key rule, for F-2 wording: one live key per trial principal, hand-made or MCP. It is checked
-  where a key is minted -- key create here, and the remote MCP token at issue
+  The key rule, for F-2 wording: one live hand-made key and one live remote MCP key per trial
+  workspace, counted apart by `token_kind`. It is checked where a key is minted -- key create here, and the remote MCP token at issue
   (app/api/mcp/oauth/token/route.ts, `trialMcpTokenAccess`), not at consent, which mints nothing.
   A reconnect does not count the keys it replaces (the same member's earlier keys for the same
-  client), so it stays one key. While a hand-made key lives an MCP connection is refused 402
-  TRIAL_LIMIT_REACHED, and the other way round, until the one held is revoked or expires.
+  client), so it stays one connection. A second key of a kind already held is refused 402
+  TRIAL_LIMIT_REACHED until the one held is revoked or expires.
 
   Before the canary (engineering, not founder): confirm a trial principal is accepted end to end by
   the key-create RPC (create_foundation_api_key_authorized) and the v1 routes behind MCP (ask,
@@ -107,16 +106,17 @@ async function readUsage(principal: Principal, consume: boolean): Promise<Usage 
 }
 
 /**
- * One key per trial, and every live key counts: a name is the caller's to choose, so "MCP: ..."
+ * One key of each kind per trial, and every live key of that kind counts: a name is the caller's to choose, so "MCP: ..."
  * proves nothing, and an MCP token is a key while it lives. One bounded read (limit 1) over the
  * workspace's unrevoked, unexpired keys -- never a newest-N listing another key can push one out of.
  */
-async function holdsLiveKey(workspaceKey: string, now: number, replacing: readonly string[]): Promise<boolean | null> {
+async function holdsLiveKey(workspaceKey: string, kind: "live" | "mcp", now: number, replacing: readonly string[]): Promise<boolean | null> {
   const config = readSupabaseAdminConfig();
   if (!config) return null;
   const query = new URLSearchParams({
     select: "key_id",
     workspace_key: `eq.${workspaceKey}`,
+    token_kind: `eq.${kind}`,
     revoked_at: "is.null",
     or: `(expires_at.is.null,expires_at.gt.${new Date(now).toISOString()})`,
     limit: "1",
@@ -149,7 +149,7 @@ async function evaluate(principal: Principal, operation: TrialAiOperation, consu
     return { allowed: false, code: "TRIAL_FEATURE_NOT_INCLUDED" };
   }
   if (mints) {
-    const holds = await holdsLiveKey(principal.workspaceKey, Date.now(), replacing);
+    const holds = await holdsLiveKey(principal.workspaceKey, operation === "mcp_token" ? "mcp" : "live", Date.now(), replacing);
     if (holds === null) return null;
     // ponytail: read-then-create, so two simultaneous creates can both pass; the key is read-only
     // and the counter still bounds its use. A partial unique index on live trial keys closes it.
@@ -191,7 +191,7 @@ export async function trialAiAccess(
 
 /**
  * Issue time of a remote MCP token, where the MCP key is actually minted: the one-live-key cap
- * that key create checks, minus `replacing` (the keys this mint supersedes and the route revokes
+ * that key create checks for its own kind, minus `replacing` (the keys this mint supersedes and the route revokes
  * right after), plus the evaluation bounds. With the flag off it is the 402 consent already gave,
  * and no shadow -- consent counted that demand once.
  */
