@@ -180,13 +180,17 @@ function markStyle([x0, y0, x1, y1]: Box, crop: { width: number; height: number 
   };
 }
 
-/** The crop scaled and shifted so that only the lens window shows. */
-function lensStyle([x0, y0, x1, y1]: Box, crop: { width: number; height: number }) {
+/**
+ * The lens window as a background of its own box: the same crop file, scaled so the window fills it.
+ * A background rather than an oversized <img>, so no element is laid out past the page's edge.
+ */
+function lensStyle([x0, y0, x1, y1]: Box, crop: { file: string; width: number; height: number }) {
   const [width, height] = [x1 - x0, y1 - y0];
   return {
     aspectRatio: `${width} / ${height}`,
-    // The shift is a share of the image's own box, so the frame's border cannot skew it.
-    image: { width: percent(crop.width, width), transform: `translate(${percent(-x0, crop.width)}, ${percent(-y0, crop.height)})` },
+    backgroundImage: `url(${crop.file})`,
+    backgroundSize: `${percent(crop.width, width)} auto`,
+    backgroundPosition: `${percent(x0, crop.width - width)} ${percent(y0, crop.height - height)}`,
   };
 }
 

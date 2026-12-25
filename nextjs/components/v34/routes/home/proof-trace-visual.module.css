@@ -120,21 +120,10 @@
 }
 
 .lens {
-  position: relative;
-  overflow: clip;
   margin: 8px 8px 0;
   border: 1px solid var(--v34-mint-hair);
   border-radius: 8px;
   box-shadow: 0 0 34px var(--v34-glow-mint);
-}
-
-.lensImg {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: block;
-  max-width: none;
-  height: auto;
 }
 
 /* One shape for both crops, so the frames match: the taller crop fills it, the table is centred in it. */

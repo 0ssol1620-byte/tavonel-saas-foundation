@@ -46,9 +46,7 @@ function Card({ filing, side }: { filing: Filing; side: string }) {
           caption={`${filing.name} · ${filing.representation}`}
         >
           {/* The figure, magnified from the same file. */}
-          <div className={s.lens} aria-hidden="true" style={{ aspectRatio: lens.aspectRatio }}>
-            <img className={s.lensImg} src={crop.file} width={crop.width} height={crop.height} style={lens.image} alt="" loading="lazy" decoding="async" />
-          </div>
+          <div className={s.lens} aria-hidden="true" style={lens} />
           <button type="button" className={s.stage} popoverTarget={zoomId} aria-label={`Enlarge the cited region of the ${filing.name}`}>
             <span className={s.plate} style={{ transformOrigin: mark.origin }}>
               <img className={s.cropImg} src={crop.file} width={crop.width} height={crop.height} alt={alt} loading="lazy" decoding="async" />
@@ -61,9 +59,7 @@ function Card({ filing, side }: { filing: Filing; side: string }) {
               <p className={s.zoomTitle}>{filing.name} · page {filing.page}</p>
               <button type="button" className={s.zoomClose} popoverTarget={zoomId} popoverTargetAction="hide">Close</button>
             </div>
-            <div className={`${s.lens} ${s.zoomLens}`} aria-hidden="true" style={{ aspectRatio: lens.aspectRatio }}>
-              <img className={s.lensImg} src={crop.file} width={crop.width} height={crop.height} style={lens.image} alt="" loading="lazy" decoding="async" />
-            </div>
+            <div className={`${s.lens} ${s.zoomLens}`} aria-hidden="true" style={lens} />
             <div className={s.zoomScroll} tabIndex={0}>
               <span className={s.zoomPlate}>
                 <img className={s.cropImg} src={crop.file} width={crop.width} height={crop.height} alt={alt} loading="lazy" decoding="async" />
