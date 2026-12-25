@@ -9,8 +9,9 @@
  *
  * Two jobs, in this order. Tell someone what they get and what is gated -- read live from
  * `/api/status`, so the page never promises a capability this deployment does not have -- and
- * then get them in with one control. Google is the only provider configured; if it is not
- * configured, the button says so instead of failing on click.
+ * then get them in. Google is the one OAuth provider; an emailed one-time link appears beside it
+ * only where the operator switched it on (`lib/email-sign-in.ts`). If sign-in is not configured,
+ * the button says so instead of failing on click.
  */
 
 import Link from "next/link";
@@ -433,6 +434,18 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
               )
             ) : null}
           </div>
+
+          {/*
+            Which button is for whom. There is one door for a first visit and a return, said only
+            while account creation is open; where the email link is off, a reader without a usable
+            Google account is told who to write to rather than left at a control they cannot use.
+          */}
+          {authState === "ready" ? (
+            <p className="fine">
+              {selfService ? "New here or returning, sign in the same way. There is no separate sign-up form. " : null}
+              {emailSignInVisible ? null : <>Cannot use a Google account here? Write to <a href="mailto:support@tavonel.com">support@tavonel.com</a>.</>}
+            </p>
+          ) : null}
 
           {authState === "unconfigured" ? (
             <p className="notice static" role="status">

@@ -167,6 +167,16 @@ describe("plan entitlement", () => {
     expect(pricing).toContain("void startCheckout(offer)");
   });
 
+  it("compares the plans outside the details fold and states the billing period it sells", () => {
+    const pricing = readFileSync(new URL("../components/pricing-page-client.tsx", import.meta.url), "utf8");
+    const table = pricing.indexOf('id="plan-differences-title"');
+    expect(table).toBeGreaterThan(0);
+    expect(table).toBeLessThan(pricing.indexOf('id="plan-details"'));
+    // The sentence is true only while no offer has an annual price: an annual price env must revisit it.
+    expect(pricing).toContain("Paid plans are billed monthly; there is no annual billing option today.");
+    expect(Object.values(BILLING_OFFERS).filter((offer) => /ANNUAL|YEARLY/i.test(offer.priceEnv))).toEqual([]);
+  });
+
   it("keeps secondary pricing detail available without leading with it", () => {
     const pricing = readFileSync(new URL("../components/pricing-page-client.tsx", import.meta.url), "utf8");
     expect(pricing).toContain('<details className="status-fold pricing-depth" id="plan-details">');

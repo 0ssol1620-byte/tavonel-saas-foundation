@@ -170,6 +170,14 @@
   15 -- with the space each one owns above it.
 */
 .pricing-page .pricing-details h3 { margin: 40px 0 14px; font-size: 18px; letter-spacing: -.015em; }
+/* The plan differences stand outside the details fold, so they carry that section's heading spacing themselves. */
+.pricing-page .plan-differences-title { margin: 40px 0 14px; font-size: 18px; letter-spacing: -.015em; }
+.pricing-page .table-scroll + .fine { margin-top: 14px; }
+/* On a phone the four plan values sit two to a line, so the comparison stays on about one screen. */
+@media (max-width: 700px) {
+  .pricing-page .plan-differences tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
+  .pricing-page .plan-differences tbody th { grid-column: 1 / -1; }
+}
 .pricing-page .pricing-details .tile h4 { margin: 0 0 6px; color: var(--text-hi); font-size: 15px; font-weight: 500; }
 
 /*
