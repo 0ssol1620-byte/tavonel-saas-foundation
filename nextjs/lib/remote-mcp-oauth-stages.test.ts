@@ -133,6 +133,55 @@ describe("P1: offline_access", () => {
   });
 });
 
+describe("G-1: Cursor's callback is the one custom-scheme redirect, as an exact string", () => {
+  const CURSOR = "cursor://anysphere.cursor-mcp/oauth/callback";
+  // What Cursor sends to dynamic client registration: all three at once.
+  const SENT = [CURSOR, "https://www.cursor.com/agents/mcp/oauth/callback", "http://localhost:8787/callback"];
+
+  it("registers Cursor's three URIs and authorizes each, naming the custom scheme on the consent screen", () => {
+    const registered = registerClient({ redirect_uris: SENT, client_name: "Cursor" }, key());
+    if (!registered.ok) throw new Error(registered.error);
+    expect(registered.registration.redirect_uris).toEqual(SENT);
+    const shown = SENT.map((redirect_uri) => {
+      const checked = checkAuthorizationRequest(
+        { response_type: "code", client_id: registered.registration.client_id, redirect_uri, code_challenge: CHALLENGE, code_challenge_method: "S256", resource: `${ORIGIN}/api/mcp` },
+        key(), ORIGIN,
+      );
+      if (!checked.ok) throw new Error(checked.error);
+      return checked.view.client.redirectOrigin;
+    });
+    expect(shown).toEqual(["cursor://anysphere.cursor-mcp", "https://www.cursor.com", "http://localhost:8787"]);
+  });
+
+  it("does not admit the callback for a client that did not register it", () => {
+    expect(redirectMatches(["https://client.example/callback"], CURSOR)).toBe(false);
+  });
+
+  it.each([
+    "cursor://anysphere.cursor-mcp/oauth/callback/",
+    "cursor://anysphere.cursor-mcp/oauth/callback?x=1",
+    "cursor://anysphere.cursor-mcp/oauth/callback#x",
+    "cursor://anysphere.cursor-mcp/oauth/other",
+    "cursor://anysphere.cursor-mcp/oauth/appname/callback",
+    "cursor://anysphere.cursor-mcp.evil.example/oauth/callback",
+    "cursor://evil.example/oauth/callback",
+    "cursor://user@anysphere.cursor-mcp/oauth/callback",
+    "cursor://anysphere.cursor-mcp:1/oauth/callback",
+    "cursor://anysphere.cursor-deeplink/mcp/install",
+    "cursor:/anysphere.cursor-mcp/oauth/callback",
+    "CURSOR://anysphere.cursor-mcp/oauth/callback",
+    " cursor://anysphere.cursor-mcp/oauth/callback",
+    "vscode://anysphere.cursor-mcp/oauth/callback",
+    "com.example.app:/callback",
+    "http://www.cursor.com/agents/mcp/oauth/callback",
+  ])("refuses %j at registration and at authorize", (uri) => {
+    expect(registerClient({ redirect_uris: [uri] }, key())).toMatchObject({ ok: false, error: "invalid_redirect_uri" });
+    // One bad URI still refuses the whole registration.
+    expect(registerClient({ redirect_uris: [...SENT, uri] }, key())).toMatchObject({ ok: false, error: "invalid_redirect_uri" });
+    expect(redirectMatches([CURSOR], uri)).toBe(false);
+  });
+});
+
 describe("P3: loopback redirects, any port", () => {
   it("matches a loopback redirect on another port with the same host, path and query, and nothing else", () => {
     const registered = ["http://127.0.0.1/callback", "https://client.example/callback"];

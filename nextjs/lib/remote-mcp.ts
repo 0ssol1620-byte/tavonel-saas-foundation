@@ -380,9 +380,18 @@ export function sameText(a: string, b: string) {
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
-/** https, or http on a loopback host (RFC 8252 §7.3). No fragment, no userinfo. */
+/**
+ * Cursor's desktop callback, the one private-use-scheme URI admitted. It is compared as a whole string: no
+ * other `cursor:` URI, host, path, query or spelling passes, and no other custom scheme does. Its two other
+ * callbacks (https://www.cursor.com/agents/mcp/oauth/callback, http://localhost:8787/callback) pass the
+ * rule below. Any local app can claim the scheme; PKCE S256 keeps an intercepted code unredeemable.
+ */
+const CURSOR_REDIRECT_URI = "cursor://anysphere.cursor-mcp/oauth/callback";
+
+/** https, http on a loopback host (RFC 8252 §7.3), or exactly Cursor's callback. No fragment, no userinfo. */
 export function acceptableRedirectUri(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 512) return false;
+  if (value === CURSOR_REDIRECT_URI) return true;
   let url: URL;
   try { url = new URL(value); } catch { return false; }
   if (url.hash || url.username || url.password) return false;
@@ -405,7 +414,7 @@ export function registerClient(
   if (!input) return { ok: false, error: "invalid_client_metadata", error_description: "The registration body is not a JSON object." };
   const uris = input.redirect_uris;
   if (!Array.isArray(uris) || uris.length < 1 || uris.length > 5 || !uris.every(acceptableRedirectUri)) {
-    return { ok: false, error: "invalid_redirect_uri", error_description: "One to five redirect URIs, each https or http on a loopback host, with no fragment." };
+    return { ok: false, error: "invalid_redirect_uri", error_description: "One to five redirect URIs, each https, http on a loopback host, or Cursor's callback, with no fragment." };
   }
   if (input.token_endpoint_auth_method !== undefined && input.token_endpoint_auth_method !== "none") {
     return { ok: false, error: "invalid_client_metadata", error_description: "Only public clients (token_endpoint_auth_method none) are registered." };
@@ -509,6 +518,12 @@ export function redirectWith(redirectUri: string, origin: string, params: Record
   return url.toString();
 }
 
+/** What the consent screen names. A custom scheme has the opaque origin "null", so it is shown as scheme and host. */
+function redirectOrigin(redirectUri: string) {
+  const url = new URL(redirectUri);
+  return url.origin === "null" ? `${url.protocol}//${url.host}` : url.origin;
+}
+
 const sameResource = (value: string, origin: string) => value.replace(/\/$/, "") === remoteMcpUrls(origin).resource;
 
 /** Flag off: the one-hour sentence, verbatim. Flag on: renewal and the real refresh window, read from the constant the token endpoint uses. */
@@ -568,7 +583,7 @@ export function checkAuthorizationRequest(params: AuthorizationParameters, key: 
   return {
     ok: true,
     request: { clientId: params.client_id!, client, redirectUri, codeChallenge: params.code_challenge!, scopes, state },
-    view: { client: { name: client.n, redirectOrigin: new URL(redirectUri).origin, ...cimdConsentHost(params.client_id, redirectUri) }, scopes, lifetime: consentLifetime(env) },
+    view: { client: { name: client.n, redirectOrigin: redirectOrigin(redirectUri), ...cimdConsentHost(params.client_id, redirectUri) }, scopes, lifetime: consentLifetime(env) },
   };
 }
 
