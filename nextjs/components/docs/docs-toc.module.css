@@ -112,6 +112,13 @@
 /* A tool name or an identifier is read whole: it never breaks inside a word (download_pack/age). A long one scrolls inside .table-scroll. */
 .layout :global(.docs-table code) { font-size: 13px; overflow-wrap: normal; word-break: keep-all; white-space: nowrap; }
 .layout :global(.docs-code pre) { font-size: 13px; line-height: 1.7; }
+/* /docs/mcp on a phone: its commands and JSON wrap instead of scrolling sideways. Copy still takes the unwrapped text. */
+@media (max-width: 600px) {
+  .layout :global([data-docs-section="mcp"] .docs-code pre),
+  .layout :global([data-docs-section="mcp"] .docs-code pre code) { white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* tavonel-public.css sizes a docs <code> to its longest line (width: max-content), which would undo the wrap. */
+  .layout :global([data-docs-section="mcp"] .docs-code pre code) { width: auto; }
+}
 .layout :global(.docs-langs button) { min-height: 44px; font-size: 12px; }
 /*
   WO-UI-G: the article is the V34 long-form column (components/v34/ui/article-layout.module.css): prose held to

@@ -791,7 +791,7 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     ]) expect(text, present).toContain(present);
   });
 
-  it("names only agent tools that exist, and the claim it leaves alone is still there", async () => {
+  it("names only agent tools that exist", async () => {
     const text = await sectionText("mcp");
     const named = ["get_upload_instructions", "list_documents", "get_review_status"];
     for (const name of named) expect(text, name).toContain(name);
@@ -799,8 +799,17 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     const { WORKFLOW_AGENT_TOOLS } = await import("./agent-mcp-tools-workflow");
     const all = new Set([...AGENT_MCP_TOOLS, ...WORKFLOW_AGENT_TOOLS].map((tool) => tool.name));
     for (const name of named) expect(all.has(name), `${name} is an agent tool`).toBe(true);
-    // The audit could not verify "no real client has been connected yet" either way, so that sentence is neither added nor removed here.
-    expect(text).toContain("no real client has been connected yet");
+  });
+
+  it("describes the workflow control endpoint from lib/workflow-mcp.ts, and no longer counts three surfaces", async () => {
+    const workflow = await import("./workflow-mcp");
+    const text = await sectionText("mcp");
+    const scopes = [...workflow.WORKFLOW_SCOPES, ...workflow.WORKFLOW_SOURCE_SCOPES, ...workflow.WORKFLOW_ONTOLOGY_SCOPES].sort();
+    expect(scopes).toHaveLength(9);
+    for (const present of ["https://tavonel.com/api/mcp-workflow", scopes.join(", "), workflow.WORKFLOW_WRITE_SCOPES.join(", "), `at most ${workflow.WORKFLOW_COHORT_MAX} workspaces`]) {
+      expect(text, present).toContain(present);
+    }
+    expect(text).not.toMatch(/three MCP surfaces|Three connectors/);
   });
 
   it("keeps llms.txt's MCP line equal to the page's summary, and its Connect line on the three surfaces", () => {
@@ -863,7 +872,9 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     // A spelled-out count is a count too: "the nine tools", "up to twenty-three tools", "sixteen listed".
     expect(see).not.toMatch(/\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?\s+(?:read-only\s+)?(?:tools?|listed)\b/i);
     const guide = JSON.stringify(blocks);
-    expect(guide).toContain("Neither Claude nor ChatGPT has been connected to it yet");
+    // A registration and a directory's own test are reported as such; neither is a completed vendor session.
+    expect(guide).toContain("no completed sign-in and tool call from Claude, ChatGPT or Cursor is recorded");
+    expect(guide).not.toContain("no real client has been connected yet");
     // Vendor UI steps stay at the wording the page already carried; none has been run.
     for (const added of ["turn the TAVONEL connector on", "needs a plan that offers it", "choose Developer mode, add the connector"]) expect(guide, added).not.toContain(added);
     expect(guide).toContain("Settings › Connectors › Add custom connector, name TAVONEL, URL https://tavonel.com/api/mcp, then Connect.");
