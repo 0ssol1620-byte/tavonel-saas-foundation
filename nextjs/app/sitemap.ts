@@ -112,6 +112,7 @@ const PROOF_ROUTES = ["/reproducibility"];
     in, per the limit above. `lib/seo-surface.test.ts` asserts every entry is dated in any clone,
     the assertion whose absence let production emit no `lastmod` at all while this code looked done.
 */
+const ANSWER_COPY = "lib/answer-pages.ts";
 const ROUTE_SOURCE = (path: string): string => {
   if (path.startsWith("/docs/")) return "lib/docs-content.ts";
   // The five solution URLs are one `[slug]` route with the records inside it, so the file that
@@ -200,6 +201,8 @@ function routeDate(path: string): Date | undefined {
   const route = v34RouteByPath(path === "" ? "/" : path);
   const candidates = [
     lastCommitDate(source) ?? manifestDate(source),
+    // An answer page's words are in one module, not in its page file.
+    ...(ANSWER_ROUTES.includes(path) ? [lastCommitDate(ANSWER_COPY) ?? manifestDate(ANSWER_COPY)] : []),
     ...(route
       ? [newestCommitUnder(`components/v34/routes/${route.key}/`) ?? manifestDate(`components/v34/routes/${route.key}/`)]
       : []),
