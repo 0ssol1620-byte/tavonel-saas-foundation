@@ -231,6 +231,7 @@ const browserProjectsByFile = new Map([
   ['e2e/failure-states-audit.spec.ts', ['audit', 'audit-768', 'audit-1280']],
   ['e2e/billing-lifecycle.spec.ts', ['audit', 'audit-768', 'audit-1280']],
   ['e2e/connection-sync-status.spec.ts', ['1440', '390']],
+  ['e2e/status-layout.spec.ts', ['1440', '390', 'reduced-motion']],
   ['e2e/compile-plan-approval.spec.ts', ['1440', '390']],
   ['e2e/connect-agent.spec.ts', ['1440', '390', '360', 'reduced-motion']],
   ['e2e/dialog-focus-audit.spec.ts', ['audit']],
