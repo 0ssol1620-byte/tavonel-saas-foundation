@@ -87,7 +87,7 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
     </section> : <>
       <div className={styles.questionArea}>
         <label htmlFor="sample-question-filter">Find a sample question</label>
-        <input id="sample-question-filter" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Filter the prepared questions…" aria-describedby="sample-question-scope" />
+        <input id="sample-question-filter" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={EXPLORE_COPY.preparedFilter(answers.length)} aria-describedby="sample-question-scope" />
         <p id="sample-question-scope">Prepared retrieval results from this artifact. Free-form AI queries are not running in this public demo.</p>
         <div className={styles.questions} role="group" aria-label="Sample questions">
           {filtered.map(({item,index}) => <button key={item.question} type="button" aria-pressed={question === index} onClick={() => selectQuestion(index)}>{item.question}</button>)}

@@ -520,9 +520,9 @@ describe("the V34 navigation", () => {
   const more = resolveGroups(V34_MORE_GROUPS);
   const footer = resolveGroups(V34_FOOTER_GROUPS);
 
-  it("carries five bar items: Product, Use cases, Benchmarks, Developers, Pricing", () => {
-    expect(primary.map((link) => link.label)).toEqual(["Product", "Use cases", "Benchmarks", "Developers", "Pricing"]);
-    expect(primary.map((link) => link.href)).toEqual(["/platform", "/solutions", "/benchmarks", "/developers", "/pricing"]);
+  it("carries six bar items: Product, Try it, Use cases, Benchmarks, Developers, Pricing", () => {
+    expect(primary.map((link) => link.label)).toEqual(["Product", "Try it", "Use cases", "Benchmarks", "Developers", "Pricing"]);
+    expect(primary.map((link) => link.href)).toEqual(["/platform", "/explore", "/solutions", "/benchmarks", "/developers", "/pricing"]);
   });
 
   it("opens More into four columns", () => {
@@ -532,10 +532,11 @@ describe("the V34 navigation", () => {
   it("offers a link only to a live registry route or a retained one the sitemap lists", () => {
     const live = new Set<string>(V34_LIVE_PATHS);
     for (const link of [...primary, ...more.flatMap((group) => group.links)]) {
-      if (link.href === "/benchmarks") continue; // retained page in the bar (2026-12-24); the sitemap check below covers retained rows
+      if (link.href === "/benchmarks" || link.href === "/explore") continue; // retained pages in the bar; the sitemap checks below cover them
       expect(live.has(link.href), `${link.href} is in the bar or More and is not a live registry route`).toBe(true);
     }
     expect(SITEMAP_PATHS.has("/benchmarks")).toBe(true);
+    expect(SITEMAP_PATHS.has("/explore")).toBe(true);
     // The footer also carries retained routes. /research/program arrives with batch B.
     for (const link of footer.flatMap((group) => group.links)) {
       if (link.href === "/research/program") continue;

@@ -108,9 +108,9 @@ describe("registry and the nav", () => {
   const more = resolveGroups(V34_MORE_GROUPS).flatMap((group) => group.links.map((link) => link.href));
   const footer = resolveGroups(V34_FOOTER_GROUPS).flatMap((group) => group.links.map((link) => link.href));
 
-  it("puts the five primary items on live registry routes", () => {
-    expect(primary).toEqual(["/platform", "/solutions", "/benchmarks", "/developers", "/pricing"]);
-    for (const href of primary.filter((path) => path !== "/benchmarks")) expect(V34_LIVE_PATHS as readonly string[]).toContain(href);
+  it("puts the six primary items on live registry or retained routes", () => {
+    expect(primary).toEqual(["/platform", "/explore", "/solutions", "/benchmarks", "/developers", "/pricing"]);
+    for (const href of primary.filter((path) => path !== "/benchmarks" && path !== "/explore")) expect(V34_LIVE_PATHS as readonly string[]).toContain(href);
   });
 
   it("links a registry route from the More panel only when it is live", () => {

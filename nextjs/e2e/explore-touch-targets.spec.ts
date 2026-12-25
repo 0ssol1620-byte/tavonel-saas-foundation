@@ -23,13 +23,13 @@ test("the mobile Explore controls keep a 44px touch floor across World, Ask and 
   expect(worldTargets.length).toBeGreaterThan(1);
   for (const target of worldTargets) expect(target.height, target.text).toBeGreaterThanOrEqual(44);
 
-  await page.getByRole("button", { name: /Ask this World/i }).click();
+  await page.getByRole("button", { name: /Prepared questions/i }).click();
   const ask = page.getByRole("dialog", { name: /Ask/i });
   await expect(ask).toBeVisible();
   for (const target of await visibleTargetHeights(ask.locator("button"))) {
     expect(target.height, target.text).toBeGreaterThanOrEqual(44);
   }
-  await ask.getByRole("button", { name: /Close Ask/i }).click();
+  await ask.getByRole("button", { name: /Close prepared questions/i }).click();
 
   await page.getByRole("button", { name: /Technical details/i }).click();
   const drawer = page.getByRole("dialog", { name: /Technical details/i });

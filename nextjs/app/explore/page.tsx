@@ -188,8 +188,7 @@ const technical: ExploreTechnicalRecord = {
   `PublicSiteFooter` this replaces is what put the legacy chrome stylesheet chunk on the route's first
   paint (WO-CI-6); the same test fails if any module this page reaches imports that chrome again.
 
-  `SiteHeader` gets no `currentPath`, as on every retained route: /explore is not a primary item, and
-  the More panel and the drawer read the path themselves.
+  `SiteHeader` gets `currentPath`: /explore is the primary item "Try it", so the bar marks it current.
 
   One container (R1, WO-CI-19 lead decision 1): the stage's rows pad themselves with `--chrome-edge`,
   which outside the V34 frame is the legacy 72px edge (app/chrome-v2.css) while the header's wordmark
@@ -211,7 +210,7 @@ export default function ExplorePage() {
   return (
     <div className={tokens.container} style={{ display: "contents" }}>
       <div {...shellPart}>
-        <SiteHeader deep={deep} />
+        <SiteHeader currentPath="/explore" deep={deep} />
       </div>
       <ExploreStage
         access={createWorldAction()}
