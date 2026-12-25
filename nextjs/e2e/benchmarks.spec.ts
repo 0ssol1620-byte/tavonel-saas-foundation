@@ -68,7 +68,8 @@ test("publishes the compilation protocol and GDP.pdf design", async ({ page }) =
     and every percentage sits inside a board, that archive figure or the GDP.pdf result line.
   */
   await expect(page.locator("figure[data-result-board]")).toHaveCount(6);
-  await expect(stated).toContainText("These are run results without downloadable receipts");
+  await expect(stated).toContainText("none has a downloadable receipt holding its complete result");
+  await expect(page.locator('main a[href="/benchmark-data/longmemeval-s-500q-misses.json"]')).toHaveCount(1);
   const archived = page.locator("figure[data-lme-retrieval]");
   await expect(archived).toHaveCount(1);
   await expect(archived).toContainText("This is not a benchmark registry record and has no downloadable receipt");

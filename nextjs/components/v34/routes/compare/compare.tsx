@@ -11,6 +11,13 @@ import s from "./compare.module.css";
 
 const ORDER: readonly CompareColumn[] = ["upload", "rag", "tavonel"];
 
+/* A hyphen is a line-break opportunity, so hyphenated names, model ids and dates are held on one line. */
+const HYPHENATED = /([^\s-]+(?:-[^\s-]+)+)/;
+const whole = (text: string) =>
+  text.split(HYPHENATED).map((part, index) =>
+    index % 2 ? <span key={index} className={s.token}>{part}</span> : part,
+  );
+
 /* The three paths as ordered lists: the order is read aloud, and each state is a word as well as a line style. */
 function CompareLanes() {
   return (
@@ -75,7 +82,7 @@ function MissedChart({ benchmark }: { benchmark: Benchmark }) {
     <ul className={s.bars} aria-label={benchmark.title}>
       {missedBars(benchmark).map((bar) => (
         <li key={bar.system} className={bar.ours ? `${s.barRow} ${s.barUs}` : s.barRow}>
-          <span className={s.barName}>{bar.system}</span>
+          <span className={s.barName}>{whole(bar.system)}</span>
           <span className={s.barValue}>{bar.label}</span>
           <span className={s.barTrack} aria-hidden="true">
             <span className={s.barFill} style={{ width: bar.width }} />
@@ -86,48 +93,52 @@ function MissedChart({ benchmark }: { benchmark: Benchmark }) {
   );
 }
 
-/* One native table per benchmark. It keeps its three columns on narrow screens, so it needs no role overrides. */
+/*
+  One table per benchmark. Under 640px each row is drawn as a card, and changing an element's display can drop
+  its native table role, so the roles are written out.
+*/
 function BenchmarkTable({ benchmark }: { benchmark: Benchmark }) {
   const { chartNote, columns, oursGroup, publishedGroup, sourceLabel, tableCaption } = BENCHMARKS_COPY;
+  const primary = benchmark.ours[0]!;
   return (
     <div className={s.bench}>
       <h3 className={s.benchTitle}>{benchmark.title}</h3>
       <MissedChart benchmark={benchmark} />
       <p className={s.chartNote}>{chartNote}</p>
-      <table className={s.benchTable}>
+      <table className={s.benchTable} role="table">
         <caption className={s.benchCaption}>{`${tableCaption}: ${benchmark.title}`}</caption>
-        <thead>
-          <tr>
-            <th scope="col" className={`${s.benchCell} ${s.colSystem}`}>{columns.system}</th>
-            <th scope="col" className={`${s.benchCell} ${s.colScore}`}>{columns.score}</th>
-            <th scope="col" className={s.benchCell}>{columns.condition}</th>
+        <thead className={s.benchHead} role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader" className={`${s.benchCell} ${s.colSystem}`}>{columns.system}</th>
+            <th scope="col" role="columnheader" className={`${s.benchCell} ${s.colScore}`}>{columns.score}</th>
+            <th scope="col" role="columnheader" className={s.benchCell}>{columns.condition}</th>
           </tr>
         </thead>
-        <tbody className={s.benchUs}>
-          <tr>
-            <th scope="rowgroup" colSpan={3} className={`${s.benchCell} ${s.benchGroup}`}>{oursGroup}</th>
+        <tbody className={s.benchUs} role="rowgroup">
+          <tr role="row">
+            <th scope="rowgroup" role="rowheader" colSpan={3} className={`${s.benchCell} ${s.benchGroup}`}>{oursGroup}</th>
           </tr>
-          {benchmark.ours.map((row) => (
-            <tr key={row.system}>
-              <th scope="row" className={s.benchCell}>{row.system}</th>
-              <td className={`${s.benchCell} ${s.score}`}>
+          {benchmark.ours.filter((row) => !row.secondary).map((row) => (
+            <tr key={row.system} role="row">
+              <th scope="row" role="rowheader" className={s.benchCell}>{whole(row.system)}</th>
+              <td role="cell" className={`${s.benchCell} ${s.score}`}>
                 {ourScore(row).toFixed(1)}%
                 <span className={s.count}>{row.passed} of {row.total} {row.unit}</span>
               </td>
-              <td className={s.benchCell}>{row.condition}</td>
+              <td role="cell" className={s.benchCell}>{whole(row.condition)}</td>
             </tr>
           ))}
         </tbody>
-        <tbody>
-          <tr>
-            <th scope="rowgroup" colSpan={3} className={`${s.benchCell} ${s.benchGroup}`}>{publishedGroup}</th>
+        <tbody role="rowgroup">
+          <tr role="row">
+            <th scope="rowgroup" role="rowheader" colSpan={3} className={`${s.benchCell} ${s.benchGroup}`}>{publishedGroup}</th>
           </tr>
           {benchmark.published.map((row) => (
-            <tr key={row.system}>
-              <th scope="row" className={s.benchCell}>{row.system}</th>
-              <td className={`${s.benchCell} ${s.score}`}>{row.score.toFixed(1)}%</td>
-              <td className={s.benchCell}>
-                {row.condition}{" "}
+            <tr key={row.system} role="row">
+              <th scope="row" role="rowheader" className={s.benchCell}>{whole(row.system)}</th>
+              <td role="cell" className={`${s.benchCell} ${s.score}`}>{row.score.toFixed(1)}%</td>
+              <td role="cell" className={s.benchCell}>
+                {whole(row.condition)}{" "}
                 <a className={`${s.textLink} ${s.sourceLink}`} href={row.source} rel="noopener noreferrer" aria-label={`${sourceLabel}: ${row.system}, ${benchmark.title}`}>
                   {sourceLabel}
                 </a>
@@ -136,9 +147,14 @@ function BenchmarkTable({ benchmark }: { benchmark: Benchmark }) {
           ))}
         </tbody>
       </table>
-      <p className={s.benchNote}>{benchmark.note}</p>
-      {benchmark.footnote ? <p className={s.benchNote}>¹ {benchmark.footnote}</p> : null}
-      {benchmark.attribution ? <p className={s.benchNote}>{benchmark.attribution}</p> : null}
+      {benchmark.ours.filter((row) => row.secondary).map((row) => (
+        <p key={row.system} className={s.benchNote}>
+          {whole(BENCHMARKS_COPY.secondaryJudge(primary, row))}
+        </p>
+      ))}
+      <p className={s.benchNote}>{whole(benchmark.note)}</p>
+      {benchmark.footnote ? <p className={s.benchNote}>¹ {whole(benchmark.footnote)}</p> : null}
+      {benchmark.attribution ? <p className={s.benchNote}>{whole(benchmark.attribution)}</p> : null}
     </div>
   );
 }

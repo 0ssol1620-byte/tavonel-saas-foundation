@@ -48,10 +48,22 @@ describe("/compare benchmark figures", () => {
   it("draws every bar from zero on its own benchmark's scale, in table order, mint for our rows only", () => {
     for (const benchmark of BENCHMARKS) {
       const bars = missedBars(benchmark);
-      expect(bars.map((b) => b.system)).toEqual([...benchmark.ours, ...benchmark.published].map((r) => r.system));
-      expect(bars.filter((b) => b.ours)).toHaveLength(benchmark.ours.length);
+      expect(bars.map((b) => b.system)).toEqual([...benchmark.ours.filter((r) => !r.secondary), ...benchmark.published].map((r) => r.system));
+      expect(bars.filter((b) => b.ours)).toHaveLength(benchmark.ours.filter((r) => !r.secondary).length);
       expect(Math.max(...bars.map((b) => parseFloat(b.width))), benchmark.id).toBe(100);
     }
+  });
+
+  it("scores LongMemEval-S on the gpt-4o judge and states the gpt-4o-mini run only as a secondary check", () => {
+    expect(by("longmemeval").ours.filter((r) => !r.secondary).map((r) => r.system)).toEqual(["Tavonel C-1, gpt-4o judge"]);
+    const visible = html.replace(/<[^>]*>/g, "");
+    expect(visible).toContain("Primary score for Tavonel C-1: 97.4% (487 of 500)");
+    expect(visible).toContain("gpt-4o-mini passed 490 of 500 (98.0%)");
+    expect(visible).not.toContain("Tavonel C-1, gpt-4o-mini judge");
+  });
+
+  it("keeps hyphenated ids, dates and C-1 on one line", () => {
+    for (const token of ["C-1,", "gpt-4o-2024-08-06,"]) expect(html).toContain(`>${token}</span>`);
   });
 
   it("explains the two Mem0 figures", () => {
@@ -70,8 +82,8 @@ describe("/compare benchmark figures", () => {
   it("renders every benchmark with its caveat and claims no rank", () => {
     expect(html.match(/<table\b/g)).toHaveLength(BENCHMARKS.length);
     expect(html).toContain(BENCHMARKS_COPY.title);
-    expect(html).toContain("Outlet-slot rule");
-    expect(html).toContain("ODC-BY");
+    expect(html.replace(/<[^>]*>/g, "")).toContain("Outlet-slot rule");
+    expect(html).toContain(">ODC-BY.</span>");
     expect(html.replace(/<[^>]*>/g, " ")).not.toMatch(/#1\b|number one|state[- ]of[- ]the[- ]art|\bSOTA\b|\bleads?\b|\bR-0[12]\b|OpenGateway/i);
   });
 });

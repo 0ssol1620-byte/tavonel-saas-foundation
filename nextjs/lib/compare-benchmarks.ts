@@ -16,6 +16,8 @@ export interface OurRow {
   /** What `total` counts. */
   readonly unit: "fields" | "questions";
   readonly condition: string;
+  /** The same answers under another judge: stated in a sentence under the table, never charted or listed. */
+  readonly secondary?: true;
 }
 
 export interface PublishedRow {
@@ -53,6 +55,8 @@ export const BENCHMARKS_COPY = {
   oursGroup: "Our research runs",
   publishedGroup: "Published by others",
   sourceLabel: "Source",
+  secondaryJudge: (primary: OurRow, second: OurRow): string =>
+    `Primary score for Tavonel C-1: ${ourScore(primary).toFixed(1)}% (${primary.passed} of ${primary.total}), graded by gpt-4o-2024-08-06, the benchmark's own judge. Secondary judge check, not charted or compared: the same answers graded by gpt-4o-mini passed ${second.passed} of ${second.total} (${ourScore(second).toFixed(1)}%).`,
 } as const;
 
 /** The score of one of our rows, from its own counts, so a percentage is never typed beside them. */
@@ -70,7 +74,7 @@ export interface MissedBar {
 /** The bars of one benchmark, in the table's own order, so the chart implies no ranking either. */
 export function missedBars(benchmark: Benchmark): readonly MissedBar[] {
   const rows = [
-    ...benchmark.ours.map((row) => ({ ...row, score: ourScore(row), ours: true })),
+    ...benchmark.ours.filter((row) => !row.secondary).map((row) => ({ ...row, score: ourScore(row), ours: true })),
     ...benchmark.published.map((row) => ({ ...row, ours: false })),
   ];
   const missed = (score: number) => Math.round((100 - score) * 10) / 10;
@@ -149,6 +153,7 @@ export const BENCHMARKS: readonly Benchmark[] = [
         total: 500,
         unit: "questions",
         condition: "The same answers as the row above, graded by gpt-4o-mini.",
+        secondary: true,
       },
     ],
     published: [

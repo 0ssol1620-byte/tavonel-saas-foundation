@@ -31,7 +31,7 @@ export function E2eResults() {
             <div key={group.label}>
               <p className={styles.group}>{group.label}</p>
               <ul className={styles.rows}>
-                {group.rows.map((row) => (
+                {group.rows.filter((row) => !row.secondary).map((row) => (
                   <li className={row.ours ? `${styles.row} ${styles.ours}` : styles.row} key={row.name}>
                     <span className={styles.name}>
                       {row.source ? <a href={row.source}>{row.name}</a> : row.name}
@@ -47,6 +47,13 @@ export function E2eResults() {
                   </li>
                 ))}
               </ul>
+              {group.rows.filter((row) => row.secondary).map((row) => (
+                <p className={styles.note} key={row.name}>
+                  The primary score is the one above, graded by the benchmark&rsquo;s own judge model, gpt-4o-2024-08-06.
+                  Secondary judge check, not charted or compared: the same answers graded by gpt-4o-mini passed{" "}
+                  {count(row)} ({figure(row)}).
+                </p>
+              ))}
             </div>
           ))}
           <div className={styles.axis} aria-hidden="true">

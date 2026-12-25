@@ -117,7 +117,8 @@ describe("the comparison", () => {
     expect(heads).toEqual([COLUMNS.subject, COLUMNS.upload, COLUMNS.rag, COLUMNS.tavonel]);
     const rows = [...html.matchAll(/role="rowheader">([^<]*)</g)].map((m) => m[1]);
     expect(rows).toEqual(["What you hand it", "What you get back", "Where an answer points", "When a source changes", "Who approves a compile", "What it refuses to do"]);
-    expect(html.match(/role="cell"/g)).toHaveLength(rows.length * 3);
+    // The benchmark tables follow and write out their own roles.
+    expect(html.slice(0, html.indexOf("<table")).match(/role="cell"/g)).toHaveLength(rows.length * 3);
   });
 
   it("hedges every cell of the two category columns", () => {

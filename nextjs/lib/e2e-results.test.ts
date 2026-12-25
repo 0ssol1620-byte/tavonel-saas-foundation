@@ -42,6 +42,13 @@ describe("result boards", () => {
     }
   });
 
+  it("charts the gpt-4o score only, with the gpt-4o-mini grading as a sentence", () => {
+    const visible = html.replace(/<!-- -->|<[^>]*>/g, "");
+    const memory = visible.slice(0, visible.indexOf("FinanceBench"));
+    expect(memory).not.toContain("Tavonel, gpt-4o-mini judge");
+    expect(visible).toContain("gpt-4o-mini passed 490/500 (98.00%)");
+  });
+
   it("attributes RealDoc-Bench figures to the system that produced them", () => {
     expect(row("realdoc-bench", "Extend Parse 2.0").value).toBe(96.0);
     expect(row("realdoc-bench", "Reducto Agentic").value).toBe(91.4);
@@ -72,7 +79,7 @@ describe("result boards", () => {
   });
 
   it("draws each bar from zero at its own value and claims no rank", () => {
-    for (const entry of rows) expect(html).toContain(`width:${entry.value}%`);
+    for (const entry of rows.filter((item) => !item.secondary)) expect(html).toContain(`width:${entry.value}%`);
     const lower = html.toLowerCase();
     for (const claim of ["#1", "accuracy", "state-of-the-art", "sota", "beats", "outperform"]) {
       expect(lower, claim).not.toContain(claim);

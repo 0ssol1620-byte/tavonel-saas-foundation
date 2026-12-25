@@ -461,3 +461,86 @@ th.benchGroup {
     padding: 10px 8px;
   }
 }
+
+.token {
+  white-space: nowrap;
+}
+
+/* Phones: one card per row, in the order name, score and count, conditions, source. */
+@media (max-width: 639px) {
+  .benchTable,
+  .benchTable tbody,
+  .benchTable tr,
+  .benchTable .benchCell {
+    display: block;
+    width: auto;
+  }
+
+  .benchTable {
+    background: transparent;
+    color: var(--v34-d-ink-2);
+    font-size: 0.875rem;
+  }
+
+  .benchCaption {
+    display: block;
+  }
+
+  /* The column names stay for screen readers. */
+  .benchHead {
+    position: absolute;
+    left: -10000px;
+}
+
+  .benchTable tr {
+    margin-bottom: 8px;
+    padding: 12px 14px;
+    background: var(--v34-d-panel);
+    color: var(--v34-d-ink-2);
+    border: 1px solid var(--v34-fg-rule);
+    border-radius: var(--v34-radius-panel);
+  }
+
+  .benchUs tr {
+    background: var(--v34-d-hair-08);
+    color: var(--v34-fg);
+  }
+
+  .benchTable .benchCell {
+    padding: 0;
+    border: 0;
+  }
+
+  .benchTable .benchCell + .benchCell {
+    margin-top: 6px;
+  }
+
+  /* The source link gets its own line, so its 44px target does not stretch a line of text. */
+  .benchTable .sourceLink {
+    display: flex;
+    width: fit-content;
+  }
+
+  .benchTable td.score {
+    font-size: 1.25rem;
+  }
+
+  .count {
+    display: inline;
+    margin-left: 8px;
+    font-size: 0.875rem;
+  }
+
+  /* A group label is a heading between cards, not a card. */
+  .benchTable tr:has(.benchGroup) {
+    padding: 4px 0 0;
+    background: transparent;
+    color: var(--v34-fg-muted);
+    border: 0;
+  }
+
+  .benchTable th.benchGroup {
+    background: transparent;
+    color: var(--v34-fg-muted);
+  }
+}
