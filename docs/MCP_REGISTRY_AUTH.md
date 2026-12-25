@@ -90,11 +90,12 @@ no redirect, and a body identical to the proof file.
   deliberately not listed.
 
 The registry's copy changes only when `mcp-publisher publish` runs. Editing this file
-publishes nothing. As checked on 2026-12-25, npm's latest is 0.1.5 (published 2026-12-24), while
-the registry's latest record is still 0.1.2, which lists npm 0.1.0 and the `remotes` entry.
+publishes nothing. As checked on 2026-12-25, npm's latest is 0.1.5 (published 2026-12-24) and
+the registry's latest record is also 0.1.5 (published 2026-12-24 22:02 UTC), which lists npm
+0.1.5 and the `remotes` entry. On npm, 0.1.4 is deprecated in favor of 0.1.5.
 
 ## Login / publish — separate approval
 
 `mcp-publisher login http --domain tavonel.com` and any publish step
-need separate user approval. This change prepares the proof and the
-draft only; it logs in nowhere and publishes nothing.
+need separate user approval. The 0.1.5 record was published on
+2026-12-24 22:02 UTC; publishing a new version takes the same approval.
