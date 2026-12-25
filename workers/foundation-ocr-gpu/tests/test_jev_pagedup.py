@@ -62,24 +62,24 @@ def test_identical_render_is_recorded_without_a_call():
     assert [(p["basis"], p["state"], p["verdict"]) for p in pairs] == [("exact_render", "LOCAL", "not_established")]
 
 
-@pytest.mark.parametrize("shared,expected", [(36, ["near_text"]), (35, [])])
+@pytest.mark.parametrize("shared,expected", [(37, ["near_text"]), (36, [])])
 def test_jaccard_boundary(shared, expected):
-    # 40 shingles each side minus: shared / (shared + 2 * (40 - shared)) -> 36 gives 0.818, 35 gives 0.778
+    # 40 shingles each side minus: shared / (shared + 2 * (40 - shared)) -> 37 gives 0.860, 36 gives 0.818
     a = " ".join(WORDS[:44])
     b = " ".join(WORDS[: shared + 4] + [f"z{w}" for w in WORDS[: 40 - shared]])
     assert [c["basis"] for c in d.find_candidates([_page(0, a), _page(1, b)])] == expected
 
 
 def test_jaccard_exactly_at_the_threshold_is_a_candidate():
-    a = " ".join(WORDS[:40])  # 36 shingles
-    b = " ".join(WORDS[:49])  # 45 shingles, superset: 36 / 45 = 0.80
+    a = " ".join(WORDS[:38])  # 34 shingles
+    b = " ".join(WORDS[:44])  # 40 shingles, superset: 34 / 40 = 0.85
     found = d.find_candidates([_page(0, a), _page(1, b)])
-    assert [(c["basis"], c["jaccard"]) for c in found] == [("near_text", 0.8)]
+    assert [(c["basis"], c["jaccard"]) for c in found] == [("near_text", 0.85)]
 
 
 def test_korean_and_nfkc_text_match():
-    a = _page(0, "２０２６년 사업 보고서 요약 본문 입니다")
-    b = _page(1, "2026년  사업 보고서 요약 본문 입니다")
+    a = _page(0, "２０２６년 사업 보고서 요약 본문 입니다 " * 5)
+    b = _page(1, "2026년  사업 보고서 요약 본문 입니다 " * 5)
     assert [c["basis"] for c in d.find_candidates([a, b])] == ["same_text"]
 
 
@@ -89,12 +89,23 @@ def test_a_number_difference_blocks_the_verdict_even_with_thresholds():
     assert pairs[0]["numbersDiffer"] is True and pairs[0]["verdict"] == "not_established"
 
 
+@pytest.mark.parametrize("words,expected", [(29, []), (30, ["same_text"])])
+def test_same_text_needs_thirty_words(words, expected):
+    text = " ".join(WORDS[:words])
+    assert [c["basis"] for c in d.find_candidates([_page(0, text), _page(1, text)])] == expected
+
+
+def test_a_short_identical_render_is_still_a_candidate():
+    found = d.find_candidates([_page(0, "blank", sha="s"), _page(1, "blank", sha="s")])
+    assert [c["basis"] for c in found] == ["exact_render"]
+
+
 def test_two_empty_pages_are_not_text_candidates():
     assert d.find_candidates([_page(0), _page(1)]) == []
 
 
 def test_nine_candidates_confirm_eight_in_a_deterministic_order():
-    pages = [p for i in range(9) for p in (_page(2 * i, f"doc{chr(97 + i)} " * 6), _page(2 * i + 1, f"doc{chr(97 + i)} " * 6))]
+    pages = [p for i in range(9) for p in (_page(2 * i, f"doc{chr(97 + i)} " * 30), _page(2 * i + 1, f"doc{chr(97 + i)} " * 30))]
     sent = []
     pairs, summary = _run(pages, _post(sent))
     assert summary["candidatePairs"] == 9 and summary["droppedPairs"] == 1
@@ -114,7 +125,7 @@ def test_201_pages_skip_the_whole_request():
 @pytest.mark.parametrize("flag", d.ADMISSION_FLAGS)
 @pytest.mark.parametrize("value", [True, None, "missing"])
 def test_one_inadmissible_side_holds_the_pair_but_records_the_local_candidate(flag, value):
-    text = " ".join(WORDS[:20])
+    text = " ".join(WORDS[:30])
     bad = _page(1, text)
     if value == "missing":
         del bad[flag]
@@ -126,7 +137,7 @@ def test_one_inadmissible_side_holds_the_pair_but_records_the_local_candidate(fl
 
 
 def _pair():
-    text = " ".join(WORDS[:20])
+    text = " ".join(WORDS[:30])
     return [_page(0, text), _page(1, text)]
 
 

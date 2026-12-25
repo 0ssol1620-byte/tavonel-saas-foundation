@@ -3,9 +3,9 @@
 Jev evaluates. Policy decides. EVERY page is kept.
 
 Stage 1 is local and free: pairs of pages of ONE OCR request are candidates when their renders are byte-identical,
-their normalised text is identical, or their 5-word shingle Jaccard reaches 0.80. Stage 2 asks Jev two yes/no
-questions about at most 8 text candidates. Pure module: no network, file, clock or env access; the caller supplies
-``post``.
+their normalised text is identical and at least 30 words long, or their 5-word shingle Jaccard reaches 0.85. Stage 2
+asks Jev two yes/no questions about at most 8 text candidates. Pure module: no network, file, clock or env access;
+the caller supplies ``post``.
 
 THERE IS NO ACTION PATH. Nothing here deletes, merges, skips, de-indexes or re-bills a page, and no code may be added
 that does: ``executedRoute`` is the constant ``keep_all`` and the only output is receipts (a test walks the AST).
@@ -14,7 +14,8 @@ that does: ``executedRoute`` is the constant ``keep_all`` and the only output is
   pair before either image is sent. Unknown is refused; the local candidate is still recorded.
 * Thresholds are null (UNCALIBRATED): every verdict is ``not_established``. With thresholds, ``duplicate_candidate``
   needs same=YES and difference=NO and identical number tokens.
-* 0.80, 8 pairs and 200 pages are uncalibrated limits, not measured figures. No page text is recorded or sent.
+* 0.85 and 30 words come from one offline run over local PDF text layers (not production OCR text); 8 pairs and
+  200 pages are uncalibrated limits. No page text is recorded or sent.
 """
 
 from __future__ import annotations
@@ -37,7 +38,8 @@ PLACEMENT: Final = "PAGEDUP-J04"
 STATE_SCHEMA: Final = "page-pair-state-v1"
 RECEIPT_SCHEMA: Final = "tavonel.jev_pagedup_receipt.v1"
 EXECUTED_ROUTE: Final = "keep_all"
-NEAR_JACCARD_MIN: Final = 0.80  # UNCALIBRATED
+NEAR_JACCARD_MIN: Final = 0.85  # offline calibration (s56)
+SAME_TEXT_MIN_WORDS: Final = 30  # offline calibration (s56); shorter identical text is not a candidate
 SHINGLE_WORDS: Final = 5
 MAX_CONFIRM_PAIRS: Final = 8  # UNCALIBRATED
 MAX_PAIRS_PER_REQUEST: Final = 4  # 8 images
@@ -118,6 +120,8 @@ def find_candidates(pages: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
         union = shingles[a] | shingles[b]
         jaccard = len(shingles[a] & shingles[b]) / len(union) if union else 0.0
         if texts[a] == texts[b]:
+            if len(texts[a].split()) < SAME_TEXT_MIN_WORDS:
+                continue
             basis, jaccard = "same_text", 1.0
         elif jaccard >= NEAR_JACCARD_MIN:
             basis = "near_text"
