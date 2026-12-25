@@ -286,7 +286,12 @@ test.describe("launch approval withheld (purchase closed; customer processing sw
 
     // H1. The sample's exit.
     await page.goto("/explore");
+    // From 1001px the exit is the site header's action; the stage draws its own links only below that.
+    await expect(page.getByRole("banner").getByRole("link", { name: "Request access", exact: true })).toHaveAttribute("href", "/contact");
+    const desktop = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole("navigation", { name: "TAVONEL" }).getByRole("link", { name: "Create your World", exact: true })).toHaveAttribute("href", "/contact");
+    await page.setViewportSize(desktop);
     await expectNoCheckoutDoor(page);
 
     // H2. Every plan action is a conversation, and the gate is stated in the policy's own words.

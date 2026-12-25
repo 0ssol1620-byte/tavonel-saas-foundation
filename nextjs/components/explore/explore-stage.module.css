@@ -1687,6 +1687,10 @@
   position: absolute;
   right: var(--chrome-edge);
   bottom: calc(clamp(20px, 3vw, 32px) + 54px);
+  /* A long answer scrolls inside the panel: the stage clips overflow, which would take the close button. */
+  max-height: calc(100% - clamp(20px, 3vw, 32px) - 66px);
+  overflow-y: auto;
+  align-content: start;
   left: var(--chrome-edge);
   z-index: 4;
   display: grid;
