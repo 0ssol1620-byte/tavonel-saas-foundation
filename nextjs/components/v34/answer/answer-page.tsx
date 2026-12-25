@@ -1,0 +1,103 @@
+import Link from "next/link";
+import type { Route } from "next";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
+import { ButtonLink } from "@/components/v34/ui/button-link";
+import { FinalCta } from "@/components/v34/ui/final-cta";
+import { Hero } from "@/components/v34/ui/hero";
+import { ScrollTable } from "@/components/v34/ui/scroll-table";
+import { Section } from "@/components/v34/ui/section";
+import type { AnswerCell, AnswerPageContent, AnswerTable } from "@/lib/answer-pages";
+import { EXPLORE_CTA } from "@/lib/site-navigation";
+import s from "./answer-page.module.css";
+
+const SIGN_IN = { href: "/login", label: "Sign in" } as const;
+
+function Cell({ cell, system }: { cell: AnswerCell; system: AnswerCell }) {
+  if (typeof cell === "string") return <>{cell}</>;
+  return (
+    <a className={s.link} href={cell.href} rel="noopener noreferrer" aria-label={`${cell.text}: ${typeof system === "string" ? system : system.text}`}>
+      {cell.text}
+    </a>
+  );
+}
+
+function Table({ table }: { table: AnswerTable }) {
+  return (
+    <Section surface="deep" title={table.title} lead={table.lead}>
+      <ScrollTable
+        label={table.title}
+        columns={table.columns}
+        rows={table.rows.map((row) => row.map((cell, index) => <Cell key={index} cell={cell} system={row[0]!} />))}
+      />
+      {table.notes.map((note) => <p key={note} className={s.note}>{note}</p>)}
+    </Section>
+  );
+}
+
+/**
+ * The body of an answer page, inside the V34 frame its page file draws: the question as the h1, the direct answer under it, then a table, any steps, the
+ * follow-up questions in plain sight and the two ways in. The words are `lib/answer-pages.ts`.
+ */
+export default function AnswerPage({ content }: { content: AnswerPageContent }) {
+  return (
+    <>
+      <BreadcrumbJsonLd trail={content.trail} />
+      <Hero
+        variant="sub"
+        surface="deep"
+        eyebrow={content.eyebrow}
+        title={content.title}
+        lead={content.answer}
+        actions={
+          <>
+            <ButtonLink href={EXPLORE_CTA.href} tone="onDark">{EXPLORE_CTA.label}</ButtonLink>
+            <ButtonLink href={SIGN_IN.href} tone="secondary">{SIGN_IN.label}</ButtonLink>
+          </>
+        }
+      />
+
+      <Table table={content.table} />
+
+      {content.steps ? (
+        <Section surface="deep" title={content.steps.title}>
+          <ol className={s.steps}>
+            {content.steps.items.map((step) => (
+              <li key={step.title} className={s.step}>
+                <h3 className={s.itemTitle}>{step.title}</h3>
+                <p className={s.text}>{step.text}</p>
+                {step.code ? (
+                  <figure className={s.code}>
+                    <figcaption className={s.codeLabel}>{step.code.label}</figcaption>
+                    <pre className={s.pre} tabIndex={0} role="group" aria-label={step.code.label}><code>{step.code.body}</code></pre>
+                  </figure>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </Section>
+      ) : null}
+
+      {content.moreTables?.map((table) => <Table key={table.title} table={table} />)}
+
+      <Section surface="deep" title="Questions and answers">
+        <div className={s.qa}>
+          {content.qa.map((item) => (
+            <div key={item.question}>
+              <h3 className={s.itemTitle}>{item.question}</h3>
+              <p className={s.text}>{item.answer}</p>
+            </div>
+          ))}
+        </div>
+        <ul className={s.related} aria-label="Related pages">
+          {content.related.map((link) => (
+            <li key={link.href}>
+              <Link className={s.link} href={link.href as Route} prefetch={false}>{link.label}</Link>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <FinalCta title="Open a source before you trust an answer." cta={EXPLORE_CTA} secondary={SIGN_IN} tone="deep" />
+    </>
+  );
+}

@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 
 import type { MetadataRoute } from "next";
+import { ANSWER_PATHS } from "@/lib/answer-paths";
 import { DOCS_SECTIONS } from "@/lib/docs-content";
 import { SITEMAP_SOURCE_DATES } from "@/lib/sitemap-dates";
 import { V34_LIVE_PATHS, v34RouteByPath } from "@/lib/v34/routes";
@@ -59,6 +60,8 @@ import { V34_LIVE_PATHS, v34RouteByPath } from "@/lib/v34/routes";
   moves it in the sitemap, llms.txt, the nav and the analytics set together.
 */
 const RETAINED_ROUTES = ["", "/api", "/benchmarks", "/changelog", "/contact", "/cookbooks", "/demo", "/developers", "/docs", "/enterprise", "/evaluation", "/evidence", "/explore", "/guide", "/pricing", "/privacy", "/refunds", "/research", "/research/notes", "/research/program", "/security", "/solutions", "/solutions/ai-ready-knowledge", "/solutions/document-intelligence", "/solutions/knowledge-graph", "/solutions/source-grounded-assistants", "/solutions/knowledge-operations", "/sources", "/status", "/subprocessors", "/terms", "/trust"];
+/* Answer pages (s56): static pages of their own, listed apart from the retained routes. */
+const ANSWER_ROUTES: readonly string[] = Object.values(ANSWER_PATHS);
 const ROUTES = [...new Set([...RETAINED_ROUTES, ...V34_LIVE_PATHS.map((path) => (path === "/" ? "" : path))])];
 /*
   The documentation sections come from the documentation rather than being listed again here.
@@ -113,7 +116,7 @@ const ROUTE_SOURCE = (path: string): string => {
   if (path.startsWith("/docs/")) return "lib/docs-content.ts";
   // The five solution URLs are one `[slug]` route with the records inside it, so the file that
   // changes when a solution's copy changes is that one.
-  if (path.startsWith("/solutions/")) return "app/solutions/[slug]/page.tsx";
+  if (path.startsWith("/solutions/") && !ANSWER_ROUTES.includes(path)) return "app/solutions/[slug]/page.tsx";
   return `app${path}/page.tsx`;
 };
 
@@ -205,7 +208,7 @@ function routeDate(path: string): Date | undefined {
 }
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const paths = [...ROUTES, ...PROOF_ROUTES, ...DOCS_ROUTES];
+  const paths = [...ROUTES, ...PROOF_ROUTES, ...ANSWER_ROUTES, ...DOCS_ROUTES];
   const dates = paths.map((path) => routeDate(path));
   // A newly added or untracked route has no Git date yet. Publishing dates for only the older
   // subset makes the sitemap look authoritative while silently omitting the newest pages, so the

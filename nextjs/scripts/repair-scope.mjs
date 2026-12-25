@@ -4053,6 +4053,12 @@ export const V34_PROGRAM_PENDING_OWNERS = Object.freeze({});
 // rehearsal (round 7: WO-CAT-3's catalog_v2_offer_codes.sql joins the four). Fixtures that build a SQL-bearing head take this list, never
 // a copy of it.
 export const DATABASE_CONTRACT_DATABASE_TESTS = Object.freeze(['supabase/tests/agent_proposals.sql', 'supabase/tests/catalog_v2_offer_codes.sql', 'supabase/tests/foundation_page_meter.sql', 'supabase/tests/library_label_decisions.sql', 'supabase/tests/world_change_proposals.sql']);
+// s56 answer pages: the four routes, their share cards, the shared template and its content module. Product code, so never
+// nativeReuse; exact paths.
+export const ANSWER_PAGES_S56_AFFECTED_PATHS = Object.freeze([
+  'app/compare/mem0-vs-supermemory-vs-zep/opengraph-image.tsx', 'app/compare/mem0-vs-supermemory-vs-zep/page.tsx', 'app/compare/reducto-vs-llamaparse-vs-tavonel/opengraph-image.tsx', 'app/compare/reducto-vs-llamaparse-vs-tavonel/page.tsx', 'app/guide/verify-pdf-citations-in-claude/opengraph-image.tsx', 'app/guide/verify-pdf-citations-in-claude/page.tsx', 'app/solutions/citation-backed-rag/opengraph-image.tsx', 'app/solutions/citation-backed-rag/page.tsx', 'components/v34/answer/answer-page.module.css', 'components/v34/answer/answer-page.tsx', 'lib/answer-pages.test.ts', 'lib/answer-pages.ts', 'lib/answer-paths.ts',
+]);
+export const ANSWER_PAGES_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/answer-pages.test.ts', 'lib/page-metadata.test.ts', 'lib/seo-surface.test.ts', 'lib/seo-title-lengths.test.ts']);
 export const AFFECTED_GROUPS = Object.freeze([
   // 2026-12-08, the `/` LCP lane after #299: `app/tavonel.css` was split into one sheet per surface.
   // The new paths are sheet-only (the base sheet keeps its existing owner), so this group runs the
@@ -4060,6 +4066,8 @@ export const AFFECTED_GROUPS = Object.freeze([
   // 2026-12-12, taste phase 1 (PR #360): lib/taste-phase1.test.ts holds the instrument ring, motion and
   // weight contract for the base sheet, so it joins this owner rather than opening a group of its own: the
   // same change edits app/tavonel.css, the same lane runs the guards, and the claim stays sheet-only.
+  affectedGroup('answer-pages-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(ANSWER_PAGES_S56_AFFECTED_PATHS)})$`),
+    { unitFiles: ANSWER_PAGES_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('tavonel-css-scope', /^nextjs\/(?:app\/tavonel-(?:public|docs|workspace|connect|pricing|trust|solutions|product|stories)\.css|lib\/(?:tavonel-css-scope|tavonel-sheets|ui-sweep-2026-09-22|taste-phase1)\.test?\.ts|lib\/tavonel-sheets\.ts|scripts\/launch-qa\/css-scope-coverage\.mjs)$/,
     { unitFiles: ['lib/tavonel-css-scope.test.ts', 'lib/taste-phase1.test.ts'], nativeReuse: true }),
   affectedGroup('public-marketing-surface', new RegExp(`^(?:${exactPathAlternation(PUBLIC_MARKETING_AFFECTED_PATHS)})$`),

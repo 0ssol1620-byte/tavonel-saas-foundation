@@ -1,0 +1,81 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import sitemap from "@/app/sitemap";
+import AnswerPage from "@/components/v34/answer/answer-page";
+import { CompareBody } from "@/components/v34/routes/compare/compare";
+import { ANSWER_PAGES, PARSER_COMPARISON } from "./answer-pages";
+import { ANSWER_PATHS } from "./answer-paths";
+import { BENCHMARKS, BENCHMARK_SOURCES, ourScore } from "./compare-benchmarks";
+
+const root = join(import.meta.dirname, "..");
+const render = (index: number) => renderToStaticMarkup(createElement(AnswerPage, { content: ANSWER_PAGES[index]! }));
+const words = (text: string) => text.trim().split(/\s+/).length;
+
+/** Every percentage a benchmark record can produce. */
+const RECORDED = new Set(
+  BENCHMARKS.flatMap((b) => [...b.ours.map(ourScore), ...b.published.map((row) => row.score)]).map((score) => `${score.toFixed(1)}%`),
+);
+/** Percentages inside a record's own prose (the Mem0 footnote, a row's condition). */
+const RECORD_PROSE = JSON.stringify(BENCHMARKS);
+
+describe("answer pages", () => {
+  it("are the four asked for", () => {
+    expect(ANSWER_PAGES.map((page) => page.path)).toEqual(Object.values(ANSWER_PATHS));
+  });
+
+  it.each(ANSWER_PAGES.map((page, index) => [page.path, index] as const))("%s answers first, in the open, with both ways in", (path, index) => {
+    const content = ANSWER_PAGES[index]!;
+    const html = render(index);
+    expect(words(content.answer)).toBeLessThanOrEqual(80);
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    // The answer comes before the first table.
+    expect(html.indexOf("<table")).toBeGreaterThan(html.indexOf(content.answer.slice(0, 40)));
+    expect(html).toContain('href="/explore"');
+    expect(html).toContain('href="/login"');
+    expect(html).not.toContain("FAQPage");
+    // The answers are on the page, not folded away or left to structured data.
+    expect(html).not.toMatch(/<details|undefined|NaN|\[object/);
+    for (const item of content.qa) expect(html).toContain(item.question.replace(/'/g, "&#x27;"));
+    expect(html.match(/<h3\b/g)!.length).toBeGreaterThanOrEqual(content.qa.length);
+    expect(readFileSync(join(root, "app", path, "page.tsx"), "utf8")).toContain(`canonical: "${path}"`);
+  });
+
+  it("states no percentage the benchmark records do not hold", () => {
+    for (let index = 0; index < ANSWER_PAGES.length; index += 1) {
+      for (const [figure] of render(index).replace(/<[^>]*>/g, " ").matchAll(/\d+(?:\.\d+)?%/g)) {
+        expect(RECORDED.has(figure) || RECORD_PROSE.includes(figure), `${ANSWER_PAGES[index]!.path}: ${figure}`).toBe(true);
+      }
+    }
+  });
+
+  it("types no score in the content module", () => {
+    const source = readFileSync(join(root, "lib/answer-pages.ts"), "utf8");
+    expect(source).not.toMatch(/\d+(?:\.\d+)?%/);
+    // "2.0" is part of a product's name in the records, not a score.
+    expect(source.replaceAll("Extend Parse 2.0", "")).not.toMatch(/\b\d{1,3}\.\d+\b/);
+  });
+
+  it("links out only to the sources the records name", () => {
+    for (let index = 0; index < ANSWER_PAGES.length; index += 1) {
+      for (const [, href] of render(index).matchAll(/href="(https?:[^"]+)"/g)) expect(BENCHMARK_SOURCES).toContain(href);
+    }
+  });
+
+  it("shows LlamaParse as having no figure", () => {
+    const row = PARSER_COMPARISON.table.rows.find(([system]) => system === "LlamaParse")!;
+    expect(row.join(" ")).not.toMatch(/\d/);
+    expect(row[1]).toBe("No figure");
+  });
+
+  it("is in the sitemap and linked from /compare or /guide", () => {
+    const urls = sitemap().map((entry) => new URL(entry.url).pathname);
+    const linked = renderToStaticMarkup(createElement(CompareBody)) + readFileSync(join(root, "components/guide/guide-page.tsx"), "utf8");
+    for (const path of Object.values(ANSWER_PATHS)) {
+      expect(urls).toContain(path);
+      expect(linked, path).toContain(`href="${path}"`);
+    }
+  });
+});

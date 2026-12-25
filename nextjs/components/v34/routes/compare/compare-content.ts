@@ -1,4 +1,5 @@
 import type { Route } from "next";
+import { ANSWER_PATHS } from "@/lib/answer-paths";
 import { CORPUS_RUN_SENTENCE, PER_FILE_LIMIT_SENTENCE } from "@/lib/compile-limits";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
@@ -171,6 +172,13 @@ export const LIMITS = {
   link: { href: SOURCES, label: "Limits for each format →" },
 } as const;
 
+/** The narrower questions this page leads on to, each a page of its own. */
+export const RELATED: readonly { readonly label: string; readonly href: Route }[] = [
+  { label: "Mem0 vs Supermemory vs Zep: published LongMemEval-S figures →", href: ANSWER_PATHS.memory as Route },
+  { label: "Document reading: published RealDoc-Bench figures →", href: ANSWER_PATHS.parsers as Route },
+  { label: "Citation-backed RAG →", href: ANSWER_PATHS.rag as Route },
+];
+
 export const FINAL = {
   title: "See it on your own documents.",
   note: "Current availability, including the gate on customer data, is stated with the plans.",
@@ -182,4 +190,4 @@ export const FINAL = {
 export const COMPARE_DESTINATIONS: readonly Route[] = [FINAL.cta.href];
 
 /** The retained destinations the page can render, which the guard checks against the file system. */
-export const COMPARE_RETAINED: readonly Route[] = [SOURCES, SAMPLE];
+export const COMPARE_RETAINED: readonly Route[] = [SOURCES, SAMPLE, ...RELATED.map((link) => link.href)];

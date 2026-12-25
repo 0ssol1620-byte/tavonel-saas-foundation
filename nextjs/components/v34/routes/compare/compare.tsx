@@ -6,7 +6,7 @@ import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
 import { BENCHMARKS, BENCHMARKS_COPY, missedBars, ourScore, type Benchmark } from "@/lib/compare-benchmarks";
 import { v34Route } from "@/lib/v34/routes";
-import { COLUMNS, FINAL, HERO, LANES, LIMITS, TABLE, type CompareColumn } from "./compare-content";
+import { COLUMNS, FINAL, HERO, LANES, LIMITS, RELATED, TABLE, type CompareColumn } from "./compare-content";
 import s from "./compare.module.css";
 
 const ORDER: readonly CompareColumn[] = ["upload", "rag", "tavonel"];
@@ -173,6 +173,11 @@ export function CompareBody() {
         <p className={s.limitsLink}>
           <Link className={s.textLink} href={LIMITS.link.href} prefetch={false}>{LIMITS.link.label}</Link>
         </p>
+        {RELATED.map((link) => (
+          <p key={link.href} className={s.limitsLink}>
+            <Link className={s.textLink} href={link.href} prefetch={false}>{link.label}</Link>
+          </p>
+        ))}
       </Section>
 
       <FinalCta title={FINAL.title} note={FINAL.note} cta={FINAL.cta} secondary={FINAL.secondary} tone="deep" />

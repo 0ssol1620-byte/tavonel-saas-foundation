@@ -11134,3 +11134,14 @@ test('affected v34-home-memory-chart-s56 owner: 3 exact paths select 5 direct su
   const map = marketingMap(paths.map(path => affectedRecord('A', [`nextjs/${path}`], '000000')));
   assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles], [[], ['v34-home-memory-chart-s56'], [], suites, ['e2e/home-v34.spec.ts']]);
 });
+
+import { ANSWER_PAGES_S56_AFFECTED_PATHS, ANSWER_PAGES_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected answer-pages-s56 owner: 13 exact paths select 4 direct suites and no browser suite', () => {
+  const suites = ['lib/answer-pages.test.ts', 'lib/page-metadata.test.ts', 'lib/seo-surface.test.ts', 'lib/seo-title-lengths.test.ts'];
+  assert.equal(ANSWER_PAGES_S56_AFFECTED_PATHS.length, 13);
+  assert.deepEqual([...ANSWER_PAGES_S56_AFFECTED_UNIT_FILES], suites);
+  for (const path of ANSWER_PAGES_S56_AFFECTED_PATHS) {
+    const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['answer-pages-s56'], [], suites, [], []], path);
+  }
+});
