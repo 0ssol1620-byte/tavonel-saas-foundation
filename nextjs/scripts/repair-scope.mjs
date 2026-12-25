@@ -3256,6 +3256,15 @@ export const HOME_LAUNCH_S56_AFFECTED_UNIT_FILES = Object.freeze([
   'lib/v34/source-licenses.test.ts',
 ]);
 export const HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES = Object.freeze(['e2e/home-v34.spec.ts']);
+// s56 home memory chart: the client chart of the LongMemEval-S band, its sheet and its suite. home.tsx, home-benchmarks.ts and
+// home-page.test.ts keep their owners. Public copy, so never nativeReuse; exact paths.
+export const HOME_MEMORY_CHART_S56_AFFECTED_PATHS = Object.freeze([
+  'components/v34/routes/home/memory-chart.module.css', 'components/v34/routes/home/memory-chart.tsx', 'lib/v34/memory-chart.test.ts',
+]);
+export const HOME_MEMORY_CHART_S56_AFFECTED_UNIT_FILES = Object.freeze([
+  'lib/v34/css-containment.test.ts', 'lib/v34/home-benchmarks.test.ts', 'lib/v34/home-page.test.ts', 'lib/v34/memory-chart.test.ts',
+  'lib/v34/shell-client-weight.test.ts',
+]);
 // Library organize B2 (codex/w2-b2-20261108): the near-duplicate, document-type and topic-tag shadow methods, their intake
 // recorder and Library DTOs, and their suite. The compile-run hook keeps its compile-source-observations owner, which already
 // selects collection-compile-run.test.ts; this owner selects it too because the recorder is asserted from the compile side.
@@ -4681,6 +4690,8 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: HARDEST_CASES_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('v34-home-launch-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(HOME_LAUNCH_S56_AFFECTED_PATHS)})$`),
     { unitFiles: HOME_LAUNCH_S56_AFFECTED_UNIT_FILES, browserFiles: HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES }),
+  affectedGroup('v34-home-memory-chart-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(HOME_MEMORY_CHART_S56_AFFECTED_PATHS)})$`),
+    { unitFiles: HOME_MEMORY_CHART_S56_AFFECTED_UNIT_FILES, browserFiles: HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES }),
   // library-organize-b2 (W2-B2): the 3 exact paths above select 2 direct suites and no browser suite.
   affectedGroup('library-organize-b2', new RegExp(`^nextjs/(?:${exactPathAlternation(LIBRARY_ORGANIZE_B2_AFFECTED_PATHS)})$`),
     { unitFiles: LIBRARY_ORGANIZE_B2_AFFECTED_UNIT_FILES }),

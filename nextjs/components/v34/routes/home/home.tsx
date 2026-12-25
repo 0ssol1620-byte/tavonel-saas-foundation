@@ -25,6 +25,7 @@ import {
 import { FilmSlot } from "./film-slot";
 import HomeAnalytics from "./home-analytics";
 import HomeDropGuard from "./home-drop-guard";
+import { MemoryChart } from "./memory-chart";
 import { Pipeline } from "./pipeline";
 import { ProofTraceVisual } from "./proof-trace-visual";
 import s from "./home.module.css";
@@ -104,28 +105,7 @@ function ProofNumbers() {
           </li>
         ))}
       </ul>
-      <figure className={s.chart} data-memory-chart="">
-        <figcaption className={s.chartCaption}>
-          <h3 className={s.chartTitle}>{MEMORY_CHART.title}</h3>
-          <p className={s.corpusNote}>{MEMORY_CHART.caption}</p>
-        </figcaption>
-        <ol className={s.bars}>
-          {MEMORY_CHART.rows.map((row) => (
-            <li key={row.id} className={`${s.barRow} ${"ours" in row ? s.barOurs : ""}`} data-bar={row.id}>
-              <span className={s.barName}>
-                {"source" in row ? <a className={s.barSource} href={row.source} target="_blank" rel="noopener noreferrer">{row.name}</a> : row.name}
-              </span>
-              <span className={s.barTrack} aria-hidden="true"><span className={s.barFill} style={{ width: `${row.value}%` }} /></span>
-              <span className={s.barValue}>{row.value.toFixed(1)}%</span>
-              <span className={s.barNote}>
-                {"otherMetric" in row ? <strong className={s.barFlag}>{row.otherMetric}. </strong> : null}
-                {row.condition}
-              </span>
-            </li>
-          ))}
-        </ol>
-        <p className={s.axis} aria-hidden="true">{MEMORY_CHART.axis.map((mark) => <span key={mark} className={s.axisMark}>{mark}</span>)}</p>
-      </figure>
+      <MemoryChart chart={MEMORY_CHART} />
     </Section>
   );
 }
