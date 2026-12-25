@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 /*
   VISUAL_QA_REPORT: "/status still has a narrow reading column and substantial unused desktop
   width." The fix pairs related prose across the column on desktop and stacks it on a phone; this
-  spec holds both shapes and the five sections they are made of.
+  spec holds both shapes and the six sections they are made of.
 
   Each block sets its own viewport, so it runs only in the 1440 and 390 width projects and in
   reduced-motion (which is 1440 with motion reduced) rather than once per width.
@@ -11,6 +11,7 @@ import { expect, test, type Page } from "@playwright/test";
 const SECTIONS = [
   "Configuration and activation state",
   "Scheduled dependency checks",
+  "MCP endpoint checks",
   "Incident history",
   "Getting told without coming back",
   "Incident contact",
@@ -51,7 +52,7 @@ async function measure(page: Page) {
   }, [...SECTIONS]);
 }
 
-async function expectFiveSections(page: Page) {
+async function expectSections(page: Page) {
   for (const name of SECTIONS) {
     await expect(page.getByRole("heading", { level: 2, name, exact: true })).toHaveCount(1);
     await expect(page.getByRole("heading", { level: 2, name, exact: true })).toBeVisible();
@@ -63,16 +64,16 @@ test.describe("desktop", () => {
 
   test("/status spends the second column on paired guidance", async ({ page }) => {
     expect((await page.goto("/status"))?.status()).toBe(200);
-    await expectFiveSections(page);
+    await expectSections(page);
     const m = await measure(page);
 
     expect(m.headingNames).toEqual([...SECTIONS]);
-    expect(m.jumpLinks).toEqual([1, 1, 1, 1, 1]);
+    expect(m.jumpLinks).toEqual([1, 1, 1, 1, 1, 1]);
     expect(m.overflow).toBeLessThanOrEqual(1);
 
     const list = m.configurationList!;
-    const [, , history, subscribe] = m.sections as Box[];
-    const [, , historyHeading, subscribeHeading] = m.headings as Box[];
+    const [, , , history, subscribe] = m.sections as Box[];
+    const [, , , historyHeading, subscribeHeading] = m.headings as Box[];
 
     // Incident history and the update path share one row, side by side.
     expect(Math.abs(historyHeading.top - subscribeHeading.top)).toBeLessThanOrEqual(2);
@@ -94,13 +95,13 @@ test.describe("desktop", () => {
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("/status stacks its five sections without horizontal overflow", async ({ page }) => {
+  test("/status stacks its six sections without horizontal overflow", async ({ page }) => {
     expect((await page.goto("/status"))?.status()).toBe(200);
-    await expectFiveSections(page);
+    await expectSections(page);
     const m = await measure(page);
 
     expect(m.headingNames).toEqual([...SECTIONS]);
-    expect(m.jumpLinks).toEqual([1, 1, 1, 1, 1]);
+    expect(m.jumpLinks).toEqual([1, 1, 1, 1, 1, 1]);
     expect(m.overflow).toBeLessThanOrEqual(1);
 
     const sections = m.sections as Box[];

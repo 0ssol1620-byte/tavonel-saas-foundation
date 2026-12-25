@@ -341,10 +341,10 @@ describe("§77 /status scope", () => {
     expect(page).toContain("It does not mean a request recently succeeded");
     expect(page).toContain("Scheduled checks report request outcomes separately");
     // The silences are stated, not left for a reader to fill in: a database row is not a
-    // backup claim, and no row above reports on the MCP surface.
+    // backup claim, and the MCP handshake is not a statement about sign-in or tools.
     expect(page).toContain('customerIntake: "Customer file intake"');
     expect(page).toContain("Database backup and restore: Not covered");
-    expect(page).toContain("MCP availability: Not covered");
+    expect(page.replace(/\s+/g, " ")).toContain("does not report whether sign-in or any tool works");
   });
 
   it("never claims all systems are operational", () => {

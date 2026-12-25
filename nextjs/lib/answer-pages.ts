@@ -198,13 +198,19 @@ export const CITATION_RAG: AnswerPageContent = {
     title: "A typical RAG pipeline and a compiled World",
     lead: "The middle column describes a category, not a product.",
     columns: ["Question", "Parser, RAG or unverified graph", "TAVONEL (C-1)"],
-    rows: [compareRow("What you get back"), compareRow("Where an answer points"), compareRow("When a source changes"), compareRow("What it refuses to do")],
+    rows: [
+      compareRow("What you get back"),
+      // Narrower than the /compare cell: the passage is what was read from the file, and the box marks a region, not the words.
+      ["Where an answer points", compareRow("Where an answer points")[1]!, "To a passage as read from the file, with its page and bounding box, bound to one version of the source. A box marks a region of the page, which can be wider than the words quoted."],
+      compareRow("When a source changes"),
+      compareRow("What it refuses to do"),
+    ],
     notes: [sourceIsNotProof],
   },
   moreTables: [
     {
       title: "What we have measured",
-      lead: "Answer correctness in our research runs. None of these measures whether a citation points at the right place.",
+      lead: "Answer correctness in our research runs. Citation-region placement is a separate question, and these scores do not cover it.",
       columns: ["Benchmark", "Score", "Conditions"],
       rows: (["longmemeval", "financebench", "multihop-rag"] as const).map((id) => {
         const entry = benchmark(id);
@@ -221,6 +227,7 @@ export const CITATION_RAG: AnswerPageContent = {
   ],
   qa: [
     { question: "Does a citation mean the answer is correct?", answer: sourceIsNotProof },
+    { question: "How accurate are citation regions?", answer: "We publish no accuracy score for region placement. Each evidence region records its source version, page and bounding box, so open it and compare it with the passage." },
     { question: "What happens when the documents do not cover a question?", answer: "Tavonel declines when nothing matched at all. It does not judge whether the matched regions answer the question, so read them." },
     { question: "How does my application read the World?", answer: "Over read-only MCP tools or the HTTP API, with a developer API key. No key can activate a World." },
     { question: "Where do I see a citation before uploading anything?", answer: "The public sample World at /explore opens each result's evidence in the browser, with no account." },
