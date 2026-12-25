@@ -68,8 +68,11 @@ export const LEGAL_EFFECTIVE_DATE = "2026-08-30";
   2026-12-25: `TRAINING_DATA_CLAIM` (landing, /security, /company, /contact) takes the same ZDR scoping
   and sends the reader to /subprocessors for the provider's terms. The terms sentence on /privacy and
   /subprocessors is unchanged. No data flow changed.
+
+  2026-12-26: the shared training sentences (also on /privacy) say they cover TAVONEL's own use, and
+  /subprocessors tables the OCR routes and each model provider's training terms. No data flow changed.
 */
-export const LEGAL_LAST_UPDATED = "2026-12-24";
+export const LEGAL_LAST_UPDATED = "2026-12-26";
 
 /*
   SD-07. One draft label, on every legal document, until counsel signs it off.

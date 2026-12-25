@@ -125,6 +125,11 @@ export default function TrustCenterPage() {
                 identified by the same hash an acceptance receipt records.
               </p>
               <p>{RETENTION_SCOPE_CLAIM}</p>
+              <p className="fine">
+                Which OCR route receives your document, and what is confirmed about each model provider&rsquo;s
+                retention and training terms, is tabled on{" "}
+                <Link href={"/subprocessors#ocr-routes" as Route}>Subprocessors</Link>.
+              </p>
               {/*
                 B04. Five hubs -- this one, Evidence, Benchmarks, Reproducibility, Research --
                 answer five different questions, and were reachable from one another with nothing

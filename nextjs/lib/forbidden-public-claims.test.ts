@@ -73,8 +73,8 @@ const ALLOWED: readonly { file: string; sentence: string; why: string }[] = [
   { file: "public/policy/TAVONEL_DPA_v1_2026-09-11.md", sentence: "They are Draft v1 wording and have not been reviewed by a lawyer;", why: "states counsel has not reviewed it" },
   { file: "public/policy/TAVONEL_DPA_v2_2026-09-23.md", sentence: "They are Draft v2 wording and have not been reviewed by a lawyer;", why: "states counsel has not reviewed it" },
   { file: "public/policy/TAVONEL_DPA_v2_2026-09-23.md", sentence: "**there is no SOC 2 report, no ISO 27001 certificate and no independent penetration-test report for the current service.**", why: "states the reports are absent" },
-  // /trust and both drafts say no SOC 2 start is set: a statement of absence, with no date promised.
-  { file: "content/trust/provisions.ts", sentence: "SOC 2 timing is not set.", why: "states no SOC 2 work is scheduled" },
+  // /trust says no SOC 2 audit is scheduled, and both drafts say no SOC 2 start is set: a statement of absence, with no date promised.
+  { file: "content/trust/provisions.ts", sentence: "No SOC 2 audit is scheduled and we give no target date;", why: "states no SOC 2 work is scheduled" },
   { file: "public/policy/TAVONEL_DPA_v1_2026-09-11.md", sentence: "SOC 2 timing is not set.", why: "states no SOC 2 work is scheduled" },
   { file: "public/policy/TAVONEL_DPA_v2_2026-09-23.md", sentence: "SOC 2 timing is not set.", why: "states no SOC 2 work is scheduled" },
 ];

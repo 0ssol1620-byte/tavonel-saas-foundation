@@ -20,12 +20,15 @@
  * under the claims policy: the OCR provider is named by role, and the vendor's own name and terms
  * stay on /subprocessors and /privacy, which maintain them.
  *
+ * 2026-12-26: both claims say whose use they cover. /subprocessors lists providers whose training terms are
+ * unconfirmed, so an unscoped "your documents are not used to train" read as covering them too.
+ *
  * 2026-12-25: the provider sentence uses RETENTION_SCOPE_CLAIM's ZDR scoping. ZDR is a retention
  * commitment, so this sentence never offers it as a training assurance.
  */
 export const TRAINING_DATA_CLAIM = {
   label: "TAVONEL does not train on your documents",
-  body: "TAVONEL does not use your documents to train shared models. Within TAVONEL, models read your sources only to compile your World. An external OCR provider reads a sanitized version of each document; direct scan OCR requests use provider ZDR where enabled. The Subprocessors page names the provider and states its terms.",
+  body: "TAVONEL does not use your documents to train shared models. Within TAVONEL, models read your sources only to compile your World. An external OCR provider reads a sanitized version of each document; direct scan OCR requests use provider ZDR where enabled. The Subprocessors page names the provider and states its terms. That statement is about use by TAVONEL; model-training terms are not confirmed for every provider listed there.",
 } as const;
 
 /**
@@ -34,4 +37,4 @@ export const TRAINING_DATA_CLAIM = {
  * setting stay on /privacy and /subprocessors, and TRAINING_DATA_CLAIM points a reader to them.
  */
 export const RETENTION_SCOPE_CLAIM =
-  "Your documents are not used to train shared models. Direct scan OCR requests use provider ZDR where enabled; workspace storage, backups, and user-connected AI tools follow their own retention policies.";
+  "TAVONEL does not use your documents to train shared models. That covers TAVONEL's own use: model-training terms are not confirmed for every provider on the Subprocessors page. Direct scan OCR requests use provider ZDR where enabled; workspace storage, backups, and user-connected AI tools follow their own retention policies.";

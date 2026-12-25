@@ -127,6 +127,10 @@ export function SecurityBody() {
           deployment under an appropriate review process.
         </p>
         <p className={s.prose}>
+          The OCR routes, and what is confirmed about each model provider&rsquo;s terms, are tabled on{" "}
+          <Link className={s.inline} href={retained(RETAINED.subprocessors)} prefetch={false}>Subprocessors</Link>.
+        </p>
+        <p className={s.prose}>
           Retention and deletion are described in the{" "}
           <Link className={s.inline} href={retained(RETAINED.privacy)} prefetch={false}>privacy notice</Link>. Security questions and
           responsible disclosure reports can be sent through the{" "}
