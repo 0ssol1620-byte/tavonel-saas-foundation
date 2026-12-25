@@ -1,0 +1,329 @@
+/*
+  The home page's three hard cases. Colours come from --v34-* tokens only and the block sits on a
+  `deep` Section. No animation. The lime marks what was recorded; every state is also in words.
+*/
+
+.root {
+  min-width: 0;
+}
+
+.root p,
+.root ul,
+.root ol,
+.root dl,
+.root dd,
+.root h3,
+.root pre {
+  margin: 0;
+}
+
+.root ul,
+.root ol {
+  padding: 0;
+  list-style: none;
+}
+
+.tablist {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: 16px 16px 0 0;
+}
+
+.tab {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 10px 16px;
+  background: var(--v34-d-panel);
+  color: var(--v34-fg-muted);
+  border: 0;
+  border-right: 1px solid var(--v34-fg-rule);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tab:first-child {
+  border-radius: 15px 0 0;
+}
+
+.tab:last-child {
+  border-right: 0;
+  border-radius: 0 15px 0 0;
+}
+
+.tabHint {
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.tab[aria-selected="true"] {
+  background: var(--v34-mint-wash);
+  color: var(--v34-fg);
+  box-shadow: inset 0 -2px 0 var(--v34-lime);
+}
+
+.tab:focus-visible,
+.option:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: -3px;
+}
+
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 20px clamp(20px, 4vw, 56px);
+  align-items: start;
+  padding: clamp(16px, 3.5vw, 40px);
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
+  border: 1px solid var(--v34-mint-hair);
+  border-top: 0;
+}
+
+.panel[hidden],
+.view[hidden] {
+  display: none;
+}
+
+.intro,
+.stage,
+.switch,
+.view {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+
+.view + .view {
+  margin-top: 16px;
+}
+
+.meta,
+.turnMeta {
+  color: var(--v34-fg-muted);
+  font-size: 0.75rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.headline {
+  color: var(--v34-fg);
+  font-size: clamp(1.35rem, 2.4vw, 2rem);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.note,
+.viewName {
+  color: var(--v34-d-ink-2);
+  font-size: var(--v34-small);
+  line-height: 1.55;
+}
+
+.status {
+  justify-self: start;
+  padding: 5px 10px;
+  color: var(--v34-fg);
+  border: 1px dashed var(--v34-fg-muted);
+  border-radius: 6px;
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.status[data-tone="recorded"] {
+  border: 1px solid var(--v34-lime);
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.option {
+  min-height: 44px;
+  padding: 8px 14px;
+  background: var(--v34-d-panel);
+  color: var(--v34-fg-muted);
+  border: 1px solid var(--v34-fg-rule);
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--v34-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.option[aria-pressed="true"] {
+  background: var(--v34-mint-wash);
+  color: var(--v34-fg);
+  border-color: var(--v34-lime);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tab:hover,
+  .option:hover {
+    color: var(--v34-fg);
+  }
+}
+
+.output {
+  padding: 12px;
+  overflow-x: auto;
+  border: 1px solid var(--v34-fg-rule);
+  border-radius: 8px;
+  font-family: var(--v34-mono);
+  font-size: 0.75rem;
+  line-height: 1.7;
+}
+
+.root .numerals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.numerals li {
+  padding: 10px 4px;
+  color: var(--v34-fg-muted);
+  border: 1px dashed var(--v34-fg-muted);
+  border-radius: 8px;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.numerals[data-shown] li {
+  color: var(--v34-lime);
+  border-color: var(--v34-lime);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.answer {
+  color: var(--v34-fg);
+  font-size: var(--v34-text);
+  line-height: 1.55;
+}
+
+.lines > div,
+.judges li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--v34-fg-rule);
+  color: var(--v34-d-ink-2);
+  font-size: var(--v34-small);
+  line-height: 1.45;
+}
+
+.lines dd,
+.judges b {
+  color: var(--v34-fg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.lines dd.mint {
+  color: var(--v34-lime);
+}
+
+.verdict {
+  padding: 12px 14px;
+  color: var(--v34-fg);
+  border: 1px dashed var(--v34-fg-muted);
+  border-radius: 8px;
+  font-size: var(--v34-small);
+  line-height: 1.55;
+}
+
+.verdict[data-result="pass"] {
+  border: 1px solid var(--v34-lime);
+}
+
+.turns {
+  display: grid;
+  gap: 8px;
+}
+
+.turns li {
+  padding: 8px 12px;
+  color: var(--v34-d-ink-2);
+  border: 1px solid var(--v34-fg-rule);
+  border-radius: 8px;
+  font-size: var(--v34-small);
+  line-height: 1.5;
+}
+
+.turns li[data-used] {
+  color: var(--v34-fg);
+  border-color: var(--v34-lime);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 20px;
+  padding: 8px clamp(16px, 3.5vw, 40px);
+  background: var(--v34-d-panel);
+  color: var(--v34-fg-muted);
+  border: 1px solid var(--v34-mint-hair);
+  border-top: 1px solid var(--v34-fg-rule);
+  border-radius: 0 0 16px 16px;
+  font-size: 0.75rem;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--v34-lime);
+  font-size: var(--v34-small);
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
+
+.link:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 4px;
+}
+
+@media (max-width: 760px) {
+  .tab {
+    padding: 8px 10px;
+    font-size: 0.8125rem;
+  }
+
+  .panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (forced-colors: active) {
+  .tab[aria-selected="true"],
+  .option[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}
