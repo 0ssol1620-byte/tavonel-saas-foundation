@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import OriginalSourcePage from "@/components/world-visual/original-source-page";
 import { sourcePageQualifier } from "@/lib/source-page-rasters";
-import { EXPLORE_COPY, answerSegments, citedRegionIds, quotedWindow, type ExploreAnswerView, type ExploreTechnicalRecord } from "@/lib/explore-story";
+import { EXPLORE_COPY, answerSegments, citedRegionIds, quotedWindow, tableRows, type ExploreAnswerView, type ExploreTechnicalRecord } from "@/lib/explore-story";
 import type { VisualWorldModel } from "@/lib/visual-world-model";
 import { STATE_WORD } from "./parallel-view";
 import styles from "./evidence-workbench.module.css";
@@ -102,16 +102,16 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
         <article className={styles.result} aria-label="Selected sample answer">
           <header><span>Retrieved source passage</span><span className={styles.lifecycle}>{`${STATE_WORD.candidate} · inspect evidence`}</span></header>
           {answer ? <><h2>{answer.question}</h2>
-            {answer.status === "grounded" ? <><blockquote data-evidence-inset="">{segments ? segments.map((part, index) => part.regionId === null ? part.text : <span key={index} data-answer-segment="" data-region-id={part.regionId} data-active={part.regionId === active?.id ? "1" : "0"}>{part.text}</span>) : answer.answer}</blockquote>
-              <p className={styles.answerNote}>This is a quotation selected by retrieval, not an independently verified conclusion.</p></>
+            {answer.status === "grounded" ? <><blockquote data-evidence-inset="">{segments ? segments.map((part, index) => part.regionId === null ? tableRows(part.text) : <span key={index} data-answer-segment="" data-region-id={part.regionId} data-active={part.regionId === active?.id ? "1" : "0"}>{tableRows(part.text)}</span>) : tableRows(answer.answer)}</blockquote>
+              <p className={styles.answerNote}>Retrieval selected this quotation from the source. Check it on the cited page before relying on it.</p></>
               : <p className={styles.answerNote} role="status">{EXPLORE_COPY.askAbstentions[answer.reason]}</p>}
             <div className={styles.citations} aria-label="Source evidence">{regions.map(region => <button type="button" key={region.id} aria-pressed={active?.id === region.id} onClick={() => {setRegionId(region.id); arrivingAtSource.current = mobilePane !== "source"; setMobilePane("source");}}><span>{region.filename}</span><strong>Page {region.page} →</strong></button>)}</div>
           </> : <p>No prepared answer is available in this artifact.</p>}
-          {active ? <div className={styles.version}><span>Source version</span><code title={active.sourceVersionId}>{active.sourceVersionId}</code><button type="button" onClick={() => onOpenRegion(active.id, citedRegionIds(answer))}>Open full evidence inspector ↗</button><Link href={`/explore?act=evidence&evidence=${encodeURIComponent(active.id)}` as Route}>Permanent evidence link</Link></div> : <p role="status">No source region is available. Choose another sample question.</p>}
+          {active ? <div className={styles.version}><span>Source version</span><details className={styles.hash}><summary title={active.sourceVersionId}><code>{active.sourceVersionId.length > 24 ? `${active.sourceVersionId.slice(0, 12)}…${active.sourceVersionId.slice(-6)}` : active.sourceVersionId}</code> full hash</summary><code>{active.sourceVersionId}</code></details><button type="button" onClick={() => onOpenRegion(active.id, citedRegionIds(answer))}>Open full evidence inspector ↗</button><Link href={`/explore?act=evidence&evidence=${encodeURIComponent(active.id)}` as Route}>Permanent evidence link</Link></div> : <p role="status">No source region is available. Choose another sample question.</p>}
         </article>
         <aside className={styles.source} aria-label="Original source viewer">
           <header><span>{active ? sourcePageQualifier(active.representationKind) : "Source"}</span><span>{active ? `Page ${active.page}` : "Unavailable"}</span></header>
-          {active ? <><OriginalSourcePage active={active} regions={regions} onSelectRegion={setRegionId} spotlight /><div className={styles.sourceExcerpt}><p>Source evidence · exact selected passage</p><blockquote data-evidence-inset="">{quoted && cite ? <>{quoted[0]}<span data-quoted="">{cite.excerpt}</span>{quoted[1]}</> : active.excerpt}</blockquote></div></> : <p>The sample has no source page for this answer.</p>}
+          {active ? <><OriginalSourcePage active={active} regions={regions} onSelectRegion={setRegionId} spotlight /><div className={styles.sourceExcerpt}><p>Source evidence · exact selected passage</p><blockquote data-evidence-inset="">{quoted && cite ? <>{tableRows(quoted[0])}<span data-quoted="">{tableRows(cite.excerpt)}</span>{tableRows(quoted[1])}</> : tableRows(active.excerpt)}</blockquote></div></> : <p>The sample has no source page for this answer.</p>}
         </aside>
       </div>
     </>}

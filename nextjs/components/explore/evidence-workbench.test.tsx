@@ -12,7 +12,7 @@ import AskOverlay from "./ask-overlay";
 import SourceSheet from "@/components/world-visual/source-sheet";
 import { sameSourcePage } from "@/lib/source-page-geometry";
 import { resolveEvidenceOwner } from "@/lib/explore-entry-proof";
-import { EXPLORE_COPY, answerSegments, buildExploreAnswerViews, buildExploreChangeView, quotedWindow, walkFor, type ExploreAnswerView } from "@/lib/explore-story";
+import { EXPLORE_COPY, answerSegments, buildExploreAnswerViews, buildExploreChangeView, quotedWindow, walkFor, type ExploreAnswerView, tableRows } from "@/lib/explore-story";
 import { exploreChangeBaselineDocument, exploreChangeStory, exploreChangeTimeline } from "@/lib/explore-change";
 import { buildExploreProofJourney } from "@/lib/explore-proof-journey";
 import { exploreSampleAnswers, exploreSampleDocuments, exploreSampleWorld } from "@/lib/explore-sample";
@@ -178,12 +178,12 @@ describe("both Ask consumers render the retriever's state", () => {
     for (const view of grounded) {
       const html = workbench([view]);
       const [article, source] = html.split(SOURCE_VIEWER);
-      // E9. Whatever is drawn inside the quotation, once its tags are taken out the text is the answer, exactly.
-      expect(insetText(article), view.question).toBe(view.answer);
+      // E9. Whatever is drawn inside the quotation, once its tags are taken out the text is the answer, its table rows on their own lines.
+      expect(insetText(article), view.question).toBe(tableRows(view.answer));
       // The old whole-markup pin, kept: take out only the segment spans E9 may draw, and the inset is the answer in one text run, no other element or attribute.
       const plain = article.replace(/<span data-answer-segment="" data-region-id="[^"]+" data-active="[01]">|<\/span>/g, "");
-      expect(plain, view.question).toContain('<blockquote data-evidence-inset="">' + escaped(view.answer) + '</blockquote>');
-      expect(article).toContain("This is a quotation selected by retrieval");
+      expect(plain, view.question).toContain('<blockquote data-evidence-inset="">' + escaped(tableRows(view.answer)) + '</blockquote>');
+      expect(article).toContain("Retrieval selected this quotation from the source");
       expect(article).not.toContain(OVERFLOW.slice(0, 30));
       // The source viewer still quotes its region, under its own source-evidence label.
       expect(source).toContain("Source evidence · exact selected passage");
@@ -208,8 +208,8 @@ describe("both Ask consumers render the retriever's state", () => {
       expect(article).not.toMatch(/<(mark|button)[^>]*data-answer-segment/);
       // The source passage: the same words, one span, and the passage's own text unchanged.
       expect(source.match(/data-quoted=""/g), view.question).toHaveLength(1);
-      expect(source).toContain(`<span data-quoted="">${escaped(cite.excerpt)}</span>`);
-      expect(insetText(source.split("Source evidence · exact selected passage")[1]), view.question).toBe(first.excerpt);
+      expect(source).toContain(`<span data-quoted="">${escaped(tableRows(cite.excerpt))}</span>`);
+      expect(insetText(source.split("Source evidence · exact selected passage")[1]), view.question).toBe(tableRows(first.excerpt));
     }
   });
 
@@ -221,7 +221,7 @@ describe("both Ask consumers render the retriever's state", () => {
       const [article, source] = workbench([odd]).split(SOURCE_VIEWER);
       expect(article).not.toContain("data-answer-segment");
       expect(source).not.toContain("data-quoted");
-      expect(insetText(article)).toBe(odd.answer);
+      expect(insetText(article)).toBe(tableRows(odd.answer));
     }
   });
 
@@ -238,7 +238,7 @@ describe("both Ask consumers render the retriever's state", () => {
     const [article, source] = html.split(SOURCE_VIEWER);
     expect(article).toContain(escaped(company.question));
     expect(article).not.toContain("<blockquote");
-    expect(article).not.toContain("This is a quotation selected by retrieval");
+    expect(article).not.toContain("Retrieval selected this quotation from the source");
     expect(article).toContain(`role="status">${escaped(OVERFLOW)}</p>`);
     expect(html).not.toContain("EVIDENCE_EXCEEDS_ANSWER_LIMIT");
     expect(article).toContain('aria-label="Source evidence"');
@@ -252,7 +252,7 @@ describe("both Ask consumers render the retriever's state", () => {
   it("quotes the complete grounded answer in the Ask panel", () => {
     for (const view of grounded) {
       const html = ask(answers, answers.indexOf(view));
-      expect(html, view.question).toMatch(new RegExp(`<blockquote[^>]*>${escaped(view.answer).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</blockquote>`));
+      expect(html, view.question).toMatch(new RegExp(`<blockquote[^>]*>${escaped(tableRows(view.answer)).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</blockquote>`));
       expect(html).not.toContain(OVERFLOW.slice(0, 30));
     }
   });
@@ -492,5 +492,17 @@ describe("MCP packet copy", () => {
     await Promise.resolve();
     expect(copyHarness.setCopiedPane).toHaveBeenCalledWith(label === "reply" ? "response" : "request");
     expect(window.setTimeout).toHaveBeenCalledOnce();
+  });
+});
+
+describe("tableRows", () => {
+  it("only turns a space into a line break, at the end of a row of figures", () => {
+    const flat = "Operating expenses: Research and development 10,887 8,268 Selling, general 8% 7% Total $ 18,379 $ 15,443 Change";
+    expect(tableRows(flat)).toBe("Operating expenses: Research and development 10,887 8,268\nSelling, general 8% 7%\nTotal $ 18,379 $ 15,443\nChange");
+    for (const { answer } of answers) expect(tableRows(answer).replace(/\n/g, " ")).toBe(answer.replace(/\n/g, " "));
+  });
+  it("leaves prose alone", () => {
+    const prose = "The Company was founded in 1977 and in 2025 Apple designed products. Net sales for December 27, 2025 and December 28, 2024, were as follows.";
+    expect(tableRows(prose)).toBe(prose);
   });
 });

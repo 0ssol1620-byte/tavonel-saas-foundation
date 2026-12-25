@@ -80,7 +80,7 @@ export function GuideMedia({ block, language, root = GUIDE_PUBLIC }: { block: Gu
         return (
           <video
             key={variant}
-            className={styles[variant]}
+            className={variant === "phone" && block.video === "guide-2-mcp" ? `${styles.phone} ${styles.cropped}` : styles[variant]}
             controls
             preload="none"
             playsInline

@@ -202,17 +202,17 @@ test.describe("(b) /docs/mcp code", () => {
 });
 
 test.describe("(d) the guide's API key marker", () => {
-  for (const [route, none] of [["/guide", "No API key needed for this chapter."]] as const) {
+  for (const [route, none] of [["/guide", "No API key is needed in the chapters below unless a chapter says so."]] as const) {
     for (const width of [390, 1440]) {
-      test(`${route} marks every chapter at ${width}px`, async ({ page }) => {
+      test(`${route} marks only the chapters that need a key at ${width}px`, async ({ page }) => {
         await page.setViewportSize({ width, height: width <= 390 ? 844 : 900 });
         await page.goto(route);
         const chapters = page.locator("main section[id]:has(> h2)");
         const count = await chapters.count();
         expect(count).toBeGreaterThan(10);
         const markers = page.locator("main section[id] > h2 + p[data-api-key]");
-        await expect(markers).toHaveCount(count);
-        await expect(markers.filter({ hasText: none }).first()).toBeVisible();
+        await expect(markers).toHaveCount(3);
+        await expect(page.getByText(none, { exact: true })).toBeVisible();
         await expect(page.locator('main section#connect-the-mcp-bridge > h2 + p[data-api-key="some"]')).toBeVisible();
         const overflow = await page.evaluate(measureOverflow);
         expect(overflow.documentOverflow).toBeLessThanOrEqual(0);

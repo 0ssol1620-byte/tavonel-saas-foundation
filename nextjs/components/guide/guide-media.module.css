@@ -14,6 +14,11 @@
 }
 .desktop { width: 100%; aspect-ratio: 1280 / 800; }
 .phone { width: min(100%, calc(88svh * 390 / 844)); aspect-ratio: 390 / 844; justify-self: center; }
+/*
+  The MCP phone take is a terminal that never writes below 56% of its frame (measured over the whole recording), which
+  read as a black letterbox. Shown cut to 390x560 from the top, leaving room for captions; fullscreen shows all of it.
+*/
+.cropped { aspect-ratio: 390 / 560; object-fit: cover; object-position: top; }
 @media (min-width: 641px) {
   .media .desktop { display: block; }
 }
