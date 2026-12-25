@@ -155,7 +155,15 @@ const FROZEN_PENDING: Readonly<Record<string, string>> = {
   only, and the test below fails once a file stops naming one.
 */
 const NAMED_RULE = "beats / outperforms a named competitor";
-const NAMED_IN = ["lib/compare-benchmarks.ts", "lib/e2e-results.ts"];
+const NAMED_IN = [
+  "lib/compare-benchmarks.ts", "lib/e2e-results.ts",
+  /*
+    s56: the owner asked for a page at /compare/reducto-vs-llamaparse-vs-tavonel. It prints the same sourced
+    rows with no rank and says it holds no LlamaParse figure. The rest only write its address.
+  */
+  "lib/answer-pages.ts", "lib/answer-paths.ts", "lib/marketing-analytics.ts", "lib/sitemap-dates.ts",
+  "app/compare/reducto-vs-llamaparse-vs-tavonel/page.tsx", "app/compare/reducto-vs-llamaparse-vs-tavonel/opengraph-image.tsx",
+];
 
 describe("prohibited public phrases", () => {
   it("has a tree to check", () => {

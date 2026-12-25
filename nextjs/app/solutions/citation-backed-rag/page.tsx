@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import AnswerPage from "@/components/v34/answer/answer-page";
+import V34Page from "@/components/v34/shell/v34-page";
 import { CITATION_RAG } from "@/lib/answer-pages";
 import { pageMetadata } from "@/lib/page-seo";
 import { routeViewport } from "@/lib/v34/route-metadata";
@@ -13,5 +14,9 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default function Page() {
-  return <AnswerPage content={CITATION_RAG} />;
+  return (
+    <V34Page path="/solutions/citation-backed-rag" surface="deep" deep>
+      <AnswerPage content={CITATION_RAG} />
+    </V34Page>
+  );
 }

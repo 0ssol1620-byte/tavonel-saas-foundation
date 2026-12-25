@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 
 import type { MetadataRoute } from "next";
+import { ANSWER_PATHS } from "@/lib/answer-paths";
 import { DOCS_SECTIONS } from "@/lib/docs-content";
 import { SITEMAP_SOURCE_DATES } from "@/lib/sitemap-dates";
 import { V34_LIVE_PATHS, v34RouteByPath } from "@/lib/v34/routes";
@@ -60,7 +61,7 @@ import { V34_LIVE_PATHS, v34RouteByPath } from "@/lib/v34/routes";
 */
 const RETAINED_ROUTES = ["", "/api", "/benchmarks", "/changelog", "/contact", "/cookbooks", "/demo", "/developers", "/docs", "/enterprise", "/evaluation", "/evidence", "/explore", "/guide", "/pricing", "/privacy", "/refunds", "/research", "/research/notes", "/research/program", "/security", "/solutions", "/solutions/ai-ready-knowledge", "/solutions/document-intelligence", "/solutions/knowledge-graph", "/solutions/source-grounded-assistants", "/solutions/knowledge-operations", "/sources", "/status", "/subprocessors", "/terms", "/trust"];
 /* Answer pages (s56): static pages of their own, listed apart from the retained routes. */
-const ANSWER_ROUTES = ["/guide/verify-pdf-citations-in-claude", "/compare/mem0-vs-supermemory-vs-zep", "/solutions/citation-backed-rag", "/compare/reducto-vs-llamaparse-vs-tavonel"];
+const ANSWER_ROUTES: readonly string[] = Object.values(ANSWER_PATHS);
 const ROUTES = [...new Set([...RETAINED_ROUTES, ...V34_LIVE_PATHS.map((path) => (path === "/" ? "" : path))])];
 /*
   The documentation sections come from the documentation rather than being listed again here.

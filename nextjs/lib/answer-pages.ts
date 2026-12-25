@@ -7,6 +7,7 @@
  * records is shown as having none. `lib/answer-pages.test.ts` holds both rules.
  */
 import { LIMITS, TABLE } from "@/components/v34/routes/compare/compare-content";
+import { ANSWER_PATHS } from "./answer-paths";
 import { BENCHMARKS, CHECKED_ON, ourScore, type Benchmark, type OurRow, type PublishedRow } from "./compare-benchmarks";
 import { QUICKSTART_FLOW, QUICKSTART_LOCAL, QUICKSTART_PROMPTS } from "./guide-content";
 import { MCP_TOOLS } from "./mcp-tools";
@@ -37,13 +38,6 @@ export type AnswerPageContent = {
   readonly qa: readonly { readonly question: string; readonly answer: string }[];
   readonly related: readonly { readonly label: string; readonly href: string }[];
 };
-
-export const ANSWER_PATHS = {
-  claudeCitations: "/guide/verify-pdf-citations-in-claude",
-  memory: "/compare/mem0-vs-supermemory-vs-zep",
-  rag: "/solutions/citation-backed-rag",
-  parsers: "/compare/reducto-vs-llamaparse-vs-tavonel",
-} as const;
 
 function benchmark(id: string): Benchmark {
   const found = BENCHMARKS.find((entry) => entry.id === id);
@@ -217,7 +211,12 @@ export const CITATION_RAG: AnswerPageContent = {
         const row = id === "financebench" ? own(entry, "Tavonel C-1, gpt-4o judge") : entry.ours[0]!;
         return [entry.title, counted(row), row.condition.replace("The same oracle-page answers", "Oracle page: the evidence page is given to the reader")];
       }),
-      notes: ["These are benchmark harnesses, not measurements of the shipped product.", benchmark("multihop-rag").footnote!],
+      notes: [
+        "These are benchmark harnesses, not measurements of the shipped product.",
+        `LongMemEval-S: ${longmemeval.note}`,
+        `FinanceBench: ${own(benchmark("financebench"), "Tavonel C-1, self-graded").condition}`,
+        `MultiHop-RAG ¹: ${benchmark("multihop-rag").footnote}`,
+      ],
     },
   ],
   qa: [

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { Route } from "next";
 import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
-import V34Page from "@/components/v34/shell/v34-page";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
@@ -36,12 +35,12 @@ function Table({ table }: { table: AnswerTable }) {
 }
 
 /**
- * An answer page: the question as the h1, the direct answer under it, then a table, any steps, the
+ * The body of an answer page, inside the V34 frame its page file draws: the question as the h1, the direct answer under it, then a table, any steps, the
  * follow-up questions in plain sight and the two ways in. The words are `lib/answer-pages.ts`.
  */
 export default function AnswerPage({ content }: { content: AnswerPageContent }) {
   return (
-    <V34Page path={content.path} surface="deep" deep>
+    <>
       <BreadcrumbJsonLd trail={content.trail} />
       <Hero
         variant="sub"
@@ -99,6 +98,6 @@ export default function AnswerPage({ content }: { content: AnswerPageContent }) 
       </Section>
 
       <FinalCta title="Open a source before you trust an answer." cta={EXPLORE_CTA} secondary={SIGN_IN} tone="deep" />
-    </V34Page>
+    </>
   );
 }

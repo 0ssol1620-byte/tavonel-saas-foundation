@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import sitemap from "@/app/sitemap";
 import AnswerPage from "@/components/v34/answer/answer-page";
 import { CompareBody } from "@/components/v34/routes/compare/compare";
-import { ANSWER_PAGES, ANSWER_PATHS, PARSER_COMPARISON } from "./answer-pages";
+import { ANSWER_PAGES, PARSER_COMPARISON } from "./answer-pages";
+import { ANSWER_PATHS } from "./answer-paths";
 import { BENCHMARKS, BENCHMARK_SOURCES, ourScore } from "./compare-benchmarks";
 
 const root = join(import.meta.dirname, "..");
@@ -35,7 +36,9 @@ describe("answer pages", () => {
     expect(html).toContain('href="/explore"');
     expect(html).toContain('href="/login"');
     expect(html).not.toContain("FAQPage");
+    // The answers are on the page, not folded away or left to structured data.
     expect(html).not.toMatch(/<details|undefined|NaN|\[object/);
+    for (const item of content.qa) expect(html).toContain(item.question.replace(/'/g, "&#x27;"));
     expect(html.match(/<h3\b/g)!.length).toBeGreaterThanOrEqual(content.qa.length);
     expect(readFileSync(join(root, "app", path, "page.tsx"), "utf8")).toContain(`canonical: "${path}"`);
   });
@@ -51,7 +54,8 @@ describe("answer pages", () => {
   it("types no score in the content module", () => {
     const source = readFileSync(join(root, "lib/answer-pages.ts"), "utf8");
     expect(source).not.toMatch(/\d+(?:\.\d+)?%/);
-    expect(source).not.toMatch(/\b\d{1,3}\.\d+\b/);
+    // "2.0" is part of a product's name in the records, not a score.
+    expect(source.replaceAll("Extend Parse 2.0", "")).not.toMatch(/\b\d{1,3}\.\d+\b/);
   });
 
   it("links out only to the sources the records name", () => {

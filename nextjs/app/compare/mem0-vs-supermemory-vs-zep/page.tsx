@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import AnswerPage from "@/components/v34/answer/answer-page";
+import V34Page from "@/components/v34/shell/v34-page";
 import { MEMORY_COMPARISON } from "@/lib/answer-pages";
 import { pageMetadata } from "@/lib/page-seo";
 import { routeViewport } from "@/lib/v34/route-metadata";
@@ -13,5 +14,9 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default function Page() {
-  return <AnswerPage content={MEMORY_COMPARISON} />;
+  return (
+    <V34Page path="/compare/mem0-vs-supermemory-vs-zep" surface="deep" deep>
+      <AnswerPage content={MEMORY_COMPARISON} />
+    </V34Page>
+  );
 }

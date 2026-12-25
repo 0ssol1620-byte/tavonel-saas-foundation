@@ -1,4 +1,5 @@
 import type { Route } from "next";
+import { ANSWER_PATHS } from "@/lib/answer-paths";
 import { CORPUS_RUN_SENTENCE, PER_FILE_LIMIT_SENTENCE } from "@/lib/compile-limits";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
@@ -173,9 +174,9 @@ export const LIMITS = {
 
 /** The narrower questions this page leads on to, each a page of its own. */
 export const RELATED: readonly { readonly label: string; readonly href: Route }[] = [
-  { label: "Mem0 vs Supermemory vs Zep: published LongMemEval-S figures →", href: "/compare/mem0-vs-supermemory-vs-zep" as Route },
-  { label: "Reducto vs LlamaParse vs Tavonel: document reading figures →", href: "/compare/reducto-vs-llamaparse-vs-tavonel" as Route },
-  { label: "Citation-backed RAG →", href: "/solutions/citation-backed-rag" as Route },
+  { label: "Mem0 vs Supermemory vs Zep: published LongMemEval-S figures →", href: ANSWER_PATHS.memory as Route },
+  { label: "Document reading: published RealDoc-Bench figures →", href: ANSWER_PATHS.parsers as Route },
+  { label: "Citation-backed RAG →", href: ANSWER_PATHS.rag as Route },
 ];
 
 export const FINAL = {
