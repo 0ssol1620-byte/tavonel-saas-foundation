@@ -10,7 +10,8 @@ import { createApprovalService, type ApprovalService } from "./workflow-mcp-appr
 import { createDefaultPolicyEpochReader } from "./compile-job-ledger-production";
 import type { PolicyEpochReader } from "./workspace-policy-epoch";
 import { createSourceCatalog, type SourceCatalog } from "./workflow-mcp-sources";
-import { workflowSourcesEnabled } from "./workflow-mcp";
+import { workflowOntologyEnabled, workflowSourcesEnabled } from "./workflow-mcp";
+import { createSqlOntologyDraftPort, type OntologyDraftPort } from "./workflow-mcp-ontology-store";
 import { createSqlManifestPort } from "./workflow-mcp-manifest";
 import { createViewerAccessPort, type WorkflowSourcesDeps } from "./workflow-mcp-sources-tools";
 import { createSqlAuditSink, type AuditSink } from "./workflow-mcp-audit";
@@ -107,6 +108,8 @@ export type BuildRuntimeInput = {
    * while TAVONEL_WORKFLOW_MCP_SOURCES_ENABLED is "true" (productionSources).
    */
   sourceTools?: WorkflowSourcesDeps | null;
+  /** The ontology draft store. Production passes it only while TAVONEL_WORKFLOW_MCP_ONTOLOGY_ENABLED is "true". */
+  ontologyDrafts?: OntologyDraftPort | null;
 };
 
 /** The whole graph over one database port. Used by production (PostgREST) and by the tests (PGlite), so both run the same code. */
@@ -122,7 +125,7 @@ export function buildWorkflowMcpRuntime(input: BuildRuntimeInput): Exclude<Workf
     key, approvals, audit, limiter,
     auth: { env: input.env, now, ...input.identity, revocations: durable.revocations, codes: durable.codes, audit, limiter },
     tools: {
-      key, now, jobs: input.jobs, idempotency: durable.idempotency, compile, ...(input.sourceTools ? { sources: input.sourceTools } : {}),
+      key, now, jobs: input.jobs, idempotency: durable.idempotency, compile, ...(input.sourceTools ? { sources: input.sourceTools } : {}), ...(input.ontologyDrafts ? { ontology: input.ontologyDrafts } : {}),
       // The durable path never reaches the in-memory consumer: an approval is a ledger row (workflow-mcp-compile.ts).
       approvals: { reserve: unreachable, commit: unreachable, release: unreachable },
     },
@@ -156,7 +159,8 @@ export function getWorkflowMcpRuntime(): WorkflowMcpRuntime {
   const config = readSupabaseAdminConfig();
   if (!config) return { unavailable: "WORKFLOW_STATE_STORE_NOT_CONFIGURED" };
   const sourcesOn = workflowSourcesEnabled(process.env);
-  const signature = `${config.url}\n${config.serviceRoleKey.length}\n${root.toString("hex")}\n${sourcesOn ? "sources" : "no-sources"}`;
+  const ontologyOn = workflowOntologyEnabled(process.env);
+  const signature = `${config.url}\n${config.serviceRoleKey.length}\n${root.toString("hex")}\n${sourcesOn ? "sources" : "no-sources"}\n${ontologyOn ? "ontology" : "no-ontology"}`;
   if (cached?.signature === signature) return cached.runtime;
   const rpc = createPostgrestRpc(async (path, init) => {
     try { return await supabaseAdminRequest(config, path, init); } catch { return null; }
@@ -172,6 +176,7 @@ export function getWorkflowMcpRuntime(): WorkflowMcpRuntime {
     policyEpoch,
     sources: createSourceCatalog(request),
     sourceTools: sourcesOn ? productionSources(request, policyEpoch) : null,
+    ontologyDrafts: ontologyOn ? createSqlOntologyDraftPort(request) : null,
   });
   cached = { signature, runtime };
   return runtime;

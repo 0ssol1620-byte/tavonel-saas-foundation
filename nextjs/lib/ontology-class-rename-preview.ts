@@ -64,7 +64,7 @@ export type ClassRenameOutcome = ClassRenamePreview | ClassRenameRefusal;
   and isolate controls -- the last group because they can make a label read differently from
   the characters it holds. Joiners (U+200C, U+200D) stay allowed: scripts and emoji need them.
 */
-const DISALLOWED = /[\p{Cc}\p{Zl}\p{Zp}‪-‮⁦-⁩]/u;
+export const DISALLOWED_LABEL_CHARACTERS = /[\p{Cc}\p{Zl}\p{Zp}‪-‮⁦-⁩]/u;
 
 const byCodeUnit = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
 
@@ -95,7 +95,7 @@ export function previewClassRename(
   if (length > PROPOSED_CLASS_NAME_MAX) {
     return refuse("too_long", `Use ${PROPOSED_CLASS_NAME_MAX} characters or fewer (this name has ${length}).`);
   }
-  if (DISALLOWED.test(name)) return refuse("control_character", "Remove line breaks, tabs and other control characters.");
+  if (DISALLOWED_LABEL_CHARACTERS.test(name)) return refuse("control_character", "Remove line breaks, tabs and other control characters.");
   if (name === source.name) return refuse("unchanged", "That is already this class's name. Enter a different one.");
   if (ontology.classes.some((entry) => entry.name === name)) {
     return refuse("collides_with_existing_class", `${name} is already the name of another class in this World.`);

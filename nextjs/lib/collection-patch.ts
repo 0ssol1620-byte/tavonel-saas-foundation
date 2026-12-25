@@ -349,7 +349,7 @@ const RELATION_TYPE = /^[a-z_]{1,64}$/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
 /** Subject and object kind of every predicate either engine emits (lib/compiler-contract.ts). */
-const RELATION_ENDPOINTS: Record<Edges[number]["type"], readonly [string, string]> = {
+export const RELATION_ENDPOINTS: Record<Edges[number]["type"], readonly [string, string]> = {
   discusses_topic: ["Document", "Topic"],
   mentions_entity: ["Document", "Entity"],
   supported_by: ["Claim", "Evidence"],
