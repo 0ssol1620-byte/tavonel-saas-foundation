@@ -47,13 +47,17 @@ test("the landing makes no proof-shaped claim of its own", async ({ page }) => {
   const claims = await page.locator("main").evaluate(main => {
     const copy = main.cloneNode(true) as HTMLElement;
     // The figures the corpus computes, and the measured results with their counts (lib/v34/home-benchmarks.ts), are the places a number may be printed.
+    // The three hard cases quote a public filing and a public chat history (lib/hardest-cases.ts). Their figures are allowed;
+    // the claim words below are still refused inside the block.
     // PR #363: the compile window prints the corpus counts it was given (records, relationships, the
     // layer rows) as the evidence block's figures -- the same allowance the walkthrough already had.
-    copy.querySelectorAll("[data-world-instrument], dl, [aria-label=\"Record layers, source to change\"], [data-v34-walkthrough], [data-hero-window], [data-corpus-index], [data-proof-strip], [data-memory-chart]").forEach(node => node.remove());
+    copy.querySelectorAll("[data-world-instrument], dl, [aria-label=\"Record layers, source to change\"], [data-v34-walkthrough], [data-hero-window], [data-corpus-index], [data-proof-strip], [data-memory-chart], [data-hard-cases]").forEach(node => node.remove());
     return copy.innerText;
   });
   expect(claims, "a figure printed outside the corpus").not.toMatch(/\b\d{1,3}(?:,\d{3})+\b|\d\s?%|[$€£₩]\s?\d/);
-  expect(claims).not.toMatch(/trusted by|customer success|case stud(?:y|ies)|testimonial|certified|SOC ?2|ISO ?27001|guarantee/i);
+  const refused = /trusted by|customer success|case stud(?:y|ies)|testimonial|certified|SOC ?2|ISO ?27001|guarantee/i;
+  expect(claims).not.toMatch(refused);
+  await expect(page.locator("[data-hard-cases]")).not.toContainText(refused);
 });
 
 test("every internal link on the landing opens a route that resolves", async ({ page, request }) => {

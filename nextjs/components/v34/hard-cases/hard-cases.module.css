@@ -7,18 +7,26 @@
   min-width: 0;
 }
 
-.root p,
-.root ul,
-.root ol,
-.root dl,
-.root dd,
-.root h3,
-.root pre {
+.meta,
+.turnMeta,
+.note,
+.viewName,
+.status,
+.headline,
+.answer,
+.verdict,
+.output,
+.turns,
+.judges,
+.lines,
+.value,
+.foot {
   margin: 0;
 }
 
-.root ul,
-.root ol {
+.turns,
+.judges,
+.numerals {
   padding: 0;
   list-style: none;
 }
@@ -104,8 +112,10 @@
   min-width: 0;
 }
 
-.view + .view {
-  margin-top: 16px;
+.views {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
 }
 
 .meta,
@@ -188,13 +198,14 @@
   line-height: 1.7;
 }
 
-.root .numerals {
+.numerals {
+  margin: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
-.numerals li {
+.numeral {
   padding: 10px 4px;
   color: var(--v34-fg-muted);
   border: 1px dashed var(--v34-fg-muted);
@@ -204,18 +215,9 @@
   text-align: center;
 }
 
-.numerals[data-shown] li {
+.numerals[data-shown] > .numeral {
   color: var(--v34-lime);
   border-color: var(--v34-lime);
-}
-
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .answer {
@@ -224,8 +226,8 @@
   line-height: 1.55;
 }
 
-.lines > div,
-.judges li {
+.line,
+.judge {
   display: flex;
   justify-content: space-between;
   gap: 12px;
@@ -236,14 +238,14 @@
   line-height: 1.45;
 }
 
-.lines dd,
-.judges b {
+.value,
+.grade {
   color: var(--v34-fg);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.lines dd.mint {
+.value.mint {
   color: var(--v34-lime);
 }
 
@@ -265,7 +267,7 @@
   gap: 8px;
 }
 
-.turns li {
+.turn {
   padding: 8px 12px;
   color: var(--v34-d-ink-2);
   border: 1px solid var(--v34-fg-rule);
@@ -274,7 +276,7 @@
   line-height: 1.5;
 }
 
-.turns li[data-used] {
+.turn[data-used] {
   color: var(--v34-fg);
   border-color: var(--v34-lime);
 }

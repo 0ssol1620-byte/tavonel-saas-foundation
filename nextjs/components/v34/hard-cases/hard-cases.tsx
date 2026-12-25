@@ -42,7 +42,7 @@ function Switch({ label, options, ready }: { label: string; options: readonly [O
           ))}
         </div>
       ) : null}
-      <div aria-live="polite">
+      <div aria-live="polite" className={s.views}>
         {options.map((option) => (
           <div key={option.id} className={s.view} data-view={option.id} hidden={ready && option.id !== picked}>
             {ready ? null : <p className={s.viewName}>{option.label}</p>}
@@ -56,15 +56,10 @@ function Switch({ label, options, ready }: { label: string; options: readonly [O
 
 function Numerals({ shown }: { shown: boolean }) {
   return (
-    <ul className={s.numerals} data-shown={shown ? "" : undefined} aria-label="Reference numerals">
+    <ul className={s.numerals} data-shown={shown ? "" : undefined} aria-label={shown ? "Reference numerals" : "Reference numerals, all missing from the OCR text"}>
       {PATENT_CASE.numerals.map((numeral) => (
-        <li key={numeral}>
-          {shown ? numeral : (
-            <>
-              <span aria-hidden="true">?</span>
-              <span className={s.srOnly}>missing</span>
-            </>
-          )}
+        <li key={numeral} className={s.numeral}>
+          {shown ? numeral : "?"}
         </li>
       ))}
     </ul>
@@ -112,17 +107,17 @@ function Finance({ ready }: { ready: boolean }) {
   return (
     <>
       <dl className={s.lines}>
-        <div>
+        <div className={s.line}>
           <dt>Property, plant and equipment</dt>
-          <dd>{millions(c.gross)}</dd>
+          <dd className={s.value}>{millions(c.gross)}</dd>
         </div>
-        <div>
+        <div className={s.line}>
           <dt>Less: accumulated depreciation</dt>
-          <dd>({millions(c.depreciation)})</dd>
+          <dd className={s.value}>({millions(c.depreciation)})</dd>
         </div>
-        <div>
+        <div className={s.line}>
           <dt>Net, as printed</dt>
-          <dd className={s.mint}>{millions(c.net)}</dd>
+          <dd className={`${s.value} ${s.mint}`}>{millions(c.net)}</dd>
         </div>
       </dl>
       <p className={s.answer}>{c.answer}</p>
@@ -154,9 +149,9 @@ function Finance({ ready }: { ready: boolean }) {
       />
       <ul className={s.judges} aria-label="Recorded grader verdicts">
         {c.verdicts.map((row) => (
-          <li key={row.judge} data-verdict={row.verdict}>
+          <li key={row.judge} className={s.judge} data-verdict={row.verdict}>
             <span>{row.judge}</span>
-            <b>{row.verdict}</b>
+            <b className={s.grade}>{row.verdict}</b>
           </li>
         ))}
       </ul>
@@ -169,7 +164,7 @@ function Turns({ used }: { used: readonly number[] }) {
   return (
     <ol className={s.turns}>
       {MEMORY_CASE.turns.map((turn, i) => (
-        <li key={turn.quote} data-used={used.includes(i) ? "" : undefined}>
+        <li key={turn.quote} className={s.turn} data-used={used.includes(i) ? "" : undefined}>
           <p className={s.turnMeta}>
             <time dateTime={turn.date}>{turn.date}</time> · {turn.note}
             {used.includes(i) ? <b> · used</b> : null}
