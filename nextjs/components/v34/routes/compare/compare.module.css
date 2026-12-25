@@ -498,7 +498,9 @@ th.benchGroup {
   /* The column names stay for screen readers. */
   .benchHead {
     position: absolute;
-    left: -10000px;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
 }
 
   .benchTable .benchRow {
