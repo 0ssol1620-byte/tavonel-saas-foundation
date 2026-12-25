@@ -53,6 +53,7 @@ describe("home route files", () => {
     expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual([
       "film-player.tsx", "film-slot.module.css", "film-slot.tsx", "home-analytics.tsx", "home-content.ts", "home-drop-guard.tsx",
       "home.module.css", "home.tsx", "memory-chart.module.css", "memory-chart.tsx", "pipeline.module.css", "pipeline.tsx",
+      "proof-trace-visual.module.css", "proof-trace-visual.tsx",
     ]);
   });
 
