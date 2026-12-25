@@ -5,7 +5,7 @@ import { middleware } from "../middleware";
 
 /*
   A shared cache answers every visitor with one visitor's render. These are the conditions that
-  make that safe for the four pages `next.config.mjs` lets Vercel's CDN keep.
+  make that safe for the three pages `next.config.mjs` lets Vercel's CDN keep.
 */
 const root = resolve(import.meta.dirname, "..");
 // The import walk reads a few hundred files; a cold disk outlasts the 5s default.
@@ -14,7 +14,6 @@ const PAGES: Record<string, string> = {
   "/": "app/page.tsx",
   "/pricing": "app/pricing/page.tsx",
   "/research": "app/research/page.tsx",
-  "/solutions": "app/solutions/page.tsx",
 };
 
 function resolveModule(from: string, specifier: string): string | null {
@@ -50,7 +49,7 @@ async function headerRules() {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("public marketing edge cache", () => {
-  it("is set for exactly the four pages, for five minutes, and not for flight requests", async () => {
+  it("is set for exactly the three pages,for five minutes, and not for flight requests", async () => {
     const cached = (await headerRules()).filter((rule) =>
       rule.headers.some((header) => /cdn-cache-control/i.test(header.key)));
     expect(cached.map((rule) => rule.source)).toEqual(Object.keys(PAGES));
@@ -87,5 +86,27 @@ describe("public marketing edge cache", () => {
     expect(response.headers.get("set-cookie")).toBeNull();
     expect(response.headers.get("content-security-policy")).toBeNull();
     expect(response.headers.get("content-security-policy-report-only")).toBeNull();
+  });
+});
+
+/*
+  `lib/explore-sample` compiles five sample Worlds when it is first imported (about 27s of CPU).
+  That is a build cost on a prerendered page and a visitor's wait on a per-request one.
+*/
+describe("pages that import the compiled sample are prerendered", () => {
+  const sample = resolve(root, "lib/explore-sample.ts");
+
+  it.each(["app/solutions/page.tsx", "app/solutions/[slug]/page.tsx"])("%s is not per-request", (page) => {
+    expect(importGraph(page).has(sample)).toBe(true);
+    expect(readFileSync(resolve(root, page), "utf8")).not.toMatch(/dynamic\s*=\s*["']force-dynamic["']/);
+  });
+
+  it.each(Object.values(PAGES))("%s, rendered per request, does not import it", (page) => {
+    expect(importGraph(page).has(sample)).toBe(false);
+  });
+
+  it("renders no unknown solution slug on demand", () => {
+    expect(readFileSync(resolve(root, "app/solutions/[slug]/page.tsx"), "utf8"))
+      .toContain("export const dynamicParams = false;");
   });
 });

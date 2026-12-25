@@ -158,7 +158,8 @@ const SEC_EXHIBIT_REDIRECTS = [
 );
 
 /*
-  Edge caching for the four public marketing pages (docs/marketing-page-caching.md).
+  Edge caching for the three per-request public marketing pages (docs/marketing-page-caching.md).
+  /solutions is prerendered, so it is not listed.
 
   They stay `force-dynamic`: the CTA and /pricing's offer are still rendered at runtime from this
   deployment's environment, never baked at build time. Only Vercel's CDN keeps the rendered
@@ -169,7 +170,7 @@ const SEC_EXHIBIT_REDIRECTS = [
   cookie, request header or query read on the server); `lib/marketing-edge-cache.test.ts` guards it.
   Requests carrying the `rsc` header ask for the flight payload at the same URL and are left out.
 */
-const EDGE_CACHED_MARKETING_PATHS = ["/", "/pricing", "/research", "/solutions"];
+const EDGE_CACHED_MARKETING_PATHS = ["/", "/pricing", "/research"];
 const marketingEdgeCacheHeaders = EDGE_CACHED_MARKETING_PATHS.map((source) => ({
   source,
   missing: [{ type: "header", key: "rsc" }],

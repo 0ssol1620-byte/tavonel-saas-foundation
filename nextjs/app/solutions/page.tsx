@@ -17,12 +17,14 @@ import { routeMetadata, routeViewport } from "@/lib/v34/route-metadata";
   /solutions in V34: registry metadata, the release gate, then the body. The five workflow pages
   under /solutions/[slug] are unchanged; the body reads their SOLUTIONS record for its cards.
 
-  The primary action is commercial state, resolved by `primaryCallToAction()` on the server, so the
-  page renders on each request, as the home page does, and the label never swaps after hydration.
+  Static on purpose: do not add `force-dynamic`. The body reads the SOLUTIONS record from the
+  `[slug]` page module, which reaches `lib/explore-sample`, and that compiles five sample Worlds at
+  import (about 27s of CPU). Rendered per request, a new server instance made a visitor wait for it.
+  The primary action comes from the build environment, as on the other prerendered V34 routes, and
+  an environment change needs a new deployment.
 */
 export const metadata = routeMetadata("solutions");
 export const viewport = routeViewport("/solutions");
-export const dynamic = "force-dynamic";
 
 export default async function SolutionsPage() {
   await releaseGate("solutions");
