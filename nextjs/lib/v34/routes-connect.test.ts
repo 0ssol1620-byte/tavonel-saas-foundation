@@ -292,7 +292,7 @@ describe("one-paste client setup", () => {
     expect(shown).not.toContain("/absolute/path/to");
     expect(shown).not.toContain("known text fault");
     for (const html of [open, closed]) {
-      expect(html.match(/class="docs-copy"/g)).toHaveLength(html.match(/<pre\b/g)!.length);
+      expect(html.match(/class="docs-copy[ "]/g)).toHaveLength(html.match(/<pre\b/g)!.length);
     }
   });
 });

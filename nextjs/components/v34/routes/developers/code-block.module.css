@@ -28,44 +28,43 @@
   gap: 8px;
 }
 
-/* The shared copy button, dressed in V34 tokens: its own sheets are not loaded on these routes. */
-.caption :global(.docs-copy) {
+/* The shared copy button, dressed in V34 tokens. No fill: a filled 8px button reads as the page's action. */
+.copy {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   min-width: 44px;
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--v34-d-hair-16);
   border-radius: var(--v34-radius-panel);
-  background: var(--v34-d-panel);
-  color: var(--v34-d-ink);
+  background: transparent;
+  color: var(--v34-fg);
   font-size: var(--v34-small);
   cursor: pointer;
 }
 
-.caption :global(.docs-copy[data-state="copied"]) {
+.copy[data-state="copied"] {
   border-color: var(--v34-d-signal);
   color: var(--v34-d-signal);
 }
 
-.caption :global(.docs-copy:focus-visible) {
+.copy:focus-visible {
   outline: 3px solid var(--v34-fg-focus);
   outline-offset: 4px;
 }
 
 /* The unseen longest label holds the width, so the button stays put while its text changes. */
-.caption :global(.docs-copy-label) {
+.copyLabel {
   display: inline-grid;
 }
 
-.caption :global(.docs-copy-reserve),
-.caption :global(.docs-copy-text) {
+.copyReserve,
+.copyText {
   grid-area: 1 / 1;
 }
 
-.caption :global(.docs-copy-reserve) {
+.copyReserve {
   visibility: hidden;
 }
 
@@ -110,8 +109,8 @@
   padding: 8px 14px;
   border: 1px solid var(--v34-d-hair-16);
   border-radius: var(--v34-radius-panel);
-  background: var(--v34-d-panel);
-  color: var(--v34-d-ink);
+  background: transparent;
+  color: var(--v34-fg);
   font-size: var(--v34-small);
   cursor: pointer;
 }

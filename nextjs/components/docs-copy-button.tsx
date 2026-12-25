@@ -10,13 +10,16 @@ import { Check, Copy } from "lucide-react";
  * gesture it recognises, a permission policy -- and a button that always flashes "Copied"
  * whether or not anything reached the clipboard is worse than one that never claims to.
  */
-export function DocsCopyButton({ value, label = "Copy", icon = true }: { value: string; label?: string; icon?: boolean }) {
+/** Module classes for a page whose sheets carry no `.docs-copy` rules (V34 bans global selectors). */
+export type DocsCopyClasses = { button?: string; label?: string; reserve?: string; text?: string };
+
+export function DocsCopyButton({ value, label = "Copy", icon = true, classes = {} }: { value: string; label?: string; icon?: boolean; classes?: DocsCopyClasses }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
 
   return (
     <button
       type="button"
-      className="docs-copy"
+      className={classes.button ? `docs-copy ${classes.button}` : "docs-copy"}
       data-state={state}
       onClick={async () => {
         try {
@@ -36,11 +39,11 @@ export function DocsCopyButton({ value, label = "Copy", icon = true }: { value: 
         moved the control out from under the pointer that had just pressed it. The longest of the
         three states holds the width open and the visible one is laid over it.
       */}
-      <span className="docs-copy-label">
-        <span aria-hidden="true" className="docs-copy-reserve">
+      <span className={classes.label ? `docs-copy-label ${classes.label}` : "docs-copy-label"}>
+        <span aria-hidden="true" className={classes.reserve ? `docs-copy-reserve ${classes.reserve}` : "docs-copy-reserve"}>
           {label.length > "Select and copy".length ? label : "Select and copy"}
         </span>
-        <span className="docs-copy-text">
+        <span className={classes.text ? `docs-copy-text ${classes.text}` : "docs-copy-text"}>
           {state === "copied" ? "Copied" : state === "failed" ? "Select and copy" : label}
         </span>
       </span>
