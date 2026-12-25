@@ -137,7 +137,7 @@ const valid = (c: J07Claim) =>
 function periods(text: string) {
   const years = new Set<string>();
   for (const m of text.matchAll(/\b(?:in|during|fy|fiscal(?: year)?)\s*((?:19|20)\d{2})(?![\d,]|\.\d)/gi)) years.add(m[1]!);
-  for (const m of text.matchAll(/(?<![\d,.])((?:19|20)\d{2})\s*년/g)) years.add(m[1]!);
+  for (const m of text.matchAll(/(?:^|[^\d,.])((?:19|20)\d{2})(?=\s*년)/g)) years.add(m[1]!);
   const quarters = new Set([...text.matchAll(/\bQ([1-4])\b|([1-4])\s*분기/gi)].map((m) => (m[1] ?? m[2])!));
   return { years, quarters };
 }
