@@ -52,16 +52,19 @@ export type LoginAvailability = Readonly<Record<BillingOfferCode, ServedAvailabi
   server computed the plan as purchasable and the deployment's `purchasePlan` is open (`checkoutSellable`,
   which the notice reads too). A pure function, so the promise is tested without a browser.
 */
-export function loginHeading({ intent, availability, purchaseOpen, signedIn, recipe }: {
+export function loginHeading({ intent, availability, purchaseOpen, signedIn, recipe, freeStart = false }: {
   intent: BillingOfferCode | null;
   availability: LoginAvailability;
   purchaseOpen: boolean | null;
   signedIn: boolean;
   recipe: RecipeIntent | null;
+  /** Arrived from "Start free" and the free evaluation is open here. */
+  freeStart?: boolean;
 }) {
   return intent && checkoutSellable(availability[intent], purchaseOpen) ? "One step before checkout."
     : signedIn && recipe ? "Continue your recipe."
     : recipe ? "One step before you run this."
+    : freeStart ? `Start your free ${TRIAL_ALLOWANCE.days}-day evaluation.`
       : "Sign in to TAVONEL.";
 }
 
@@ -113,6 +116,7 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
   const [recipe, setRecipe] = useState<RecipeIntent | null>(null);
   /** X08. A confirmed session arriving with a valid recipe: this page becomes its continuation. */
   const [signedIn, setSignedIn] = useState(false);
+  const [freeStart, setFreeStart] = useState(false);
   /** False when this browser refused to hold the recipe across the Google round trip. */
   const [recipeKept, setRecipeKept] = useState(true);
 
@@ -125,6 +129,7 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
       separate key and nothing below writes an internal id into the attribution record.
     */
     rememberFirstTouch(window.location.search);
+    setFreeStart(new URLSearchParams(window.location.search).get("start") === "free");
     const offer = readOfferParam(window.location.search);
     if (offer) {
       setIntent(offer);
@@ -288,7 +293,7 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
             under it does; until then, and wherever no plan can be bought, the heading is the one
             that is true in every state.
           */}
-          <h1>{loginHeading({ intent, availability, purchaseOpen, signedIn, recipe })}</h1>
+          <h1>{loginHeading({ intent, availability, purchaseOpen, signedIn, recipe, freeStart: freeStart && selfService && customerProcessingEnabled })}</h1>
           <p className="lead">
             TAVONEL turns your documents and connected sources into a structured, source-grounded
             World. Your workspace is tenant-scoped and source data is processed under the published

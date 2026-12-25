@@ -79,7 +79,9 @@ const MCP_FIRST_CALL = `{
     "tavonel": {
       "command": "npx",
       "args": ["-y", "${MCP_PACKAGE_SPEC}"],
-      "env": { "TAVONEL_API_KEY": "tvnl_live_..." }
+      "env": {
+        "TAVONEL_API_KEY": "tvnl_live_..."
+      }
     }
   }
 }`;
@@ -124,6 +126,11 @@ export const REMOTE_CLIENT_SETUP: readonly ClientSetupEntry[] = [
   {
     client: "Claude Desktop",
     where: "Settings, Connectors, Add custom connector. Paste this URL, then sign in.",
+    snippets: [{ language: "URL", body: MCP_REMOTE_URL }],
+  },
+  {
+    client: "ChatGPT",
+    where: "In ChatGPT on the web, open Plugins, select the plus button, then Add custom MCP server. Paste this URL under Connection, set authentication to OAuth, then sign in. OpenAI decides which ChatGPT accounts can add a custom server.",
     snippets: [{ language: "URL", body: MCP_REMOTE_URL }],
   },
   {

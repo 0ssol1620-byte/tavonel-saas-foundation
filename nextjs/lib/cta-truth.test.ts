@@ -268,7 +268,7 @@ const TABLE = {
     home: { ...CLOSED.home, primary: { href: "/login", label: "Start free" } },
     homeKo: { ...CLOSED.homeKo, primary: { href: "/login", label: "사용 신청하기" } },
     // Live commerce opens the Free start. It opens no paid plan: the two V22 prices are unset here (WO-REL-1, build 1).
-    pricing: [{ href: "/login", label: "Start free" }, ...CLOSED.pricing.slice(1)],
+    pricing: [{ href: "/login?start=free", label: "Start free" }, ...CLOSED.pricing.slice(1)],
     // /explore follows the switch too (JOURNEY-MAP D-07, A5). Its stage header carries the shell's label, as the site header above it does;
     // only the closing action prints the free allowance once the start is live.
     explore: {

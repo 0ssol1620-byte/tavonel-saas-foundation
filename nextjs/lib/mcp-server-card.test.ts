@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOL_NAMES } from "./mcp-tools";
+import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_LIVE_EXTENSION_TOOLS, MCP_TOOL_NAMES } from "./mcp-tools";
 import {
   REMOTE_MCP_CANONICAL_TOOL_SCOPES,
   REMOTE_MCP_STAGE2_TOOL_SCOPES,
@@ -52,6 +52,8 @@ describe("mcp server card", () => {
         Object.keys(REMOTE_MCP_STAGE3_TOOL_SCOPES).length,
     );
     expect(card.tools.map((tool) => tool.name)).toEqual(live);
+    // /connect prints these names, so they are held to the card in the same order.
+    expect(MCP_LIVE_EXTENSION_TOOLS.map(([name]) => name)).toEqual(live.slice(MCP_TOOL_NAMES.length));
     for (const tool of card.tools) {
       expect(tool.description, tool.name).toBeTruthy();
       expect(tool.inputSchema, tool.name).toBeTruthy();

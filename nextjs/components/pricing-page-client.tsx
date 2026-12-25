@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import v34 from "@/components/v34/tokens.module.css";
 import { Hero } from "@/components/v34/ui/hero";
 import PricingPlanOverview, { pricingPlanDestinationClass, pricingPlanId } from "./pricing-plan-overview";
-import PricingPlanCompare, { planUpgradeDelta, type PlanCompareRow } from "./pricing-plan-compare";
+import PricingPlanCompare, { type PlanCompareRow } from "./pricing-plan-compare";
 import tableStyles from "@/components/docs/docs-table.module.css";
 import { useCheckout, type CheckoutHandlers, type NoticeLink, type NoticeTone } from "@/lib/use-checkout";
 import { loginUrlForOffer, readOfferParam } from "@/lib/checkout-intent";
@@ -397,6 +397,21 @@ function glanceRows(planCapabilities: readonly PlanCapabilityRow[], selfServiceE
   a rate change moves the table instead of leaving it stale. `product-claims-sync.test.ts`
   recomputes it.
 */
+/** A count with its own -/+ buttons; typing still works, and `corpusFit` clamps whatever is typed. */
+function Stepper({ id, label, max, value, onChange }: { id: string; label: string; max: number; value: number; onChange: (next: number) => void }) {
+  const step = (by: number) => onChange(Math.min(max, Math.max(1, Math.floor(value || 0) + by)));
+  return (
+    <p>
+      <label htmlFor={id}>{label}</label>
+      <span className="usage-stepper">
+        <button type="button" aria-label={`Decrease: ${label}`} disabled={value <= 1} onClick={() => step(-1)}>−</button>
+        <input id={id} type="number" inputMode="numeric" aria-label={label} min="1" max={max} step="1" value={value} onChange={(event) => onChange(Number(event.target.value))} />
+        <button type="button" aria-label={`Increase: ${label}`} disabled={value >= max} onClick={() => step(1)}>+</button>
+      </span>
+    </p>
+  );
+}
+
 const SCENARIO_PAGES = [
   Math.round(PERSONAL.includedPages * 0.6),
   PERSONAL.includedPages,
@@ -414,12 +429,6 @@ const totalOrArranged = (usd: number | null) => (usd === null ? ADDITIONAL_VOLUM
 
 const isRefused = (fit: CorpusFit) => fit.rows.some((row) => row.state === "refused");
 
-/** A refused corpus has no total, and past the range a quote is given over the total is arranged. */
-export function estimatorTotalText(usd: number | null, fit: CorpusFit): string {
-  if (isRefused(fit)) return "—";
-  return totalOrArranged(fit.pages > MAX_QUOTED_PAGES ? null : usd);
-}
-
 /*
   BA-121. What the estimator shows, computed by the function the volume table above is built
   from, so the two cannot disagree again.
@@ -431,7 +440,7 @@ export function estimatorTotalText(usd: number | null, fit: CorpusFit): string {
   same volume costs, because it had left out the subscription entirely. The number a buyer reads
   last was the one understating the bill.
 
-  So the estimator states every plan's total. `extraPages` is the row the old "Standard
+  So the estimator's recommendation is read off every plan's total. `extraPages` is the row the old "Standard
   estimate" was trying to be: the pages past the plan, which are arranged with us (R1) rather
   than priced.
 
@@ -450,6 +459,20 @@ export function estimatorRows(pages: number) {
     ) as Record<string, number | null>,
     extraPages,
   };
+}
+
+/**
+ * The estimator's one answer: the cheapest current plan whose included pages cover the selection. A selection
+ * a ceiling refuses has no plan, and a volume past every plan is arranged with us (R1).
+ */
+export function recommendationText(fit: CorpusFit): string {
+  if (isRefused(fit)) return "This selection is over a compile limit. See the limits below.";
+  const { totalsUsd } = estimatorRows(fit.pages);
+  const code = CURRENT_CODES.find((candidate) => totalsUsd[candidate] !== null);
+  const pages = grouped(fit.pages);
+  if (!code || fit.pages > MAX_QUOTED_PAGES) return `${pages} pages is more than any plan includes. Additional volume is arranged with us.`;
+  const offer = BILLING_OFFERS[code];
+  return `Your files fit ${offer.label} — $${offer.priceUsd}/month (${pages} of ${grouped(offer.includedPages)} included pages).`;
 }
 
 const SCENARIOS = SCENARIO_PAGES.map((pages) => ({
@@ -798,7 +821,6 @@ export default function PricingPageClient({
   const faqRows = purchaseFaqRows(selfService);
   const PLANS = plansFor(availability, selfService);
   const compareRows = compareRowsFor(PLANS[0].name);
-  const developerStep = planUpgradeDelta(compareRows.find((row) => row.name === PERSONAL.label)!, compareRows.find((row) => row.name === DEVELOPER.label)!);
   /*
     G2-032. The prices and the questions on this page, in the markup a search or answer engine reads.
 
@@ -907,7 +929,6 @@ export default function PricingPageClient({
     purchaseRef.current?.scrollIntoView({ block: "center" });
     purchaseRef.current?.focus({ preventScroll: true });
   }, [purchase?.offer]); // eslint-disable-line react-hooks/exhaustive-deps -- once per purchase, not per outcome
-  const estimate = estimatorRows(fit.pages);
 
   /*
     §32 `pricing_plan_viewed`, fired when the grid is actually on screen.
@@ -1009,7 +1030,7 @@ export default function PricingPageClient({
   const planHref = (plan: Plan) => {
     if (plan.kind === "enterprise") return "/contact?plan=Enterprise";
     if (plan.anchor) return `#${plan.anchor}`;
-    if (plan.kind === "evaluation") return selfService ? SELF_SERVE_CTA.href : EXPLORE_CTA.href;
+    if (plan.kind === "evaluation") return selfService ? `${SELF_SERVE_CTA.href}?start=free` : EXPLORE_CTA.href;
     if (ownerBillingExempt && plan.offerCode) return "/workspace";
     if (!plan.offerCode || !liveCheckout) return `/contact?plan=${encodeURIComponent(plan.name)}`;
     return loginUrlForOffer(plan.offerCode);
@@ -1161,9 +1182,6 @@ export default function PricingPageClient({
                       {plan.price.endsWith(" USD") ? <>{" "}<small className="price-currency">USD</small></> : null}
                     </span>
                     <p className="fine price-period">{plan.kind === "evaluation" && !selfService ? "to explore the public World" : plan.unit}</p>
-                    {plan.code === "developer" && developerStep ? (
-                      <p className="plan-step">+${developerStep.extraUsd}/mo over {PERSONAL.label} = +{grouped(developerStep.extraKqu)} KQU</p>
-                    ) : null}
                   </div>
                   {/*
                     SD-01 (G1-001 on this page). The Evaluation card promised "your own files"
@@ -1573,32 +1591,11 @@ export default function PricingPageClient({
                 <h3 id="usage-estimator-title">What will this run cost?</h3>
                 <p className="fine">All figures in US dollars, excluding tax.</p>
                 <div className="usage-estimator-inputs">
-                  <p>
-                    <label htmlFor="pricing-sources">Sources in this run</label>
-                    <input
-                      id="pricing-sources"
-                      type="number"
-                      min="1"
-                      max={CORPUS_MAX_DOCUMENTS * 2}
-                      step="1"
-                      value={sources}
-                      onChange={(event) => setSources(Number(event.target.value))}
-                    />
-                  </p>
-                  <p>
-                    <label htmlFor="pricing-pages">Pages in the longest source</label>
-                    <input
-                      id="pricing-pages"
-                      type="number"
-                      min="1"
-                      max={PROCESSING_CEILING.maxSourcePages * 2}
-                      step="1"
-                      value={pagesPerSource}
-                      onChange={(event) => setPagesPerSource(Number(event.target.value))}
-                    />
-                  </p>
+                  <Stepper id="pricing-sources" label="Number of files" max={CORPUS_MAX_DOCUMENTS * 2} value={sources} onChange={setSources} />
+                  <Stepper id="pricing-pages" label="Pages in the longest file" max={PROCESSING_CEILING.maxSourcePages * 2} value={pagesPerSource} onChange={setPagesPerSource} />
                 </div>
               </div>
+              <p className="usage-estimator-recommend" role="status">{recommendationText(fit)}</p>
               {/*
                 Gap #5. What the selection above meets before it meets a price.
 
@@ -1618,15 +1615,6 @@ export default function PricingPageClient({
                     <dd>{row.value}<small>{row.ceiling}</small></dd>
                   </div>
                 ))}
-              </dl>
-              <dl>
-                {CURRENT_CODES.map((code) => (
-                  <div key={code}><dt>{BILLING_OFFERS[code].label} total, USD</dt><dd>{estimatorTotalText(estimate.totalsUsd[code] ?? null, fit)}</dd></div>
-                ))}
-                <div>
-                  <dt>Pages beyond {PERSONAL.label}</dt>
-                  <dd>{isRefused(fit) ? "—" : `${estimate.extraPages.toLocaleString("en-US")}${estimate.extraPages > 0 ? `, ${ADDITIONAL_VOLUME.toLowerCase()}` : ""}`}</dd>
-                </div>
               </dl>
             </section>
             <details className="status-fold">

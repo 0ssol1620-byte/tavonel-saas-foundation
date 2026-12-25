@@ -232,8 +232,8 @@
 
 .stepsLayout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 40px;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 32px;
   align-items: start;
 }
 
@@ -246,9 +246,9 @@
 
 .step {
   display: grid;
-  grid-template-columns: 3rem minmax(0, 1fr);
-  gap: 8px 16px;
-  padding: 20px 0;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: 4px 12px;
+  padding: 14px 0;
   border-bottom: 1px solid var(--v34-fg-rule);
 }
 
@@ -259,8 +259,8 @@
 .step:not(:last-child)::after {
   content: "";
   position: absolute;
-  top: 44px;
-  bottom: -20px;
+  top: 38px;
+  bottom: -14px;
   left: 0.5rem;
   border-left: 1px solid var(--v34-d-ink-3);
 }
@@ -295,10 +295,20 @@
   overflow-wrap: anywhere;
 }
 
+/* The check command and its links stay beside the steps as they scroll, so the shorter column leaves no blank run. */
 .stepAside {
+  position: sticky;
+  top: 96px;
   display: grid;
   gap: 12px;
   min-width: 0;
+}
+
+.toolsMore {
+  margin: 32px 0 16px;
+  font-size: var(--v34-h3);
+  font-weight: 500;
+  line-height: 1.2;
 }
 
 /* ---- sources -------------------------------------------------------------------------------- */
@@ -452,6 +462,11 @@
 
   .stepsLayout {
     grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .stepAside {
+    position: static;
   }
 }
 

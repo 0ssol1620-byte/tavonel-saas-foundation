@@ -172,6 +172,12 @@
   overflow-wrap: break-word;
 }
 
+/* A config file keeps its own lines: wrapped, a string reads as two entries. The region scrolls instead. */
+.pre[data-language="JSON"],
+.pre[data-language="TOML"] {
+  white-space: pre;
+}
+
 .string {
   background: var(--v34-d-panel);
   color: var(--v34-d-signal);

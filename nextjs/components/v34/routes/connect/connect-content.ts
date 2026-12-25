@@ -66,6 +66,7 @@ export const CLIENTS = {
   urlColumn: "By URL",
   rows: [
     ["Claude Desktop", "claude_desktop_config.json, read when the app starts", "Settings, Connectors, Add custom connector, then sign in"],
+    ["ChatGPT", "Remote URL only", "Plugins, Add custom MCP server, then sign in with OAuth"],
     ["Claude Code", ".mcp.json at the root of the project you open", "claude mcp add with the http transport, then /mcp to sign in"],
     ["Cursor", "The same config object, under the client's own path", ".cursor/mcp.json with the URL and a key in the Authorization header"],
     ["Codex", "~/.codex/config.toml in your home folder", "The URL in config.toml, then codex mcp login tavonel"],
@@ -83,7 +84,7 @@ export const STEPS = {
     { title: "Check it", text: "With TAVONEL_API_KEY set in your shell, run the check command. It checks the key, the distribution pin and one real read, and names which of the three failed. Restart the client afterwards, because it reads its config at launch." },
     { title: "Read a World", text: "List the tools the client now offers and read an active World with them. Every result carries its source version and the location inside it." },
   ],
-  files: { server: "Download the server", channel: "Distribution record", workspace: "Workspace, Developers" },
+  files: { server: "Download the server", channel: "Distribution record", workspace: "Open your workspace to create a key" },
   check: "Command that checks the setup",
   checkLanguage: "BASH",
 } as const;
@@ -91,8 +92,12 @@ export const STEPS = {
 export const TOOLS = {
   eyebrow: "Read-only tools",
   title: "The tools every transport serves.",
+  remoteTitle: "The read-only tools, local and remote.",
   lead: "The server offers tools that read, and it refuses to start if a tool that writes is added. A World becomes the one a client reads when a person activates it in the browser.",
 } as const;
+
+/* Printed only while the remote endpoint is open: the reads the remote connector adds to the ones above. */
+export const REMOTE_TOOLS_TITLE = "More on the remote connector";
 
 export const SOURCES = {
   eyebrow: "Source systems",
@@ -127,7 +132,7 @@ export const BRIDGE = {
 
 export const FINAL = {
   title: "Build your first World.",
-  cta: { href: to("studio"), label: "Studio" },
+  cta: { href: to("studio"), label: "Walk through a sample compile" },
 } as const;
 
 /** Every page route the page links to, for the guard test. */
