@@ -16,11 +16,11 @@ describe("the constants describe the SQL that binds today", () => {
     expect(SQL).toContain(`v_day_byte_limit bigint := ${CURRENT_LIMITS.perDay.bytes};`);
   });
 
-  it("matches it for a free evaluation", () => {
-    expect(SQL).toContain(`v_minute_count_limit := ${CURRENT_TRIAL_LIMITS.perMinute.uploads};`);
-    expect(SQL).toContain(`v_minute_byte_limit := ${CURRENT_TRIAL_LIMITS.perMinute.bytes};`);
-    expect(SQL).toContain(`v_day_count_limit := ${CURRENT_TRIAL_LIMITS.perDay.uploads};`);
-    expect(SQL).toContain(`v_day_byte_limit := ${CURRENT_TRIAL_LIMITS.perDay.bytes};`);
+  it("gives a free evaluation no velocity limit of its own", () => {
+    const open = readFileSync(resolve(import.meta.dirname, "../../../supabase/migrations/20261225020000_trial_mcp_open.sql"), "utf8");
+    expect(open).not.toMatch(/v_(minute|day)_(count|byte)_limit :=/);
+    expect(open).toContain(`v_day_count_limit integer := ${CURRENT_LIMITS.perDay.uploads};`);
+    expect(CURRENT_TRIAL_LIMITS).toEqual(CURRENT_LIMITS);
   });
 });
 

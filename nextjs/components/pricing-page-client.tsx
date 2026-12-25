@@ -173,6 +173,7 @@ const EVALUATION: Plan = {
   features: [
     `${TRIAL_ALLOWANCE.days} days free · No card required · Up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages`,
     "1 Compiled World with Evidence and Ask",
+    "1 read-only API key and 1 MCP connection",
     "Signed export",
   ],
   notYetSold: [],
@@ -667,10 +668,10 @@ const PURCHASE_FAQ: Array<[string, string, Route, string, string]> = [
   ["Can I verify an answer?", "Every object carries the regions that support it, and an export carries a manifest with a digest for each file, signed on the way out. The public key is published, so a recipient can check a package without asking us.", "/evidence" as Route, "How evidence is bound", "What a review will find"],
   ["What happens when a source document changes?", "The new bytes are a new version, and compiling produces a new candidate rather than editing the World in place. The active revision moves only when a person activates it, and the previous one stays readable.", "/journal/compiler" as Route, "Questions people ask", "What it is"],
   ["Can it read Office files, images and tables?", "It accepts them. Every accepted source is sanitized to PDF and read by OCR, and what survives is the page, the paragraph text and the bounding box — a spreadsheet's cells and formulas do not.", "/sources" as Route, "What TAVONEL reads", "What a review will find"],
-  ["Can my agent use it?", `A read-only MCP server and an HTTP API are published, with ${MCP_TOOL_COUNT_WORD} core tools over sources, Worlds, one World, search, Ask, objects, relations, evidence and package, and ${MCP_LIVE_TOOL_COUNT_WORD} read-only tools on the remote connector. There is no write tool. Connecting to your own workspace needs a paid plan: the free evaluation includes neither API keys nor MCP.`, "/developers" as Route, "API and MCP", "What a review will find"],
+  ["Can my agent use it?", `A read-only MCP server and an HTTP API are published, with ${MCP_TOOL_COUNT_WORD} core tools over sources, Worlds, one World, search, Ask, objects, relations, evidence and package, and ${MCP_LIVE_TOOL_COUNT_WORD} read-only tools on the remote connector. There is no write tool. Connecting to your own workspace needs a paid plan or the free evaluation, which includes one read-only API key and one remote MCP connection.`, "/developers" as Route, "API and MCP", "What a review will find"],
   ["What does it do when it is uncertain?", "It abstains and says which sources it looked at. A composed answer with no region behind it would be indistinguishable from a correct one, which is the failure the whole contract exists to prevent.", "/journal/compiler" as Route, "Questions people ask", "What it is"],
   ["Is my data safe?", "Your sources go to a tenant-scoped quarantine and are sanitized before anything reads them. A reader receives the sanitized document, never the upload. Your documents are not used to train shared models. Direct scan OCR uses provider ZDR where enabled.", "/security" as Route, "Where your documents go", "What happens to my data"],
-  ["What is ready to use?", "A finished public World is available to read today, with source-linked Evidence, Ask, a public HTTP API and a digest-bound sample download. MCP access to your own workspace requires a paid plan and an API key or approved connection. Current service status stays visible on the linked page.", "/status" as Route, "Current service status", "What it costs"],
+  ["What is ready to use?", "A finished public World is available to read today, with source-linked Evidence, Ask, a public HTTP API and a digest-bound sample download. MCP access to your own workspace requires a paid plan or the free evaluation, and an API key or approved connection. Current service status stays visible on the linked page.", "/status" as Route, "Current service status", "What it costs"],
   ["How much does it cost?", "A monthly subscription with included pages, as shown above. Volume past the included pages is arranged with us, and the most any run can use is shown before it starts.", "/refunds" as Route, "Cancellation and refunds", "What it costs"],
   ["How much setup is required?", "Explore the public World and its evidence without a card. To evaluate your own sources, contact us to agree the scope and intake path before any processing or payment.", "/docs" as Route, "Documentation", "What it costs"],
   ["Will I be locked in?", "The package is open formats — canonical JSON, Turtle, JSON-LD, CSV and JSONL — and the two verifiers are readable scripts rather than a service, so a package can be checked and loaded without us.", "/docs/exports" as Route, "The package format", "What happens to my data"],
@@ -694,7 +695,7 @@ const PURCHASE_FAQ: Array<[string, string, Route, string, string]> = [
 /** Keep the visible FAQ and its JSON-LD aligned with the same self-service gate as the cards. */
 const SELF_SERVICE_FAQ_ANSWERS: Record<string, string> = {
   "What is ready to use?": "A finished public World is open today. Once your workspace is open, you can evaluate your own files with source-linked Evidence, grounded Ask and signed export. Signing in creates the workspace, and it shows whether it is open. The plan comparison above shows which capabilities each plan includes.",
-  "How much setup is required?": `Sign in to create your workspace. Once it is open, a free ${TRIAL_ALLOWANCE.days}-day Evaluation covers up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages. No card is needed, and nothing is charged until you choose a plan. API keys and MCP connections are part of a paid plan.`,
+  "How much setup is required?": `Sign in to create your workspace. Once it is open, a free ${TRIAL_ALLOWANCE.days}-day Evaluation covers up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages. No card is needed, and nothing is charged until you choose a plan. The free evaluation includes one read-only API key and one remote MCP connection.`,
   "Can I export?": "Yes. The public sample World is digest-bound. Once your workspace is open, a signed workspace export is included with a World compiled during your free Evaluation.",
 };
 
@@ -1483,7 +1484,7 @@ export default function PricingPageClient({
               marked Not sold is not part of that plan at all. Only a capability the plan&apos;s
               authorization check admits carries a tick. Every row is answered for the workspace owner, the role a
               buyer of any plan holds in their own workspace. {selfService
-                ? `The free evaluation reaches ${PERSONAL.label} capabilities inside its file and page limits, including activating its one World and asking it questions. A second World, rollback, API keys and MCP need a paid plan, which is why it has no column here.`
+                ? `The free evaluation reaches ${PERSONAL.label} capabilities inside its file and page limits, including activating its one World, asking it questions, one read-only API key and one remote MCP connection. A second World and rollback need a paid plan, which is why it has no column here.`
                 : "An evaluation of your own sources is arranged with us while self-service intake is closed."}
               {" "}An Enterprise scope is agreed in the conversation rather than compared against
               these plans. Nothing an Ask answer returns is invented for it: every answer names the

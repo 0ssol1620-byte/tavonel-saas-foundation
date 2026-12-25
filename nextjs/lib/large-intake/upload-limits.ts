@@ -3,7 +3,7 @@
 
   Nothing calls this. The limits that bind today are literals in the admission function's SQL
   (supabase/migrations/0051_intake_ceiling_and_gate_evidence.sql: 20 uploads and 500 MiB a minute,
-  200 uploads and 2 GiB a day; a free evaluation 5 / 100 MiB and 10 / 150 MiB), and
+  200 uploads and 2 GiB a day; a free evaluation the same since 20261225020000_trial_mcp_open.sql), and
   `upload-limits.test.ts` reads that file and fails if the constants below stop describing it. Wiring
   this in means a production migration to the admission function (WO-LI-7) and is not done here.
 
@@ -37,11 +37,8 @@ export const CURRENT_LIMITS: RateLimits = {
   perMinute: { uploads: 20, bytes: 500 * MIB },
   perDay: { uploads: 200, bytes: 2 * GIB },
 };
-/** The admission function's literals for a free evaluation. */
-export const CURRENT_TRIAL_LIMITS: RateLimits = {
-  perMinute: { uploads: 5, bytes: 100 * MIB },
-  perDay: { uploads: 10, bytes: 150 * MIB },
-};
+/** A free evaluation has no velocity limit of its own (20261225020000): its file and page caps bound it. */
+export const CURRENT_TRIAL_LIMITS: RateLimits = CURRENT_LIMITS;
 
 /** Start values, uncalibrated: nothing has measured what ingest at this rate costs. */
 export const DAILY_BYTES_HARD_CAP = 20 * GIB;

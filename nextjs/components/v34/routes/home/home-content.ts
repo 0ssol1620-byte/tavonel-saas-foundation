@@ -87,6 +87,13 @@ export interface HomeCase {
   readonly href: Route;
 }
 
+/* The band over the three recorded cases; their own words live with the component and lib/hardest-cases.ts. */
+export const HARD_CASES = {
+  id: "hardest-cases",
+  title: "The hardest cases, opened up.",
+  lead: "Questions where a shortcut breaks. Pick one, try it, and see what was recorded and what is still open.",
+} as const;
+
 /*
   Three live pages. The prototype's fourth case (real estate) points at a held route, and its
   "right procedure" and "without hindsight" lines name behaviour that is not shipped, so each case
@@ -127,7 +134,7 @@ export const CONNECT = {
   eyebrow: "Bring your own AI",
   title: "Use the AI you already work with.",
   lead: "Add your World to Claude, Cursor or ChatGPT over remote MCP, or call the versioned HTTP API from your own code.",
-  eligibility: "MCP connections and API keys are part of a paid plan. Your AI app's own plan and workspace settings also decide whether it can add a remote MCP server.",
+  eligibility: "Paid plans include MCP connections and API keys, and the free evaluation includes one remote MCP connection and one read-only key. Your AI app's own plan and workspace settings also decide whether it can add a remote MCP server.",
   primary: { href: to("connect"), label: "Connect your AI →" },
   secondary: { href: to("developers"), label: "Build with the API →" },
   origin: { name: "Your World", detail: "Versioned records with their evidence" },

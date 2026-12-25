@@ -49,10 +49,10 @@ const approval = (plan: BridgePlan, quote: PlanQuote, over: Partial<Parameters<t
   verifyPlanApproval({ plan, quote, issued: issuedRecord(quote), currentAllowance: quote.allowance, currentPricingFingerprint: fingerprint, now, approve: { mode: "all" }, ...over });
 
 describe("golden quotes", () => {
-  it("Free trial (3 files, 50 pages): the first three files are covered, the rest need more", async () => {
-    expect(TRIAL_ALLOWANCE).toMatchObject({ files: 3, pages: 50 });
+  it("File edge (3 files left, 50 pages): the first three files are covered, the rest need more", async () => {
+    expect(TRIAL_ALLOWANCE).toMatchObject({ files: 50, pages: 50 });
     const plan = planOf(Array.from({ length: 5 }, (_, i) => item(`f${i}`, { claimedPages: 10 })));
-    const q = await must(input(plan, allowanceOf({ pagesLeft: TRIAL_ALLOWANCE.pages, filesLeft: TRIAL_ALLOWANCE.files })));
+    const q = await must(input(plan, allowanceOf({ pagesLeft: TRIAL_ALLOWANCE.pages, filesLeft: 3 })));
     expect(q.fit.coveredNow).toMatchObject({ items: 3, pages: 30 });
     expect(q.fit.needsMore).toMatchObject({ items: 2, pages: 20, credits: 80 });
     expect(q.fit.limitedBy).toBe("files");

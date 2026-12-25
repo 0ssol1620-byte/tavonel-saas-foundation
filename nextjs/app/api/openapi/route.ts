@@ -1527,7 +1527,7 @@ export async function GET(request: Request) {
           tags: ["Workspace administration"],
           "x-tavonel-auth": "browser-session",
           security: [{ TavonelUserSession: [] }],
-          description: "Creates a workspace-scoped key with an explicit scope set. The plaintext `token` is in this response and nowhere else: only its SHA-256 digest is stored. A free evaluation cannot create keys and is answered 402 TRIAL_FEATURE_NOT_INCLUDED; the same refusal meets a free evaluation approving a remote MCP connection, which mints a key (see `x-tavonel-remote-mcp`). Where trial AI access is enabled, a free evaluation may hold one live read-only key (the remote MCP scopes) -- hand-made or minted by a remote MCP connection -- and a spent evaluation bound is answered 402 TRIAL_LIMIT_REACHED.",
+          description: "Creates a workspace-scoped key with an explicit scope set. The plaintext `token` is in this response and nowhere else: only its SHA-256 digest is stored. A free evaluation cannot create keys and is answered 402 TRIAL_FEATURE_NOT_INCLUDED; the same refusal meets a free evaluation approving a remote MCP connection, which mints a key (see `x-tavonel-remote-mcp`). Where trial AI access is enabled, a free evaluation may hold one live hand-made read-only key (the remote MCP scopes) and one remote MCP connection, and a spent evaluation bound is answered 402 TRIAL_LIMIT_REACHED.",
           requestBody: { required: true, content: { "application/json": { schema: DEVELOPER_KEY_INPUT, examples: { default: { value: { name: "ci-ingest", scopes: ["documents:read", "worlds:read"], expiresInDays: 90 } } } } } },
           responses: {
             "201": ok(
@@ -2007,7 +2007,7 @@ export async function GET(request: Request) {
         "202": "A notification or a response from the client: accepted, no body.",
         "400": "MCP_PROTOCOL_VERSION_UNSUPPORTED (an MCP-Protocol-Version other than 2025-06-18 or 2025-03-26), Parse error, or Invalid Request (not one JSON-RPC 2.0 message).",
         "401": "No token on tools/call (AUTH_REQUIRED), or a token that is unknown, expired, revoked or carries a write scope (AUTH_INVALID, WWW-Authenticate error=invalid_token). The token (tvnl_mcp_) is accepted here only; the REST API answers it with 401 API_KEY_AUDIENCE_INVALID.",
-        "402": "TRIAL_FEATURE_NOT_INCLUDED at consent: a free evaluation cannot hold the key a token is.",
+        "402": "TRIAL_FEATURE_NOT_INCLUDED at consent: a free evaluation without trial AI access cannot hold the key a token is.",
         "403": "REMOTE_MCP_COHORT_EXCLUDED (the workspace is not in the pilot cohort), API_SCOPE_REQUIRED (insufficient_scope, with the scope named), or MCP_ORIGIN_REFUSED (a browser Origin other than this one).",
         "405": "GET and DELETE: no server-initiated stream and no session.",
         "413": "REQUEST_TOO_LARGE: a message over 64 KiB.",

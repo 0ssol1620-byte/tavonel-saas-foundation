@@ -336,7 +336,7 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
               <strong>Signing in creates your workspace.</strong> Uploading your own sources opens once you
               accept the processing terms there, and your workspace shows whether it is open. Once it is
               open, a free evaluation uses up to {TRIAL_ALLOWANCE.files} files and {TRIAL_ALLOWANCE.pages} standard pages to
-              compile 1 World for {TRIAL_ALLOWANCE.days} days. No card is required. API keys and MCP connections are part of a paid plan.
+              compile 1 World for {TRIAL_ALLOWANCE.days} days. No card is required. The free evaluation includes one read-only API key and one remote MCP connection.
             </p>
           ) : null}
 
