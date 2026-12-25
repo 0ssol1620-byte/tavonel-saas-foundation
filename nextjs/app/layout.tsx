@@ -176,7 +176,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <SkipLink />
         {/*
           Organization + WebSite + SoftwareApplication. No availability, offer, or
-          aggregateRating here — this deployment is a private pilot, not a GA claim. The one
+          aggregateRating here — a site-wide graph cannot know what can be bought. The one
           exception lives on /pricing (`components/pricing-page-client.tsx`): it describes an
           offer only for a plan the server computed as purchasable, and links it to the
           `#software` and `#organization` nodes below by `@id`.
@@ -229,6 +229,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                     prints this line on every route (`SiteFooter`, `PublicSiteChrome`).
                   */
                   description: BRAND_LINE.descriptor,
+                  sameAs: ["https://x.com/tavonel_", "https://www.threads.com/@tavonel_"],
                 },
                 {
                   "@type": "WebSite",
@@ -247,6 +248,24 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                   operatingSystem: "Web",
                   description: BRAND_LINE.descriptor,
                   publisher: { "@id": "https://tavonel.com/#organization" },
+                  /*
+                    Each line is something /platform or /changes prints today. No offers here:
+                    only /pricing knows whether a plan can be bought, and it links its offers to
+                    this node by @id.
+                  */
+                  featureList: [
+                    "Compile documents into a versioned World",
+                    "Evidence regions on the source page",
+                    "Compare two World versions and roll back to an earlier one",
+                    "Read a World over MCP or the HTTP API",
+                    "Export a signed package",
+                  ],
+                  /* Where this software is published: the source, the npm package and the MCP Registry record. */
+                  sameAs: [
+                    "https://github.com/0ssol1620-byte/tavonel-saas-foundation",
+                    "https://www.npmjs.com/package/tavonel-mcp",
+                    "https://registry.modelcontextprotocol.io/v0.1/servers/com.tavonel%2Ftavonel/versions/latest",
+                  ],
                 },
               ],
             }),
