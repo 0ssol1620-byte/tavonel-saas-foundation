@@ -11145,3 +11145,13 @@ test('affected answer-pages-s56 owner: 13 exact paths select 4 direct suites and
     assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['answer-pages-s56'], [], suites, [], []], path);
   }
 });
+
+import { JEV_J07_PAIR_S56_AFFECTED_PATHS } from './repair-scope.mjs';
+test('affected jev-j07-pair-s56 owner: 2 exact paths select 1 direct suite and no browser suite', () => {
+  const suites = ['lib/jev-j07-pair-classify.test.ts'];
+  assert.deepEqual([...JEV_J07_PAIR_S56_AFFECTED_PATHS], ['lib/jev-j07-pair-classify.test.ts', 'lib/jev-j07-pair-classify.ts']);
+  for (const path of JEV_J07_PAIR_S56_AFFECTED_PATHS) {
+    const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['jev-j07-pair-s56'], [], suites, [], []], path);
+  }
+});

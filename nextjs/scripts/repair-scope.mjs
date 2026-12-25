@@ -3237,6 +3237,10 @@ export const ONBOARDING_RECOMMEND_J12_AFFECTED_PATHS = Object.freeze([
   'lib/onboarding-goal-recommend.test.ts', 'lib/onboarding-goal-recommend.ts',
 ]);
 export const ONBOARDING_RECOMMEND_J12_AFFECTED_UNIT_FILES = Object.freeze(['lib/onboarding-goal-recommend.test.ts']);
+// J07 (contradiction / revision update / scope difference, advisory, default off): the classifier and its suite.
+// Nothing imports it yet. Product code, so never nativeReuse; exact paths.
+export const JEV_J07_PAIR_S56_AFFECTED_PATHS = Object.freeze(['lib/jev-j07-pair-classify.test.ts', 'lib/jev-j07-pair-classify.ts']);
+export const JEV_J07_PAIR_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/jev-j07-pair-classify.test.ts']);
 // s56 MCP Apps cards (/api/mcp, TAVONEL_REMOTE_MCP_UI, default off): the facade, the two views, the diff pairing and their suite, which
 // drives the route; the stage-2 and facade suites pin what the route answers with the flag off. Product code, so never nativeReuse.
 export const MCP_APPS_CARDS_S56_AFFECTED_PATHS = Object.freeze([
@@ -4727,6 +4731,9 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES }),
   affectedGroup('onboarding-recommend-j12', new RegExp(`^nextjs/(?:${exactPathAlternation(ONBOARDING_RECOMMEND_J12_AFFECTED_PATHS)})$`),
     { unitFiles: ONBOARDING_RECOMMEND_J12_AFFECTED_UNIT_FILES }),
+  // jev-j07-pair-s56: the 2 exact paths above select 1 direct suite and no browser suite.
+  affectedGroup('jev-j07-pair-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(JEV_J07_PAIR_S56_AFFECTED_PATHS)})$`),
+    { unitFiles: JEV_J07_PAIR_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('ask-vision-route-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_VISION_ROUTE_S56_AFFECTED_PATHS)})$`),
     { unitFiles: ASK_VISION_ROUTE_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('mcp-apps-cards-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(MCP_APPS_CARDS_S56_AFFECTED_PATHS)})$`),
