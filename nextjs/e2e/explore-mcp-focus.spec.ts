@@ -10,7 +10,7 @@ test("MCP packet traps Tab and returns focus on Escape and Close", async ({ page
   await trigger.press("Enter");
   await expect(close).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(dialog.locator("pre:visible").last()).toBeFocused();
+  await expect(dialog.getByRole("link").last()).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(close).toBeFocused();
   await page.keyboard.press("Escape");

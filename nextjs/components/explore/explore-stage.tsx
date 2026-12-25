@@ -926,7 +926,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
 
       <aside className={styles.bridge} aria-labelledby="explore-bridge-heading">
         <div>
-          <h2 id="explore-bridge-heading">What would this cost on your files?</h2>
+          <h3 id="explore-bridge-heading">What would this cost on your files?</h3>
           <p>
             Free evaluation: {TRIAL_ALLOWANCE.files} files, {TRIAL_ALLOWANCE.pages} pages, {TRIAL_ALLOWANCE.days} days.
             Plans and what a run costs are on the pricing page.

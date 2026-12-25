@@ -29,7 +29,7 @@ test("entry can jump directly into the existing filing comparison", async ({ pag
 test("sample questions retain the actual modal and return path", async ({ page }) => {
   await page.goto("/explore");
   await page.getByRole("button",{name:"Relations ↗",exact:true}).click();
-  await page.locator("button[aria-expanded]").filter({hasText:/ask/i}).first().click();
+  await page.locator("button[aria-expanded]").filter({hasText:/prepared questions/i}).first().click();
   await expect(page.locator(STAGE)).toHaveAttribute("data-world-act","ask");
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");

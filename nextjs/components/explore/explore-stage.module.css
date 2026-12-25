@@ -2269,7 +2269,7 @@
   border-radius: var(--stage-radius-button);
 }
 
-.bridge h2 { margin: 0 0 6px; color: var(--text-hi); font: 600 18px/1.3 var(--f-sans); }
+.bridge h3 { margin: 0 0 6px; color: var(--text-hi); font: 600 18px/1.3 var(--f-sans); }
 .bridge p { margin: 0; max-width: 62ch; color: var(--text-mid); font: 13px/1.6 var(--f-sans); }
 
 .bridge a {
