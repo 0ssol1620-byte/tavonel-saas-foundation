@@ -87,6 +87,13 @@ export interface HomeCase {
   readonly href: Route;
 }
 
+/* The band over the three recorded cases; their own words live with the component and lib/hardest-cases.ts. */
+export const HARD_CASES = {
+  id: "hardest-cases",
+  title: "The hardest cases, opened up.",
+  lead: "Questions where a shortcut breaks. Pick one, try it, and see what was recorded and what is still open.",
+} as const;
+
 /*
   Three live pages. The prototype's fourth case (real estate) points at a held route, and its
   "right procedure" and "without hindsight" lines name behaviour that is not shipped, so each case

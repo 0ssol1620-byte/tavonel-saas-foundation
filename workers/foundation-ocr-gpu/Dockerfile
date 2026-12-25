@@ -1,3 +1,4 @@
+# DEPRECATED for production OCR (Mistral is the sole production path): docs/OCR_WORKER_STATUS.md.
 # GPU OCR image for RunPod serverless (LOAD_BALANCER).
 # No OpenSSH, no port 22. Health and HMAC OCR listen on 8001.
 # Ubuntu 24.04 ships Python 3.12 so onnxruntime-gpu 1.20+ has wheels.
