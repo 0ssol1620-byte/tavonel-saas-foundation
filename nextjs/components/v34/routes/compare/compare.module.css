@@ -377,6 +377,14 @@ th.benchGroup {
   font-weight: 400;
 }
 
+/* Hooks for the phone cards below; a table needs nothing from them. */
+.benchBody,
+.benchRow,
+.benchGroupRow,
+.benchText {
+  min-width: 0;
+}
+
 .benchNote {
   margin: 10px 0 0;
   color: var(--v34-d-ink-2);
@@ -469,8 +477,9 @@ th.benchGroup {
 /* Phones: one card per row, in the order name, score and count, conditions, source. */
 @media (max-width: 639px) {
   .benchTable,
-  .benchTable tbody,
-  .benchTable tr,
+  .benchTable .benchBody,
+  .benchTable .benchRow,
+  .benchTable .benchGroupRow,
   .benchTable .benchCell {
     display: block;
     width: auto;
@@ -492,7 +501,7 @@ th.benchGroup {
     left: -10000px;
 }
 
-  .benchTable tr {
+  .benchTable .benchRow {
     margin-bottom: 8px;
     padding: 12px 14px;
     background: var(--v34-d-panel);
@@ -501,7 +510,7 @@ th.benchGroup {
     border-radius: var(--v34-radius-panel);
   }
 
-  .benchUs tr {
+  .benchUs .benchRow {
     background: var(--v34-d-hair-08);
     color: var(--v34-fg);
   }
@@ -511,7 +520,8 @@ th.benchGroup {
     border: 0;
   }
 
-  .benchTable .benchCell + .benchCell {
+  .benchTable .score,
+  .benchTable .benchText {
     margin-top: 6px;
   }
 
@@ -521,7 +531,7 @@ th.benchGroup {
     width: fit-content;
   }
 
-  .benchTable td.score {
+  .benchTable .score {
     font-size: 1.25rem;
   }
 
@@ -532,14 +542,11 @@ th.benchGroup {
   }
 
   /* A group label is a heading between cards, not a card. */
-  .benchTable tr:has(.benchGroup) {
+  .benchTable .benchGroupRow {
     padding: 4px 0 0;
-    background: transparent;
-    color: var(--v34-fg-muted);
-    border: 0;
   }
 
-  .benchTable th.benchGroup {
+  .benchTable .benchGroup {
     background: transparent;
     color: var(--v34-fg-muted);
   }

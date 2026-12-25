@@ -114,30 +114,30 @@ function BenchmarkTable({ benchmark }: { benchmark: Benchmark }) {
             <th scope="col" role="columnheader" className={s.benchCell}>{columns.condition}</th>
           </tr>
         </thead>
-        <tbody className={s.benchUs} role="rowgroup">
-          <tr role="row">
+        <tbody className={`${s.benchBody} ${s.benchUs}`} role="rowgroup">
+          <tr className={s.benchGroupRow} role="row">
             <th scope="rowgroup" role="rowheader" colSpan={3} className={`${s.benchCell} ${s.benchGroup}`}>{oursGroup}</th>
           </tr>
           {benchmark.ours.filter((row) => !row.secondary).map((row) => (
-            <tr key={row.system} role="row">
+            <tr key={row.system} className={s.benchRow} role="row">
               <th scope="row" role="rowheader" className={s.benchCell}>{whole(row.system)}</th>
               <td role="cell" className={`${s.benchCell} ${s.score}`}>
                 {ourScore(row).toFixed(1)}%
                 <span className={s.count}>{row.passed} of {row.total} {row.unit}</span>
               </td>
-              <td role="cell" className={s.benchCell}>{whole(row.condition)}</td>
+              <td role="cell" className={`${s.benchCell} ${s.benchText}`}>{whole(row.condition)}</td>
             </tr>
           ))}
         </tbody>
-        <tbody role="rowgroup">
-          <tr role="row">
+        <tbody className={s.benchBody} role="rowgroup">
+          <tr className={s.benchGroupRow} role="row">
             <th scope="rowgroup" role="rowheader" colSpan={3} className={`${s.benchCell} ${s.benchGroup}`}>{publishedGroup}</th>
           </tr>
           {benchmark.published.map((row) => (
-            <tr key={row.system} role="row">
+            <tr key={row.system} className={s.benchRow} role="row">
               <th scope="row" role="rowheader" className={s.benchCell}>{whole(row.system)}</th>
               <td role="cell" className={`${s.benchCell} ${s.score}`}>{row.score.toFixed(1)}%</td>
-              <td role="cell" className={s.benchCell}>
+              <td role="cell" className={`${s.benchCell} ${s.benchText}`}>
                 {whole(row.condition)}{" "}
                 <a className={`${s.textLink} ${s.sourceLink}`} href={row.source} rel="noopener noreferrer" aria-label={`${sourceLabel}: ${row.system}, ${benchmark.title}`}>
                   {sourceLabel}
