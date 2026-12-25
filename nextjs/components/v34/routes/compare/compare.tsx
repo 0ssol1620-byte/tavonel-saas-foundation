@@ -4,7 +4,7 @@ import V34Page from "@/components/v34/shell/v34-page";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
-import { BENCHMARKS, BENCHMARKS_COPY, ourScore, type Benchmark } from "@/lib/compare-benchmarks";
+import { BENCHMARKS, BENCHMARKS_COPY, missedBars, ourScore, type Benchmark } from "@/lib/compare-benchmarks";
 import { v34Route } from "@/lib/v34/routes";
 import { COLUMNS, FINAL, HERO, LANES, LIMITS, TABLE, type CompareColumn } from "./compare-content";
 import s from "./compare.module.css";
@@ -69,13 +69,33 @@ function CompareTable() {
   );
 }
 
+/* The share each row missed, as bars. Every bar is also written out in words, so the drawing is hidden from readers. */
+function MissedChart({ benchmark }: { benchmark: Benchmark }) {
+  return (
+    <ul className={s.bars} aria-label={benchmark.title}>
+      {missedBars(benchmark).map((bar) => (
+        <li key={bar.system} className={bar.ours ? `${s.barRow} ${s.barUs}` : s.barRow}>
+          <span className={s.barName}>{bar.system}</span>
+          <span className={s.barValue}>{bar.label}</span>
+          <span className={s.barTrack} aria-hidden="true">
+            <span className={s.barFill} style={{ width: bar.width }} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /* One native table per benchmark. It keeps its three columns on narrow screens, so it needs no role overrides. */
 function BenchmarkTable({ benchmark }: { benchmark: Benchmark }) {
-  const { columns, oursGroup, publishedGroup, sourceLabel } = BENCHMARKS_COPY;
+  const { chartNote, columns, oursGroup, publishedGroup, sourceLabel, tableCaption } = BENCHMARKS_COPY;
   return (
     <div className={s.bench}>
+      <h3 className={s.benchTitle}>{benchmark.title}</h3>
+      <MissedChart benchmark={benchmark} />
+      <p className={s.chartNote}>{chartNote}</p>
       <table className={s.benchTable}>
-        <caption className={s.benchTitle}>{benchmark.title}</caption>
+        <caption className={s.benchCaption}>{`${tableCaption}: ${benchmark.title}`}</caption>
         <thead>
           <tr>
             <th scope="col" className={`${s.benchCell} ${s.colSystem}`}>{columns.system}</th>
@@ -108,7 +128,7 @@ function BenchmarkTable({ benchmark }: { benchmark: Benchmark }) {
               <td className={`${s.benchCell} ${s.score}`}>{row.score.toFixed(1)}%</td>
               <td className={s.benchCell}>
                 {row.condition}{" "}
-                <a className={s.textLink} href={row.source} rel="noopener noreferrer" aria-label={`${sourceLabel}: ${row.system}, ${benchmark.title}`}>
+                <a className={`${s.textLink} ${s.sourceLink}`} href={row.source} rel="noopener noreferrer" aria-label={`${sourceLabel}: ${row.system}, ${benchmark.title}`}>
                   {sourceLabel}
                 </a>
               </td>

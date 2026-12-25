@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CompareBody } from "@/components/v34/routes/compare/compare";
-import { BENCHMARKS, BENCHMARKS_COPY, ourScore } from "./compare-benchmarks";
+import { BENCHMARKS, BENCHMARKS_COPY, missedBars, ourScore } from "./compare-benchmarks";
 
 const html = renderToStaticMarkup(createElement(CompareBody));
 const by = (id: string) => BENCHMARKS.find((b) => b.id === id)!;
@@ -22,9 +22,40 @@ describe("/compare benchmark figures", () => {
   });
 
   it("carries the published figures that have a source", () => {
-    expect(published("longmemeval")).toEqual({ Augmem: 98.0, Hindsight: 94.6, Mem0: 94.8, Supermemory: 94.0, Zep: 90.2 });
-    expect(published("financebench")).toEqual({ "GPT-4-Turbo": 85.0, "GPT-5-mini": 94.0, "Mafin 2.5": 98.7 });
+    expect(published("longmemeval")).toEqual({ Augmem: 98.0, Hindsight: 94.6, "Mem0¹": 94.8, Supermemory: 94.0, Zep: 90.2 });
+    expect(published("financebench")).toEqual({ "GPT-4-Turbo": 85.0, "GPT-4.1": 93.3, "GPT-5-mini": 94.0, "Mafin 2.5": 98.7 });
     expect(published("multihop-rag")).toEqual({ EntiGraph: 85.4, "HippoRAG 2": 70.3, SPA: 88.4 });
+  });
+
+  it("keeps each published count in step with its printed score", () => {
+    for (const benchmark of BENCHMARKS) {
+      for (const row of benchmark.published) {
+        expect(row.passed === undefined, row.system).toBe(row.total === undefined);
+        if (row.passed === undefined || row.total === undefined) continue;
+        expect(ourScore({ ...row, passed: row.passed, total: row.total, unit: "questions" }), row.system).toBe(row.score);
+      }
+    }
+    expect(by("financebench").published.find((r) => r.system === "GPT-4.1")).toMatchObject({ passed: 140, total: 150, source: "https://arxiv.org/abs/2605.25030" });
+  });
+
+  it("counts misses only where a row covers the benchmark's question count", () => {
+    const labels = (id: string) => Object.fromEntries(missedBars(by(id)).map((b) => [b.system, b.label]));
+    expect(labels("financebench")).toMatchObject({ "Tavonel C-1, gpt-4o judge": "17 of 150 missed", "GPT-4.1": "10 of 150 missed", "GPT-4-Turbo": "15.0% missed" });
+    expect(labels("longmemeval")).toMatchObject({ "Tavonel C-1, gpt-4o judge": "13 of 500 missed", "Mem0¹": "26 of 500 missed", Hindsight: "5.4% missed" });
+    for (const bar of missedBars(by("realdocbench"))) expect(bar.label, bar.system).toMatch(/^\d+\.\d% missed$/);
+  });
+
+  it("draws every bar from zero on its own benchmark's scale, in table order, mint for our rows only", () => {
+    for (const benchmark of BENCHMARKS) {
+      const bars = missedBars(benchmark);
+      expect(bars.map((b) => b.system)).toEqual([...benchmark.ours, ...benchmark.published].map((r) => r.system));
+      expect(bars.filter((b) => b.ours)).toHaveLength(benchmark.ours.length);
+      expect(Math.max(...bars.map((b) => parseFloat(b.width))), benchmark.id).toBe(100);
+    }
+  });
+
+  it("explains the two Mem0 figures", () => {
+    expect(by("longmemeval").footnote).toMatch(/94\.8%.*93\.4%/);
   });
 
   it("gives every row a condition, every published row a source, in alphabetical order", () => {
