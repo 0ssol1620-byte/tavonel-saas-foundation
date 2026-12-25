@@ -10,7 +10,10 @@
 */
 
 import { useCallback, useState } from "react";
+import Link from "next/link";
+import type { Route } from "next";
 import { Check, Copy } from "lucide-react";
+import type { SiteLink } from "@/lib/site-navigation";
 import styles from "./proof-journey.module.css";
 import { EXPLORE_PROOF_COPY, type ExploreProofExchange } from "@/lib/explore-proof-journey";
 
@@ -65,7 +68,16 @@ function HighlightedJson({ source }: { source: string }) {
   );
 }
 
-export default function McpPacketViewer({ exchange }: { exchange: ExploreProofExchange }) {
+export default function McpPacketViewer({
+  exchange,
+  access,
+  onAccess,
+}: {
+  exchange: ExploreProofExchange;
+  /** The site's access action; the next steps are drawn under the packet when it is given. */
+  access?: SiteLink;
+  onAccess?: () => void;
+}) {
   const [activeTab, setActiveTab] = useState<"request" | "response">("request");
   const [copiedPane, setCopiedPane] = useState<"request" | "response" | null>(null);
 
@@ -182,6 +194,13 @@ export default function McpPacketViewer({ exchange }: { exchange: ExploreProofEx
           <dd>{EXPLORE_PROOF_COPY.isNotText}</dd>
         </div>
       </dl>
+
+      {access ? (
+        <div className={styles.packetActions}>
+          <Link href={"/connect" as Route}>Connect your AI</Link>
+          <Link href={access.href as Route} data-primary="1" onClick={onAccess}>{access.label}</Link>
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -55,14 +55,14 @@ describe("every navigation target exists", () => {
     for (const link of V34_FOOTER_LEGAL_LINKS) expect(hasRouteFile(link.href), link.href).toBe(true);
   });
 
-  it("carries the shapes the shell renders: five primary items, four More columns, four footer groups", () => {
-    expect(V34_PRIMARY_NAV).toHaveLength(5);
+  it("carries the shapes the shell renders: six primary items, four More columns, four footer groups", () => {
+    expect(V34_PRIMARY_NAV).toHaveLength(6);
     expect(V34_MORE_GROUPS.map((group) => group.title)).toEqual(["Product", "For you", "Build & trust", "TAVONEL"]);
     expect(V34_FOOTER_GROUPS.map((group) => group.title)).toEqual(["Product", "For you", "Build & trust", "TAVONEL"]);
   });
 
   it("agrees with the registry about which five routes are primary", () => {
-    // /benchmarks is a retained page with no registry row, so the registry flags the other four.
+    // /explore and /benchmarks are retained pages with no registry row, so the registry flags the other four.
     const fromNav = V34_PRIMARY_NAV.flatMap((entry) => ("key" in entry ? [entry.key as string] : [])).sort();
     const fromRegistry = V34_ROUTES.filter((route: V34RouteRecord) => route.primaryNav).map((route: V34RouteRecord) => route.key as string).sort();
     expect(fromNav).toEqual(fromRegistry);

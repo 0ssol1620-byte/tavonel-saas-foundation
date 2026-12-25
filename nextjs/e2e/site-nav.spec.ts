@@ -113,7 +113,7 @@ const TASKS = [
   next/navigation, which Playwright's loader cannot resolve), so the paths are listed here and the scenarios below
   fail if this list and the rendered bar disagree.
 */
-const CUSTOMER_HREFS = ["/platform", "/solutions", "/benchmarks", "/developers", "/pricing"];
+const CUSTOMER_HREFS = ["/platform", "/explore", "/solutions", "/benchmarks", "/developers", "/pricing"];
 
 const HEADER = "[data-v34-header]";
 const BAR = `${HEADER} nav[aria-label="Primary"]`;

@@ -35,6 +35,7 @@ import {
 } from "@/lib/explore-proof-journey";
 import type { ExploreAnswerView } from "@/lib/explore-story";
 import type { VisualWorldModel } from "@/lib/visual-world-model";
+import type { SiteLink } from "@/lib/site-navigation";
 
 export default function ProofJourney({
   model,
@@ -45,6 +46,8 @@ export default function ProofJourney({
   onWorld,
   onChange,
   onWalk,
+  access,
+  onAccess,
 }: {
   model: VisualWorldModel;
   answers: ExploreAnswerView[];
@@ -55,6 +58,8 @@ export default function ProofJourney({
   onWorld: (nodeId: string) => void;
   onChange: () => void;
   onWalk: (step: ExploreProofStepId) => void;
+  access?: SiteLink;
+  onAccess?: () => void;
 }) {
   const [openExchange, setOpenExchange] = useState(false);
   const journey = useMemo(() => buildExploreProofJourney({ worldId, answers, model }), [worldId, answers, model]);
@@ -149,7 +154,7 @@ export default function ProofJourney({
         </dl>
       </details>
 
-      {openExchange && exchange ? <McpPacketViewer exchange={exchange} /> : null}
+      {openExchange && exchange ? <McpPacketViewer exchange={exchange} access={access} onAccess={onAccess} /> : null}
 
       {!exchange ? <p className={styles.unavailable} role="status">{EXPLORE_PROOF_COPY.exchangeUnavailable}</p> : null}
     </section>

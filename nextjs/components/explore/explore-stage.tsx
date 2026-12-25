@@ -51,7 +51,7 @@ import ProofJourney from "./proof-journey";
 import type { TechnicalSelection } from "./technical-details";
 import styles from "./explore-stage.module.css";
 import { useNarrowStage, useReducedMotion } from "@/components/world-visual/use-stage-media";
-import { PRIMARY_NAV, SELF_SERVE_CTA, START_FREE_LABEL, type SiteLink } from "@/lib/site-navigation";
+import { PRIMARY_NAV, SELF_SERVE_CTA, START_FREE_LABEL, TRIAL_ALLOWANCE, type SiteLink } from "@/lib/site-navigation";
 import {
   EXPLORE_ACTS,
   EXPLORE_COPY,
@@ -64,7 +64,14 @@ import {
   type ExploreChangeView,
   type ExploreTechnicalRecord,
 } from "@/lib/explore-story";
-import { EXPLORE_PROOF_STEPS, buildExploreProofJourney, type ExploreProofStepId } from "@/lib/explore-proof-journey";
+import {
+  EXPLORE_PROOF_COPY,
+  EXPLORE_PROOF_STEPS,
+  buildExploreProofJourney,
+  parseWalkedSteps,
+  proofStepForAct,
+  type ExploreProofStepId,
+} from "@/lib/explore-proof-journey";
 import type { VisualLayout, VisualState, VisualWorldModel } from "@/lib/visual-world-model";
 
 /*
@@ -79,6 +86,9 @@ export function trackExploreProgress(from: "act" | "object" | "ask", act?: Explo
   trackFunnelOnce("explore_start", { from });
   if (act === EXPLORE_ACTS[EXPLORE_ACTS.length - 1].act) trackFunnelOnce("explore_complete");
 }
+
+/* The journey's walked steps outlive a reload or a trip to another page, for this tab only. */
+const WALKED_KEY = "tavonel.explore.walked";
 
 const TechnicalDetails = dynamic(() => import("./technical-details"), { ssr: false });
 
@@ -217,6 +227,25 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   const stageRef = useRef<HTMLElement>(null);
   const arriving = useRef<ExploreAct | null>(null);
 
+  const walkProofStep = useCallback((step: ExploreProofStepId) => {
+    setWalkedProofSteps((current) => {
+      if (current.includes(step)) return current;
+      const next = [...current, step];
+      try {
+        window.sessionStorage.setItem(WALKED_KEY, JSON.stringify(next));
+      } catch {
+        // Storage can be refused; the count then lasts as long as the page does.
+      }
+      /*
+        The journey's outcome: a reader who reached all four steps without signing in. Fired on the
+        step that completes it, so a restored count does not report it again after a reload. No
+        detail: which passage, object or question is the reader's business.
+      */
+      if (next.length === EXPLORE_PROOF_STEPS.length) trackFunnelOnce("explore_proof_completed");
+      return next;
+    });
+  }, []);
+
   const enter = useCallback((next: ExploreAct) => {
     arriving.current = next;
     // Every act change goes through here -- the rail, the entry CTA, the deep link and the
@@ -237,7 +266,9 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     setMcpOpen(false);
     setAct(next);
     setSettled(true);
-  }, []);
+    const step = proofStepForAct(next);
+    if (step) walkProofStep(step);
+  }, [walkProofStep]);
 
   const selectNode = useCallback(
     (id: string) => {
@@ -339,24 +370,6 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     if (requested === act) stageRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
   }, [act]);
 
-  const walkProofStep = useCallback((step: ExploreProofStepId) => {
-    setWalkedProofSteps((current) => (current.includes(step) ? current : [...current, step]));
-  }, []);
-
-  useEffect(() => {
-    /*
-      The journey's outcome: a reader who reached all four steps without signing in.
-
-      One event, fired once per page session (`trackFunnelOnce`'s scope, the same one
-      `world_explore_60s` uses), and it replaces nothing -- each step's own hop stays with the
-      opener that already counted it, so the funnel does not gain four columns and lose one.
-      No detail: which passage was opened, which object was followed and which question was
-      asked are the reader's business, and this module's promise is that nothing typed or
-      opened leaves through it.
-    */
-    if (walkedProofSteps.length === EXPLORE_PROOF_STEPS.length) trackFunnelOnce("explore_proof_completed");
-  }, [walkedProofSteps.length]);
-
   // Reading a URL must not call the click openers: their pushState would discard the browser's
   // forward entries when an evidence page is re-mounted after Back. Use the same restoration
   // for initial links and popstate; only an explicit user action creates a history entry.
@@ -404,11 +417,22 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     setEvidenceUnavailable(asked !== null && !region);
     setAct(requested);
     setSettled(true);
+    // A link to a passage that is not here has not walked the passage step.
+    const step = asked !== null && !region ? null : proofStepForAct(requested);
+    if (step) walkProofStep(step);
     return { requested, region };
-  }, [model.evidence, model.nodes, store]);
+  }, [model.evidence, model.nodes, store, walkProofStep]);
 
   // A layout effect: a client-side navigation must not paint the entry act before the URL is read.
   useLayoutEffect(() => {
+    let stored: string | null = null;
+    try {
+      stored = window.sessionStorage.getItem(WALKED_KEY);
+    } catch {
+      // Refused storage restores nothing.
+    }
+    // Set, not re-walked: restoring a finished journey must not report it as finished again.
+    setWalkedProofSteps(parseWalkedSteps(stored));
     const { requested, region } = restoreFromUrl();
     document.documentElement.removeAttribute(DEEP_LINK_PENDING_ATTRIBUTE);
     trackFunnel("explore_entered", { act: requested });
@@ -636,7 +660,10 @@ export default function ExploreStage({ access, model, layout, change, answers, t
             className={styles.mcpButton}
             aria-expanded={mcpOpen}
             aria-controls="explore-mcp-packet"
-            onClick={() => setMcpOpen((open) => !open)}
+            onClick={() => {
+              if (!mcpOpen && mcpExchange) walkProofStep("mcp");
+              setMcpOpen((open) => !open);
+            }}
           >
             MCP
           </button>
@@ -686,13 +713,13 @@ export default function ExploreStage({ access, model, layout, change, answers, t
             {/*
               PR-8. One obvious next step per act. The closing CTA is the page's last section, below an
               act that fills the screen, so a reader who finished the Change act had to know to scroll
-              for it. The step count says where they are in the three acts, and the control does the
-              next thing: the next act, or -- at the last one -- the same access action the header and
-              the closing section carry.
+              for it. The count is the journey's own (four steps, walked), so the rail and the step list
+              never print two different totals, and the control does the next thing: the next act, or
+              -- at the last one -- the same access action the header and the closing section carry.
             */}
             <div className={styles.nextStep} data-next-step={scene === "object_focus" ? "source" : nextAct ? nextAct.query : "access"}>
               <span className={styles.stepCount}>
-                Step {actIndex + 1} of {EXPLORE_ACTS.length}
+                {EXPLORE_PROOF_COPY.progress(walkedProofSteps.length, EXPLORE_PROOF_STEPS.length)}
               </span>
               {scene === "object_focus" ? (
                 // A phone's Evidence act is two steps; the proof is the second one, so it comes before CHANGE.
@@ -795,6 +822,8 @@ export default function ExploreStage({ access, model, layout, change, answers, t
               onWorld={followIntoWorld}
               onChange={() => enter("change_compare")}
               onWalk={walkProofStep}
+              access={access}
+              onAccess={() => trackAccess("act")}
             />
           </div>
         ) : null}
@@ -806,13 +835,15 @@ export default function ExploreStage({ access, model, layout, change, answers, t
             onSelectQuestion={setAskIndex}
             onOpenRegion={openRegion}
             onClose={closeAsk}
+            access={access}
+            onAccess={() => trackAccess("act")}
           />
         ) : null}
 
         {act === "entry" ? null : (
           <button type="button" className={styles.askBar} onClick={openAsk} aria-expanded={act === "ask"}>
             <Search size={14} aria-hidden="true" />
-            <span>{EXPLORE_COPY.askPlaceholder}</span>
+            <span>{EXPLORE_COPY.preparedHeading}</span>
             <kbd>/</kbd>
           </button>
         )}
@@ -851,8 +882,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
         </div>
         <p className={styles.nextNote}>
           Or read how a compile becomes a World, in the{" "}
-          <Link href="/journal/compiler">Knowledge Compiler guide</Link>. Plans and what a run costs are on{" "}
-          <Link href="/pricing" onClick={() => trackPricing("end")}>Pricing</Link>.
+          <Link href="/journal/compiler">Knowledge Compiler guide</Link>.
         </p>
         {/*
           2026-11-09 (review N1). Source order is the phone's reading order -- heading, actions, note,
@@ -894,15 +924,31 @@ export default function ExploreStage({ access, model, layout, change, answers, t
         ) : null}
       </section>
 
+      <aside className={styles.bridge} aria-labelledby="explore-bridge-heading">
+        <div>
+          <h3 id="explore-bridge-heading">What would this cost on your files?</h3>
+          <p>
+            Free evaluation: {TRIAL_ALLOWANCE.files} files, {TRIAL_ALLOWANCE.pages} pages, {TRIAL_ALLOWANCE.days} days.
+            Plans and what a run costs are on the pricing page.
+          </p>
+        </div>
+        <Link href="/pricing" onClick={() => trackPricing("end")}>See pricing <span aria-hidden="true">→</span></Link>
+      </aside>
+
       {mcpOpen ? (
-        <McpDialog exchange={mcpExchange} onClose={() => setMcpOpen(false)} />
+        <McpDialog exchange={mcpExchange} access={access} onAccess={() => trackAccess("act")} onClose={() => setMcpOpen(false)} />
       ) : null}
     </main>
     </ExploreSelectionContext.Provider>
   );
 }
 
-function McpDialog({ exchange, onClose }: { exchange: ExploreProofExchange | null; onClose: () => void }) {
+function McpDialog({ exchange, access, onAccess, onClose }: {
+  exchange: ExploreProofExchange | null;
+  access: SiteLink;
+  onAccess: () => void;
+  onClose: () => void;
+}) {
   const panelRef = useRef<HTMLElement>(null);
   useDialogFocus(panelRef);
 
@@ -926,7 +972,7 @@ function McpDialog({ exchange, onClose }: { exchange: ExploreProofExchange | nul
         </button>
       </header>
       {exchange ? (
-        <McpPacketViewer exchange={exchange} />
+        <McpPacketViewer exchange={exchange} access={access} onAccess={onAccess} />
       ) : (
         <p className={styles.mcpEmpty}>No recorded exchange is available for this sample.</p>
       )}

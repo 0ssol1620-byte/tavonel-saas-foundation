@@ -573,8 +573,8 @@ test("Act 3 reports the arriving filings with derived counts and claims no equiv
 test("Ask quotes the source and its citation lands in the Evidence act", async ({ page }) => {
   test.skip(isNarrow(page));
   await enterWorld(page);
-  await page.getByRole("button", { name: /Ask this World/ }).click();
-  const panel = page.getByRole("dialog", { name: "Ask this World" });
+  await page.getByRole("button", { name: /^Prepared questions/ }).click();
+  const panel = page.getByRole("dialog", { name: "Prepared questions" });
   await expect(panel).toBeVisible();
 
   // Supported prepared questions quote their complete selected evidence.
@@ -849,8 +849,7 @@ test("the two Pricing links on /explore reach plain /pricing and are counted by 
     await page.goto("/explore");
     const link = place === "header"
       ? page.locator('nav[aria-label="TAVONEL"] a[data-phone="pricing"]')
-      : page.locator("section", { has: page.getByRole("link", { name: "Connect a source" }) }).last()
-        .getByRole("link", { name: "Pricing", exact: true });
+      : page.locator("aside", { has: page.locator("#explore-bridge-heading") }).getByRole("link", { name: /See pricing/ });
     await expect(link, place).toHaveCount(1);
     // A plain destination: no purchase parameter and no fragment. On /pricing a checkout or offer
     // parameter starts a purchase for a signed-in reader.

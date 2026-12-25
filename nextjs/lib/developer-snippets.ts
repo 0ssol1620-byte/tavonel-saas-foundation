@@ -12,7 +12,7 @@ export const FIRST_CALL = `curl -H "Authorization: Bearer $TAVONEL_API_KEY" \\
   the gap every comparable page closes with tabs. What this file does not do is invent an SDK to
   make the tabs look richer: there is no SDK on npm or PyPI -- `lib/docs-content.ts` says so in
   its own words -- so the HTTP tabs use each language's standard library, and the fourth tab is
-  the MCP server this repository actually publishes, registered by absolute path.
+  the MCP server this repository actually publishes, started from npm at a pinned version.
 
   Every identifier below is copied from the thing that implements it, and held there by
   `developer-snippets.test.ts`, which reads the OpenAPI document this deployment serves and the
@@ -68,18 +68,97 @@ for document in body["documents"]:
         document["sourceVersionKey"],
     )`;
 
+/** The npm release the connect steps pin; its tavonel-mcp.mjs is the file /developer/channel.json pins. */
+export const MCP_PACKAGE_SPEC = "tavonel-mcp@0.1.5";
+
+export const MCP_REMOTE_URL = "https://tavonel.com/api/mcp";
+
+/* The stdio object /docs/mcp prints for the npm package. Claude Desktop, Claude Code and Cursor take it as it is. */
 const MCP_FIRST_CALL = `{
   "mcpServers": {
     "tavonel": {
-      "command": "node",
-      "args": ["/absolute/path/to/tavonel-mcp.mjs"],
-      "env": {
-        "TAVONEL_API_KEY": "tvnl_live_...",
-        "TAVONEL_BASE_URL": "https://tavonel.com"
-      }
+      "command": "npx",
+      "args": ["-y", "${MCP_PACKAGE_SPEC}"],
+      "env": { "TAVONEL_API_KEY": "tvnl_live_..." }
     }
   }
 }`;
+
+export type ClientSnippet = { language: string; body: string };
+export type ClientSetupEntry = { client: string; where: string; snippets: readonly ClientSnippet[] };
+
+export const MCP_DOCTOR_COMMAND = `npx -y ${MCP_PACKAGE_SPEC} --doctor`;
+
+/* The local (stdio) server, client by client. Codex reads TOML; the values are the same. */
+export const LOCAL_CLIENT_SETUP: readonly ClientSetupEntry[] = [
+  {
+    client: "Claude Desktop",
+    where: "Paste into claude_desktop_config.json (Windows: %APPDATA%\\Claude, macOS: ~/Library/Application Support/Claude), then restart the app.",
+    snippets: [{ language: "JSON", body: MCP_FIRST_CALL }],
+  },
+  {
+    client: "Claude Code",
+    where: "Save as .mcp.json at the root of the project you open.",
+    snippets: [{ language: "JSON", body: MCP_FIRST_CALL }],
+  },
+  {
+    client: "Cursor",
+    where: "Save as .cursor/mcp.json in your project.",
+    snippets: [{ language: "JSON", body: MCP_FIRST_CALL }],
+  },
+  {
+    client: "Codex",
+    where: "Add to ~/.codex/config.toml.",
+    snippets: [{
+      language: "TOML",
+      body: `[mcp_servers.tavonel]
+command = "npx"
+args = ["-y", "${MCP_PACKAGE_SPEC}"]
+env = { TAVONEL_API_KEY = "tvnl_live_..." }`,
+    }],
+  },
+];
+
+/* The URL connector with OAuth: no key in any of these. */
+export const REMOTE_CLIENT_SETUP: readonly ClientSetupEntry[] = [
+  {
+    client: "Claude Desktop",
+    where: "Settings, Connectors, Add custom connector. Paste this URL, then sign in.",
+    snippets: [{ language: "URL", body: MCP_REMOTE_URL }],
+  },
+  {
+    client: "Claude Code",
+    where: "Run in a terminal.",
+    snippets: [{
+      language: "BASH",
+      body: `claude mcp add --transport http tavonel ${MCP_REMOTE_URL}
+# then run /mcp inside Claude Code and choose tavonel to sign in`,
+    }],
+  },
+  {
+    client: "Cursor",
+    where: "Save as .cursor/mcp.json in your project, then sign in when Cursor asks.",
+    snippets: [{
+      language: "JSON",
+      body: `{
+  "mcpServers": {
+    "tavonel": {
+      "url": "${MCP_REMOTE_URL}"
+    }
+  }
+}`,
+    }],
+  },
+  {
+    client: "Codex",
+    where: "Add to ~/.codex/config.toml, then run the login command.",
+    snippets: [
+      { language: "TOML", body: `[mcp_servers.tavonel]
+url = "${MCP_REMOTE_URL}"` },
+      { language: "BASH", body: "codex mcp login tavonel" },
+    ],
+  },
+];
 
 /** The four tabs `/developers` renders, cURL first because it is the one with no prerequisite. */
 export const FIRST_CALL_SNIPPETS: ReadonlyArray<{ language: string; label: string; body: string }> = [

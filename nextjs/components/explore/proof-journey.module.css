@@ -461,3 +461,20 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Where the recorded packet leads. */
+.packetActions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.packetActions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 16px;
+  color: var(--text-hi);
+  border: 1px solid var(--hairline-hi);
+  border-radius: var(--stage-radius-button);
+  font: 600 14px var(--f-sans);
+  text-decoration: none;
+}
+
+.packetActions a[data-primary="1"] { color: var(--ground); background: var(--stage-action); border-color: var(--stage-action); }

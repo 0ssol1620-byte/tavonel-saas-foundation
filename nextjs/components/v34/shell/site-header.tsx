@@ -10,7 +10,7 @@ import MobileDrawer from "./mobile-drawer";
 import s from "./site-header.module.css";
 
 /**
- * The sticky bar: brand, five primary items, Sign in and the filled start action ("Start free", or
+ * The sticky bar: brand, six primary items, Sign in and the filled start action ("Start free", or
  * "Request access" while the deployment refuses self-serve). Below 1001px they give way to the
  * drawer. Held routes are filtered out of every list before they reach a client component.
  */

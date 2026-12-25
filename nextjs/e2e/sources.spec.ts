@@ -11,7 +11,7 @@ export {};
   below. The bar shows its items, Sign in and the action from 1001px;
   at 1000 and below the drawer takes them.
 */
-const HEADER_NAV = ["/platform", "/solutions", "/benchmarks", "/developers", "/pricing"].map((href) => ({ href }));
+const HEADER_NAV = ["/platform", "/explore", "/solutions", "/benchmarks", "/developers", "/pricing"].map((href) => ({ href }));
 const HEADER = "[data-v34-header]";
 const DRAWER_MAX = 1000;
 

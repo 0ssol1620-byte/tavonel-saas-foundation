@@ -29,7 +29,7 @@ import { INACTIVE_BILLING, fixtureDocument, installFixtureSession, installWorksp
 
 /** The Ask bar, which is the only Ask opener that survives its own dialog. */
 const askBar = (page: import("@playwright/test").Page) =>
-  page.locator("button[aria-expanded]").filter({ hasText: /ask/i }).first();
+  page.locator("button[aria-expanded]").filter({ hasText: /prepared questions/i }).first();
 
 async function openExploreAsk(page: import("@playwright/test").Page) {
   // Release 2: the consent card appears 8 s after mount and could cover a target mid-test; this spec is

@@ -38,6 +38,7 @@ import { primaryCallToAction } from "../lib/commercial-state";
 */
 const CUSTOMER_NAV = [
   { href: "/platform", label: "Product" },
+  { href: "/explore", label: "Try it" },
   { href: "/solutions", label: "Use cases" },
   { href: "/benchmarks", label: "Benchmarks" },
   { href: "/developers", label: "Developers" },

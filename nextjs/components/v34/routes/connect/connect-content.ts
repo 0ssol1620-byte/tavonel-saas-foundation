@@ -1,4 +1,5 @@
 import type { Route } from "next";
+import { MCP_PACKAGE_SPEC } from "@/lib/developer-snippets";
 import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
 
 /*
@@ -52,7 +53,7 @@ export const TRANSPORTS = {
   title: "How your client connects.",
   table: "The ways a client connects and the state of each",
   columns: ["Transport", "Where it runs", "Sign-in", "State"],
-  local: ["Local server (stdio)", "A process your client launches on your machine: npx -y tavonel-mcp from npm, or the downloaded tavonel-mcp.mjs", "An API key in the server's env block", "Available"],
+  local: ["Local server (stdio)", `A process your client launches on your machine: npx -y ${MCP_PACKAGE_SPEC} from npm, or the downloaded tavonel-mcp.mjs`, "An API key in the server's env block", "Available"],
   remote: ["Remote endpoint (HTTP)", "A URL your client connects to: the read endpoint, and a separate workflow connector for owners and admins where it is turned on", "OAuth with PKCE, or for the read endpoint an API key that holds only the read scopes", "Available"],
 } as const;
 
@@ -67,23 +68,24 @@ export const CLIENTS = {
     ["Claude Desktop", "claude_desktop_config.json, read when the app starts", "Settings, Connectors, Add custom connector, then sign in"],
     ["Claude Code", ".mcp.json at the root of the project you open", "claude mcp add with the http transport, then /mcp to sign in"],
     ["Cursor", "The same config object, under the client's own path", ".cursor/mcp.json with the URL and a key in the Authorization header"],
+    ["Codex", "~/.codex/config.toml in your home folder", "The URL in config.toml, then codex mcp login tavonel"],
     ["Another MCP client", "The same config object, under the client's own path", "A custom remote server with OAuth as its authentication"],
   ],
 } as const;
 
 export const STEPS = {
   eyebrow: "Local server",
-  title: "From download to first read, step by step.",
+  title: "From install to first read, step by step.",
   items: [
-    { title: "Get the server", text: "Run it from npm as tavonel-mcp, or take tavonel-mcp.mjs from the published files and check it against the sha256 in the distribution record before it runs. The current npm release differs from that file and has a known text fault, so use the downloaded file; the MCP docs say what is affected." },
+    { title: "Get the server", text: `Your client starts it from npm with npx -y ${MCP_PACKAGE_SPEC}. To read the file before it runs, download tavonel-mcp.mjs and check it against the sha256 in the distribution record.` },
     { title: "Create a read key", text: "Open Developers in the workspace and create an API key with read scopes; the server reads with this key. This needs a paid plan or the free evaluation, which holds one read-only key." },
-    { title: "Register it", text: "Add the block below to the client's config with the absolute path to the file; for the npm package use the command npx with the arguments -y and tavonel-mcp instead. The key goes in the env block, which keeps it out of process listings." },
-    { title: "Check it", text: "Run node tavonel-mcp.mjs --doctor. It checks the key, the distribution pin and one real read, and names which of the three failed. Restart the client afterwards, because it reads its config at launch." },
+    { title: "Register it", text: "Copy the block for your client from the setup tabs and put your key in place of the placeholder. The key goes in the env block, which keeps it out of process listings." },
+    { title: "Check it", text: "With TAVONEL_API_KEY set in your shell, run the check command. It checks the key, the distribution pin and one real read, and names which of the three failed. Restart the client afterwards, because it reads its config at launch." },
     { title: "Read a World", text: "List the tools the client now offers and read an active World with them. Every result carries its source version and the location inside it." },
   ],
   files: { server: "Download the server", channel: "Distribution record", workspace: "Workspace, Developers" },
-  config: "Config block for a stdio client",
-  configLanguage: "JSON",
+  check: "Command that checks the setup",
+  checkLanguage: "BASH",
 } as const;
 
 export const TOOLS = {

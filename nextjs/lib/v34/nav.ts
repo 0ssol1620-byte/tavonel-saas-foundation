@@ -40,9 +40,11 @@ export interface NavGroupLinks {
 const route = (key: V34RouteKey, label: string): NavEntry => ({ key, label });
 const retained = (path: string, label: string): NavEntry => ({ path, label });
 
-/** The five items the bar always carries. */
+/** The six items the bar always carries. */
 export const V34_PRIMARY_NAV: readonly NavEntry[] = [
   route("platform", "Product"),
+  /* The keyless public sample: the one thing a visitor can try before signing up. Retained, not a registry route. */
+  retained("/explore", "Try it"),
   route("solutions", "Use cases"),
   retained("/benchmarks", "Benchmarks"),
   route("developers", "Developers"),

@@ -163,7 +163,7 @@ function workbench(list: ExploreAnswerView[]) {
   return renderToStaticMarkup(<EvidenceWorkbench model={model} answers={list} technical={technical} capturedOn="2026-09-01" onOpenRegion={() => {}} onRelations={() => {}} onChanges={() => {}} />);
 }
 function ask(list: ExploreAnswerView[], index: number) {
-  return renderToStaticMarkup(<AskOverlay answers={list} index={index} onSelectQuestion={() => {}} onOpenRegion={() => {}} onClose={() => {}} />);
+  return renderToStaticMarkup(<AskOverlay answers={list} index={index} onSelectQuestion={() => {}} onOpenRegion={() => {}} onClose={() => {}} access={{ href: "/login", label: "Start free" }} onAccess={() => {}} />);
 }
 
 describe("both Ask consumers render the retriever's state", () => {
