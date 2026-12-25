@@ -1,5 +1,8 @@
 # Foundation OCR slice (2026-08-29 KST)
 
+> **Historical record, superseded.** Production OCR is now Mistral OCR (`mistral-ocr-4-1`, Zero Data
+> Retention on); the workers described here are not in the production path. See `workers/README.md`.
+
 This commit adds the missing OCR path after CDR: Worker (or sidecar) OCRs the immutable PDF and writes reviewable candidates JSON. Vercel still never GET/POSTs file bytes. No paid RunPod endpoint was created.
 
 ## What shipped

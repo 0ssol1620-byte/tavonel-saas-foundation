@@ -271,6 +271,9 @@ pgTAP files.
 
 ## Reader choice for the slow documents: Mistral OCR 4 (`TAVONEL_OCR_PROVIDER=mistral`)
 
+> Current state: Mistral (`mistral-ocr-4-1`, Zero Data Retention on) is the sole production OCR path. The RunPod
+> figures in this runbook are measurements of the legacy reader.
+
 The measurements above decided the reader, not only the ceiling. On the 18 MB / 80-page refined PDF the RunPod
 reader answered 9 of 10 ranges in 7.4-31.2 s and then returned **502 at 34.0 s**; on the halftone/photo document
 **every** range was 502 and the endpoint stopped answering `/ping` (Part 3 receipt, §4). Waiting longer is not a
@@ -280,7 +283,8 @@ are (RTR-12: degraded recall 0.8997 against RapidOCR's 0.1113, $0.00703 per trus
 
 `quarantine-sidecar/foundation-cdr-worker/src/mistral-ocr.ts` answers the same `/v1/ocr` contract from Mistral when
 `TAVONEL_OCR_PROVIDER=mistral` and a dashboard-only `MISTRAL_API_KEY` are set; unset/`reader` leaves the RunPod path
-unchanged. It uploads the sanitized PDF once, reads the document once with `include_blocks`, deletes the file, and
+unchanged. It sends the sanitized PDF once, inline, to `/v1/ocr` with `include_blocks` (no `/v1/files` upload or
+delete since 2026-12-21), and
 serves every range of that dispatch from the one answer, so an 80-page source is one page charge instead of ten.
 Each block becomes one region (pixel corners to `bbox1000`, the block's own confidence, `authority: "unknown"`);
 markdown without blocks becomes one whole-page region; a page with neither is `no_text`.

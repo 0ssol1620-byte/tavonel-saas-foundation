@@ -1,5 +1,8 @@
 # foundation-ocr-cpu-raster
 
+> **Unused in production.** Production OCR is Mistral OCR (`mistral-ocr-4-1`, Zero Data Retention on).
+> See `workers/README.md`.
+
 CPU-only raster OCR worker. It reads scanned or image-only PDF pages from rendered pixels with the
 same pinned RapidOCR 3.9.2 models (three SHA256 digests) and the same signed request contract as
 `workers/foundation-ocr-gpu`, on `onnxruntime==1.20.1` (CPU build only).

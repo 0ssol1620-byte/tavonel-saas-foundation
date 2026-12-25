@@ -100,6 +100,10 @@ services), `retrieval-runtime/` (a Python retrieval service), `supabase/` (schem
 RLS policy tests). None of these accept customer document bytes without the quarantine and
 admission checks described in `docs/CANONICAL_RESPONSIBILITY.md`.
 
+**Production OCR** has one path: Mistral OCR (`mistral-ocr-4-1`, Zero Data Retention on), called by
+`quarantine-sidecar/foundation-cdr-worker`. The OCR workers under `workers/foundation-ocr*` are
+deprecated or unused in production; see `workers/README.md`.
+
 ## Compiler Contract
 
 Eight properties a compile is expected to hold. The right-hand column says what this repository
