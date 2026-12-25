@@ -50,7 +50,7 @@ const approval = (plan: BridgePlan, quote: PlanQuote, over: Partial<Parameters<t
 
 describe("golden quotes", () => {
   it("Free trial (3 files, 50 pages): the first three files are covered, the rest need more", async () => {
-    expect(TRIAL_ALLOWANCE).toMatchObject({ files: 3, pages: 50 });
+    expect(TRIAL_ALLOWANCE).toMatchObject({ files: 50, pages: 50 });
     const plan = planOf(Array.from({ length: 5 }, (_, i) => item(`f${i}`, { claimedPages: 10 })));
     const q = await must(input(plan, allowanceOf({ pagesLeft: TRIAL_ALLOWANCE.pages, filesLeft: TRIAL_ALLOWANCE.files })));
     expect(q.fit.coveredNow).toMatchObject({ items: 3, pages: 30 });

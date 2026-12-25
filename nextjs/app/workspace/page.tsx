@@ -4902,7 +4902,7 @@ export default function WorkspacePage() {
             </section>
           ) : <ConnectionsPanel confirm={confirmInPage} />) : null}
 
-          {tab === "developers" ? (accessSource !== "owner" && accessSource !== "paid" ? (
+          {tab === "developers" ? (accessSource !== "owner" && accessSource !== "paid" && !(accessSource === "trial" && trialAiAccess) ? (
             <section className="card workspace-access-gate" role="status">
               <h2>{accessSource === null
                 ? customerDataAccess === "unavailable" ? "Workspace access could not be verified." : "Checking workspace access."
@@ -4920,7 +4920,7 @@ export default function WorkspacePage() {
                 ? closedGate.action
                 : <Link className="btn" href="/pricing">See plans</Link>}</div>
             </section>
-          ) : <DeveloperPanel confirm={confirmInPage} />) : null}
+          ) : <DeveloperPanel confirm={confirmInPage} trial={accessSource === "trial"} />) : null}
 
           {tab === "integrity" ? (
           <section className="card gates">

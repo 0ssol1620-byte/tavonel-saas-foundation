@@ -8,6 +8,7 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo,
 import Logomark from "@/components/logomark";
 import { useDialogFocus } from "@/components/world-visual/use-dialog-focus";
 import WorkspaceSwitchNotice from "@/components/workspace-switch-notice";
+import { useTrialAiAccess } from "@/components/workspace/connect-ai-panel";
 import type { ResumeAccess } from "@/lib/checkout-intent";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import styles from "@/app/workspace/workspace-ultimate.module.css";
@@ -165,7 +166,9 @@ export default function WorkspaceUltimateShell({
     return () => document.removeEventListener("pointerdown", close);
   }, []);
   const hasDeveloperAccess = access?.source === "owner" || access?.source === "paid";
-  const moreItems = MORE_ITEMS.filter((item) => hasDeveloperAccess || !["connections", "developer"].includes(item.surface));
+  // A free evaluation reaches Developer tools (its one read-only key) where trial AI access is on; never Connections.
+  const trialDeveloper = useTrialAiAccess() && access?.source === "trial";
+  const moreItems = MORE_ITEMS.filter((item) => hasDeveloperAccess || (trialDeveloper && item.surface === "developer") || !["connections", "developer"].includes(item.surface));
 
   useEffect(() => {
     let current = true;
@@ -203,8 +206,8 @@ export default function WorkspaceUltimateShell({
   }, [accessEpoch]);
 
   const navItems = useMemo(
-    () => NAV_ITEMS.filter((item) => hasDeveloperAccess || !["connections", "developer"].includes(item.surface)),
-    [hasDeveloperAccess],
+    () => NAV_ITEMS.filter((item) => hasDeveloperAccess || (trialDeveloper && item.surface === "developer") || !["connections", "developer"].includes(item.surface)),
+    [hasDeveloperAccess, trialDeveloper],
   );
 
   useEffect(() => {

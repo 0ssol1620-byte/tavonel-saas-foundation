@@ -60,6 +60,8 @@ language sql as $$
 $$;
 
 -- (a) 1-4: refused, not counted.
+-- These cases exercise the file limit at three; the seeded policy is 50 since 20261225000000.
+update public.foundation_trial_policy set file_limit = 3 where policy_key = 'default';
 set local role service_role;
 select pg_temp.admit('pilot-trl01', 'a1a1a1a1-0000-4000-8000-0000000000a1', 'b1b1b1b1-0000-4000-8000-000000000001');
 select pg_temp.admit('pilot-trl01', 'a1a1a1a1-0000-4000-8000-0000000000a1', 'b1b1b1b1-0000-4000-8000-000000000002');

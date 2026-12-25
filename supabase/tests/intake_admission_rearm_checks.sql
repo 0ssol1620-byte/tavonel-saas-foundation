@@ -63,6 +63,8 @@ language sql as $$
 $$;
 
 -- (a) 1-6: the trial file limit. Three files admitted, the third parked expired, a fourth admitted.
+-- These cases exercise the file limit at three; the seeded policy is 50 since 20261225000000.
+update public.foundation_trial_policy set file_limit = 3 where policy_key = 'default';
 set local role service_role;
 select pg_temp.admit('pilot-rck01', 'e1e1e1e1-0000-4000-8000-0000000000e1', 'f1f1f1f1-0000-4000-8000-0000000000a1', 1024);
 select pg_temp.admit('pilot-rck01', 'e1e1e1e1-0000-4000-8000-0000000000e1', 'f1f1f1f1-0000-4000-8000-0000000000a2', 1024);
