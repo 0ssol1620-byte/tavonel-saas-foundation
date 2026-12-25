@@ -338,7 +338,11 @@ describe("permission and entitlement regression", () => {
     expect(page().match(/accessSource !== "owner" && accessSource !== "paid"/g) ?? []).toHaveLength(2);
     expect(shell()).toContain('const hasDeveloperAccess = access?.source === "owner" || access?.source === "paid";');
     expect(shell()).toContain("paletteActionsFor({ hasDeveloperAccess })");
-    expect(shell()).toContain('hasDeveloperAccess || !["connections", "developer"].includes(item.surface)');
+    expect(shell()).toContain('hasDeveloperAccess || (trialDeveloper && item.surface === "developer") || !["connections", "developer"].includes(item.surface)');
+    // s56 F1: only Developer tools, only a free evaluation, only where trial AI access is on.
+    expect(canOpenSurface("developer", "trial", true)).toBe(true);
+    expect(canOpenSurface("connections", "trial", true)).toBe(false);
+    expect(canOpenSurface("developer", "unentitled", true)).toBe(false);
   });
 });
 

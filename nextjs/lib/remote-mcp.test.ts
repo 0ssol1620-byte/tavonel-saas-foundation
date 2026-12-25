@@ -890,11 +890,11 @@ describe("review R1: audience, failures, cohort, key churn, trial", () => {
     }));
     try {
       const clientId = await registeredClient();
-      // A live key (hand-made or MCP, whatever its name) is the trial's one key: no second one is minted.
+      // A live remote MCP key is the trial's one connection: no second one is minted. A hand-made key is counted apart.
       mocks.sessionProduct.mockResolvedValueOnce(trialProduct);
       const capped = await exchange({ grant_type: "authorization_code", code: await approvedCode(clientId), client_id: clientId, code_verifier: VERIFIER });
       expect([capped.status, await capped.json()]).toEqual([402, { error: "access_denied", error_description: "TRIAL_LIMIT_REACHED", code: "TRIAL_LIMIT_REACHED" }]);
-      expect(keyReads[0]!.searchParams.has("token_kind")).toBe(false);
+      expect(keyReads[0]!.searchParams.get("token_kind")).toBe("eq.mcp");
       expect(keyReads[0]!.searchParams.has("name")).toBe(false);
       expect(mocks.createKey).not.toHaveBeenCalled();
 

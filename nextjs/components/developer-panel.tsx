@@ -61,7 +61,7 @@ export default function DeveloperPanel({ confirm, trial = false }: { confirm: Co
   const [keys, setKeys] = useState<ApiKey[] | null>(null);
   const [name, setName] = useState("Local compiler agent");
   const [expiresInDays, setExpiresInDays] = useState("90");
-  const [scopes, setScopes] = // A free evaluation's key is read-only, so it starts from the read scopes rather than a set it would be refused.
+  // A free evaluation's key is read-only, so it starts from the read scopes rather than a set it would be refused.
   const [scopes, setScopes] = useState<DeveloperScope[]>(trial ? [...CONNECT_AI_SCOPES] : ["connections:read", "connections:sync", "documents:intake", "documents:read", "collections:read", "worlds:read", "ask:read"]);
   const [createdToken, setCreatedToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);

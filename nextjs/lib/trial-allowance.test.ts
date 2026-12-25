@@ -20,7 +20,7 @@ describe("TRIAL_ALLOWANCE", () => {
     );
     expect(match, "the 0045 insert no longer has the shape this test reads").not.toBeNull();
     const [, days, , pages] = match!.map(Number);
-    const files = Number(readFileSync(resolve(MIGRATIONS, OPEN), "utf8").match(/set file_limit = (\d+)/)?.[1]);
+    const files = Number(readFileSync(resolve(MIGRATIONS, OPEN), "utf8").match(/^\s*set file_limit = (\d+)/m)?.[1]);
     expect(TRIAL_ALLOWANCE).toEqual({ days, files, pages });
   });
 

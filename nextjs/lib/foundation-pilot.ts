@@ -46,7 +46,7 @@ export function readAccessMode(
 }
 
 // This object is only the immediate, in-process onboarding envelope. The durable trial policy
-// (7 days / 50 files / 50 standard pages / 1 World) lives in foundation_trial_policy and is
+// (7 days / 3 files / 50 standard pages / 1 World) lives in foundation_trial_policy and is
 // re-checked transactionally before intake/compute. Keeping the provisional document and byte
 // envelope no larger than the durable free tier prevents UI/read paths from advertising a larger
 // allowance during the milliseconds before the database bootstrap finishes.
@@ -54,9 +54,9 @@ function selfServiceEntitlement(workspaceId: string): WorkspaceEntitlement {
   return {
     workspaceId,
     status: "trialing",
-    uploadBytesLimit: FOUNDATION_INTAKE_MAX_BYTES * 50,
+    uploadBytesLimit: FOUNDATION_INTAKE_MAX_BYTES * 3,
     uploadBytesUsed: 0,
-    documentLimit: 50,
+    documentLimit: 3,
     documentCount: 0,
     validUntil: null,
   };
