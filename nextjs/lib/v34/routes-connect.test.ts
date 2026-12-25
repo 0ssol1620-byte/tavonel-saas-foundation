@@ -171,7 +171,7 @@ describe("connection drawing", () => {
 describe("copy", () => {
   it("labels the client steps as configuration steps and names no listing or directory", () => {
     expect(open).toContain("Configuration steps");
-    for (const word of [/approved listing/i, /\bdirectory listing\b/i, /\bKQU\b/, /\bSDK\b/, /Codex/, /ChatGPT/, /Host documentation checked/i]) {
+    for (const word of [/approved listing/i, /\bdirectory listing\b/i, /\bKQU\b/, /\bSDK\b/, /ChatGPT/, /Host documentation checked/i]) {
       expect(open).not.toMatch(word);
     }
   });
@@ -270,6 +270,29 @@ describe("/connect running text holds a 56ch measure", () => {
       const widths = maxWidths(css, name);
       expect(widths.length, `${path} .${name} declares a measure`).toBeGreaterThan(0);
       for (const width of widths) expect(width, `${path} .${name}`).toBeLessThanOrEqual(56);
+    }
+  });
+});
+
+describe("one-paste client setup", () => {
+  const tabNames = (html: string) => [...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map((match) => match[1]);
+  const clients = ["Claude Desktop", "Claude Code", "Cursor", "Codex"];
+
+  it("offers the four clients for the local server, and again for the remote connector only while it is open", () => {
+    expect(tabNames(closed)).toEqual(clients);
+    expect(tabNames(open)).toEqual([...clients, ...clients]);
+    expect(closed).not.toContain("https://tavonel.com/api/mcp");
+    expect(open).toContain("codex mcp login tavonel");
+  });
+
+  it("leads with the pinned npm release and puts a copy button on every code block", () => {
+    const shown = textOf(render(true));
+    expect(shown).toContain('"args": ["-y", "tavonel-mcp@0.1.5"]');
+    expect(shown).toContain("npx -y tavonel-mcp@0.1.5 --doctor");
+    expect(shown).not.toContain("/absolute/path/to");
+    expect(shown).not.toContain("known text fault");
+    for (const html of [open, closed]) {
+      expect(html.match(/class="docs-copy[ "]/g)).toHaveLength(html.match(/<pre\b/g)!.length);
     }
   });
 });

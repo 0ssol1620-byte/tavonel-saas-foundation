@@ -20,6 +20,130 @@
   letter-spacing: 0.1em;
 }
 
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* The shared copy button, dressed in V34 tokens. No fill: a filled 8px button reads as the page's action. */
+.copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--v34-fg-border, var(--v34-control-border));
+  border-radius: var(--v34-radius-panel);
+  background: transparent;
+  color: var(--v34-fg);
+  font-size: var(--v34-small);
+  cursor: pointer;
+}
+
+.copy[data-state="copied"] {
+  border-color: var(--v34-d-signal);
+  color: var(--v34-d-signal);
+}
+
+.copy:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 4px;
+}
+
+/* The unseen longest label holds the width, so the button stays put while its text changes. */
+.copyLabel {
+  display: inline-grid;
+}
+
+.copyReserve,
+.copyText {
+  grid-area: 1 / 1;
+}
+
+.copyReserve {
+  visibility: hidden;
+}
+
+/* ---- client tabs ---------------------------------------------------------------------------- */
+
+.setup {
+  display: grid;
+  gap: 28px;
+  min-width: 0;
+}
+
+.group {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.groupTitle {
+  margin: 0;
+  font-size: var(--v34-h3);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.note {
+  margin: 0;
+  max-width: 56ch;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tab {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--v34-fg-border, var(--v34-control-border));
+  border-radius: var(--v34-radius-panel);
+  background: transparent;
+  color: var(--v34-fg);
+  font-size: var(--v34-small);
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  border-color: var(--v34-d-signal);
+  color: var(--v34-d-signal);
+}
+
+.tab:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 4px;
+}
+
+/* After the selected and copied states, so a pointer changes something on those too. */
+@media (hover: hover) and (pointer: fine) {
+  .tab:hover,
+  .copy:hover {
+    background: var(--v34-fg-hover);
+    color: var(--v34-fg);
+  }
+}
+
+.panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
 .region {
   max-width: 100%;
   overflow-x: auto;

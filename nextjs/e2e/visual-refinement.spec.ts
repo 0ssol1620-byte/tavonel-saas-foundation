@@ -167,7 +167,8 @@ test("the first developer request remains keyboard reachable on a narrow screen"
     group had four panels. A code block is a scroll region holding a `pre`; the package table's scroll
     region is not one.
   */
-  const samples = page.locator('main [role="region"][data-v34-scroll]:has(> pre)');
+  /* The client setup tabs add their own code regions above these, so the four are picked by name. */
+  const samples = page.locator('main [role="region"][data-v34-scroll][aria-label^="First request in "]:has(> pre)');
   await expect(samples, "the four first-request samples on /developers").toHaveCount(4);
   expect(await samples.evaluateAll(regions => regions.map(region => region.getAttribute("aria-label"))))
     .toEqual(["cURL", "TypeScript", "Python", "MCP"].map(language => `First request in ${language}`));
