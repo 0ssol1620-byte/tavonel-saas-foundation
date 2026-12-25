@@ -24,7 +24,7 @@ LADDERS = [(j01, jev_docstruct), (j04, jev_pagedup)]
 FLAGS = {"private": False, "sensitive": False, "injection_suspect": False}
 PAGES = [{"page_index0": i, "champion_route": "raster", "image_png": PNG, "image_sha256": f"sha{i}", **FLAGS}
          for i in range(2)]
-TEXT = "SECRET-WORD alpha beta gamma delta epsilon"
+TEXT = "SECRET-WORD " + "alpha beta gamma delta epsilon " * 6  # J04 needs >= 30 words for same_text
 REGIONS = [{"pageIndex0": i, "text": TEXT} for i in range(2)]
 CORE8 = [{"state": "SCORED"}, {"state": "SCORED"}]
 CONTEXT = {"mode": "shadow", "capReservationId": "res-1", "maxPages": 2,
