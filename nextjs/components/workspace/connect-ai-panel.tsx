@@ -88,7 +88,7 @@ export default function ConnectAiPanel({ headingLevel: Heading = "h3", trial = f
       <Heading id="connect-ai-title">{enabled ? "Connect Claude or ChatGPT" : "Connect an MCP client"}</Heading>
       {!enabled ? (
         <>
-          <p role="status">An MCP client reads your active World through the local MCP bridge, with an API key from a paid plan.</p>
+          <p role="status">An MCP client reads your active World through the local MCP bridge, with an API key from a paid plan{trialAiAccess ? " or a free evaluation" : ""}.</p>
           <Link className="btn btn-ghost" href="/docs/mcp">Local MCP setup</Link>
         </>
       ) : trial && !trialAiAccess ? (

@@ -57,11 +57,12 @@ async function sessionToken() {
 /** The page's in-page confirmation (WO-WS-1), so a revoke never opens a native browser dialog. */
 type ConfirmInPage = (message: string, confirmLabel: string) => Promise<boolean>;
 
-export default function DeveloperPanel({ confirm }: { confirm: ConfirmInPage }) {
+export default function DeveloperPanel({ confirm, trial = false }: { confirm: ConfirmInPage; trial?: boolean }) {
   const [keys, setKeys] = useState<ApiKey[] | null>(null);
   const [name, setName] = useState("Local compiler agent");
   const [expiresInDays, setExpiresInDays] = useState("90");
-  const [scopes, setScopes] = useState<DeveloperScope[]>(["connections:read", "connections:sync", "documents:intake", "documents:read", "collections:read", "worlds:read", "ask:read"]);
+  // A free evaluation's key is read-only, so it starts from the read scopes rather than a set it would be refused.
+  const [scopes, setScopes] = useState<DeveloperScope[]>(trial ? [...CONNECT_AI_SCOPES] : ["connections:read", "connections:sync", "documents:intake", "documents:read", "collections:read", "worlds:read", "ask:read"]);
   const [createdToken, setCreatedToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);

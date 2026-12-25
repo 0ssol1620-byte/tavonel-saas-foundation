@@ -83,7 +83,7 @@ export default function Billing() {
           {live
             ? `The free evaluation lasts ${TRIAL_ALLOWANCE.days} days and covers up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages. No card is needed, and nothing is charged until you choose a plan. It opens once your workspace accepts the processing terms.`
             : "An evaluation of your own sources is arranged with us while self-service intake is closed. The public World is free to explore."}
-          {" "}API keys and MCP connections are part of a paid plan.
+          {" "}The free evaluation includes one read-only API key and one remote MCP connection. Paid plans include API keys and MCP.
         </p>
       </Section>
     </V34Page>

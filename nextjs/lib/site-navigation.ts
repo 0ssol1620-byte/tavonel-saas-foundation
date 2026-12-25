@@ -118,13 +118,14 @@ export const SELF_SERVE_CTA: SiteLink = { href: "/login", label: "Start free" };
  * The free evaluation's allowance, for copy only.
  *
  * Enforced by the database, not here: the `default` row of `foundation_trial_policy` in
- * `supabase/migrations/0045_self_service_trial_and_owner_access.sql` (7 days, 3 files, 50 standard
- * pages, 1 World). `lib/trial-allowance.test.ts` reads that insert and fails if these drift from it.
+ * `supabase/migrations/0045_self_service_trial_and_owner_access.sql` (7 days, 50 standard pages,
+ * 1 World), with the file cap moved to 50 by `20261225020000_trial_mcp_open.sql`.
+ * `lib/trial-allowance.test.ts` reads both and fails if these drift from them.
  */
-export const TRIAL_ALLOWANCE = { days: 7, files: 3, pages: 50 } as const;
+export const TRIAL_ALLOWANCE = { days: 7, files: 50, pages: 50 } as const;
 
 /** The start action and the allowance it opens, in one line, for a hero-sized control. */
-export const START_FREE_LABEL = `${SELF_SERVE_CTA.label} — ${TRIAL_ALLOWANCE.files} files, no card`;
+export const START_FREE_LABEL = `${SELF_SERVE_CTA.label} — ${TRIAL_ALLOWANCE.pages} pages, no card`;
 
 /** The one name for the public sample, everywhere it is linked. */
 export const EXPLORE_CTA: SiteLink = { href: "/explore", label: "Explore a Compiled World" };

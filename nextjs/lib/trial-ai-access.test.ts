@@ -31,7 +31,7 @@ vi.mock("./developer-auth", async (importOriginal) => ({
 }));
 
 import { readFileSync } from "node:fs";
-import { spendTrialSessionQuery, trialAiAccess, trialAiKeyAccess, trialScopesAllowed, trialSessionQuery } from "./trial-ai-access";
+import { spendTrialSessionQuery, trialAiAccess, trialAiKeyAccess, trialMcpTokenAccess, trialScopesAllowed, trialSessionQuery } from "./trial-ai-access";
 import { GET as listKeysRoute, POST as createKeyRoute } from "../app/api/developer/keys/route";
 import { DELETE as revokeKeyRoute } from "../app/api/developer/keys/[id]/route";
 import { POST as rotateKeyRoute } from "../app/api/v1/developer/keys/[id]/rotate/route";
@@ -52,13 +52,14 @@ const keyQueries = () => mocks.rpc.mock.calls.map(([path]) => String(path)).filt
   The key store as PostgREST would answer the one-key read: every row of the workspace that is not
   revoked and not expired, honouring the limit. `keys` is what the workspace holds.
 */
-let keys: { key_id: string; name: string; revoked_at: string | null; expires_at: string | null }[] = [];
+let keys: { key_id: string; name: string; revoked_at: string | null; expires_at: string | null; token_kind?: "live" | "mcp" }[] = [];
 let keyStoreStatus = 200;
 function keyStore(path: string) {
   const query = new URLSearchParams(path.split("?")[1]);
   if (keyStoreStatus !== 200) return new Response("{}", { status: keyStoreStatus });
   const now = /expires_at\.gt\.([^)]+)\)/.exec(query.get("or") ?? "")?.[1];
-  const live = keys.filter((row) => (query.get("revoked_at") !== "is.null" || row.revoked_at === null)
+  const kind = query.get("token_kind")?.replace("eq.", "");
+  const live = keys.filter((row) => (!kind || (row.token_kind ?? "live") === kind) && (query.get("revoked_at") !== "is.null" || row.revoked_at === null)
     && (!now || row.expires_at === null || Date.parse(row.expires_at) > Date.parse(now)));
   return new Response(JSON.stringify(live.slice(0, Number(query.get("limit") ?? live.length)).map((row) => ({ key_id: row.key_id }))), { status: 200 });
 }
@@ -160,6 +161,23 @@ describe("trialAiAccess", () => {
     expect(await trialAiAccess(TRIAL, "key_create", ["worlds:read"])).toEqual({ ok: true });
     keyStoreStatus = 500;
     expect(await trialAiAccess(TRIAL, "key_create", ["worlds:read"])).toMatchObject({ ok: false, status: 503 });
+  });
+
+  it("flag on: one API key and one MCP connection, each counted against its own kind", async () => {
+    process.env.TAVONEL_TRIAL_AI_ACCESS_ENABLED = "true";
+    const held = (token_kind: "live" | "mcp") => [{ key_id: "k1", name: "held", revoked_at: null, expires_at: null, token_kind }];
+    const limit = { ok: false, status: 402, code: "TRIAL_LIMIT_REACHED" };
+
+    keys = held("mcp");
+    expect(await trialAiAccess(TRIAL, "key_create", ["worlds:read"])).toEqual({ ok: true });
+    expect(await trialMcpTokenAccess(TRIAL, ["worlds:read"], [])).toMatchObject(limit);
+    // A reconnect replaces its own keys, so it is still the one connection.
+    expect(keyQueries().at(-1)).toContain("token_kind=eq.mcp");
+
+    keys = held("live");
+    expect(await trialMcpTokenAccess(TRIAL, ["worlds:read"], [])).toEqual({ ok: true });
+    expect(await trialAiAccess(TRIAL, "key_create", ["worlds:read"])).toMatchObject(limit);
+    expect(keyQueries().at(-1)).toContain("token_kind=eq.live");
   });
 
   it("flag on: 101 MCP consents do not push the manual key out of the count", async () => {

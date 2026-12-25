@@ -45,8 +45,8 @@ select policies_are('public', 'foundation_trial_policy', array['foundation_trial
   'the policy row has an explicit client refusal, not only RLS with no policy');
 select results_eq(
   $$select ai_access_days, ai_page_limit, ai_world_limit, ai_daily_query_limit from public.foundation_trial_policy where policy_key = 'default'$$,
-  $$values (14, 200, 1, 200)$$,
-  'the default package is 14 days / 200 pages / 1 World / 200 queries a day');
+  $$values (14, 200, 1, 10000)$$,
+  'the default package is 14 days / 200 pages / 1 World / no daily query bound below the column maximum');
 set local role authenticated;
 select throws_ok($$select ai_query_count from public.foundation_self_service_trials$$, '42501', null,
   'a signed-in browser cannot read the counter');

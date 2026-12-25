@@ -331,10 +331,12 @@ export function surfaceRequiresDeveloperAccess(surface: WorkspaceSurface): boole
 /**
   Whether a direct URL may render the surface body. This mirrors the current checks exactly: the page
   prints its access-gate card instead of ConnectionsPanel / DeveloperPanel for every non owner/paid source,
-  and renders every other surface's body for any source (Ask's AI setup keeps its own server-driven
+  -- except that Developer tools also opens to a free
+  evaluation where trial AI access is on, for its one key -- and renders every other surface's body for any source (Ask's AI setup keeps its own server-driven
   trial/availability rules).
 */
-export function canOpenSurface(surface: WorkspaceSurface, source: WorkspaceAccessSource): boolean {
+export function canOpenSurface(surface: WorkspaceSurface, source: WorkspaceAccessSource, trialAiAccess = false): boolean {
+  if (surface === "developer" && source === "trial" && trialAiAccess) return true;
   return !surfaceRequiresDeveloperAccess(surface) || hasDeveloperAccess(source);
 }
 

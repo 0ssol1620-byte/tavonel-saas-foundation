@@ -78,7 +78,7 @@ export const STEPS = {
   title: "From install to first read, step by step.",
   items: [
     { title: "Get the server", text: `Your client starts it from npm with npx -y ${MCP_PACKAGE_SPEC}. To read the file before it runs, download tavonel-mcp.mjs and check it against the sha256 in the distribution record.` },
-    { title: "Create a read key", text: "On a paid plan, open Developers in the workspace and create an API key with read scopes. The server reads with this key." },
+    { title: "Create a read key", text: "Open Developers in the workspace and create an API key with read scopes; the server reads with this key. This needs a paid plan or the free evaluation, which holds one read-only key." },
     { title: "Register it", text: "Copy the block for your client from the setup tabs and put your key in place of the placeholder. The key goes in the env block, which keeps it out of process listings." },
     { title: "Check it", text: "With TAVONEL_API_KEY set in your shell, run the check command. It checks the key, the distribution pin and one real read, and names which of the three failed. Restart the client afterwards, because it reads its config at launch." },
     { title: "Read a World", text: "List the tools the client now offers and read an active World with them. Every result carries its source version and the location inside it." },
