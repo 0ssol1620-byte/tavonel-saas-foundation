@@ -107,6 +107,11 @@
   line-height: 1.55;
   color: var(--text-lo);
 }
+/* Labels are a second line under the detail; in the same grid area the two print over each other. */
+.detail[data-row-labels] {
+  grid-area: auto;
+  grid-column: 1 / -1;
+}
 /* The axis sits in the same column as the tracks: name column and value column are padded out. */
 .axis {
   display: flex;
