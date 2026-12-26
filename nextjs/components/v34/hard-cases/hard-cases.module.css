@@ -126,6 +126,17 @@
   overflow-wrap: anywhere;
 }
 
+.recordSummary {
+  min-height: 44px;
+  padding: 13px 0;
+  cursor: pointer;
+}
+
+.recordSummary:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: -3px;
+}
+
 .headline {
   color: var(--v34-fg);
   font-size: clamp(1.35rem, 2.4vw, 2rem);

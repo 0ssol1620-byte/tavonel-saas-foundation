@@ -35,7 +35,7 @@ describe("home hard cases", () => {
     expect(panel("patent")).toContain(PATENT_CASE.status);
     expect(panel("patent")).toContain("answer key, not model output");
     expect(panel("patent")).not.toMatch(/verified/i);
-    expect(PATENT_CASE.status).toMatch(/^Open:/);
+    expect(PATENT_CASE.status).toContain("not yet answered through search and routing");
     expect(PATENT_CASE.vision).toContain("not a Tavonel product run");
     expect(PATENT_CASE.routing).toContain("not shown");
   });
