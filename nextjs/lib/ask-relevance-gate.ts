@@ -36,7 +36,7 @@ const HANGUL = /\p{Script=Hangul}/u;
   there, so word family counts: endings come off and retain/retention, maintain/maintenance meet.
 */
 const root = (token: string) => token
-  .replace(/(?<=[a-z]{3})(?:ations?|itions?|tions?|ments?|ances?|ences?|ings?|als?|ed|es|e|s|y)$/, "")
+  .replace(/^([a-z]{3,}?)(?:ations?|itions?|tions?|ments?|ances?|ences?|ings?|als?|ed|es|e|s|y)$/, "$1")
   .replace(/tain$/, "ten");
 const sameFamily = (a: string, b: string) =>
   a === b || (Math.min(a.length, b.length) >= 5 && (a.startsWith(b) || b.startsWith(a)));
