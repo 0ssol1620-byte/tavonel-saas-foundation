@@ -56,6 +56,11 @@
   text-underline-offset: 4px;
 }
 
+/* "Home" is 38px wide: the 44px floor needs a width as well as the height above. */
+@media (pointer: coarse), (max-width: 640px) {
+  .crumbLink { min-width: 44px; }
+}
+
 .crumbLink:focus-visible,
 .sourceLink:focus-visible {
   outline: 3px solid var(--v34-fg-focus);
