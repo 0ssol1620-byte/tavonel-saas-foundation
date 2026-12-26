@@ -1,13 +1,10 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
-  The film in the home hero (dark-theme stage 1) and the four-step pipeline under the walkthrough.
-  Server renders plus source checks. The film's two states are driven by mocking the file check, so
+  The film in the home hero (dark-theme stage 1) and the "How it works" band.
+  Server renders. The film's two states are driven by mocking the file check, so
   no real media file has to exist.
 */
 
@@ -23,16 +20,11 @@ vi.mock("@/lib/v34/film-quiet-proof", async (original) => {
 });
 
 import { FilmSlot } from "@/components/v34/routes/home/film-slot";
-import { Pipeline } from "@/components/v34/routes/home/pipeline";
 import { HomeBody } from "@/components/v34/routes/home/home";
 import { QUIET_PROOF } from "@/lib/v34/film-quiet-proof";
-import {
-  PIPELINE_CTA, PIPELINE_DESTINATIONS, PIPELINE_SECTION, PIPELINE_STEPS, PIPELINE_STEP_IDS,
-} from "@/lib/v34/pipeline";
+import { WALKTHROUGH } from "@/components/v34/routes/home/home-content";
+import { WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
 import { v34RouteByPath } from "./routes";
-
-const root = fileURLToPath(new URL("../../", import.meta.url));
-const read = (path: string) => readFileSync(join(root, path), "utf8");
 
 beforeEach(() => { media.state = "poster"; media.poster = false; media.captions = false; });
 
@@ -160,100 +152,55 @@ describe("the film in the home hero", () => {
   });
 });
 
-describe("pipeline data", () => {
-  it("has exactly four steps in the agreed order with the agreed one-word labels", () => {
-    expect(PIPELINE_STEPS.map((s) => s.id)).toEqual([...PIPELINE_STEP_IDS]);
-    expect(PIPELINE_STEPS.map((s) => s.id)).toEqual(["scan", "approve", "compile", "ask"]);
-    expect(PIPELINE_STEPS.map((s) => s.ordinal)).toEqual(["01", "02", "03", "04"]);
-    expect(PIPELINE_STEPS.map((s) => s.label)).toEqual(["Scan", "Approve", "Compile", "Ask"]);
-  });
+describe("the How it works band", () => {
+  const out = () => renderToStaticMarkup(createElement(HomeBody)).replace(/&#x27;/g, "'");
+  const band = () => {
+    const html = out();
+    return html.slice(html.indexOf('id="walkthrough"'), html.indexOf("Built around the decision"));
+  };
 
-  it("writes a body of two or three sentences and a proof line for every step", () => {
-    for (const step of PIPELINE_STEPS) {
-      const sentences = step.body.split(/(?<=\.)\s+/);
-      expect(sentences.length, step.id).toBeGreaterThanOrEqual(2);
-      expect(sentences.length, step.id).toBeLessThanOrEqual(3);
-      expect(step.proof.length, step.id).toBeGreaterThan(10);
-      expect(step.heading.length, step.id).toBeGreaterThan(10);
+  it("is one band: its title, the one-line World definition, then one tablist of four steps", () => {
+    const html = band();
+    expect(html).toContain(WALKTHROUGH.title);
+    expect(html.indexOf(WALKTHROUGH.lead)).toBeGreaterThan(-1);
+    expect(html.indexOf(WALKTHROUGH.lead)).toBeLessThan(html.indexOf('role="tablist"'));
+    expect(html.match(/role="tablist"/g)).toHaveLength(1);
+    expect(html.match(/role="tab"/g)).toHaveLength(4);
+    expect(html.match(/role="tabpanel"/g)).toHaveLength(4);
+    for (const step of WALKTHROUGH_STEPS) {
+      expect(html).toContain(step.heading);
+      expect(html).toContain(step.body);
+      expect(step.check, step.label).toBeTruthy();
+      expect(html).toContain(step.check!);
     }
+    expect(out()).not.toContain("data-pipeline");
   });
 
-  it("types no figure and makes no claim the site does not make elsewhere", () => {
-    const text = JSON.stringify([PIPELINE_STEPS.map(({ ordinal: _ordinal, ...step }) => step), PIPELINE_SECTION, PIPELINE_CTA]);
-    expect(text).not.toMatch(/\d/);
-    expect(text).not.toMatch(/[ㄱ-ㆎ가-힣]/);
-    expect(text).not.toMatch(/open[- ]source|instant|guarantee|always|100%/i);
-  });
-
-  it("resolves its call to actions: the proof, the plans, the comparison", () => {
-    expect(PIPELINE_CTA.primary).toMatchObject({ key: "explore", href: "/explore", label: "Walk the three-minute proof →" });
-    expect(PIPELINE_CTA.secondary).toMatchObject({ key: "pricing", href: "/pricing", label: "See plans →" });
-    expect(PIPELINE_CTA.tertiary).toMatchObject({ key: "compare", href: "/compare", label: "Compare with a plain file upload →" });
-    for (const path of PIPELINE_DESTINATIONS) {
-      expect(v34RouteByPath(path), path).toBeDefined();
-      expect(v34RouteByPath(path)!.release, `${path} is held`).toBe("live");
+  it("places the rounding example inside Keep current, and only there", () => {
+    const panels = band().split('role="tabpanel"').slice(1);
+    const figures = WALKTHROUGH_STEPS[2]!.record.figures!;
+    for (const { source, value } of figures) {
+      expect(panels[2]).toContain(source);
+      expect(panels[2]).toContain(value);
     }
+    expect(WALKTHROUGH_STEPS.filter((step) => step.record.figures).map((step) => step.label)).toEqual(["Keep current"]);
   });
-});
 
-describe("pipeline render", () => {
-  const out = renderToStaticMarkup(createElement(Pipeline, { steps: PIPELINE_STEPS, label: PIPELINE_SECTION.tablistLabel, cta: PIPELINE_CTA }));
-  const decoded = out.replace(/&#x27;/g, "'");
-  const anchor = (href: string) => [...out.matchAll(/<a\b[^>]*>/g)].map((m) => m[0]).find((tag) => tag.includes(`href="${href}"`)) ?? "";
-
-  it("renders a tablist of four tabs wired to four panels, all present in the server HTML", () => {
-    expect(out.match(/role="tablist"/g)).toHaveLength(1);
-    expect(out.match(/role="tab"/g)).toHaveLength(4);
-    expect(out.match(/role="tabpanel"/g)).toHaveLength(4);
-    expect(out).not.toMatch(/\shidden(?:=|\s|>)/);
-    for (const step of PIPELINE_STEPS) {
-      expect(decoded).toContain(step.heading);
-      expect(decoded).toContain(step.body);
-      expect(decoded).toContain(step.proof);
+  it("carries the three actions with their analytics hooks, to live routes", () => {
+    const { primary, secondary, tertiary } = WALKTHROUGH.actions;
+    expect(primary).toMatchObject({ href: "/explore", label: "Walk the three-minute proof →" });
+    expect(secondary.href).toBe("/pricing");
+    expect(tertiary.href).toBe("/compare");
+    const html = band();
+    for (const { analytics, href } of [primary, secondary, tertiary]) {
+      const tag = [...html.matchAll(/<a\b[^>]*>/g)].map((m) => m[0]).find((a) => a.includes(`data-analytics="${analytics}"`));
+      expect(tag, analytics).toContain(`href="${href}"`);
     }
-    const tabs = [...out.matchAll(/<button\b[^>]*role="tab"[^>]*>/g)].map((m) => m[0]);
-    expect(tabs[0]).toContain('aria-selected="true"');
-    for (const tab of tabs.slice(1)) expect(tab).toContain('aria-selected="false"');
-    for (const tab of tabs) {
-      const controls = tab.match(/aria-controls="([^"]+)"/)![1]!;
-      expect(out).toContain(`id="${controls}"`);
-    }
-    expect(tabs.map((t) => t.match(/tabindex="(-?\d)"/)![1])).toEqual(["0", "-1", "-1", "-1"]);
+    for (const { href } of [secondary, tertiary]) expect(v34RouteByPath(href)!.release, `${href} is held`).toBe("live");
   });
 
-  it("carries the three actions with their analytics hooks, two as buttons and the third as a text link", () => {
-    expect(anchor("/explore")).toContain('data-analytics="pipeline-explore"');
-    expect(anchor("/pricing")).toContain('data-analytics="pipeline-pricing"');
-    expect(anchor("/compare")).toContain('data-analytics="pipeline-compare"');
-    expect(out.match(/<a\b/g)).toHaveLength(3);
-  });
-
-  it("is wired like the walkthrough: arrow, Home and End keys, no timer and no autoplay", () => {
-    const source = read("components/v34/routes/home/pipeline.tsx").replace(/\/\*[\s\S]*?\*\//g, "");
-    for (const key of ["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"]) expect(source).toContain(`"${key}"`);
-    expect(source).not.toMatch(/setInterval|setTimeout|requestAnimationFrame|autoplay/i);
-  });
-
-  it("keeps its buttons at least 44px and its text at least 14px", () => {
-    const css = read("components/v34/routes/home/pipeline.module.css");
-    expect(css).toMatch(/\.tab \{[^}]*min-height: 5[0-9]px/);
-    expect(css).toMatch(/\.textLink \{[^}]*min-height: 44px/);
-    const sizes = [...css.matchAll(/font-size:\s*([\d.]+)rem/g)].map((m) => Number(m[1]) * 16);
-    for (const [, name, size] of css.matchAll(/(\.[a-zA-Z]+)\s*\{[^}]*font-size:\s*([\d.]+)rem/g)) {
-      if (["body", "heading"].includes(name!.slice(1))) expect(Number(size) * 16, name).toBeGreaterThanOrEqual(14);
-    }
-    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(12);
-  });
-});
-
-describe("pipeline on the home page", () => {
-  it("follows the walkthrough and comes before the cases, one band each", () => {
-    const out = renderToStaticMarkup(createElement(HomeBody));
-    const walkthrough = out.indexOf('id="walkthrough"');
-    const pipeline = out.indexOf("data-pipeline");
-    const cases = out.indexOf("Built around the decision");
-    expect(pipeline).toBeGreaterThan(walkthrough);
-    expect(pipeline).toBeLessThan(cases);
-    expect(out).toContain(PIPELINE_SECTION.title);
+  it("comes before the cases", () => {
+    const html = out();
+    expect(html.indexOf('id="walkthrough"')).toBeLessThan(html.indexOf("Built around the decision"));
   });
 });

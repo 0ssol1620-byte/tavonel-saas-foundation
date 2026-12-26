@@ -4,12 +4,15 @@ import { describe, expect, it } from "vitest";
 import {
   STANDARDS_STEPS, WALKTHROUGH_ANSWER_LABEL, WALKTHROUGH_LABEL, WALKTHROUGH_STEPS,
 } from "./walkthrough";
+import { appleBridge } from "./home-benchmarks";
 import { identifierRuns } from "@/components/v34/walkthrough/identifiers";
 
 const OFFICIAL_HOSTS = new Set(["nist.gov", "csrc.nist.gov"]);
 const texts = [...WALKTHROUGH_STEPS, ...STANDARDS_STEPS].flatMap((s) => [
   s.label, s.heading, s.body, s.nextLabel,
   s.record.kind, s.record.title, s.record.meta, s.record.linkLabel,
+  ...(s.check ? [s.check] : []),
+  ...(s.record.figures ?? []).flatMap((f) => [f.source, f.value]),
 ]);
 
 describe("home reference walkthrough data", () => {
@@ -30,6 +33,13 @@ describe("home reference walkthrough data", () => {
       expect(record.url).toMatch(/^(?:https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/320193\/|\/explore-sample\/apple-)/);
       expect([heading, body, record.title, record.meta].join(" ")).not.toMatch(/NIST|800-53|SA-24|5\.2\.0/);
     }
+  });
+
+  it("prints the rounding example as the two filings the proof trace shows", () => {
+    const figures = WALKTHROUGH_STEPS[2]!.record.figures!;
+    const filings = appleBridge().filings;
+    expect(figures.map((f) => f.source)).toEqual(filings.map((f) => f.name));
+    expect(figures.map((f) => f.value)).toEqual(filings.map((f) => f.figure.replace(/M$/, " million").replace(/B$/, " billion")));
   });
 
   it("chains next labels to the following step and wraps on the last", () => {
@@ -60,6 +70,11 @@ describe("identifiers in the walkthrough's record text", () => {
     expect(ids("NIST SP 800-53 / Rev. 5")).toEqual(["NIST SP 800-53", "Rev. 5"]);
     expect(ids("SA-24 · Design for Cyber Resiliency")).toEqual(["SA-24"]);
     expect(ids("Release 5.2.0 → SA-24")).toEqual(["Release 5.2.0", "SA-24"]);
+  });
+
+  it("keeps a dollar amount whole, without the comma or period after it", () => {
+    expect(ids("Total net sales · $416,161 million")).toEqual(["$416,161"]);
+    expect(ids("It was $416.2 billion, or $416,161.")).toEqual(["$416.2", "$416,161"]);
   });
 
   it("leaves a sentence-final period outside the identifier", () => {

@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
 /*
-  The two bands under the home hero (the film slot and the four-step pipeline) and the /compare page,
+  The two bands under the home hero (the film slot and "How it works") and the /compare page,
   at every width project: nothing overflows sideways, the title frame is a 16:9 box inside the
-  viewport, the pipeline's tabs answer the arrow, Home and End keys and its body copy is never under 14px.
+  viewport, the band's tabs answer the arrow, Home and End keys and its body copy is never under 14px.
 */
 
 const overflow = (page: import("@playwright/test").Page) =>
@@ -28,9 +28,10 @@ test("the film band is a 16:9 frame that stays inside the viewport", async ({ pa
   }
 });
 
-test("the pipeline tabs follow the arrow, Home and End keys and show one step at a time", async ({ page }) => {
+test("the How it works tabs follow the arrow, Home and End keys and show one step at a time", async ({ page }) => {
   await page.goto("/");
-  const tabs = page.locator('[data-pipeline] [role="tab"]');
+  await expect(page.locator("[data-v34-walkthrough][data-ready]")).toBeAttached();
+  const tabs = page.locator('#walkthrough [role="tab"]');
   await expect(tabs).toHaveCount(4);
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
   await tabs.first().focus();
@@ -45,19 +46,19 @@ test("the pipeline tabs follow the arrow, Home and End keys and show one step at
   await expect(tabs.nth(3)).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Home");
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator('[data-pipeline] [role="tabpanel"]:not([hidden])')).toHaveCount(1);
+  await expect(page.locator('#walkthrough [role="tabpanel"]:not([hidden])')).toHaveCount(1);
 });
 
-test("the pipeline keeps its text readable and its targets reachable", async ({ page }) => {
+test("the How it works band keeps its text readable and its targets reachable", async ({ page }) => {
   await page.goto("/");
-  // The tab rail is display:none and every panel is stacked until the pipeline hydrates (data-ready); measure after.
-  await expect(page.locator("[data-pipeline][data-ready]")).toBeAttached();
-  const body = page.locator('[data-pipeline] [role="tabpanel"]:not([hidden]) p').nth(1);
+  // The tab strip is display:none and every panel is stacked until the band hydrates (data-ready); measure after.
+  await expect(page.locator("[data-v34-walkthrough][data-ready]")).toBeAttached();
+  const body = page.locator('#walkthrough [role="tabpanel"]:not([hidden]) p').nth(1);
   const size = await body.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
   expect(size).toBeGreaterThanOrEqual(14);
-  const tab = await page.locator('[data-pipeline] [role="tab"]').first().boundingBox();
+  const tab = await page.locator('#walkthrough [role="tab"]').first().boundingBox();
   expect(tab!.height).toBeGreaterThanOrEqual(44);
-  for (const hook of ["pipeline-explore", "pipeline-pricing", "pipeline-compare"]) {
+  for (const hook of ["how-explore", "how-pricing", "how-compare"]) {
     const box = await page.locator(`[data-analytics="${hook}"]`).boundingBox();
     expect(box!.height, hook).toBeGreaterThanOrEqual(44);
   }
