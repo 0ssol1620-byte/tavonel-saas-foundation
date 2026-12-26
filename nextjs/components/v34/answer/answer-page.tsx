@@ -8,10 +8,23 @@ import { ScrollTable } from "@/components/v34/ui/scroll-table";
 import { Section } from "@/components/v34/ui/section";
 import type { AnswerCell, AnswerPageContent, AnswerTable } from "@/lib/answer-pages";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
-import { faqPage, jsonLdHtml } from "@/lib/structured-data";
+import { jsonLdHtml } from "@/lib/structured-data";
 import s from "./answer-page.module.css";
 
 const SIGN_IN = { href: "/login", label: "Sign in" } as const;
+
+/** FAQPage for questions and answers the same page prints in the open. */
+function faqPage(items: readonly { readonly question: string; readonly answer: string }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: items.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: { "@type": "Answer", text: item.answer },
+    })),
+  };
+}
 
 function Cell({ cell, system }: { cell: AnswerCell; system: AnswerCell }) {
   if (typeof cell === "string") return <>{cell}</>;

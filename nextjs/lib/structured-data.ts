@@ -71,15 +71,3 @@ export function breadcrumbList(trail: readonly BreadcrumbStep[]) {
   };
 }
 
-/** FAQPage for questions and answers the same page prints in the open. */
-export function faqPage(items: readonly { readonly question: string; readonly answer: string }[]) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: items.map((item) => ({
-      "@type": "Question",
-      name: item.question,
-      acceptedAnswer: { "@type": "Answer", text: item.answer },
-    })),
-  };
-}
