@@ -125,7 +125,8 @@ describe("every figure about the thread is read from the corpus", () => {
 
   it("prints the corpus totals it quotes, as computed", () => {
     const stats = PUBLIC_CORPUS_STATS(corpus);
-    expect(html).toContain(`${stats.records.toLocaleString("en-US")} records from ${stats.sources.total.toLocaleString("en-US")} public sources`);
+    expect(html).toContain("Records from the fixed public reference sample.");
+    expect(html).not.toContain(`${stats.records.toLocaleString("en-US")} records`);
     expect(html).not.toMatch(/undefined|NaN/);
   });
 
@@ -155,12 +156,6 @@ describe("labels and removed claims", () => {
     expect(html).not.toContain("data-evidence-band");
     expect(html).toContain('data-asset-class="compiled-proof"');
     expect(html).toContain("data-provenance-digest");
-  });
-
-  it("still quotes the corpus totals it prints", () => {
-    expect(html).toContain("records from");
-    expect(html).toContain("public sources");
-
   });
 
   it("makes none of the claims the register removes", () => {

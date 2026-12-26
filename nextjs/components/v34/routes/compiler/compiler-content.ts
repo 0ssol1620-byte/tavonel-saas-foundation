@@ -120,8 +120,8 @@ const loaded = corpusSources.filter((source) => source[1] !== catalogLabel);
 const catalogs = corpusSources.filter((source) => source[1] === catalogLabel);
 const stats = PUBLIC_CORPUS_STATS();
 
-/** The Corpus Index phrase shared by the routes: 31 public sources = 15 loaded documents + 16 catalog references. */
-export const CORPUS_INDEX_LEAD = `${stats.sources.total.toLocaleString("en-US")} public sources: ${stats.sources.loaded.toLocaleString("en-US")} source documents and ${stats.sources.referenceOnly.toLocaleString("en-US")} catalog references.`;
+/** The Corpus Index phrase: the fixed sample's loaded documents and catalog references, with no total. */
+export const CORPUS_INDEX_LEAD = `The fixed public sample holds ${stats.sources.loaded.toLocaleString("en-US")} source documents and ${stats.sources.referenceOnly.toLocaleString("en-US")} catalog references.`;
 
 /** How many loaded source documents show as cards before the disclosure; the rest fold into it. */
 const SHOWN_SOURCES = 3;

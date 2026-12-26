@@ -30,7 +30,7 @@ test("the homepage opens the no-login public World on its real evidence", async 
   const instrument = page.locator('[data-world-instrument][data-variant="full"]');
   await expect(instrument).toBeVisible();
   await expect(instrument).toHaveAttribute("aria-label", "Public reference corpus");
-  await expect(instrument).toContainText(/\d[\d,]* records · \d[\d,]* relationships/);
+  await expect(instrument).toContainText("Fixed public reference sample");
   await expect(page.locator("html")).not.toContainText(/trusted by|customer success|certified/i);
 });
 

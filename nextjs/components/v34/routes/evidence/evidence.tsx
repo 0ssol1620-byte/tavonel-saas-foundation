@@ -107,7 +107,7 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
         </ul>
       </Section>
 
-      <Section surface="deep" eyebrow={PROVENANCE.eyebrow} title={PROVENANCE.title} lead={PROVENANCE.lead(stats, sources.length)}>
+      <Section surface="deep" eyebrow={PROVENANCE.eyebrow} title={PROVENANCE.title} lead={PROVENANCE.lead(sources.length)}>
         <div className={s.tables}>
           <ScrollTable
             label="Provenance of one record"
@@ -147,10 +147,7 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
         }
       >
         <p className={s.scopeNote}>
-          These status counts cover the whole public reference corpus:{" "}
-          {stats.records.toLocaleString("en-US")} records across {stats.sources.total.toLocaleString("en-US")} public
-          sources ({stats.sources.loaded.toLocaleString("en-US")} source documents and{" "}
-          {stats.sources.referenceOnly.toLocaleString("en-US")} catalog references).
+          These status counts describe the fixed public reference sample, not live platform activity.
         </p>
         <CorpusStats stats={stats.statuses.map((x) => ({ label: `Records marked ${x.status}`, value: x.count }))} />
         <p className={s.incompleteLink}>
