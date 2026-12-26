@@ -22,7 +22,7 @@ const RECORDED = new Set(
 const RECORD_PROSE = JSON.stringify(BENCHMARKS);
 
 describe("answer pages", () => {
-  it("are the four asked for", () => {
+  it("are the ones asked for", () => {
     expect(ANSWER_PAGES.map((page) => page.path)).toEqual(Object.values(ANSWER_PATHS));
   });
 
@@ -35,7 +35,10 @@ describe("answer pages", () => {
     expect(html.indexOf("<table")).toBeGreaterThan(html.indexOf(content.answer.slice(0, 40)));
     expect(html).toContain('href="/explore"');
     expect(html).toContain('href="/login"');
-    expect(html).not.toContain("FAQPage");
+    const faq = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]!)).find((node) => node["@type"] === "FAQPage");
+    expect(faq?.mainEntity.map((q: { name: string; acceptedAnswer: { text: string } }) => [q.name, q.acceptedAnswer.text])).toEqual(
+      content.faqSchema ? content.qa.map((item) => [item.question, item.answer]) : undefined,
+    );
     // The answers are on the page, not folded away or left to structured data.
     expect(html).not.toMatch(/<details|undefined|NaN|\[object/);
     for (const item of content.qa) expect(html).toContain(item.question.replace(/'/g, "&#x27;"));
@@ -58,9 +61,9 @@ describe("answer pages", () => {
     expect(source.replaceAll("Extend Parse 2.0", "")).not.toMatch(/\b\d{1,3}\.\d+\b/);
   });
 
-  it("links out only to the sources the records name", () => {
+  it("links out only to the sources the records or the page name", () => {
     for (let index = 0; index < ANSWER_PAGES.length; index += 1) {
-      for (const [, href] of render(index).matchAll(/href="(https?:[^"]+)"/g)) expect(BENCHMARK_SOURCES).toContain(href);
+      for (const [, href] of render(index).matchAll(/href="(https?:[^"]+)"/g)) expect([...BENCHMARK_SOURCES, ...(ANSWER_PAGES[index]!.sources ?? []).map((source) => source.href)]).toContain(href);
     }
   });
 

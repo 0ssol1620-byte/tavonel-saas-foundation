@@ -49,6 +49,8 @@ The specification is served at https://tavonel.com/openapi.json and rendered at 
 - [How to verify PDF citations in Claude](https://tavonel.com/guide/verify-pdf-citations-in-claude): Check a Claude citation against the PDF: ask for the exact quote and page, open it, or read source version, page and region over MCP.
 - [Mem0 vs Supermemory vs Zep](https://tavonel.com/compare/mem0-vs-supermemory-vs-zep): Published LongMemEval-S figures for each, with reader, judge and source. They are not a ranking.
 - [Reducto vs LlamaParse vs Tavonel](https://tavonel.com/compare/reducto-vs-llamaparse-vs-tavonel): RealDoc-Bench figures for Reducto and Tavonel with their conditions and sources. No sourced LlamaParse figure, so none is stated.
+- [Tavonel vs Claude Projects and OpenAI file search](https://tavonel.com/compare/tavonel-vs-claude-projects-openai-file-search): When built-in uploads stop working. Vendor documentation side by side, including where the built-in tools are ahead.
+- [Tavonel vs NotebookLM](https://tavonel.com/compare/tavonel-vs-notebooklm): A personal notebook for a person and a compiled World for software, from Google documentation.
 - [Citation-backed RAG](https://tavonel.com/solutions/citation-backed-rag): Answers that point to a source version, page and region you can open, compiled from your documents and read over MCP or HTTP.
 
 ## Measured results (our own runs)

@@ -1,7 +1,9 @@
-/** Where the four answer pages (s56) live. Apart from their words, so the sitemap and /compare need no more than this. */
+/** Where the answer pages (s56) live. Apart from their words, so the sitemap and /compare need no more than this. */
 export const ANSWER_PATHS = {
   claudeCitations: "/guide/verify-pdf-citations-in-claude",
   memory: "/compare/mem0-vs-supermemory-vs-zep",
   rag: "/solutions/citation-backed-rag",
   parsers: "/compare/reducto-vs-llamaparse-vs-tavonel",
+  builtInUploads: "/compare/tavonel-vs-claude-projects-openai-file-search",
+  notebooklm: "/compare/tavonel-vs-notebooklm",
 } as const;

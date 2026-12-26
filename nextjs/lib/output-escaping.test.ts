@@ -39,7 +39,8 @@ describe("raw HTML injection", () => {
     ).toEqual([
       "app/layout.tsx", "components/breadcrumb-json-ld.tsx",
       "components/explore/explore-stage.tsx",
-      "components/pricing-page-client.tsx", "components/v34/shell/route-json-ld.tsx",
+      "components/pricing-page-client.tsx", "components/v34/answer/answer-page.tsx",
+      "components/v34/shell/route-json-ld.tsx",
     ]);
     /*
       The one executable sink: /explore is prerendered, so only a script that runs during parsing can
@@ -80,6 +81,8 @@ describe("raw HTML injection", () => {
       "the pricing block uses authored FAQ rows selected by the product gate",
     ).toMatch(/const pricingJsonLd = \(purchaseReady: boolean, faqRows: typeof PURCHASE_FAQ\) => \(\{\s*\n\s*"@context": "https:\/\/schema\.org"/);
     expect(byPath.get("components/pricing-page-client.tsx")).toContain("const faqRows = purchaseFaqRows(selfService)");
+    // The answer pages' FAQPage (s56): questions and answers authored in lib/answer-pages.ts and printed on the same page.
+    expect(byPath.get("components/v34/answer/answer-page.tsx")).toMatch(/__html: jsonLdHtml\(faqPage\(content\.qa\)\)/);
     // And none may go back to the bare serializer, which is what they both did until B7.
     for (const [path, text] of byPath) {
       expect(text, `${path}: __html must go through jsonLdHtml`).not.toMatch(/__html:\s*JSON\.stringify/);

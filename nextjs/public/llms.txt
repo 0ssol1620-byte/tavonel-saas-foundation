@@ -47,6 +47,8 @@ Each figure holds only under the reader, judge and conditions written beside it.
 - [Compare](https://tavonel.com/compare): Compare file uploads, parser-RAG or unverified graphs, and Tavonel C-1 on evidence regions, version history, and MCP access.
 - [Mem0 vs Supermemory vs Zep](https://tavonel.com/compare/mem0-vs-supermemory-vs-zep): Published LongMemEval-S figures for each, with reader, judge and source. They are not a ranking.
 - [Reducto vs LlamaParse vs Tavonel](https://tavonel.com/compare/reducto-vs-llamaparse-vs-tavonel): RealDoc-Bench figures for Reducto and Tavonel with their conditions and sources. No sourced LlamaParse figure, so none is stated.
+- [Tavonel vs Claude Projects and OpenAI file search](https://tavonel.com/compare/tavonel-vs-claude-projects-openai-file-search): When built-in uploads stop working. Vendor documentation side by side, including where the built-in tools are ahead.
+- [Tavonel vs NotebookLM](https://tavonel.com/compare/tavonel-vs-notebooklm): A personal notebook for a person and a compiled World for software, from Google documentation.
 - [Signed product path](https://tavonel.com/demo): See a compile end to end: a source changes, a person reviews it, and the answer that follows opens at the page it came from, with the evidence still attached.
 - [Product guide](https://tavonel.com/guide): The product screen by screen, with three recorded walkthroughs — explore, MCP and API — each filmed on desktop and on phone, and each ending where the open product stops.
 - [How to verify PDF citations in Claude](https://tavonel.com/guide/verify-pdf-citations-in-claude): Check a Claude citation against the PDF: ask for the exact quote and page, open it, or read source version, page and region over MCP.
