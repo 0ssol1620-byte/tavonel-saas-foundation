@@ -4075,6 +4075,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // same change edits app/tavonel.css, the same lane runs the guards, and the claim stays sheet-only.
   affectedGroup('status-mcp-check-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(STATUS_MCP_CHECK_AFFECTED_PATHS)})$`),
     { unitFiles: STATUS_MCP_CHECK_AFFECTED_UNIT_FILES, browserFiles: ['e2e/status-layout.spec.ts'] }),
+  // s56 PR-TRUTH: the capability grid module, its suite, and the other suites that read it. Product copy, so never nativeReuse.
+  affectedGroup('capability-grid-s56', /^nextjs\/lib\/capabilities(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/brand-copy.test.ts', 'lib/capabilities.test.ts', 'lib/compiler-contract.test.ts', 'lib/v34/routes-capabilities.test.ts'] }),
   affectedGroup('answer-pages-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(ANSWER_PAGES_S56_AFFECTED_PATHS)})$`),
     { unitFiles: ANSWER_PAGES_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('tavonel-css-scope', /^nextjs\/(?:app\/tavonel-(?:public|docs|workspace|connect|pricing|trust|solutions|product|stories)\.css|lib\/(?:tavonel-css-scope|tavonel-sheets|ui-sweep-2026-09-22|taste-phase1)\.test?\.ts|lib\/tavonel-sheets\.ts|scripts\/launch-qa\/css-scope-coverage\.mjs)$/,
