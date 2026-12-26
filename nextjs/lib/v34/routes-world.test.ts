@@ -288,13 +288,14 @@ describe("one corpus view", () => {
     expect(rendered).not.toMatch(/Illustration|Concept image/);
   });
 
-  it("names the 31 public sources as source documents plus catalog references", () => {
+  it("names the sample's source documents and catalog references, with no corpus total", () => {
     const stats = PUBLIC_CORPUS_STATS();
     const rendered = renderToStaticMarkup(createElement(WorldBody));
-    expect(rendered).toContain(`${stats.sources.total} public sources`);
     expect(rendered).toContain(`${stats.sources.loaded} source documents`);
     expect(rendered).toContain(`${stats.sources.referenceOnly} catalog references`);
-    expect(rendered).toContain(`${stats.sources.total} public sources (${stats.sources.loaded} source documents + ${stats.sources.referenceOnly} catalog references)`);
+    expect(rendered).toContain("Fixed public reference sample · not live platform totals");
+    expect(rendered).not.toContain(`${stats.sources.total} public sources`);
+    expect(rendered).not.toContain(`${stats.records.toLocaleString("en-US")} records`);
   });
 
   it("links to the shared World explorer on /explore", () => {

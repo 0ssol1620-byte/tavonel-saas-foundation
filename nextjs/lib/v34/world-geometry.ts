@@ -594,7 +594,7 @@ export function describe(node: CorpusNode, corpus: WorldCorpus): string {
 }
 
 export function describeOverview(corpus: WorldCorpus, mode: WorldMode): string {
-  return `${corpus.nodes.length.toLocaleString("en-US")} records · ${corpus.edges.length.toLocaleString("en-US")} relationships · ${mode === "layers" ? "Grouped by record type" : "Spatial overview"} of the public reference corpus.`;
+  return `${mode === "layers" ? "Grouped by record type" : "Spatial overview"} of the fixed public reference sample.`;
 }
 
 export function kindCounts(corpus: WorldCorpus): { kind: WorldKind; layer: number; count: number }[] {
@@ -629,7 +629,7 @@ const hex = (c: readonly number[]) => "#" + c.slice(0, 3).map((v) => Math.round(
 /** The accessible name shared by the static SVG and its `<img>` alt. */
 export function worldAltText(corpus: WorldCorpus): string {
   const counts = kindCounts(corpus).map((k) => `${k.count.toLocaleString("en-US")} ${KIND_PLURAL[k.kind]}`).join(", ");
-  return `Public reference corpus, rendered as five knowledge layers: ${counts}; ${corpus.edges.length.toLocaleString("en-US")} relationships.`;
+  return `Fixed public reference sample, rendered as five knowledge layers: ${counts}.`;
 }
 
 const smoothstep = (a: number, b: number, x: number) => {

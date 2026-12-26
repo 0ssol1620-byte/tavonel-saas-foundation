@@ -8,7 +8,7 @@ import { Hero } from "@/components/v34/ui/hero";
 import { RecordCard } from "@/components/v34/ui/record-card";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
 import { Section } from "@/components/v34/ui/section";
-import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
+import { readPublicCorpus } from "@/lib/v34/public-corpus";
 import { v34Route } from "@/lib/v34/routes";
 import { BRIDGE, FINAL, HERO, MEASURED, PROGRAM, RECORD, STATES, STEPS, THREAD } from "./research-content";
 import { readResearchThread, statusLabel, type ThreadSource } from "./research-data";
@@ -39,7 +39,6 @@ export function ResearchBody() {
   const route = v34Route("research");
   const action = createWorldAction();
   const corpus = readPublicCorpus();
-  const stats = PUBLIC_CORPUS_STATS(corpus);
   const thread = readResearchThread(corpus);
   const inZone = thread.planets.filter((p) => p.inZone);
   const zoneName = thread.zone.label.toLowerCase();
@@ -65,7 +64,7 @@ export function ResearchBody() {
           <div className={s.threadMain}>
             <h3 className={s.threadHeading}>{thread.planets.length} planets. {inZone.length} in the {zoneName}.</h3>
             <p className={s.threadNote}>
-              <span>{stats.records.toLocaleString("en-US")} records from {stats.sources.total.toLocaleString("en-US")} public sources</span>
+              <span>Records from the fixed public reference sample.</span>
             </p>
           </div>
           <div className={s.sources}>{thread.cited.map(sourceCard)}</div>

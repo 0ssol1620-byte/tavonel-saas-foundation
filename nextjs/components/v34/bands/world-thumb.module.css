@@ -1,17 +1,82 @@
-/* WorldThumb only. A still drawing; the frame, the caption and the provenance line belong to ProofSurface. */
+/* WorldThumb only. A still card schematic; the frame, the caption and the provenance line belong to ProofSurface. */
 
 .thumb {
   min-width: 0;
 }
 
-.svg {
-  display: block;
-  width: 100%;
-  height: auto;
+.board {
+  display: grid;
+  gap: 4px;
+  padding: clamp(14px, 3vw, 24px);
 }
 
-.edges {
-  stroke: #5ec4d6;
-  stroke-opacity: 0.3;
-  stroke-width: 0.6;
+.relation,
+.kind,
+.title {
+  margin: 0;
+}
+
+.focus,
+.card {
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--v34-radius-art);
+  overflow-wrap: anywhere;
+}
+
+.focus {
+  border: 1px solid var(--v34-lime);
+}
+
+.card {
+  border: 1px solid var(--v34-mint-hair);
+}
+
+.links {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding-left: 14px;
+  border-left: 1px solid var(--v34-mint-hair);
+}
+
+.relation,
+.kind {
+  font-size: var(--v34-eyebrow);
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+}
+
+.relation {
+  padding-top: 6px;
+  color: var(--v34-lime);
+}
+
+.kind {
+  font-weight: 650;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+
+.title {
+  font-size: var(--v34-small);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: clip;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

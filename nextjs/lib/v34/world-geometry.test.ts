@@ -433,7 +433,7 @@ describe("accessible text", () => {
   });
 
   it("states the overview from the data", () => {
-    expect(describeOverview(corpus, "layers")).toBe("567 records · 1,513 relationships · Grouped by record type of the public reference corpus.");
+    expect(describeOverview(corpus, "layers")).toBe("Grouped by record type of the fixed public reference sample.");
   });
 });
 

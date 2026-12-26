@@ -4,12 +4,12 @@
 
   SERVER-ONLY, like lib/v34/public-corpus.ts (which it reads): a client component must not import it.
 
-  Every number in the line is derived from the public corpus; nothing is typed here. The label a
+  The public corpus line prints no number (see PUBLIC_SAMPLE_LINE). The label a
   synthetic surface carries is the same words components/sample-world-frame.tsx draws, pinned equal
   by lib/v34/proof-surface.test.ts, so the rule that file states ("a synthetic sample must not
   travel as customer evidence") now covers every visual, not one frame.
 */
-import { PUBLIC_CORPUS_SHA256, PUBLIC_CORPUS_STATS } from "./public-corpus";
+import { PUBLIC_CORPUS_SHA256 } from "./public-corpus";
 
 /** The six classes a visual asset may be. A seventh needs a decision, not a string. */
 export const ASSET_CLASSES = ["compiled-proof", "source-evidence", "recorded-demo", "synthetic-sample", "brand-asset", "decorative"] as const;
@@ -49,19 +49,20 @@ export const PUBLIC_WORLD_SOURCE: ProofSource = Object.freeze({ world: PUBLIC_WO
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 export const isSha256Hex = (value: unknown): value is string => typeof value === "string" && SHA256_HEX.test(value);
 
-const count = (n: number) => n.toLocaleString("en-US");
-let stats: ReturnType<typeof PUBLIC_CORPUS_STATS> | null = null;
+/**
+ * What a surface drawn from the public corpus says under it. It prints no count and no hash: the corpus is a
+ * fixed sample, and totals under a marketing visual read as live platform figures. The digest stays on the
+ * element (data-provenance-digest) for the render contract.
+ */
+export const PUBLIC_SAMPLE_LINE = "Fixed public reference sample · not live platform totals";
 
-/** "31 public sources · 567 records · 1,513 relations · hash d630a531", computed from the corpus on disk. */
 export function provenanceLine(source: ProofSource): string {
   if (!isSha256Hex(source.digest)) throw new Error("provenance_digest_invalid");
-  const hash = `hash ${source.digest.slice(0, 8)}`;
   if (source.world === PUBLIC_WORLD) {
     if (source.digest !== PUBLIC_CORPUS_SHA256) throw new Error("provenance_digest_not_the_public_corpus");
-    stats ??= PUBLIC_CORPUS_STATS();
-    return `${count(stats.sources.total)} public sources · ${count(stats.records)} records · ${count(stats.relations)} relations · ${hash}`;
+    return PUBLIC_SAMPLE_LINE;
   }
-  return `${source.origin === "customer" ? "customer source" : "public source"} · ${source.world} · ${hash}`;
+  return `${source.origin === "customer" ? "customer source" : "public source"} · ${source.world} · hash ${source.digest.slice(0, 8)}`;
 }
 
 /* ---- render scan: what the crawl and the synthetic-label rule read out of server-rendered markup ---- */

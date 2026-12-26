@@ -128,12 +128,12 @@ describe("numbers come from the corpus and the product, prices and plans from th
     expect(html).toContain("Open this region in the sample");
   });
 
-  it("names the 31 public sources and the subset shown here, with the World corpus index link", () => {
+  it("names the sources shown here from the fixed sample, with the World corpus index link", () => {
     const stats = PUBLIC_CORPUS_STATS();
-    expect(html).toContain(`${PROVENANCE_SOURCE_IDS.length} of the ${stats.sources.total} public sources in the corpus`);
-    expect(html).toContain(`${stats.sources.loaded} source documents and ${stats.sources.referenceOnly} catalog references`);
+    expect(html).toContain(`${PROVENANCE_SOURCE_IDS.length} sources from the fixed public sample`);
     expect(html).toContain('href="/world"');
-    expect(html).toContain(`These status counts cover the whole public reference corpus: ${stats.records.toLocaleString("en-US")} records across ${stats.sources.total}`);
+    expect(html).toContain("These status counts describe the fixed public reference sample, not live platform activity.");
+    expect(html).not.toContain(`${stats.records.toLocaleString("en-US")} records`);
   });
 
   it("describes the hero's synthetic demo and the region viewer's public filing as two separate samples", () => {

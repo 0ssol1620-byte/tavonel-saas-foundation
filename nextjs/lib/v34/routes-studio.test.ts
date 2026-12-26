@@ -10,7 +10,6 @@ import { MCP_TOOLS } from "@/lib/mcp-tools";
 import { StudioBody } from "@/components/v34/routes/studio/studio";
 import { STUDIO_DESTINATIONS } from "@/components/v34/routes/studio/studio-content";
 import { createWorldAction } from "@/components/v34/ui/create-world";
-import { PUBLIC_CORPUS_STATS } from "./public-corpus";
 import { V34_ROUTE_KEYS, v34RouteByPath } from "./routes";
 import { STANDARDS_STEPS } from "./walkthrough";
 
@@ -69,9 +68,9 @@ describe("computed, not typed", () => {
     for (const pattern of [/\b\d{1,3}(?:,\d{3})+\b/, /\b\d+\.\d+\b/, /\b\d{2,}\b/, /\d\s?%/]) expect(copy).not.toMatch(pattern);
   });
 
-  it("prints the corpus counts and the walkthrough records", () => {
-    const stats = PUBLIC_CORPUS_STATS();
-    for (const n of [stats.records, stats.relations, stats.sources.total]) expect(html).toContain(n.toLocaleString("en-US"));
+  it("prints the walkthrough records and no corpus totals", () => {
+    expect(html).not.toContain("data-corpus-stats");
+    expect(html.replace(/<[^>]*>/g, " ")).not.toMatch(/\b567\b|1,513|31 public sources|d630a531/);
     for (const step of STANDARDS_STEPS) expect(html).toContain(step.record.title);
     expect(html).not.toMatch(/undefined|NaN/);
   });
