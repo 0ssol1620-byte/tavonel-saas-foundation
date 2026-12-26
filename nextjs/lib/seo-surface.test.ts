@@ -1081,6 +1081,8 @@ describe("public surface: the head is in the head, and says its own address", ()
     }
     expect(layout, "the three nodes are one entity, linked by @id").toContain('"@id": "https://tavonel.com/#organization"');
     expect(layout, "the Organization logo is the 512px page seal, sized for search").toContain('"@type": "ImageObject"');
+    expect(layout).toContain('addressCountry: "KR"');
+    expect(layout, "legalName comes from the operator record, never a literal").toContain("legalName: legalOperator.businessName");
     expect(layout).toContain('url: "https://tavonel.com/brand/page-seal-v22-512.png"');
     expect(layout).toMatch(/width: 512,\s+height: 512/);
     /* sameAs names only profiles checked to exist (2026-12-25). A new one is checked first, then listed here. */

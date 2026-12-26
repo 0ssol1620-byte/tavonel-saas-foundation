@@ -19,7 +19,8 @@ For agents connecting directly: the remote MCP endpoint is /api/mcp on tavonel.c
 - Local stdio server: npm package `tavonel-mcp@0.1.5` (run `npx -y tavonel-mcp@0.1.5`), with a read-only key in TAVONEL_API_KEY.
 - Official MCP Registry: `com.tavonel/tavonel`, version 0.1.5.
 - Remote read-only connector: /api/mcp on tavonel.com (OAuth 2.1).
-- Workflow Control MCP: /api/mcp-workflow on tavonel.com is a separate OAuth resource for setting up and starting a compile that a person has approved. It is limited to a small pilot group of workspaces; other workspaces are refused.
+- Workflow connector: /api/agent-mcp on tavonel.com is a separate OAuth connection for workspace owners and admins. It reads workflow state and prepares proposals for a person to confirm; it uploads, approves, activates and resolves nothing. It is served only where the operator has turned it on for the workspace.
+- Workflow Control MCP: /api/mcp-workflow on tavonel.com is a separate OAuth resource for setting up and starting a compile that a person has approved. It is limited to a small pilot group of workspaces; other workspaces are refused. It is a different server from the Workflow connector above.
 
 ## Measured results (our own runs)
 
@@ -45,9 +46,12 @@ Each figure holds only under the reader, judge and conditions written beside it.
 - [Methods](https://tavonel.com/methods): Follow the method from source file to evidence region, record and relationship, plus how formats are read and each step is checked.
 - [Capabilities](https://tavonel.com/capabilities): Every capability listed with its current state, from the compiler contract clauses to supported formats.
 - [Compare](https://tavonel.com/compare): Compare file uploads, parser-RAG or unverified graphs, and Tavonel C-1 on evidence regions, version history, and MCP access.
+- [Mem0 vs Supermemory vs Zep](https://tavonel.com/compare/mem0-vs-supermemory-vs-zep): Published LongMemEval-S figures for each, with reader, judge and source. They are not a ranking.
+- [Reducto vs LlamaParse vs Tavonel](https://tavonel.com/compare/reducto-vs-llamaparse-vs-tavonel): RealDoc-Bench figures for Reducto and Tavonel with their conditions and sources. No sourced LlamaParse figure, so none is stated.
 - [Reference walkthrough](https://tavonel.com/studio): Step through compiling a small sample into a World, from source file to evidence region to a cited answer.
 - [Signed product path](https://tavonel.com/demo): See a compile end to end: a source changes, a person reviews it, and the answer that follows opens at the page it came from, with the evidence still attached.
 - [Product guide](https://tavonel.com/guide): The product screen by screen, with three recorded walkthroughs — explore, MCP and API — each filmed on desktop and on phone, and each ending where the open product stops.
+- [How to verify PDF citations in Claude](https://tavonel.com/guide/verify-pdf-citations-in-claude): Check a Claude citation against the PDF: ask for the exact quote and page, open it, or read source version, page and region over MCP.
 - [Connect](https://tavonel.com/connect): Read a World from an MCP client through the npm package `tavonel-mcp` (a local stdio server), the remote OAuth endpoint at /api/mcp on tavonel.com, or the HTTP API, with read-only tools; a separate workflow connector at /api/agent-mcp on tavonel.com lets an agent prepare proposals for a person to confirm.
 - [Developers](https://tavonel.com/developers): API, MCP, retrieval packages and signed exports.
 - [Solutions](https://tavonel.com/solutions): The five documented uses, each linking to its own page: who it is for, the path from source to World, what the workflow leaves behind, and where it stops. A described use, not a completed customer case.
@@ -88,6 +92,7 @@ Each figure holds only under the reader, judge and conditions written beside it.
 - [Knowledge graph](https://tavonel.com/solutions/knowledge-graph): For data and knowledge architects.
 - [Knowledge operations](https://tavonel.com/solutions/knowledge-operations): For knowledge owners and security reviewers.
 - [Document intelligence](https://tavonel.com/solutions/document-intelligence): For document and operations teams.
+- [Citation-backed RAG](https://tavonel.com/solutions/citation-backed-rag): Answers that point to a source version, page and region you can open, compiled from your documents and read over MCP or HTTP.
 
 ## Documentation
 

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { ANSWER_PATHS } from "@/lib/answer-paths";
 import { RESULT_BOARDS, gdpPacketSummary, type ResultBoard, type ResultRow } from "@/lib/e2e-results";
 import { TRIAL_ALLOWANCE } from "@/lib/site-navigation";
 
@@ -30,6 +31,9 @@ describe.each([["llms.txt", llms], ["llms-full.txt", full]])("%s", (_name, text)
     expect(text).toContain(`tavonel-mcp@${version}`);
     expect(text).toContain("com.tavonel/tavonel");
     expect(text).toContain("/api/mcp-workflow");
+    expect(text).toContain("Workflow connector");
+    expect(text).toContain("/api/agent-mcp");
+    for (const path of Object.values(ANSWER_PATHS)) expect(text).toContain(`](https://tavonel.com${path})`);
     expect(text).toContain("not a search-ranking hack");
   });
 
