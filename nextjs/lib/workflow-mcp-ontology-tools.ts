@@ -3,7 +3,7 @@ import { envelope, requestDigest, type WorkflowEnvelope, type WorkflowPrincipal 
 import {
   BUILT_IN_WORLD_SCHEMA, PROTECTED_CLASSES, PROTECTED_RELATIONS, evaluateSchemaChanges, schemaDigest, type SchemaChange,
 } from "./workflow-mcp-ontology";
-import type { OntologyDraft, OntologyDraftPort } from "./workflow-mcp-ontology-store";
+import { OntologyDraftStoreError, type OntologyDraft, type OntologyDraftPort } from "./workflow-mcp-ontology-store";
 
 /*
   The four ontology tools over an authenticated principal. The workspace and the person come from the
@@ -18,7 +18,22 @@ export type OntologyRun = { drafts: OntologyDraftPort; now: () => number };
 
 const REVIEW = { review_status: "awaiting_human_review", live: false, effect: "Nothing is changed. No compile reads saved drafts, and this server cannot approve or apply one." } as const;
 
-const unavailable = (epoch: number) => envelope(epoch, { state: "unavailable", code: "ONTOLOGY_STORE_UNAVAILABLE", retryable: true });
+/*
+  401/403/404 from the database means the table or its grant is not there (migration 20261225010000 not applied) or the
+  service key is wrong: retrying cannot help, so the caller is told so. Only the status is logged, never the response body.
+*/
+function storeFailure(epoch: number, error: unknown): WorkflowEnvelope {
+  const status = error instanceof OntologyDraftStoreError ? error.status : null;
+  const notProvisioned = status === 401 || status === 403 || status === 404;
+  const code = notProvisioned ? "ONTOLOGY_STORE_NOT_PROVISIONED" : "ONTOLOGY_STORE_UNAVAILABLE";
+  try {
+    console.error(JSON.stringify({
+      event: "workflow_mcp_ontology_store_failed", code, status,
+      ...(notProvisioned ? { check: "apply supabase/migrations/20261225010000_v37_workflow_ontology_drafts.sql; check the service role key" } : {}),
+    }));
+  } catch { /* telemetry never breaks an answer */ }
+  return envelope(epoch, { state: "unavailable", code, retryable: !notProvisioned });
+}
 
 export function getOntologySchema(principal: WorkflowPrincipal): WorkflowEnvelope {
   return envelope(principal.authorizationRevision, {
@@ -72,8 +87,8 @@ export async function proposeOntologyChange(run: OntologyRun, principal: Workflo
       state: "draft", code: "ONTOLOGY_DRAFT_SAVED",
       data: { draft_id: draft.draftId, review: result.review, resulting_schema: draft.schema, replayed: !created, ...REVIEW },
     });
-  } catch {
-    return unavailable(epoch);
+  } catch (error) {
+    return storeFailure(epoch, error);
   }
 }
 
@@ -97,7 +112,7 @@ export async function getOntologyDraft(run: OntologyRun, principal: WorkflowPrin
         ...(current ? { review: evaluateSchemaChanges(draft.changes).review } : {}), ...REVIEW,
       },
     });
-  } catch {
-    return unavailable(epoch);
+  } catch (error) {
+    return storeFailure(epoch, error);
   }
 }

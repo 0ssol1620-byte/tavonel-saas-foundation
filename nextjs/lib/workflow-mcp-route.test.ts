@@ -251,6 +251,9 @@ describe("over HTTP: plan, approve out of band, request, poll, cancel", () => {
   it("runs the whole first wave through the route with server-held identity", async () => {
     const plan = (await parse(await POST(request(callTool("plan_knowledge_setup", { purpose: "wiki", mode: "hosted", scope_handles: [DOC_A] }))))).result.structuredContent;
     expect(plan.state).toBe("draft");
+    // The full address is built from the origin the request arrived on.
+    const asked = new URL(request(rpc("ping")).url);
+    expect(plan.data.approval_url).toBe(`${asked.origin}/approvals/workflow#plan=${plan.data.plan_id}`);
     // The person approves in the trusted UI, not through this endpoint.
     const minted = await tools.fakeTrustedApprovalUi({ principal: { workspaceKey: WS, userId: USER, authorizationRevision: 7 }, planId: plan.data.plan_id, quoteId: "quote-1", costCapUnits: 10, ttlSeconds: 600 });
     if (!minted.ok) throw new Error("mint");

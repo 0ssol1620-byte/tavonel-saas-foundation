@@ -97,6 +97,32 @@ describe("discover_capabilities", () => {
 });
 
 describe("plan_knowledge_setup (draft only)", () => {
+  it("names the approval screen for this plan, in full when the server knows its origin", async () => {
+    const { deps } = makeDeps();
+    const plan = structured(await handleWorkflowRpc({ ...deps, origin: "https://example.test" }, who(), call("plan_knowledge_setup", planArgs())));
+    const { plan_id: id, approval_path: path, approval_url: url, next_step: next } = plan.data;
+    expect(path).toBe(`/approvals/workflow#plan=${id}`);
+    expect(url).toBe(`https://example.test${path}`);
+    expect(next).toContain(url);
+    // The screen's own fragment reader (app/approvals/workflow/page.tsx) takes the whole id back.
+    expect(/(?:^#|&)plan=([A-Za-z0-9_.-]{1,4096})/.exec(new URL(url).hash)?.[1]).toBe(id);
+    const bare = structured(await handleWorkflowRpc(deps, who(), call("plan_knowledge_setup", planArgs())));
+    expect(bare.data.approval_path).toContain("/approvals/workflow#plan=wfplan_");
+    expect(bare.data).not.toHaveProperty("approval_url");
+  });
+  it("declares the approval fields in its output schema, and requires only what every answer has", async () => {
+    const { deps } = makeDeps();
+    const listed = await handleWorkflowRpc(deps, who(), { jsonrpc: "2.0", id: 9, method: "tools/list" });
+    const tools = (listed.body as any).result.tools as Array<{ name: string; outputSchema?: any }>;
+    expect(tools.filter((tool) => tool.outputSchema).map((tool) => tool.name)).toEqual(["plan_knowledge_setup"]);
+    const schema = tools.find((tool) => tool.outputSchema)!.outputSchema;
+    expect(Object.keys(schema.properties.data.properties)).toEqual(expect.arrayContaining(["approval_path", "approval_url"]));
+    const good = structured(await handleWorkflowRpc({ ...deps, origin: "https://example.test" }, who(), call("plan_knowledge_setup", planArgs())));
+    for (const key of schema.properties.data.required) expect(good.data).toHaveProperty(key);
+    for (const key of Object.keys(good.data)) expect(schema.properties.data.properties).toHaveProperty(key);
+    const refused = structured(await handleWorkflowRpc(deps, who(), call("plan_knowledge_setup", planArgs({ mode: "local" }))));
+    for (const answer of [good, refused]) for (const key of schema.required) expect(answer).toHaveProperty(key);
+  });
   it("returns a plan id, a digest and the decisions only a person can make", async () => {
     const { plan, fake } = await planned();
     expect(plan).toMatchObject({ state: "draft", code: "PLAN_DRAFTED", policy_epoch: 7 });
