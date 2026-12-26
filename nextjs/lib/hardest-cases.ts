@@ -21,7 +21,7 @@ export const PATENT_CASE = {
   ocrOutput: ["U.S. Patent", "Oct. 10, 1995", "Sheet 1 of 6", "5,456,789", "![img-0.jpeg](img-0.jpeg)", "FIG. 1"].join("\n"),
   numerals: ["20", "22", "46", "48"],
   answerKey: "The top pair is 20 and 22; the bottom pair is 46 and 48.",
-  status: "Open: not answered through retrieval and routing",
+  status: "Direct page read only: not yet answered through search and routing",
   vision:
     "A direct model test, not a Tavonel product run: we gave Claude Sonnet 5.6 the image of page 29 ourselves, and it matched the answer key in 3 of 3 runs on 2026-12-25.",
   routing:
@@ -31,6 +31,7 @@ export const PATENT_CASE = {
 
 export const FINANCE_CASE = {
   id: "FinanceBench financebench_id_04672",
+  dataset: "FinanceBench",
   source: "3M 10-K for FY2018, consolidated balance sheet, page 58",
   headline: "Is $8.738 billion the right figure?",
   question:
@@ -51,6 +52,7 @@ export const FINANCE_CASE = {
 
 export const MEMORY_CASE = {
   id: "LongMemEval-S 031748ae",
+  dataset: "LongMemEval-S",
   source: "Chat history spread over separate sessions",
   headline: "How many engineers did they lead?",
   question:

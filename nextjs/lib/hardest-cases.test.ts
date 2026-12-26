@@ -38,7 +38,7 @@ describe("/benchmarks/cases", () => {
     }
     expect(card("patent")).toContain(PATENT_CASE.status);
     expect(card("patent")).not.toMatch(/verified/i);
-    expect(PATENT_CASE.status).toMatch(/^Open:/);
+    expect(PATENT_CASE.status).toContain("not yet answered through search and routing");
     expect(PATENT_CASE.vision).toContain("not a Tavonel product run");
     expect(PATENT_CASE.routing).toContain("not shown");
   });
@@ -48,6 +48,19 @@ describe("/benchmarks/cases", () => {
     expect(memory).toContain(MEMORY_CASE.turns[1].date);
     expect(memory).toContain(MEMORY_CASE.turns[2].date);
     expect(memory).toContain("insufficient evidence");
+  });
+
+  it("leads with the graded-correct case and ends with the unanswered one", () => {
+    expect([...html.matchAll(/data-case="(\w+)"/g)].map((match) => match[1])).toEqual(["memory", "finance", "patent"]);
+  });
+
+  it("keeps case IDs out of everything but the closed ID disclosure", () => {
+    const outside = html.replace(/<details[\s\S]*?<\/details>/g, "");
+    for (const id of [PATENT_CASE.id, FINANCE_CASE.id, MEMORY_CASE.id, MEMORY_CASE.abstention.id]) {
+      expect(html).toContain(id);
+      expect(outside).not.toContain(id);
+    }
+    expect(html).not.toMatch(/<details[^>]*\sopen/);
   });
 
   it("labels no case as a hosted-product trace", () => {

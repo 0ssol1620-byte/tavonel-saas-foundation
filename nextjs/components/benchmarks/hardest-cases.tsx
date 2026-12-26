@@ -3,13 +3,16 @@ import { FINANCE_CASE, MEMORY_CASE, PATENT_CASE, financeCheck, millions } from "
 import styles from "./hardest-cases.module.css";
 
 /*
-  Three cases, each as two columns: where a shortcut breaks, and what was recorded. A server
-  component with no client script: the one disclosure is a native <details>.
+  Three cases, each as two columns: where a shortcut breaks, and what was recorded. They are ordered
+  by how far the record goes: a graded-correct answer, then split graders, then the case no run has
+  answered end to end. Case IDs sit in a closed native <details>, not in the headings. A server
+  component with no client script.
 */
 
 type CaseProps = {
   slug: string;
-  id: string;
+  /** Case IDs, for tracing a card back to its record. */
+  ids: readonly string[];
   source: string;
   headline: string;
   question: string;
@@ -27,9 +30,7 @@ function Case(props: CaseProps) {
   return (
     <article className={styles.case} aria-labelledby={heading} data-case={props.slug}>
       <header className={styles.head}>
-        <p className={styles.meta}>
-          <code>{props.id}</code> · {props.source}
-        </p>
+        <p className={styles.meta}>{props.source}</p>
         <h2 className={styles.headline} id={heading}>{props.headline}</h2>
         <p className={styles.question}>{props.question}</p>
         <p className={styles.status} data-tone={props.status.tone}>{props.status.label}</p>
@@ -48,6 +49,16 @@ function Case(props: CaseProps) {
       <p className={styles.run}>
         <b>What was run.</b> {props.run}
       </p>
+      <details className={styles.record}>
+        <summary>{props.ids.length > 1 ? "Case IDs" : "Case ID"}</summary>
+        <ul>
+          {props.ids.map((id) => (
+            <li key={id}>
+              <code>{id}</code>
+            </li>
+          ))}
+        </ul>
+      </details>
     </article>
   );
 }
@@ -57,7 +68,7 @@ function PatentCase() {
   return (
     <Case
       slug="patent"
-      id={c.id}
+      ids={[c.id]}
       source={c.source}
       headline={c.headline}
       question={c.question}
@@ -102,8 +113,8 @@ function FinanceCase() {
   return (
     <Case
       slug="finance"
-      id={c.id}
-      source={c.source}
+      ids={[c.id]}
+      source={`${c.dataset} · ${c.source}`}
       headline={c.headline}
       question={c.question}
       status={{ tone: "open", label: "Figure matches the filing; graders disagree with the answer key" }}
@@ -170,8 +181,8 @@ function MemoryCase() {
   return (
     <Case
       slug="memory"
-      id={c.id}
-      source={c.source}
+      ids={[c.id, c.abstention.id]}
+      source={`${c.dataset} · ${c.source}`}
       headline={c.headline}
       question={c.question}
       status={{ tone: "recorded", label: "Recorded: answered, and graded correct by GPT-4o (2024-08-06)" }}
@@ -208,9 +219,7 @@ function MemoryCase() {
       run="An offline retrieval harness picked chat sessions and Claude Opus 5.6 answered from them. Not the hosted product."
     >
       <div className={styles.contrast}>
-        <p className={styles.meta}>
-          <code>{c.abstention.id}</code> · a paired history, asked about a role that never appears
-        </p>
+        <p className={styles.meta}>A paired history, asked about a role that never appears</p>
         <p className={styles.question}>{c.abstention.question}</p>
         <p className={styles.abstained}>Abstained: insufficient evidence</p>
         <p className={styles.answer}>{c.abstention.answer}</p>
@@ -222,9 +231,9 @@ function MemoryCase() {
 export function HardestCases() {
   return (
     <div className={styles.cases}>
-      <PatentCase />
-      <FinanceCase />
       <MemoryCase />
+      <FinanceCase />
+      <PatentCase />
     </div>
   );
 }

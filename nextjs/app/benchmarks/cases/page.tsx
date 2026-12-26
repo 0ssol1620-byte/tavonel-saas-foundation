@@ -13,7 +13,7 @@ export const viewport = routeViewport("/benchmarks/cases");
 export const metadata = pageMetadata({
   title: "Three hard benchmark cases, opened up — TAVONEL",
   description:
-    "A patent drawing, a balance-sheet figure and a changing head count: where a shortcut breaks, what was recorded and what is still open.",
+    "A changing head count, a balance-sheet figure and a patent drawing: where a shortcut breaks, what was recorded and what is still open.",
   canonical: "/benchmarks/cases",
   // Reachable at its URL and not indexed, like the other evidence records under /benchmarks.
   index: false,
@@ -28,7 +28,7 @@ export default function HardestCasesPage() {
             <div className="stack">
               <h1 className="document-title">Three hard cases, opened up</h1>
               <p className="lede">
-                A patent drawing, a balance-sheet figure and a head count that changes. Each card shows where a shortcut
+                A head count that changes, a balance-sheet figure and a patent drawing. Each card shows where a shortcut
                 breaks and what was actually recorded, including what is still open.
               </p>
               <p className="fine">
