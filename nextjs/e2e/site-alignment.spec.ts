@@ -39,12 +39,12 @@ const ROUTES = [
   "/product/knowledge-compiler", "/how-it-works", "/knowledge-compiler", "/solutions", "/solutions/ai-ready-knowledge",
   "/solutions/document-intelligence", "/solutions/knowledge-graph", "/solutions/source-grounded-assistants",
   "/solutions/knowledge-operations", "/integrations", "/demo",
-  "/pricing", "/evaluation", "/contact",
+  "/pricing", "/contact",
   "/docs", "/docs/quickstart", "/developers", "/api", "/cookbooks", "/cookbooks/documents-to-grounded-work", "/sources",
   "/changelog", "/resources",
   "/explore",
   "/trust", "/security", "/enterprise", "/status", "/evidence", "/benchmarks", "/benchmarks/gdp-pdf", "/research",
-  "/research/notes", "/reproducibility", "/privacy", "/terms", "/refunds", "/subprocessors",
+  "/reproducibility", "/privacy", "/terms", "/refunds", "/subprocessors",
 ] as const;
 
 /*

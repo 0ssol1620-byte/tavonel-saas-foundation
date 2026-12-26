@@ -248,7 +248,7 @@ export default function BenchmarksPage() {
                 ))}
               </div>
 
-              <h2 className={styles.sectionTitle}>What a result has to carry</h2>
+              <h2 id="methodology" className={styles.sectionTitle}>What a result has to carry</h2>
               {/*
                 BA-093. Twenty-one rows of our internal receipt schema, field by field, in
                 tracked uppercase mono, as the largest section of the page. A buyer arriving

@@ -130,10 +130,24 @@ const V34_REDIRECTS = [
   ["/product/continuous-knowledge", "/changes"],
   ["/product/document-understanding", "/compiler"],
   ["/product/knowledge-compiler", "/journal/compiler"],
-  ["/how-it-works", "/methods"],
+  ["/how-it-works", "/compiler"],
   ["/knowledge-compiler", "/journal/compiler"],
   ["/integrations", "/connect"],
   ["/resources", "/journal"],
+];
+
+/*
+  s56 red-team PR-G (2026-12-26): thin or redundant pages, answered with a 301 at the section that
+  replaces each. Their page files stay; app/sitemap.ts and public/llms.txt do not list them. /explore
+  is not one of them. Each anchor is an id on the destination page.
+*/
+const THIN_PAGE_REDIRECTS = [
+  ["/docs/changelog", "/changelog"],
+  ["/billing", "/pricing#credits"],
+  ["/research/notes", "/benchmarks#methodology"],
+  ["/evaluation", "/enterprise#evaluation-scope"],
+  ["/methods", "/compiler"],
+  ["/studio", "/demo#walkthrough"],
 ];
 
 /*
@@ -253,8 +267,11 @@ const nextConfig = {
     return [
       { source: "/ko", destination: "/", permanent: false },
       ...V34_REDIRECTS.map(([source, destination]) => ({ source: `/ko${source}`, destination, permanent: false })),
+      ...THIN_PAGE_REDIRECTS.map(([source, destination]) => ({ source: `/ko${source}`, destination, permanent: false })),
       { source: "/ko/:path*", destination: "/:path*", permanent: false },
       ...V34_REDIRECTS.map(([source, destination]) => ({ source, destination, permanent: true })),
+      // `statusCode`, because `permanent: true` answers 308.
+      ...THIN_PAGE_REDIRECTS.map(([source, destination]) => ({ source, destination, statusCode: 301 })),
       // 2026-11-10 (founder direction): /arena is retired. Measured results live on /benchmarks.
       { source: "/arena", destination: "/benchmarks", permanent: true },
       { source: "/docs/api", destination: "/api", permanent: true },

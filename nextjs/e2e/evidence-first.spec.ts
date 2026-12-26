@@ -75,7 +75,7 @@ test("every internal link on the landing opens a route that resolves", async ({ 
 });
 
 test("a /ko link lands on the English page it names (GX-02, global-only)", async ({ page }) => {
-  for (const [from, to] of [["/ko", "/"], ["/ko/pricing", "/pricing"], ["/ko/contact", "/contact"], ["/ko/guide", "/guide"], ["/ko/evaluation", "/evaluation"]] as const) {
+  for (const [from, to] of [["/ko", "/"], ["/ko/pricing", "/pricing"], ["/ko/contact", "/contact"], ["/ko/guide", "/guide"], ["/ko/evaluation", "/enterprise"]] as const) {
     const response = await page.request.get(from, { maxRedirects: 0 });
     expect(response.status(), from).toBe(307);
     expect(new URL(response.headers()["location"]!, "http://x").pathname, from).toBe(to);
