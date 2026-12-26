@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GENERIC_MIXED_CORPUS_BLUEPRINT } from "./collection-compiler";
 import { RELATION_ENDPOINTS } from "./collection-patch";
 import {
@@ -168,11 +168,27 @@ describe("tools", () => {
     const retried = await run("propose_ontology_change", proposal({ idempotency_key: `idem-cap-${999 + ONTOLOGY_DRAFTS_PER_DAY}` }));
     expect(retried).toMatchObject({ state: "draft", data: { replayed: true } });
   });
-  it("says unavailable, never saved, when the store cannot answer (table not applied)", async () => {
-    const { run } = harness(createSqlOntologyDraftPort(async () => new Response(JSON.stringify({ code: "PGRST205" }), { status: 404 })));
+  it.each<[string, Response | null, string, boolean]>([
+    ["the table is not applied", new Response(JSON.stringify({ code: "PGRST205" }), { status: 404 }), "ONTOLOGY_STORE_NOT_PROVISIONED", false],
+    ["the grant is missing", new Response(JSON.stringify({ code: "42501" }), { status: 403 }), "ONTOLOGY_STORE_NOT_PROVISIONED", false],
+    ["the key is refused", new Response("{}", { status: 401 }), "ONTOLOGY_STORE_NOT_PROVISIONED", false],
+    ["the database fails", new Response("secret-row-text", { status: 500 }), "ONTOLOGY_STORE_UNAVAILABLE", true],
+    ["the database cannot be reached", null, "ONTOLOGY_STORE_UNAVAILABLE", true],
+  ])("never says saved when %s, and says whether retrying can help", async (_case, response, code, retryable) => {
+    const lines: string[] = [];
+    const log = vi.spyOn(console, "error").mockImplementation((line: unknown) => { lines.push(String(line)); });
+    const { run } = harness(createSqlOntologyDraftPort(async () => response?.clone() ?? null));
     for (const [name, args] of [["propose_ontology_change", proposal()], ["get_ontology_draft", {}]] as const) {
-      expect(await run(name, args)).toMatchObject({ state: "unavailable", code: "ONTOLOGY_STORE_UNAVAILABLE", retryable: true });
+      const answer = await run(name, args);
+      expect(answer).toMatchObject({ state: "unavailable", code, retryable });
+      expect(JSON.stringify(answer)).not.toMatch(/PGRST|42501|secret-row-text|v37_/);
     }
+    // The operator gets the status and, for a setup fault, what to check; never the database's own text.
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain(code);
+    expect(lines[0]!.includes("20261225010000")).toBe(!retryable);
+    expect(lines.join()).not.toContain("secret-row-text");
+    log.mockRestore();
   });
   it("tells the agent how to ask", () => {
     const description = workflowToolDef("get_ontology_schema")!.description;

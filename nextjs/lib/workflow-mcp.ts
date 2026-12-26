@@ -118,6 +118,8 @@ export type WorkflowToolDef = {
   /** The input names the contract (workflow_tools.json) lists, for the parity test. */
   contractInputs: readonly string[];
   inputSchema: WorkflowInputSchema;
+  /** Declared only where the structured result has something a host must be told about (plan_knowledge_setup: the approval screen). */
+  outputSchema?: Readonly<Record<string, unknown>>;
   annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean };
 };
 
@@ -142,6 +144,27 @@ const unsupported = (name: string, kind: WorkflowToolKind, scope: string, contra
   annotations: kind === "read" ? READ : REQUEST,
 });
 
+/* A host may validate every structuredContent against this, refusals included: only the envelope is required at the top, and `data` appears only on a drafted plan. */
+const text = { type: "string" } as const;
+const PLAN_OUTPUT_SCHEMA = {
+  type: "object",
+  properties: {
+    state: text, code: text, safe_message: text, retryable: { type: "boolean" }, policy_epoch: { type: "integer" }, plan_handle: text, missing_capability: text,
+    data: {
+      type: "object",
+      properties: {
+        plan_id: text, plan_digest: text, mode: text, source_count: { type: "integer" }, expires_at: text,
+        missing_decisions: { type: "array", items: text },
+        approval_path: { type: "string", description: "Path of the workspace approval screen for this plan." },
+        approval_url: { type: "string", description: "Full address of that screen. Give it to the person as it is. Absent only when the server does not know its own address." },
+        next_step: text,
+      },
+      required: ["plan_id", "plan_digest", "mode", "source_count", "expires_at", "missing_decisions", "approval_path", "next_step"],
+    },
+  },
+  required: ["state", "code", "safe_message", "retryable", "policy_epoch"],
+} as const;
+
 /** The 18 tools of the contract, in contract order. Five are backed; the rest answer not_supported. */
 export const WORKFLOW_CONTRACT_TOOLS: readonly WorkflowToolDef[] = [
   {
@@ -160,6 +183,7 @@ export const WORKFLOW_CONTRACT_TOOLS: readonly WorkflowToolDef[] = [
       mode: { type: "string", enum: ["hosted", "local"] },
       scope_handles: { type: "array", items: { type: "string", pattern: DOCUMENT_UUID_PATTERN }, minItems: 1, maxItems: 128, description: "Source ids from the workspace library." },
     }, ["purpose", "mode", "scope_handles"]),
+    outputSchema: PLAN_OUTPUT_SCHEMA,
     annotations: DRAFT,
   },
   {
@@ -349,7 +373,8 @@ export type WorkflowState = "ok" | "draft" | "accepted" | "refused" | "conflict"
 /**
  * The one answer shape of every tool (CONTRACT_NOTES): state, code, safe_message, retryable, the job or
  * plan handle, the current epoch, the missing capability, a receipt reference. `data` carries the
- * tool's own outputs and never raw metadata, paths or URLs.
+ * tool's own outputs and never raw metadata, storage paths or URLs. The one exception is the plan's approval screen
+ * address (data.approval_url / approval_path), a first-party page the person opens.
  */
 export type WorkflowEnvelope = {
   state: WorkflowState;
@@ -366,7 +391,7 @@ export type WorkflowEnvelope = {
 
 const SAFE_MESSAGES: Record<string, string> = {
   OK: "Done.",
-  PLAN_DRAFTED: "A plan was drafted. Nothing has started; a person must approve it in the workspace before any compile can be requested.",
+  PLAN_DRAFTED: "A plan was drafted. Nothing has started; give the person data.approval_url so they can approve it in the workspace before any compile can be requested.",
   COMPILE_ACCEPTED: "The approved compile was accepted and is queued. Poll get_job_status for progress.",
   CANCEL_ACCEPTED: "The job is cancelled. Work in flight stops at its next checkpoint.",
   NOT_SUPPORTED: "This operation is not supported by this server yet.",
@@ -397,6 +422,7 @@ const SAFE_MESSAGES: Record<string, string> = {
   ONTOLOGY_DRAFT_NOT_FOUND: "No such draft is visible to this caller.",
   ONTOLOGY_SCHEMA_CHANGED: "The schema is not the one these changes were made against. Read it again.",
   ONTOLOGY_DRAFT_LIMIT: "Too many drafts were saved in the last day. Try again later.",
+  ONTOLOGY_STORE_NOT_PROVISIONED: "Draft saving is not set up on this server: an operator has to apply its database migration or fix its database access. Retrying will not help. get_ontology_schema and validate_ontology_draft still work.",
   SCAN_PARTIAL: "A page of sources was listed. Call again with the next cursor and a new idempotency key until the scan is complete.",
   SCAN_COMPLETE: "The scan is complete and the ready sources are sealed in a manifest.",
   CLASSIFY_PARTIAL: "Some sources are classified. Call again with a new idempotency key until the classification is complete.",

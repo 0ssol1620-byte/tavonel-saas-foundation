@@ -92,6 +92,7 @@ import { TOOLS } from "../public/developer/tavonel-mcp.mjs";
 import { REMOTE_MCP_SCOPES, REMOTE_MCP_TOOL_SCOPES, remoteMcpCohortRefusal, requestOrigin, summarizeRemoteMcpSli, toolFailureCode } from "./remote-mcp";
 import { POST as createKeyRoute } from "../app/api/developer/keys/route";
 import { insideRemoteMcpDispatch } from "./remote-mcp-dispatch";
+import { advertisedTool } from "./remote-mcp-facade";
 
 const VERIFIER = "remote-mcp-pkce-verifier-0123456789-abcdefghij";
 const CHALLENGE = createHash("sha256").update(VERIFIER).digest("base64url");
@@ -204,7 +205,7 @@ describe("the remote tool list is the stdio bridge's", () => {
     ]);
     expect(result.tools).toEqual(TOOLS.map(({ name, title, description, inputSchema }: { name: string; title: string; description: string; inputSchema: unknown }) => ({
       name, title, description, inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-    })));
+    })).map(advertisedTool));
     expect(mocks.authenticateKey).not.toHaveBeenCalled();
   });
 

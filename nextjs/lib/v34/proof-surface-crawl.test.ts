@@ -30,6 +30,9 @@ import { CompilerBody as JournalCompilerBody } from "@/components/v34/routes/jou
 import { MarketsBody as JournalMarketsBody } from "@/components/v34/routes/journal-markets/markets-article";
 import { McpBody } from "@/components/v34/routes/journal-mcp/mcp-article";
 import { PropertyBody } from "@/components/v34/routes/journal-property/property-article";
+import { Body as JournalFinancebenchBody } from "@/components/v34/routes/journal-financebench/financebench-article";
+import { Body as JournalLmeMissesBody } from "@/components/v34/routes/journal-lme-misses/lme-misses-article";
+import { Body as JournalOcrSkipBody } from "@/components/v34/routes/journal-ocr-skip/ocr-skip-article";
 import { ResearchBody as JournalResearchBody } from "@/components/v34/routes/journal-research/research-article";
 import { RevisionBody } from "@/components/v34/routes/journal-revision/revision-article";
 import { MarketplaceBody } from "@/components/v34/routes/marketplace/marketplace";
@@ -78,8 +81,10 @@ import { scan, totalVisuals } from "../../scripts/check-proof-surface.mjs";
  * 45 -> 53 for the four labelled schematics added to /compiler and /platform (two per route, each drawn wide and
  * tall: eight rendered svgs, one of each pair shown). They are explanatory diagrams, not marketing visuals: ProofSurface has
  * no class for them (decorative is aria-hidden, synthetic-sample stamps SYNTHETIC DATA). Reviewer decision.
+ * 53 -> 57 for the drawn covers of the three measurement articles (s56 PR-I), the same editorial kind as the
+ * other journal covers: each appears on its card at /journal and at the head of its article.
  */
-const ROUTE_CRAWL_BASELINE = 53;
+const ROUTE_CRAWL_BASELINE = 57;
 
 const DATES = { published: "2026-11-16", modified: "2026-11-17" };
 const STATUS = { activationPolicy: { ...activationPolicy } };
@@ -127,6 +132,9 @@ const BODIES: Record<Exclude<V34RouteKey, "pricing">, () => ReactElement> = {
   "journal-markets": () => createElement(JournalMarketsBody, DATES),
   "journal-property": () => createElement(PropertyBody, DATES),
   "journal-research": () => createElement(JournalResearchBody, DATES),
+  "journal-lme-misses": () => createElement(JournalLmeMissesBody, DATES),
+  "journal-financebench": () => createElement(JournalFinancebenchBody, DATES),
+  "journal-ocr-skip": () => createElement(JournalOcrSkipBody, DATES),
 };
 
 type Variant<P = ProofSurfaceProps> = P extends unknown ? Omit<P, "children" | "caption" | "source"> : never;

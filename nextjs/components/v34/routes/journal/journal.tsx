@@ -12,6 +12,9 @@ import { Section } from "@/components/v34/ui/section";
 import { surfaceClass } from "@/components/v34/ui/surface";
 import { RESOURCE_LINKS, RESOURCE_TAG_LABELS } from "@/lib/site-navigation";
 import { V34_LIVE_ROUTES, v34Route, type V34RouteKey } from "@/lib/v34/routes";
+import { BLOCKS as FINANCEBENCH_BLOCKS } from "../journal-financebench/financebench-article";
+import { BLOCKS as LME_MISSES_BLOCKS } from "../journal-lme-misses/lme-misses-article";
+import { BLOCKS as OCR_SKIP_BLOCKS } from "../journal-ocr-skip/ocr-skip-article";
 import { COMPILER_BLOCKS } from "../journal-compiler/compiler-article";
 import { MCP_BLOCKS } from "../journal-mcp/mcp-article";
 import { RESEARCH_BLOCKS } from "../journal-research/research-article";
@@ -32,6 +35,9 @@ export const READ_MINUTES: Partial<Record<V34RouteKey, number>> = {
   "journal-mcp": articleReadMinutes(MCP_BLOCKS),
   "journal-revision": articleReadMinutes(REVISION_BLOCKS),
   "journal-research": articleReadMinutes(RESEARCH_BLOCKS),
+  "journal-lme-misses": articleReadMinutes(LME_MISSES_BLOCKS),
+  "journal-financebench": articleReadMinutes(FINANCEBENCH_BLOCKS),
+  "journal-ocr-skip": articleReadMinutes(OCR_SKIP_BLOCKS),
 };
 
 /** The live journal articles, in registry order. A held article has no card. */

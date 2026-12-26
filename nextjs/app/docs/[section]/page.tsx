@@ -262,8 +262,8 @@ export default async function DocsSectionPage({ params }: { params: Promise<{ se
         <DocsToc current={section} />
         <div className="body">
           <div className="stack">
-            <div className={`stack docs-body ${layout.readingLayout}`}>
-              <p className="lede">{entry.summary}</p>
+            <div className={`stack docs-body ${layout.readingLayout}`} data-docs-section={section}>
+              <p className="lede">{entry.lede ?? entry.summary}</p>
               {/* WO-UI-G. A native disclosure, closed: on a phone the page opens on its first paragraph rather than
                   on a card of links, and from 1280px the same list is the sticky side rail (docs-toc.module.css). */}
               {toc.length >= 3 ? (

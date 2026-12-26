@@ -29,6 +29,9 @@ export const CATEGORY: Partial<Record<V34RouteKey, string>> = {
   "journal-mcp": "Developers",
   "journal-revision": "Standards",
   "journal-research": "Research",
+  "journal-lme-misses": "Measurement",
+  "journal-financebench": "Measurement",
+  "journal-ocr-skip": "Method",
 };
 
 /** Retained pages the journal collects as reference material. Each path has a page file, and the test checks it. */

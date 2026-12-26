@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ENTITY_DISAMBIGUATION } from "@/lib/entity-disambiguation";
 import { readLegalOperator } from "@/lib/legal-operator";
 import { v34Route } from "@/lib/v34/routes";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
@@ -10,7 +11,7 @@ import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
 import { CompanyArt } from "./company-art";
 import {
-  DOCUMENTS, FINAL, FINAL_LABEL, HERO, OPERATOR, OWN, PRINCIPLES, QUOTE, registryPath, retained,
+  DOCUMENTS, FINAL, FINAL_LABEL, FOUNDER, HERO, OPERATOR, OWN, PRINCIPLES, QUOTE, registryPath, retained,
 } from "./company-content";
 import s from "./company.module.css";
 
@@ -57,6 +58,13 @@ export function CompanyBody() {
           <div className={s.quoteText}>
             {QUOTE.body.map((paragraph) => <p key={paragraph} className={s.quoteBody}>{paragraph}</p>)}
           </div>
+        </div>
+      </Section>
+
+      <Section id="founder" surface="deep" title={FOUNDER.title}>
+        <div className={s.quoteText}>
+          {FOUNDER.body.map((paragraph) => <p key={paragraph} className={s.quoteBody}>{paragraph}</p>)}
+          <p className={s.quoteBody}>{FOUNDER.signature}</p>
         </div>
       </Section>
 
@@ -107,6 +115,7 @@ export function CompanyBody() {
             <dd className={s.factValue}>{OPERATOR.hostingValue}</dd>
           </div>
         </dl>
+        <p className={s.docText}>{ENTITY_DISAMBIGUATION}</p>
       </Section>
 
       <FinalCta title={FINAL.title} cta={{ href: registryPath("platform"), label: FINAL_LABEL }} tone="deep" />

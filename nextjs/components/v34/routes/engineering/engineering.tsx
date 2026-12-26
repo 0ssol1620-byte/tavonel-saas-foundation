@@ -11,9 +11,10 @@ import { RecordCard } from "@/components/v34/ui/record-card";
 import { Section } from "@/components/v34/ui/section";
 import { Tag } from "@/components/v34/ui/tag";
 import { ToolList } from "@/components/v34/ui/tool-list";
+import { HARDEST_CASES_PATH, PATENT_CASE } from "@/lib/hardest-cases";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { v34Route } from "@/lib/v34/routes";
-import { ACCESS, FINAL, HERO, JOURNAL, REFERENCE, STEPS, SUPPORT } from "./engineering-content";
+import { ACCESS, FINAL, HERO, JOURNAL, PROOF, REFERENCE, STEPS, SUPPORT } from "./engineering-content";
 import s from "./engineering.module.css";
 
 const ordinal = (index: number) => String(index + 1).padStart(2, "0");
@@ -113,6 +114,11 @@ export function EngineeringBody() {
           <ButtonLink href={REFERENCE.changes.href} tone="onDark">{REFERENCE.changes.label}</ButtonLink>
           <ButtonLink href={REFERENCE.security.href} tone="secondary">{REFERENCE.security.label}</ButtonLink>
         </div>
+      </Section>
+
+      <Section surface="deep" eyebrow={PROOF.eyebrow} title={PROOF.title} lead={PROOF.lead}>
+        <p className={s.text}>{PATENT_CASE.source}. {PATENT_CASE.status}.</p>
+        <ButtonLink href={HARDEST_CASES_PATH} tone="secondary">{PROOF.label}</ButtonLink>
       </Section>
 
       <Section surface="deep" eyebrow={ACCESS.eyebrow} title={ACCESS.title} lead={ACCESS.lead}>

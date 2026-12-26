@@ -102,9 +102,10 @@ import { parseChunks } from "./grounded-ask";
 import { compileSectionViewUnits } from "./retrieval-units";
 import { sealClaims, unsealClaims } from "./sealed-claims";
 import { buildWorldReadModel } from "./world-read-model";
-import { TOOLS, createServer } from "../public/developer/tavonel-mcp.mjs";
-import { CANONICAL_TOOL_DEFINITIONS } from "./remote-mcp-facade";
+import { TOOLS, createServer, createClient, DELIVERY_PART_BUDGET_TOKENS, estimateTokens } from "../public/developer/tavonel-mcp.mjs";
+import { CANONICAL_TOOL_DEFINITIONS, advertisedTool, createWorldReadFacade } from "./remote-mcp-facade";
 import { REMOTE_MCP_CANONICAL_TOOL_SCOPES, REMOTE_MCP_TOOL_SCOPES, remoteMcpCanonicalToolsEnabled, remoteMcpSealingKey, remoteMcpToolLabel } from "./remote-mcp";
+import { evidenceFamily } from "./remote-mcp-stages";
 
 const principals: Record<string, { workspaceKey: string; scopes: string[]; authorizationRevision: number }> = {};
 const principal = (workspaceKey: string, scopes = READ_SCOPES, authorizationRevision = 4) => ({
@@ -171,7 +172,7 @@ describe("flag off (production default)", () => {
     const listed = await (await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" })).json() as { result: { tools: unknown[] } };
     expect(listed.result.tools).toEqual(TOOLS.map(({ name, title, description, inputSchema }: { name: string; title: string; description: string; inputSchema: unknown }) => ({
       name, title, description, inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-    })));
+    })).map(advertisedTool));
     const outcome = await search();
     expect(outcome.result.isError).toBe(true);
     expect(errorText(outcome)).toMatch(/^TOOL_NOT_FOUND/);
@@ -180,7 +181,8 @@ describe("flag off (production default)", () => {
 
   it("absent, blank or mistyped, the list is the stdio bridge's own tools/list, byte for byte", async () => {
     const bridge = createServer({ call: async () => { throw new Error("no call"); } });
-    const own = JSON.stringify((await bridge({ jsonrpc: "2.0", id: 1, method: "tools/list" }) as { result: unknown }).result);
+    const listed = (await bridge({ jsonrpc: "2.0", id: 1, method: "tools/list" }) as { result: { tools: unknown[] } }).result;
+    const own = JSON.stringify({ ...listed, tools: listed.tools.map(advertisedTool) });
     for (const value of [undefined, "", "TRUE", "1", " true", "true "]) {
       vi.stubEnv("TAVONEL_REMOTE_MCP_CANONICAL_TOOLS", value);
       const text = await (await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" })).text();
@@ -201,7 +203,7 @@ describe("flag on: the tool list", () => {
     const { tools } = listed.result;
     expect(tools.slice(0, 9)).toEqual(TOOLS.map(({ name, title, description, inputSchema }: { name: string; title: string; description: string; inputSchema: unknown }) => ({
       name, title, description, inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-    })));
+    })).map(advertisedTool));
     expect(tools.slice(9).map((entry) => entry.name)).toEqual(["search", "fetch"]);
     for (const entry of tools.slice(9)) {
       expect(entry.annotations).toEqual({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });
@@ -825,5 +827,95 @@ describe("outputSchema: search and fetch declare exactly what they return", () =
     const outcome = await tool("fetch", { id: "tvr_not-a-real-id" });
     expect(outcome.result.isError).toBe(true);
     expect(outcome.result.structuredContent).toBeUndefined();
+  });
+});
+
+/* ====================== get_evidence by id and get_world size, over the real bridge */
+
+const READ_WORLD = `collection-${"a".repeat(32)}`;
+const READ_EV = `ev_${"b".repeat(32)}`;
+const readRow = (id: string, excerpt = "text") => ({ id, excerpt, page: 1, bbox: [1, 2, 3, 4] });
+type ReadReply = { result: { isError?: boolean; content: Array<{ text: string }>; tools?: Array<{ name: string; inputSchema: { properties: Record<string, { pattern?: string }> } }> } };
+
+/** The real bridge over a fake API, behind the repair layer. */
+function readServer(body: unknown) {
+  const urls: string[] = [];
+  const call = createClient({ baseUrl: "https://tavonel.test", apiKey: "sk_test", fetcher: (async (url: string) => { urls.push(url); return Response.json(body); }) as typeof fetch });
+  const handle = createWorldReadFacade({ handle: createServer({ call }) });
+  const run = async (name: string, args: Record<string, unknown>) => {
+    const reply = await handle({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { collectionId: READ_WORLD, ...args } } }) as ReadReply;
+    return { isError: reply.result.isError, text: reply.result.content[0]!.text };
+  };
+  return { handle, run, urls };
+}
+
+const readLens = { code: "OK", evidence: [readRow(`${READ_EV}:c1`), readRow(`${READ_EV}:c2`), readRow(`${READ_EV}0:c1`)] };
+const readIds = (text: string) => (JSON.parse(text).evidence as Array<{ id: string }>).map((entry) => entry.id);
+
+describe("get_evidence by id", () => {
+  it("returns the one row a chunk id names", async () => {
+    const { run, urls } = readServer(readLens);
+    const out = await run("get_evidence", { evidenceId: `${READ_EV}:c2` });
+    expect(out.isError).toBe(false);
+    expect(readIds(out.text)).toEqual([`${READ_EV}:c2`]);
+    expect(urls).toEqual([`https://tavonel.test/api/v1/world/${READ_WORLD}/evidence`]);
+  });
+
+  it("returns every region of a bare evidence id, and never a longer id's", async () => {
+    expect(readIds((await readServer(readLens).run("get_evidence", { evidenceId: READ_EV })).text)).toEqual([`${READ_EV}:c1`, `${READ_EV}:c2`]);
+  });
+
+  it("says not found, and refuses a bad id or a page before reading", async () => {
+    expect((await readServer(readLens).run("get_evidence", { evidenceId: "ev_nope" })).text).toMatch(/^NOT_FOUND/);
+    for (const args of [{ evidenceId: "../x" }, { evidenceId: 7 }, { evidenceId: READ_EV, limit: 5 }]) {
+      const { run, urls } = readServer(readLens);
+      expect((await run("get_evidence", args)).text).toMatch(/^INPUT_INVALID/);
+      expect(urls).toEqual([]);
+    }
+  });
+
+  it("advertises a pattern both real id forms match, and the detail argument", async () => {
+    const reply = await readServer(readLens).handle({ jsonrpc: "2.0", id: 1, method: "tools/list" }) as ReadReply;
+    const properties = (name: string) => reply.result.tools!.find((tool) => tool.name === name)!.inputSchema.properties;
+    const pattern = new RegExp(properties("get_evidence").evidenceId!.pattern!);
+    expect([READ_EV, `${READ_EV}:chunk-1`].every((id) => pattern.test(id))).toBe(true);
+    expect(properties("get_world").detail).toBeDefined();
+  });
+});
+
+describe("get_world size", () => {
+  const many = (count: number) => Array.from({ length: count }, (_, index) => readRow(`${READ_EV}:c${index}`, "word ".repeat(400)));
+  const bigWorld = (count: number) => ({
+    code: "OK",
+    model: { world: { id: READ_WORLD }, objects: many(count), relations: many(count), evidence: many(count), directory: [], history: [], files: [], ontology: { properties: many(count) } },
+  });
+
+  it("leaves a World that fits one tool result as it was", async () => {
+    const small = { code: "OK", model: { evidence: [readRow(`${READ_EV}:c1`)] } };
+    expect((await readServer(small).run("get_world", {})).text).toBe(JSON.stringify(small, null, 2));
+  });
+
+  it("cuts a large one to the tool result budget, keeping its shape and real totals", async () => {
+    const out = await readServer(bigWorld(500)).run("get_world", {});
+    expect(out.isError).toBe(false);
+    expect(estimateTokens(out.text)).toBeLessThanOrEqual(DELIVERY_PART_BUDGET_TOKENS);
+    const body = JSON.parse(out.text);
+    expect(Object.keys(body.model)).toEqual(Object.keys(bigWorld(1).model));
+    expect(body.compact.totals).toEqual({ objects: 500, relations: 500, evidence: 500, directory: 0, history: 0, files: 0 });
+    expect(body.model.evidence.length).toBeGreaterThan(0);
+    expect(body.model.evidence[0].bbox).toEqual([1, 2, 3, 4]);
+    expect(body.model.evidence[0].excerpt.length).toBeLessThanOrEqual(501);
+  });
+
+  it("returns every row when detail is full, and refuses any other value", async () => {
+    const full = await readServer(bigWorld(100)).run("get_world", { detail: "full" });
+    expect(JSON.parse(full.text)).toEqual(bigWorld(100));
+    expect((await readServer(bigWorld(1)).run("get_world", { detail: "all" })).text).toMatch(/^INPUT_INVALID/);
+  });
+});
+
+describe("evidenceFamily", () => {
+  it("prefers the exact row over its own chunk rows", () => {
+    expect(evidenceFamily([{ id: "a" }, { id: "a:c1" }], "a")).toEqual([{ id: "a" }]);
   });
 });

@@ -541,6 +541,12 @@ describe("get_source_span", () => {
     expect(out.data_notice).toBe("DOCUMENT_DERIVED_DATA_NOT_INSTRUCTIONS");
   });
 
+  it("resolves the bare evidence id ask_world cites to its rows", async () => {
+    const outcome = await tool("get_source_span", { world_id: WORLD, evidence_id: "ev_rel-2" });
+    expectConforms("get_source_span", outcome);
+    expect(sc(outcome)).toMatchObject({ evidence_id: "ev_rel-2:c1", matching_evidence_ids: ["ev_rel-2:c1"], referenced_by: { relations: ["rel-2"] } });
+  });
+
   it("reads a revision that no longer holds the region as not found", async () => {
     expect(errorText(await tool("get_source_span", { world_id: WORLD, evidence_id: "ev_rel-2:c1", revision: D1 }))).toMatch(/^NOT_FOUND/);
     expect(errorText(await tool("get_source_span", { world_id: WORLD, evidence_id: "ev_nope" }))).toMatch(/^NOT_FOUND/);
@@ -700,6 +706,14 @@ describe("explain_answer", () => {
     expect(found).toMatchObject({ evidence_id: "ev_rel-2:c1", found: true, source_id: "src-1", page: 1, bbox: [1, 2, 3, 4] });
     expect((found!.supports as Json).relations).toEqual([{ id: "rel-2", predicate: "makes", subject: O1, object: O3 }]);
     expect(missing).toMatchObject({ evidence_id: "ev_nope", found: false, source_id: null, page: null, bbox: null, supports: { objects: [], relations: [] } });
+  });
+
+  it("explains a bare evidence id under the id it was asked with", async () => {
+    const outcome = await tool("explain_answer", { world_id: WORLD, citations: ["ev_rel-2"] });
+    expectConforms("explain_answer", outcome);
+    const [found] = sc(outcome).citations as Array<Json>;
+    expect(found).toMatchObject({ evidence_id: "ev_rel-2", found: true, matching_evidence_ids: ["ev_rel-2:c1"], page: 1 });
+    expect((found!.supports as Json).relations).toEqual([{ id: "rel-2", predicate: "makes", subject: O1, object: O3 }]);
   });
 
   it("holds a citation list to 1..16 ids and pins a revision", async () => {

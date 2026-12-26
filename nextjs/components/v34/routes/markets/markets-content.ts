@@ -36,6 +36,17 @@ export const TIME = {
   ],
 } as const;
 
+export const PROOF = {
+  eyebrow: "10-K proof reference",
+  title: "What our filing benchmark run shows.",
+  lead: "FinanceBench asks questions over 10-K and other company filings. Our run handed the reader the gold evidence page, so it measures reading a filing and leaves page finding out.",
+  caption: "The same answers under each judge.",
+  columns: ["Judge", "Passed", "Score"],
+  exampleLabel: "A figure checked on the filing page",
+  href: to("journal-financebench"),
+  label: "Read why the two scores differ",
+} as const;
+
 export const ACCESS = {
   eyebrow: "Read from your AI",
   title: "A read-only layer for your research agent.",
@@ -56,5 +67,5 @@ export const FINAL = { title: "Create a World from filings you choose." } as con
 
 /** Every route this page links to, for the guard test. */
 export const MARKETS_DESTINATIONS: readonly string[] = [
-  HERO.secondary.href, ACCESS.primary.href, ACCESS.secondary.href, JOURNAL.href,
+  HERO.secondary.href, ACCESS.primary.href, ACCESS.secondary.href, JOURNAL.href, PROOF.href,
 ];

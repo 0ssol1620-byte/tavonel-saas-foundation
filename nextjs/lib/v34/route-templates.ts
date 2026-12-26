@@ -26,4 +26,5 @@ export const ROUTE_TEMPLATES: Readonly<Record<V34RouteKey, PageTemplate | null>>
   billing: null, catalog: null, marketplace: null, steward: null, skills: null, outcomes: null, film: null,
   trading: null, realestate: null, community: null, "journal-mcp": null, "journal-revision": null,
   "journal-markets": null, "journal-property": null, "journal-research": null,
+  "journal-lme-misses": null, "journal-financebench": null, "journal-ocr-skip": null,
 };
