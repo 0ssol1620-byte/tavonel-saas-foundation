@@ -223,7 +223,7 @@ describe("the production customer destinations in the bar", () => {
   it("shows Product, How it works, Resources, Docs and Pricing in order", () => {
     expect(CUSTOMER_NAV).toEqual([
       { href: "/platform", label: "Product" },
-      { href: "/methods", label: "How it works" },
+      { href: "/compiler", label: "How it works" },
       { href: "/journal", label: "Resources" },
       { href: "/docs", label: "Docs" },
       { href: "/pricing", label: "Pricing" },
@@ -377,7 +377,7 @@ describe("the rendered panels", () => {
       const panel = panelOf(html, `bar-nav-panel-${group.section}`);
       for (const href of groupHrefs(group.section)) expect(panel, `${group.label} panel lacks ${href}`).toContain(`href="${href}"`);
     }
-    expect(html, "How it works opens nothing").not.toContain('data-hub="/methods"');
+    expect(html, "How it works opens nothing").not.toContain('data-hub="/compiler"');
     expect(bar.find((tag) => hrefOf(tag) === "/docs"), "the bar marks the section it owns").toContain('aria-current="location"');
     expect(html.match(/aria-current=/g), "and nothing else").toHaveLength(1);
     expect(html).not.toContain('role="menu"');
@@ -416,7 +416,6 @@ describe("the rendered panels", () => {
 describe("which bar item owns the page being read", () => {
   it.each([
     ["/platform", "product"],
-    ["/methods", "product"],
     ["/compiler", "product"],
     ["/world", "product"],
     ["/sources", "product"],

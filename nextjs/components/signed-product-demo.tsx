@@ -60,7 +60,7 @@ export default function SignedProductDemo({ demo }: { demo: SignedProductDemo })
         </ol>
       </nav>
 
-      <ol className={styles.story} aria-label="Source to signed export">
+      <ol id="walkthrough" className={styles.story} aria-label="Source to signed export">
         <li id="step-source" className={styles.step}>
           <div className={styles.stepHeading}>
             <span aria-hidden="true">01</span>

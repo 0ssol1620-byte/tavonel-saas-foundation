@@ -84,17 +84,17 @@ if (releaseFilter !== null && releaseFilter !== "live" && releaseFilter !== "hel
 /*
   Pages that render a V34 body but are not one of the 43 targets, so the registry has no row for
   them (architecture section 1.2: /research/program is the old /research body in its new place), and
-  pages that share a component a V34 body renders (/evaluation renders the /contact form,
-  components/contact-form.tsx). Without a row here the matrix never opens them.
+  pages that share a component a V34 body renders. Without a row here the matrix never opens them.
 */
 const V34_BODIES_OUTSIDE_REGISTRY: RouteRow[] = [
   { path: "/research/program", release: "live" },
-  { path: "/evaluation", release: "live" },
   { path: "/explore", release: "live" },
 ];
 
 const registryRoutes = await loadRoutes();
-const allRoutes = registryRoutes.length > 0 ? [...registryRoutes, ...V34_BODIES_OUTSIDE_REGISTRY.filter(r => !registryRoutes.some(x => x.path === r.path))] : [];
+/* Registry rows next.config.mjs answers with a 301 (s56 PR-G): opening one measures its destination twice. */
+const REDIRECTED = new Set(["/billing", "/methods", "/studio"]);
+const allRoutes = registryRoutes.length > 0 ? [...registryRoutes, ...V34_BODIES_OUTSIDE_REGISTRY.filter(r => !registryRoutes.some(x => x.path === r.path))].filter(r => !REDIRECTED.has(r.path)) : [];
 const routes = allRoutes.filter(r => (!routeFilter || routeFilter.includes(r.path)) && (!releaseFilter || r.release === releaseFilter));
 
 /*

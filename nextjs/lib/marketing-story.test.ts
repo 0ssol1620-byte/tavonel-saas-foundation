@@ -8,7 +8,7 @@ import { gdpPdfReport } from "@/lib/gdp-pdf-page-data";
 describe("the public product story", () => {
   it("sends Product and How it works to distinct live pages", () => {
     expect(CUSTOMER_NAV.find(item => item.label === "Product")?.href).toBe("/platform");
-    expect(CUSTOMER_NAV.find(item => item.label === "How it works")?.href).toBe("/methods");
+    expect(CUSTOMER_NAV.find(item => item.label === "How it works")?.href).toBe("/compiler");
   });
   it.each([false, true])("keeps the GDP result, denominator and comparison boundary together (Korean=%s)", korean => {
     const html = renderToStaticMarkup(HomeMeasurement({ korean }));

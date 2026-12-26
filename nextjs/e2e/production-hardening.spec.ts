@@ -57,7 +57,7 @@ test("audited public and docs routes keep horizontal overflow local", async ({ p
 
 test("odd grids compose the final item instead of painting an empty cell", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "1440");
-  for (const route of ["/", "/developers", "/research", "/research/notes", "/security"]) {
+  for (const route of ["/", "/developers", "/research", "/security"]) {
     await page.goto(route);
     const grids = page.locator(".input-formats, .tiles");
     const count = await grids.count();

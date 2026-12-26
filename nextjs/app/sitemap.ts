@@ -59,17 +59,19 @@ import { V34_LIVE_PATHS, v34RouteByPath } from "@/lib/v34/routes";
   the typed registry: a route is here exactly when its `release` is "live", so flipping one value
   moves it in the sitemap, llms.txt, the nav and the analytics set together.
 */
-const RETAINED_ROUTES = ["", "/api", "/benchmarks", "/changelog", "/contact", "/cookbooks", "/demo", "/developers", "/docs", "/enterprise", "/evaluation", "/evidence", "/explore", "/guide", "/pricing", "/privacy", "/refunds", "/research", "/research/notes", "/research/program", "/security", "/solutions", "/solutions/ai-ready-knowledge", "/solutions/document-intelligence", "/solutions/knowledge-graph", "/solutions/source-grounded-assistants", "/solutions/knowledge-operations", "/sources", "/status", "/subprocessors", "/terms", "/trust"];
+const RETAINED_ROUTES = ["", "/api", "/benchmarks", "/changelog", "/contact", "/cookbooks", "/demo", "/developers", "/docs", "/enterprise", "/evidence", "/explore", "/guide", "/pricing", "/privacy", "/refunds", "/research", "/research/program", "/security", "/solutions", "/solutions/ai-ready-knowledge", "/solutions/document-intelligence", "/solutions/knowledge-graph", "/solutions/source-grounded-assistants", "/solutions/knowledge-operations", "/sources", "/status", "/subprocessors", "/terms", "/trust"];
 /* Answer pages (s56): static pages of their own, listed apart from the retained routes. */
 const ANSWER_ROUTES: readonly string[] = Object.values(ANSWER_PATHS);
-const ROUTES = [...new Set([...RETAINED_ROUTES, ...V34_LIVE_PATHS.map((path) => (path === "/" ? "" : path))])];
+/* Sources next.config.mjs answers with a 301 (s56 PR-G): a sitemap entry that redirects is a wasted visit. */
+const REDIRECTED: ReadonlySet<string> = new Set(["/billing", "/docs/changelog", "/methods", "/studio"]);
+const ROUTES = [...new Set([...RETAINED_ROUTES, ...V34_LIVE_PATHS.map((path) => (path === "/" ? "" : path))])].filter((path) => !REDIRECTED.has(path));
 /*
   The documentation sections come from the documentation rather than being listed again here.
 
   A hand-copied list would go stale the first time a section is added, and the failure is
   invisible: the page exists, works, and is simply never offered to a crawler.
 */
-const DOCS_ROUTES = DOCS_SECTIONS.map((section) => `/docs/${section.slug}`);
+const DOCS_ROUTES = DOCS_SECTIONS.map((section) => `/docs/${section.slug}`).filter((path) => !REDIRECTED.has(path));
 
 /*
   The Atom feed (`/changelog/feed.xml`) is deliberately NOT here. A sitemap lists indexable HTML
