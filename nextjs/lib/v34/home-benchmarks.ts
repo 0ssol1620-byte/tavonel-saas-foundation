@@ -109,7 +109,7 @@ export const MEMORY_CHART = {
   zoomFloor: 85,
   modes: {
     misses: "Misses (of 500)",
-    zoom: "Accuracy (85–100% zoom)",
+    zoom: "Accuracy",
     full: "Accuracy (0–100%)",
   },
   notes: {

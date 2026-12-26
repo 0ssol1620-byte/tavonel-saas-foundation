@@ -1,4 +1,3 @@
-import { useId } from "react";
 import { preload } from "react-dom";
 import { FILM_COPY, QUIET_PROOF } from "@/lib/v34/film-quiet-proof";
 import { FilmPlayer } from "./film-player";
@@ -13,7 +12,7 @@ import s from "./film-slot.module.css";
  * loop's length and one line. It is deliberately not a still, a play button or a placeholder for a
  * player. The ground is the dark palette (--v34-d-*), whatever surface the page sits on.
  */
-export function FilmSlot({ src, poster, film, durationLabel, filmDurationLabel }: {
+export function FilmSlot({ src, poster, film, durationLabel }: {
   /** The 28-second muted loop. Absent: the slot is the title frame. */
   src?: string;
   /** A still shown before the loop and while it is paused. Fetched with the page, so it is the one image fetched at high priority. */
@@ -22,32 +21,21 @@ export function FilmSlot({ src, poster, film, durationLabel, filmDurationLabel }
   film?: string;
   /** "28 seconds", counted from the loop's own length. */
   durationLabel: string;
-  /** "89 seconds", counted from the full film's own length. */
-  filmDurationLabel?: string;
 }) {
-  const id = useId();
-  const captionId = `${id}-caption`;
   if (src && poster) preload(poster, { as: "image", fetchPriority: "high" });
   return (
     <figure className={s.film} data-film-state={src ? "player" : "poster"}>
       {src ? (
-        <>
-          <FilmPlayer
-            src={src}
-            poster={poster}
-            film={film}
-            width={QUIET_PROOF.width}
-            height={QUIET_PROOF.height}
-            captionId={captionId}
-            label={FILM_COPY.label}
-            filmLabel={FILM_COPY.filmLabel}
-            filmOpenLabel={FILM_COPY.filmOpen}
-            filmDurationLabel={filmDurationLabel}
-          />
-          <figcaption id={captionId} className={s.caption}>
-            {FILM_COPY.label}, {durationLabel}
-          </figcaption>
-        </>
+        <FilmPlayer
+          src={src}
+          poster={poster}
+          film={film}
+          width={QUIET_PROOF.width}
+          height={QUIET_PROOF.height}
+          label={FILM_COPY.label}
+          filmLabel={FILM_COPY.filmLabel}
+          filmOpenLabel={FILM_COPY.filmOpen}
+        />
       ) : (
         <div className={s.frame}>
           {/* The hero's own h1 leads the page; the frame names the film as a picture, with the same words as the text under it. */}

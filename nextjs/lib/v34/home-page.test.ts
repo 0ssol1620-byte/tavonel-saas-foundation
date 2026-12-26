@@ -88,7 +88,7 @@ describe("one h1", () => {
   it("renders exactly one h1 and it reads as the page title", () => {
     const html = renderToStaticMarkup(createElement(HomeBody));
     expect(html.match(/<h1\b/g)).toHaveLength(1);
-    expect(html).toMatch(/<h1[^>]*>Your AI quoted a number\. <span[^>]*>Here&#x27;s the page it came from\.<\/span><\/h1>/);
+    expect(html).toMatch(/<h1[^>]*>Ask your documents anything — <span[^>]*>every answer cites the exact page\.<\/span><\/h1>/);
   });
 });
 

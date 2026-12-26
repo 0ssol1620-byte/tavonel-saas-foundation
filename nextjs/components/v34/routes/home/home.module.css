@@ -411,6 +411,11 @@
   min-width: 0;
 }
 
+/* A caption under a row of actions (the trial terms, the eligibility line) keeps clear of the buttons. */
+.connectActions + .corpusNote {
+  margin-top: 12px;
+}
+
 .diagram {
   display: grid;
   gap: 0;

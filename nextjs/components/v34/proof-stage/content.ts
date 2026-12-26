@@ -30,7 +30,7 @@ export const TABS = [
   { id: "patent", label: "Patent drawing", hint: "Numbers inside a picture" },
   { id: "finance", label: "Balance sheet", hint: "Three lines, one subtraction" },
   { id: "memory", label: "500 questions", hint: "Every miss counted" },
-  { id: "redline", label: "Contract change", hint: "Synthetic sample" },
+  { id: "redline", label: "Contract change", hint: "Illustrative clause" },
 ] as const;
 
 export type TabId = (typeof TABS)[number]["id"];
@@ -61,9 +61,9 @@ export const PATENT = {
   badge: "Routing open",
   title: "The numbers are in the drawing.",
   answer: PATENT_CASE.answerKey,
-  answerNote: "This is the benchmark’s answer key, read off the sheet. It is not product output.",
-  vision: PATENT_CASE.vision,
-  routing: PATENT_CASE.routing,
+  answerNote: PATENT_CASE.homeKeyNote,
+  vision: PATENT_CASE.homeVision,
+  routing: PATENT_CASE.homeRouting,
   inspect: [
     { term: "Source file", value: "US5456789.pdf (public US patent, Google Patents copy), PDF page 2 of 13" },
     { term: "Source file SHA-256", value: "030c9879791a1dd0232a4c5ab1ee80b5c9058a9146dcaeb7ecf0fb0f6ffa6e2a" },
