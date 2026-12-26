@@ -121,11 +121,13 @@ export type OcrRouteInput = {
   /** Digest of the original source, which the layer was read from. */
   sourceSha256: string;
   pdf: Uint8Array;
+  /** Told why there is no plan. */
+  onFullOcr?: (reason: string) => void;
 };
 
 /** The plan, or null for full OCR (the reason is logged). Never throws. */
 export async function loadOcrRoutePlan(input: OcrRouteInput): Promise<OcrRoutePlan | null> {
-  const full = (reason: string) => { ocrRouteLog("full_ocr", { reason }); return null; };
+  const full = (reason: string) => { ocrRouteLog("full_ocr", { reason }); input.onFullOcr?.(reason); return null; };
   try {
     const object = await input.bucket.get(textLayerSiblingKey(input.immutablePdfKey, "text-layer.json"));
     if (!object) return full("text_layer_missing");
@@ -177,8 +179,31 @@ export async function recordOcrRoute(
     ocrPages: plan.pageCount - plan.textPages.size,
     pages: plan.pages,
   };
+  ocrRouteLog("routed", receipt);
+  await putReceipt(bucket, immutablePdfKey, receipt);
+}
+
+/**
+ * The same receipt for a document no page of which could be routed. Without it a flag that is on
+ * and a layer that never arrives leave nothing in the bucket, and the skip looks switched off.
+ */
+export async function recordOcrRouteFallback(
+  bucket: OcrRouteBucket, immutablePdfKey: string,
+  fallback: { inputSha256: string | null; sourceSha256: string; reason: string; textLayerFailure: string | null },
+  ocrJsonSha256: string | undefined,
+): Promise<void> {
+  await putReceipt(bucket, immutablePdfKey, {
+    schemaVersion: JEV_OCR_ROUTE_SCHEMA,
+    status: "full_ocr",
+    ...fallback,
+    rule: JEV_OCR_SKIP_RULE,
+    ocrJsonSha256: ocrJsonSha256 ?? null,
+    servedPages: 0,
+  });
+}
+
+async function putReceipt(bucket: OcrRouteBucket, immutablePdfKey: string, receipt: Record<string, unknown>): Promise<void> {
   try {
-    ocrRouteLog("routed", receipt);
     await bucket.put(textLayerSiblingKey(immutablePdfKey, "jev-ocr-route.json"), new TextEncoder().encode(JSON.stringify(receipt)), {
       httpMetadata: { contentType: "application/json" },
       customMetadata: { stage: "jev-ocr-route" },

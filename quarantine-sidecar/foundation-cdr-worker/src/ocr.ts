@@ -8,7 +8,7 @@ import { RetryableError, isDocumentRejectStatus } from "./errors";
 import { PdfSliceError, buildPdfChunk, planPdfChunks, type PdfByteSource, type PdfSlicePlan } from "./pdf-page-slicer";
 import { streamSha256Header } from "./stream-sha256";
 import { jevEscalationLog, jevTextEscalationEnabled, runJevTextEscalation } from "./jev-text-escalation";
-import { jevOcrSkipEnabled, loadOcrRoutePlan, recordOcrRoute, type OcrRoutePlan } from "./jev-ocr-skip";
+import { jevOcrSkipEnabled, loadOcrRoutePlan, recordOcrRoute, recordOcrRouteFallback, type OcrRoutePlan } from "./jev-ocr-skip";
 import { parseReaderBinding, readerBindingSha256 } from "../../../shared/completedReadReceipt";
 
 type OcrR2Bucket = {
@@ -966,6 +966,8 @@ export async function dispatchOcrAfterSanitize(
   timeoutMs = OCR_REQUEST_TIMEOUT_MS,
   /** Digest of the original source; only with it can the Mistral path serve pages from text-layer.json. */
   sourceSha256?: string,
+  /** Why text-layer.json could not be fetched, for the route receipt. */
+  textLayerFailure: string | null = null,
 ): Promise<OcrDispatchResult> {
   const provider = ocrReaderProvider(env);
   const url = (env.FOUNDATION_OCR_URL || "").trim();
@@ -998,15 +1000,21 @@ export async function dispatchOcrAfterSanitize(
   }
   // Planned only when the reader is actually asked, from the bytes it would be sent.
   let routePlan: OcrRoutePlan | null = null;
+  let fullOcrReason: string | null = null;
   const route = sourceSha256 && jevOcrSkipEnabled(env)
     ? async (pdfBytes: Uint8Array) => (routePlan = await loadOcrRoutePlan({
       bucket: env.FOUNDATION_QUARANTINE, immutablePdfKey, inputSha256: await sha256DigestHeader(pdfBytes as Uint8Array<ArrayBuffer>),
-      sourceSha256, pdf: pdfBytes,
+      sourceSha256, pdf: pdfBytes, onFullOcr: (reason) => { fullOcrReason = reason; },
     }))
     : undefined;
   const recordRoute = async (result: OcrDispatchResult) => {
-    if (routePlan && result.status === "written") {
+    if (result.status !== "written") return result;
+    if (routePlan) {
       await recordOcrRoute(env.FOUNDATION_QUARANTINE, immutablePdfKey, routePlan, result.outputSha256);
+    } else if (fullOcrReason && sourceSha256) {
+      await recordOcrRouteFallback(env.FOUNDATION_QUARANTINE, immutablePdfKey, {
+        inputSha256: result.inputSha256 ?? null, sourceSha256, reason: fullOcrReason, textLayerFailure,
+      }, result.outputSha256);
     }
     return result;
   };
@@ -2182,6 +2190,45 @@ async function obtainRange(
     : durable;
 }
 
+async function putProgress(bucket: OcrR2Bucket, key: string, progress: OcrProgressDocument, createOnly = false): Promise<void> {
+  await bucket.put(key, new TextEncoder().encode(JSON.stringify(progress)), {
+    httpMetadata: { contentType: "application/json" },
+    customMetadata: { stage: "ocr-progress" },
+    ...(createOnly ? { onlyIf: { etagDoesNotMatch: "*" } } : {}),
+  });
+}
+
+/**
+ * The progress object exists from before the first request to the reader, so a viewer holding a
+ * signed URL never gets NoSuchKey while a document is being read. Create-once. Never throws.
+ */
+export async function startOcrProgress(bucket: OcrR2Bucket, immutablePdfKey: string, inputSha256: string): Promise<void> {
+  try {
+    await putProgress(bucket, ocrProgressSiblingKey(immutablePdfKey), {
+      schemaVersion: OCR_PROGRESS_SCHEMA, sourceImmutableKey: immutablePdfKey, inputSha256,
+      state: "reading", pagesRead: 0, pageCount: null, regionsFound: 0, pages: [],
+    }, true);
+  } catch {
+    // Already there, or lost: progress never costs the read.
+  }
+}
+
+/** Moves an existing progress object on. Without one (a segment) nothing is written. Never throws. */
+export async function updateOcrProgress(
+  bucket: OcrR2Bucket, immutablePdfKey: string,
+  change: { state?: OcrProgressDocument["state"]; pagesRead?: number; pageCount?: number; regionsFound?: number },
+): Promise<void> {
+  try {
+    const key = ocrProgressSiblingKey(immutablePdfKey);
+    const object = await bucket.get(key);
+    if (!object) return;
+    const progress = JSON.parse(new TextDecoder().decode(await object.arrayBuffer())) as OcrProgressDocument;
+    await putProgress(bucket, key, { ...progress, ...change });
+  } catch {
+    // As above.
+  }
+}
+
 /** Every result range mode returns names the ranges it stands on, so a partial read says it is partial. */
 async function dispatchOcrRanges(run: RangeRun): Promise<OcrDispatchResult> {
   const ranges: StoredPageRange[] = [];
@@ -2197,6 +2244,10 @@ async function readAndAssembleRanges(run: RangeRun, ranges: StoredPageRange[]): 
       reasonCode: failed ? range.reasonCode ?? null : null, requestId: failed ? range.requestId ?? null : null });
     if (failed) return range;
     ranges.push(range);
+    await updateOcrProgress(run.env.FOUNDATION_QUARANTINE, run.immutablePdfKey, {
+      pagesRead: range.end0, pageCount: range.pageCount,
+      regionsFound: ranges.reduce((sum, read) => sum + read.regions.length, 0),
+    });
   }
 
   const { pageCount, resultSchemaVersion } = ranges[0];

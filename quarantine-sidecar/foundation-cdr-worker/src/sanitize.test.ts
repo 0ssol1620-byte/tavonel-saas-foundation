@@ -63,11 +63,11 @@ class FakeR2 implements R2BucketLike {
     options: {
       httpMetadata: { contentType: string };
       customMetadata: { stage: string };
-      onlyIf: { etagDoesNotMatch: string };
+      onlyIf?: { etagDoesNotMatch: string };
     },
   ): Promise<unknown> {
     this.puts.push({ key, options });
-    if (this.objects.has(key) && options.onlyIf.etagDoesNotMatch === "*") {
+    if (this.objects.has(key) && options.onlyIf?.etagDoesNotMatch === "*") {
       return null;
     }
     const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
@@ -1889,6 +1889,44 @@ describe("D2 text-layer shadow beside OCR (PROGRAM-2026-11-04 §4.D, ADR-2026-11
     const shadow = JSON.parse(new TextDecoder().decode(r2.objects.get(shadowKey)?.bytes));
     assert.deepEqual([shadow.status, shadow.reason, shadow.servedPages], ["unavailable", "cdr_text_layer_transport", 0]);
     assert.equal(r2.objects.has((result.ocr.key as string).replace("ocr.json", "text-layer.json")), false);
+  });
+});
+
+describe("OCR skip and progress around a whole document", () => {
+  const sibling = (r2: FakeR2, key: string, name: string) =>
+    JSON.parse(new TextDecoder().decode(r2.objects.get(key.replace("ocr.json", name))?.bytes));
+
+  it("has ocr-progress.json in the bucket before the reader is asked, and marks it read after", async () => {
+    const r2 = new FakeR2({ [SOURCE_KEY]: SOURCE_BYTES });
+    let during: string | undefined;
+    const result = await sanitizeObject(envFor(r2, { FOUNDATION_OCR_URL: FOUNDATION_OCR, TAVONEL_OCR_HMAC: "foundation-ocr-hmac-fixture-secret-ok" }),
+      SOURCE_KEY, async (input, init) => {
+        if (String(input) === FOUNDATION_OCR) {
+          const key = [...r2.objects.keys()].find((name) => name.endsWith("/ocr-progress.json"));
+          during = key && JSON.parse(new TextDecoder().decode(r2.objects.get(key)!.bytes)).state;
+        }
+        return cleanCdrFetch(input, init);
+      });
+    assert.equal(during, "reading");
+    assert.equal(sibling(r2, result.ocr.key as string, "ocr-progress.json").state, "read");
+  });
+
+  it("keeps the CDR's refusal of the text layer in jev-ocr-route.json", async () => {
+    const r2 = new FakeR2({ [SOURCE_KEY]: SOURCE_BYTES });
+    const env = envFor(r2, {
+      TAVONEL_OCR_PROVIDER: "mistral", MISTRAL_API_KEY: "SYNTHETIC-MISTRAL-KEY-not-a-secret",
+      TAVONEL_JEV_OCR_SKIP_ENABLED: "1",
+    } as Partial<Env>);
+    const result = await sanitizeObject(env, SOURCE_KEY, async (input, init) => {
+      if (String(input).endsWith("/v1/text-layer")) return new Response("{}", { status: 503 });
+      if (String(input).endsWith("/ocr")) {
+        return new Response(JSON.stringify({ pages: [{ index: 0, markdown: "read by ocr", dimensions: { width: 1000, height: 1000 } }] }));
+      }
+      return cleanCdrFetch(input, init);
+    });
+    assert.equal(result.ocr.status, "written");
+    const receipt = sibling(r2, result.ocr.key as string, "jev-ocr-route.json");
+    assert.deepEqual([receipt.status, receipt.reason, receipt.textLayerFailure], ["full_ocr", "text_layer_missing", "cdr_text_layer_disabled"]);
   });
 });
 

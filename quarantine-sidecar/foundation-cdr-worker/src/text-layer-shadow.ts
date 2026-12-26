@@ -261,21 +261,25 @@ type FetchedTextLayer =
 /**
  * Stores `text-layer.json` before OCR runs, for the OCR-skip route. Never throws: without a stored
  * layer every page is read by OCR.
+ *
+ * Returns why no layer was stored, for the route receipt, or null when one is there.
  */
-export async function prefetchTextLayer(input: TextLayerSourceInput): Promise<void> {
+export async function prefetchTextLayer(input: TextLayerSourceInput): Promise<string | null> {
   try {
-    if (await input.env.FOUNDATION_QUARANTINE.get(textLayerSiblingKey(input.immutablePdfKey, "text-layer.json"))) return;
+    if (await input.env.FOUNDATION_QUARANTINE.get(textLayerSiblingKey(input.immutablePdfKey, "text-layer.json"))) return null;
     const fetched = await requestTextLayer(input);
     if ("failed" in fetched) {
       log({ status: fetched.failed, reason: fetched.reason, stage: "prefetch" });
-      return;
+      return fetched.reason;
     }
     await storeTextLayer(input, fetched.body);
     if (fetched.layer.pages.every(isRecord)) {
       await storeTableRead(input, fetched.layer, fetched.layer.pages as Record<string, unknown>[], fetched.textLayerSha256);
     }
+    return null;
   } catch {
     log({ status: "error", reason: "prefetch failed", stage: "prefetch" });
+    return "prefetch_failed";
   }
 }
 
