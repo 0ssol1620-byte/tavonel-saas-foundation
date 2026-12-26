@@ -18,9 +18,9 @@ const to = (key: V34RouteKey): Route => v34Route(key).path;
 
 export const HERO = {
   eyebrow: "Tavonel C1 · Evidence for your AI",
-  titleLead: "Your AI quoted a number. ",
-  titleAccent: "Here's the page it came from.",
-  lead: "Scanned drawings, 10-K tables, contracts — Tavonel reads the real page and shows the exact line behind every answer, with the version it came from.",
+  titleLead: "Ask your documents anything — ",
+  titleAccent: "every answer cites the exact page.",
+  lead: "Tavonel turns PDFs, filings, specs and chats into verified, AI-ready memory, with the source and version behind every answer.",
   secondary: "See the proof ↓",
   /** The id the secondary action scrolls to: the evidence bridge. */
   secondaryAnchor: "proof-trace",

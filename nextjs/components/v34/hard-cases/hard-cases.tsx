@@ -14,8 +14,8 @@ import s from "./hard-cases.module.css";
  */
 
 const TABS = [
-  { id: "patent", label: "Patent drawing", hint: "Text is missing" },
-  { id: "finance", label: "Balance sheet", hint: "Graders disagree" },
+  { id: "patent", label: "Patent drawing", hint: "Numbers inside a picture" },
+  { id: "finance", label: "Balance sheet", hint: "Three lines, one subtraction" },
   { id: "memory", label: "Head count", hint: "The answer changed" },
 ] as const;
 
@@ -105,9 +105,9 @@ function Patent({ ready }: { ready: boolean }) {
             <>
               <Numerals shown />
               <p className={s.answer}>{PATENT_CASE.answerKey}</p>
-              <p className={s.note}>This is the benchmark&rsquo;s answer key, not model output.</p>
-              <p className={s.note}><b>Vision.</b> {PATENT_CASE.vision}</p>
-              <p className={s.note}><b>Routing.</b> {PATENT_CASE.routing}</p>
+              <p className={s.note}>{PATENT_CASE.homeKeyNote}</p>
+              <p className={s.note}><b>Vision.</b> {PATENT_CASE.homeVision}</p>
+              <p className={s.note}><b>Routing.</b> {PATENT_CASE.homeRouting}</p>
             </>
           ),
         },

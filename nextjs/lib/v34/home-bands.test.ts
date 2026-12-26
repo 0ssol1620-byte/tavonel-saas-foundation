@@ -33,7 +33,6 @@ const FILES = {
   poster: "/media/tavonel-hero-loop-v13-9-2-poster.jpg",
   film: "/film/tavonel-brand-film-v13-9-2-en.mp4",
   durationLabel: "28 seconds",
-  filmDurationLabel: "89 seconds",
 };
 
 describe("film slot, no film yet", () => {
@@ -59,7 +58,7 @@ describe("film slot, no film yet", () => {
 
 describe("film slot, film in place", () => {
   const html = (extra: Partial<{ src: string; poster: string; film: string }> = {}) =>
-    renderToStaticMarkup(createElement(FilmSlot, { src: FILES.src, durationLabel: FILES.durationLabel, filmDurationLabel: FILES.filmDurationLabel, ...extra }));
+    renderToStaticMarkup(createElement(FilmSlot, { src: FILES.src, durationLabel: FILES.durationLabel, ...extra }));
 
   it("is the 28-second loop: muted, inline, on repeat, with no autoplay attribute and no native controls", () => {
     const out = html();
@@ -76,14 +75,12 @@ describe("film slot, film in place", () => {
     expect(tag).toContain('preload="none"');
     expect(tag).toContain(`width="${QUIET_PROOF.width}"`);
     expect(tag).toContain(`height="${QUIET_PROOF.height}"`);
-    expect(tag).toMatch(/aria-labelledby="[^"]+"/);
+    expect(tag).toContain('aria-label="Tavonel C1, a product film"');
     expect(tag).toContain("data-hero-loop");
     expect(out).toContain(`<source src="${FILES.src}" type="video/mp4"/>`);
     // Both cuts carry their English subtitles burned in: no separate caption track.
     expect(out).not.toContain("<track");
     expect(out).not.toContain("srcLang");
-    const label = tag.match(/aria-labelledby="([^"]+)"/)![1]!;
-    expect(out).toContain(`id="${label}"`);
   });
 
   it("opens the 89-second film from one named control in a native dialog, with sound and native controls", () => {
@@ -92,7 +89,7 @@ describe("film slot, film in place", () => {
     const openButton = out.match(/<button\b[^>]*aria-haspopup="dialog"[\s\S]*?<\/button>/)![0];
     expect(open).toContain('type="button"');
     expect(openButton).toContain("Watch the full film");
-    expect(openButton).toContain("89 seconds");
+    expect(openButton).not.toMatch(/\d+ seconds/);
     const dialogId = open.match(/aria-controls="([^"]+)"/)![1]!;
     expect(out).toContain(`<dialog id="${dialogId}"`);
     expect(out).toMatch(/<dialog[^>]*aria-labelledby="[^"]+"/);
@@ -112,8 +109,8 @@ describe("film slot, film in place", () => {
     expect(out.match(/<button\b/g) ?? []).toHaveLength(0);
   });
 
-  it("names the loop in its caption, with its length", () => {
-    expect(html()).toMatch(/<figcaption[^>]*>Tavonel C1, a product film, (?:<!-- -->)?28 seconds/);
+  it("prints no caption or duration label under the loop", () => {
+    expect(html()).not.toMatch(/<figcaption|\d+ seconds/);
   });
 
   it("adds the poster only when given one, as the page's one high-priority preload and never without a film", () => {

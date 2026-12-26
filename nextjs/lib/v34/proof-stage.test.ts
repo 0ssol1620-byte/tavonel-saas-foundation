@@ -45,7 +45,9 @@ describe("proof stage", () => {
   it("shows the four numerals and keeps the routing question marked open", () => {
     expect(PATENT.numerals).toEqual(["20", "22", "46", "48"]);
     expect(panel("patent")).toContain("Routing open");
-    expect(panel("patent")).toContain("not product output");
+    expect(panel("patent")).toContain("Worked benchmark example");
+    expect(panel("patent")).toContain("outside Tavonel");
+    expect(panel("patent")).toContain("still open");
   });
 
   it("prints a subtraction that holds", () => {

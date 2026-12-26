@@ -26,6 +26,10 @@ export const PATENT_CASE = {
     "A direct model test, not a Tavonel product run: we gave Claude Sonnet 5.6 the image of page 29 ourselves, and it matched the answer key in 3 of 3 runs on 2026-12-25.",
   routing:
     "Routing is not shown to send that page. In a keyword-search stand-in it ranked third, and the page-image reader, which is off by default, takes two.",
+  /* The home page's wording of the same facts as `vision` and `routing` above; keep the four in step. */
+  homeKeyNote: "Worked benchmark example: this is the benchmark’s published answer for the sheet, so you can check it against the drawing.",
+  homeVision: "In a separate test outside Tavonel, Claude Sonnet 5.6 read this page image directly and matched it in 3 of 3 runs on 2026-12-25.",
+  homeRouting: "Finding this page automatically is still open. A keyword-search stand-in ranked it third, and the page-image reader, off by default, takes two.",
   run: "One OCR reading of the scanned page, and a separate direct model test on the page image. No run through the Tavonel product or its document search.",
 } as const;
 

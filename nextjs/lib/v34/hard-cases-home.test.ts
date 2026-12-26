@@ -33,11 +33,11 @@ describe("home hard cases", () => {
 
   it("keeps the drawing case open and labels its answer as the key", () => {
     expect(panel("patent")).toContain(PATENT_CASE.status);
-    expect(panel("patent")).toContain("answer key, not model output");
+    expect(panel("patent")).toContain(PATENT_CASE.homeKeyNote);
     expect(panel("patent")).not.toMatch(/verified/i);
     expect(PATENT_CASE.status).toContain("not yet answered through search and routing");
-    expect(PATENT_CASE.vision).toContain("not a Tavonel product run");
-    expect(PATENT_CASE.routing).toContain("not shown");
+    expect(PATENT_CASE.homeVision).toContain("outside Tavonel");
+    expect(PATENT_CASE.homeRouting).toContain("still open");
   });
 
   it("names the OCR image line in words, not as markdown", () => {

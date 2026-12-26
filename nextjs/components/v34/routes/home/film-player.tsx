@@ -23,7 +23,7 @@ import s from "./film-slot.module.css";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 export function FilmPlayer({
-  src, poster, film, width, height, captionId, label, filmLabel, filmOpenLabel, filmDurationLabel,
+  src, poster, film, width, height, label, filmLabel, filmOpenLabel,
 }: {
   /** The 28-second muted hero loop. */
   src: string;
@@ -32,11 +32,9 @@ export function FilmPlayer({
   film?: string;
   width: number;
   height: number;
-  captionId: string;
   label: string;
   filmLabel: string;
   filmOpenLabel: string;
-  filmDurationLabel?: string;
 }) {
   const id = useId();
   const dialogId = `${id}-full`;
@@ -101,7 +99,7 @@ export function FilmPlayer({
         poster={poster}
         width={width}
         height={height}
-        aria-labelledby={captionId}
+        aria-label={label}
         data-hero-loop=""
       >
         <source src={src} type="video/mp4" />
@@ -112,7 +110,6 @@ export function FilmPlayer({
             <button type="button" className={s.play} onClick={openFilm} aria-haspopup="dialog" aria-controls={dialogId}>
               <span className={s.playMark} aria-hidden="true">▶</span>
               {filmOpenLabel}
-              {filmDurationLabel ? <span className={s.playLength}>{filmDurationLabel}</span> : null}
             </button>
           </div>
           <dialog
