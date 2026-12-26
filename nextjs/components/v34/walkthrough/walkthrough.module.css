@@ -70,6 +70,9 @@
   overflow-wrap: normal; word-break: normal; hyphens: none; text-wrap: balance;
 }
 .body { margin: 0 0 20px; line-height: 1.55; color: var(--v34-d-ink-2); }
+/* The one thing a reader can inspect: set apart by a rule, in the surface's own ink. */
+.check { margin: 0 0 12px; padding-top: 14px; border-top: 1px solid var(--v34-fg-rule); color: var(--v34-fg); font-size: var(--v34-small); line-height: 1.5; }
+.checkLabel { display: block; margin-bottom: 4px; color: var(--v34-fg-muted); font-size: 0.75rem; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; }
 
 .next {
   min-height: 44px; padding: 12px 0; font: inherit; font-weight: 600; cursor: pointer;
@@ -94,6 +97,11 @@
    The longest, "NIST SP 800-53", is 6.2em in Wanted Sans and 6.7em in the fallback face: 182px at the 1.7rem floor,
    inside the record's 196px at a 320px viewport. */
 .id { display: inline-block; white-space: nowrap; }
+/* The same figure as two filings print it: one row each, the value in tabular figures. */
+.figures { margin: 8px 0 14px; }
+.figure { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 16px; padding: 10px 0; border-bottom: 1px solid var(--v34-fg-rule); }
+.figureSource { color: var(--v34-fg-muted); font-size: 0.875rem; }
+.figureValue { margin: 0; color: var(--v34-fg); font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .meta { margin: 0 0 16px; color: var(--v34-d-ink-2); line-height: 1.45; }
 .link { display: inline-flex; align-items: center; align-self: flex-start; margin-top: auto; min-height: 44px; color: var(--v34-lime); font-weight: 650; text-underline-offset: 4px; }
 @media (hover: hover) and (pointer: fine) {

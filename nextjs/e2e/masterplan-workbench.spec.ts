@@ -6,7 +6,11 @@ test("source-first sample filters honestly and restores the selected question", 
   await expect(page.getByText("Free-form AI queries are not running", {exact:false})).toBeVisible();
   await page.getByLabel("Find a sample question").fill("no matching prepared question");
   await expect(page.getByText("No sample question matches.", {exact:false})).toBeVisible();
+  // No match leaves no earlier answer or source on screen.
+  await expect(page.getByLabel("Selected sample answer")).toHaveCount(0);
+  await expect(page.getByLabel("Original source viewer")).toHaveCount(0);
   await page.getByRole("button", {name:"Show all questions"}).click();
+  await expect(page.getByLabel("Selected sample answer")).toBeVisible();
   const questions = page.getByRole("group", {name:"Sample questions"}).getByRole("button");
   await questions.nth(1).click();
   await expect(page).toHaveURL(/question=1/);
