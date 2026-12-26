@@ -11,8 +11,9 @@ import { sourceRegionRaster } from "@/lib/source-page-rasters";
 
 export const BENCH_DATE = "2026-12-24";
 
+/** The default trial policy row (0045) caps a free evaluation at one World (world_limit = 1). */
 export const TRIAL_NOTE =
-  `${TRIAL_ALLOWANCE.days} days free · No card required · Up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages`;
+  `${TRIAL_ALLOWANCE.days} days free · No card · ${TRIAL_ALLOWANCE.files} files · ${TRIAL_ALLOWANCE.pages} pages · 1 World`;
 
 /** The 13 LongMemEval-S questions graded wrong, with the gold answer and ours. */
 export const LME_MISSES_HREF = "/benchmark-data/longmemeval-s-500q-misses.json";

@@ -14,7 +14,7 @@ import { Tag } from "@/components/v34/ui/tag";
 import { HardCases } from "@/components/v34/hard-cases/hard-cases";
 import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
 import {
-  FILM_COPY, QUIET_PROOF, quietProofDuration, quietProofFile, quietProofHas, quietProofState,
+  FILM_COPY, QUIET_PROOF, quietProofDuration, quietProofFile, quietProofFilm, quietProofFilmDuration, quietProofHas, quietProofState,
 } from "@/lib/v34/film-quiet-proof";
 import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
@@ -46,7 +46,9 @@ function HeroArt() {
       <FilmSlot
         src={film ? quietProofFile(QUIET_PROOF.mp4) : undefined}
         poster={optional(QUIET_PROOF.poster)}
+        film={film ? quietProofFilm(QUIET_PROOF.film) : undefined}
         durationLabel={quietProofDuration()}
+        filmDurationLabel={quietProofFilmDuration()}
       />
       <p className={s.artLinks}>
         <Link className={s.worldLink} href={FILM_COPY.guide.href as Route} prefetch={false}>{FILM_COPY.guide.label}</Link>

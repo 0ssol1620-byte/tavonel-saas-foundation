@@ -88,7 +88,7 @@ describe("one h1", () => {
   it("renders exactly one h1 and it reads as the page title", () => {
     const html = renderToStaticMarkup(createElement(HomeBody));
     expect(html.match(/<h1\b/g)).toHaveLength(1);
-    expect(html).toMatch(/<h1[^>]*>Ask your documents\. <span[^>]*>Check the answer\.<\/span><\/h1>/);
+    expect(html).toMatch(/<h1[^>]*>Your AI quoted a number\. <span[^>]*>Here&#x27;s the page it came from\.<\/span><\/h1>/);
   });
 });
 
@@ -262,14 +262,14 @@ describe("links and the primary action", () => {
     const preloads = (html.match(/<link\b[^>]*>/g) ?? []).filter((tag) => /rel="preload"/.test(tag) && /fetchPriority="high"/i.test(tag));
     expect(preloads).toHaveLength(1);
     expect(preloads[0]).toContain('as="image"');
-    expect(preloads[0]).toContain('href="/media/tavonel-c1-promo-v12-poster.jpg"');
+    expect(preloads[0]).toContain('href="/media/tavonel-hero-loop-v13-9-2-poster.jpg"');
     expect((html.match(/<img\b[^>]*>/g) ?? []).filter((tag) => /\sfetchpriority="high"/i.test(tag))).toEqual([]);
   });
 
   it("scrolls the secondary action to a section that exists", () => {
     const html = renderToStaticMarkup(createElement(HomeBody));
-    expect(html).toContain('href="#check-the-number"');
-    expect(html).toContain('id="check-the-number"');
+    expect(html).toContain('href="#proof-trace"');
+    expect(html).toContain('id="proof-trace"');
     expect(html).toContain('id="walkthrough"');
   });
 });

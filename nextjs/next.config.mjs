@@ -245,9 +245,11 @@ const nextConfig = {
       page is dynamic). The file is content-addressed: its name is its digest.
     */
     /*
-      The home film slot asks whether `public/media/tavonel-c1-promo-v12-final.mp4` exists at render time
+      The home film slot asks whether `public/media/tavonel-hero-loop-v13-9-2-28s-en.mp4` exists at render time
       (lib/v34/film-quiet-proof.ts). A serverless function sees only the files traced into it, so the
       media folder is traced here; without it the slot would stay a title frame after the film is in.
+      Only the loop and poster live in `public/media/`: the 89-second full film sits in `public/film/`
+      (served as a static file, not traced into this function).
     */
     "/": ["./public/v34/corpus-*.json", "./public/media/*"],
     "/world": ["./public/v34/corpus-*.json"],
@@ -299,6 +301,15 @@ const nextConfig = {
       */
       {
         source: "/film/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      /*
+        The hero loop and its poster, the same reasoning as /film: their file names carry the cut's
+        version, they change only with a redeploy, and a returning visitor was re-downloading the
+        5.5 MB loop on every visit at Vercel's default max-age=0.
+      */
+      {
+        source: "/media/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       /* The corpus file's name is its digest, so a changed corpus is a new URL. */
