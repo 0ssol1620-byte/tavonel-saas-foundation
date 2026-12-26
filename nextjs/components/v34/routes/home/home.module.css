@@ -946,9 +946,9 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  padding: clamp(18px, 2.2vw, 28px);
+  padding: clamp(18px, 1.4vw, 20px);
   border: 1px solid var(--v34-glass-edge);
   border-radius: 18px;
   background: var(--v34-glass);
@@ -962,6 +962,33 @@
 
 .tiles > .tile:nth-child(n + 4) {
   grid-column: span 3;
+}
+
+/* A wide tile sets its figure beside its conditions, so the second row is no taller than the words need
+   and the band stays under two screens. */
+@media (min-width: 1200px) {
+  .tiles > .tile:nth-child(n + 4) {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr;
+    align-content: start;
+    column-gap: 24px;
+  }
+
+  .tiles > .tile:nth-child(n + 4) > * {
+    grid-column: 1;
+  }
+
+  .tiles > .tile:nth-child(n + 4) > .tileText {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+
+  .tiles > .tile:nth-child(n + 4) > a {
+    grid-column: 2;
+    grid-row: 4;
+    justify-self: start;
+  }
 }
 
 .tileTitle {
