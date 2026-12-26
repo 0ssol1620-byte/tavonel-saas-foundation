@@ -20,7 +20,7 @@ import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
 import {
-  ARCHITECTURE, CASES, CONNECT, FINAL, HARD_CASES, HERO, JOURNAL, PROOF_TRACE, TRUST, WALKTHROUGH, WALKTHROUGH_ANCHOR,
+  ARCHITECTURE, CASES, CONNECT, FINAL, HARD_CASES, HERO, JOURNAL, MID_CTA, PROOF_TRACE, TRUST, WALKTHROUGH, WALKTHROUGH_ANCHOR,
 } from "./home-content";
 import { FilmSlot } from "./film-slot";
 import HomeAnalytics from "./home-analytics";
@@ -144,6 +144,14 @@ export function HomeBody() {
       </Section>
 
       <ProofNumbers />
+
+      <Section surface="deep" accent title={MID_CTA.title} lead={MID_CTA.lead}>
+        <div className={s.connectActions} data-mid-cta="">
+          <ButtonLink href={action.href} tone="onDark">{selfServe ? SELF_SERVE_CTA.label : action.label}</ButtonLink>
+          <ButtonLink href={MID_CTA.secondary.href} tone="secondary">{MID_CTA.secondary.label}</ButtonLink>
+        </div>
+        {selfServe ? <p className={s.corpusNote}>{TRIAL_NOTE}</p> : null}
+      </Section>
 
       <Section id={WALKTHROUGH_ANCHOR} surface="deep" accent title={WALKTHROUGH.title} lead={WALKTHROUGH.lead}>
         <Walkthrough />

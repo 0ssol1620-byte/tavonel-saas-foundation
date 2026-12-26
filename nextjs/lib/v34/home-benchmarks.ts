@@ -32,7 +32,7 @@ export interface ProofTile {
 
 export const PROOF_STRIP = {
   title: "Check the number.",
-  lead: "Three test sets, with the count behind each percentage and the conditions it was measured under.",
+  lead: "Five test sets, with the count behind each percentage and the conditions it was measured under.",
   tiles: [
     {
       id: "memory",
@@ -61,6 +61,27 @@ export const PROOF_STRIP = {
       counted: "retrieval hits",
       detail:
         "Retrieval only, not answer accuracy: the answer page was in the top ten. Our own 40 questions on patents and technical documents; no answer was generated or judged.",
+    },
+    {
+      id: "multihop",
+      title: "Multi-hop questions",
+      passed: 181,
+      questions: 200,
+      value: "90.5%",
+      detail:
+        "MultiHop-RAG, a 200-question sample over news articles (ODC-BY). Graded by a gpt-4o judge, a cross-grade of the same answers; rule-based strict matching counts 180/200. Retrieval reserves slots for news outlets the question names, and errors on this sample were reviewed after an earlier run, so it is not held-out.",
+      link: { href: "/benchmarks", label: "MultiHop-RAG conditions →" },
+    },
+    {
+      id: "page-images",
+      title: "Reading page images",
+      passed: 278,
+      questions: 292,
+      value: "95.2%",
+      counted: "fields correct",
+      detail:
+        "RealDoc-Bench, our 50-document sample. The reader got OCR text plus the page image every time; rule grader, no model judge. Not held-out: a test of the reading method, not of the shipped product.",
+      link: { href: "/benchmarks", label: "RealDoc-Bench conditions →" },
     },
   ] satisfies readonly ProofTile[],
 } as const;
