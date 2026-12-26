@@ -2,8 +2,8 @@ import FileOrRouteLink from "@/components/file-or-route-link";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
 import {
   TRUST_PROVISION_STATE_LABEL,
-  trustProvisionCounts,
   trustProvisionsByState,
+  trustProvisionSummary,
   type TrustProvision,
 } from "@/content/trust/provisions";
 import s from "./provisions.module.css";
@@ -18,8 +18,7 @@ import s from "./provisions.module.css";
 
 /** The sentence that opens the record: the counts are computed, so they cannot drift from the rows. */
 export function provisionSummary(): string {
-  const counts = trustProvisionCounts();
-  return `${counts.provided} in place · ${counts.roadmap} on the roadmap · ${counts.not_provided} absent.`;
+  return trustProvisionSummary();
 }
 
 function cells(row: TrustProvision) {

@@ -215,6 +215,13 @@ export function trustProvisionsByState(
   );
 }
 
+/** The counts as a sentence, computed from the rows. An absence stays an absence; a plan is not a control held. */
+export function trustProvisionSummary(rows: readonly TrustProvision[] = TRUST_PROVISIONS): string {
+  const { provided, roadmap, not_provided } = trustProvisionCounts(rows);
+  const is = (count: number) => (count === 1 ? "is" : "are");
+  return `Of these ${rows.length} items, ${provided} ${is(provided)} in place today, ${roadmap} ${is(roadmap)} planned and ${not_provided} ${is(not_provided)} not provided.`;
+}
+
 /** The denominator a reviewer counts for themselves if the table does not print it. */
 export function trustProvisionCounts(rows: readonly TrustProvision[] = TRUST_PROVISIONS) {
   return Object.fromEntries(

@@ -6,6 +6,7 @@ import {
   TRUST_PROVISIONS,
   trustProvisionCounts,
   trustProvisionsByState,
+  trustProvisionSummary,
   type TrustProvision,
 } from "@/content/trust/provisions";
 
@@ -66,8 +67,7 @@ export default function TrustProvisions({
       <h2 id={titleId}>{heading}</h2>
       <p className="fine">
         Every row below is already stated on the page it links to. This is the same record in the
-        order a security review asks for it. {counts.provided} in place · {counts.roadmap} on the
-        roadmap · {counts.not_provided} absent.
+        order a security review asks for it. {trustProvisionSummary()}
       </p>
       {/* One bar per state, sized from the same counts. Plain boxes: the word and the number carry it. */}
       <ul className="provision-bars">
