@@ -126,6 +126,8 @@ describe("JSON-LD emitted anywhere in the tree", () => {
       "app/layout.tsx",
       "components/breadcrumb-json-ld.tsx",
       CATALOGUE_EMITTER,
+      // s56: FAQPage on an answer page that sets faqSchema, from the questions the page prints.
+      "components/v34/answer/answer-page.tsx",
       // V34 (D33 §3.6): the one emitter every V34 page renders. WebSite, BreadcrumbList and, only with registry dates, Article.
       "components/v34/shell/route-json-ld.tsx",
     ]);

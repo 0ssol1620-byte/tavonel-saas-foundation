@@ -32,6 +32,8 @@ export const SITEMAP_SOURCE_DATES: Readonly<Record<string, string>> = {
   "app/compare/mem0-vs-supermemory-vs-zep/page.tsx": "2026-12-25T23:22:23+09:00",
   "app/compare/page.tsx": "2026-12-14T09:15:21+09:00",
   "app/compare/reducto-vs-llamaparse-vs-tavonel/page.tsx": "2026-12-26T06:34:59+09:00",
+  "app/compare/tavonel-vs-claude-projects-openai-file-search/page.tsx": "2026-12-26T08:38:43+09:00",
+  "app/compare/tavonel-vs-notebooklm/page.tsx": "2026-12-26T08:38:43+09:00",
   "app/compiler/page.tsx": "2026-12-19T06:45:44+09:00",
   "app/connect/agent/page.tsx": "2026-12-19T06:45:44+09:00",
   "app/connect/device/page.tsx": "2026-12-19T06:45:44+09:00",
