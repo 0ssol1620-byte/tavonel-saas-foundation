@@ -1,7 +1,7 @@
 /*
   Dark ground from the site tokens, one accent. The mint is this showcase's own and marks the
-  recorded side; an open case is drawn in --unresolved. Nothing else is coloured, and every state
-  is also written in words.
+  recorded side; an open case gets a neutral dashed pill, not an error colour. Nothing else is
+  coloured, and every state is also written in words.
 */
 
 .cases {
@@ -75,12 +75,12 @@
   padding: 4px 10px;
   font-size: 12px;
   color: var(--text-hi);
-  border: 1px solid var(--unresolved);
-  border-radius: 3px;
+  border: 1px dashed var(--text-mid);
+  border-radius: 999px;
 }
 
 .status[data-tone="recorded"] {
-  border-color: var(--case-mint);
+  border: 1px solid var(--case-mint);
 }
 
 .columns {
@@ -231,6 +231,23 @@
   font-size: 13px;
   font-weight: 500;
   color: var(--text-hi);
+}
+
+.record {
+  font-size: 12px;
+  color: var(--text-mid);
+  overflow-wrap: anywhere;
+}
+
+.record summary {
+  min-height: 44px;
+  padding: 13px 0;
+  cursor: pointer;
+}
+
+.record summary:focus-visible {
+  outline: 2px solid var(--case-mint);
+  outline-offset: 2px;
 }
 
 .abstained {

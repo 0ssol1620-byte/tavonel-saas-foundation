@@ -305,11 +305,15 @@ export function HardCases() {
             data-case-panel={tab.id}
           >
             <div className={s.intro}>
-              <p className={s.meta}>{data.id} · {data.source}</p>
+              <p className={s.meta}>{"dataset" in data ? `${data.dataset} · ` : null}{data.source}</p>
               <h3 className={s.headline} id={`${id}-head-${tab.id}`}>{data.headline}</h3>
               {tab.id === "memory" ? null : <p className={s.note}>{data.question}</p>}
               <p className={s.status} data-tone={tab.id === "memory" ? "recorded" : "open"}>{status}</p>
               <p className={s.meta}><b>What was run.</b> {run}</p>
+              <details className={`${s.meta} ${s.record}`}>
+                <summary>Case ID</summary>
+                <code>{data.id}</code>
+              </details>
             </div>
             <div className={s.stage}>
               <Body ready={ready} />
