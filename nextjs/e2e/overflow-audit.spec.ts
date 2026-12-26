@@ -42,7 +42,12 @@ const RETIRED_TO: Readonly<Record<string, string>> = {
   "/product/continuous-knowledge": "/changes",
   "/product/document-understanding": "/compiler",
   "/product/knowledge-compiler": "/journal/compiler",
-  "/how-it-works": "/methods",
+  "/how-it-works": "/compiler",
+  "/billing": "/pricing",
+  "/research/notes": "/benchmarks",
+  "/evaluation": "/enterprise",
+  "/methods": "/compiler",
+  "/studio": "/demo",
   "/knowledge-compiler": "/journal/compiler",
   "/integrations": "/connect",
   "/resources": "/journal",
@@ -176,7 +181,7 @@ for (const width of WIDTHS) {
         /* Layout, not motion: one frame plus a short settle is enough for the composition, and
            this suite must not depend on a film finishing. */
         // Pre-hydration the walkthrough and pipeline stack every panel; their data-ready marker appears once they mount.
-        await page.waitForFunction(() => !document.querySelector("[data-v34-walkthrough]:not([data-ready]), [data-pipeline]:not([data-ready])"));
+        await page.waitForFunction(() => !document.querySelector("[data-v34-walkthrough]:not([data-ready])"));
         await page.waitForTimeout(500);
         const measured = await page.evaluate(measureOverflow);
         const clipped = await page.evaluate(measureClippedRows);

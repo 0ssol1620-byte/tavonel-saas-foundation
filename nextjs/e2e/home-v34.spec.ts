@@ -49,9 +49,8 @@ test("the hero keeps its title, actions and art inside the viewport at every wid
 test("the bands of Home butt against one another, none collapsed and none an ocean", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "1440", "measured at 1440x900");
   await page.goto("/");
-  // Both bands stack every panel until they hydrate (data-ready); measure after, or the walkthrough reads as an ocean.
+  // The walkthrough stacks every panel until it hydrates (data-ready); measure after, or the walkthrough reads as an ocean.
   await expect(page.locator("[data-v34-walkthrough][data-ready]")).toBeAttached();
-  await expect(page.locator("[data-pipeline][data-ready]")).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
   const bands = await page.evaluate(() =>
     [...document.querySelectorAll("main section")]

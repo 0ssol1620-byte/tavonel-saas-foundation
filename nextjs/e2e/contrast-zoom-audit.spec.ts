@@ -38,7 +38,6 @@ const CONTRAST_ROUTES = [
   "/compiler",
   "/evidence",
   "/connect",
-  "/methods",
   "/journal",
   "/docs",
   "/sources",

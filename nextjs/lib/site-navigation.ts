@@ -24,7 +24,7 @@ export type SiteLink = { href: string; label: string };
   Landing V2, 2026-09-19 (blueprint §8, contract D2). Three became five, and the bar is the
   reader's map of the site rather than the three destinations a pilot visitor was steered to.
 
-  "How it works" owns /methods: the source-to-World process. /platform presents the
+  "How it works" goes to /compiler: the source-to-World process (/methods answers 301 there). /platform presents the
   resulting World and its uses. The deeper category guide remains at /journal/compiler.
 
   The retired V34 URLs (/product, /how-it-works, /resources) are 308 sources, so the bar links
@@ -37,7 +37,7 @@ export type SiteLink = { href: string; label: string };
 */
 export const CUSTOMER_NAV: readonly SiteLink[] = [
   { href: "/platform", label: "Product" },
-  { href: "/methods", label: "How it works" },
+  { href: "/compiler", label: "How it works" },
   { href: "/journal", label: "Resources" },
   { href: "/docs", label: "Docs" },
   { href: "/pricing", label: "Pricing" },
@@ -790,7 +790,6 @@ export const NAV_PENDING_HREFS: readonly string[] = [] as const;
 */
 const SECTION_BY_PATH: Readonly<Record<string, NavSection>> = {
   "/platform": "product",
-  "/methods": "product",
   "/compiler": "product",
   "/world": "product",
   "/connect": "product",

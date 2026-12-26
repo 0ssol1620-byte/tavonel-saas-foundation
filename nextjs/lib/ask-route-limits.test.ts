@@ -518,3 +518,30 @@ describe("per-workspace idempotency cache capacity", () => {
     }
   });
 });
+
+describe("relevance floor at the route", () => {
+  async function served(asked: string) {
+    pipeline.mockResolvedValue({
+      ok: true,
+      packet: buildContextPacket([{
+        unitId: "u1", text: "Total net revenues were $6,489 million in 2019.", claimIds: [], entityIds: [],
+        sourceVersionId: "v1", evidenceIds: ["ev_1"], pageNumber1: 1, bbox1000: null, authority: "unclassified",
+      }], { worldId: COLLECTION, worldVersion: "3", retrievalProfile: "p", question: asked }),
+      diagnostics: { compileRunId: "run-1", retrievalProfileId: "p", rerankerApplied: false, gateRejections: [], degradations: [] },
+    });
+    return (await ask(question(asked), { params })).json();
+  }
+
+  it("abstains off topic and returns no regions, neither as citations nor in the packet", async () => {
+    const body = await served("How do I bake a chocolate cake?");
+    expect(body).toMatchObject({ code: "ANSWER_ABSTAINED", status: "abstained", answer: "", citations: [] });
+    expect(body.contextPacket).toMatchObject({ items: [], abstentionReasons: [body.reason] });
+  });
+
+  it("says a grounded answer is excerpts only", async () => {
+    const body = await served("What were total net revenues?");
+    expect(body.code).toBe("GROUNDED_ANSWER");
+    expect(body.answer).toContain("$6,489 million");
+    expect(body.notices.join(" ")).toContain("no model synthesized");
+  });
+});

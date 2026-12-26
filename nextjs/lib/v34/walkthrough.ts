@@ -1,7 +1,7 @@
 /**
  * Reference walkthroughs: four steps over public sources. Plain module, safe on server and client.
  *
- * `WALKTHROUGH_STEPS` is the home page's: Apple's fiscal 2025 filings, the same figure and files the
+ * `WALKTHROUGH_STEPS` is the home page's "How it works" band: Apple's fiscal 2025 filings, the same figure and files the
  * proof trace above it shows (lib/v34/home-benchmarks.ts, public/explore-sample/sec-corpus-manifest.json).
  * `STANDARDS_STEPS` is /studio's: NIST SP 800-53 Rev. 5 and its Release 5.2.0 / SA-24 change, from
  * the public reference corpus records `nist`, `release` and `sa24`.
@@ -29,12 +29,16 @@ export interface WalkthroughRecord {
   readonly meta: string;
   readonly url: string;
   readonly linkLabel: string;
+  /** The same figure as two filings print it, listed under the title. */
+  readonly figures?: readonly { readonly source: string; readonly value: string }[];
 }
 
 export interface WalkthroughStep {
   readonly label: string;
   readonly heading: string;
   readonly body: string;
+  /** The one thing a reader can inspect about this step. */
+  readonly check?: string;
   readonly record: WalkthroughRecord;
   /** Action label that moves to the following step; the last one returns to the first. */
   readonly nextLabel: string;
@@ -44,7 +48,8 @@ export const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
   {
     label: "Connect",
     heading: "Start with what you already have.",
-    body: "A filing is more than text. Preserve its original identity, source and version.",
+    body: "Your original file is preserved untouched and read from a sanitized copy, with its source and version.",
+    check: "Check the original's file hash against your own copy.",
     record: {
       kind: "Source record",
       title: "Apple FY2025 Form 10-K",
@@ -57,7 +62,8 @@ export const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
   {
     label: "Compile",
     heading: "Make the figure addressable.",
-    body: "Keep the number with its source, period and page, so an agent reuses a precise record rather than a loose summary.",
+    body: "Verified regions become typed records that keep their page number and box. Processing is quoted in pages with a hard maximum, and a person approves before the result goes live.",
+    check: "Open a record and follow its region to the page it came from.",
     record: {
       kind: "Knowledge object",
       title: "Total net sales · $416,161 million",
@@ -70,11 +76,16 @@ export const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
   {
     label: "Keep current",
     heading: "A new filing adds to what you know.",
-    body: "Four 2026 filings arrived after the 10-K. The same World takes them in, and each statement stays tied to the filing that makes it.",
+    body: "Four 2026 filings arrived after the 10-K. The same World takes them in, and revisions keep version history without overwriting prior state.",
+    check: "Compare the rounded figure with the one on the income statement.",
     record: {
       kind: "Later filing",
-      title: "Apple 2026 Proxy Statement",
-      meta: "Filed January 8, 2026 · same FY2025 net sales, rounded match",
+      title: "Same figure, rounded",
+      meta: "FY2025 net sales. The proxy statement, filed January 8, 2026, rounds what the 10-K states.",
+      figures: [
+        { source: "FY2025 Form 10-K", value: "$416,161 million" },
+        { source: "2026 Proxy Statement", value: "$416.2 billion" },
+      ],
       url: PROXY_URL,
       linkLabel: "Inspect the later filing",
     },
@@ -83,7 +94,8 @@ export const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
   {
     label: "Use with AI",
     heading: "Give your agent the evidence.",
-    body: "A scoped answer returns the source passages it rests on, each with its location in the source.",
+    body: "Your agent reads the World over the HTTP API or read-only remote MCP tools. An answer cites the passages and regions it rests on, or abstains.",
+    check: "Open the region an answer cites and read the original text.",
     record: {
       kind: WALKTHROUGH_ANSWER_LABEL,
       title: "Apple's fiscal 2025 net sales were $416,161 million.",

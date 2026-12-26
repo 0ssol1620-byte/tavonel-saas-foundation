@@ -59,6 +59,10 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
   const cite = active && segments ? answer?.regions.find(region => region.evidenceId === active.id) : undefined;
   const quoted = active && cite ? quotedWindow(active.excerpt, cite.excerpt) : null;
   const filtered = answers.map((item, index) => ({ item, index })).filter(({item}) => item.question.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  /* A typed filter that matches nothing hides the reading panes, so an earlier answer is never read as
+     the result of these words. The selection is kept and comes back with the list. An artifact with no
+     answers at all (no query) still draws the panes' own "nothing here" statements. */
+  const noMatch = query !== "" && filtered.length === 0;
   function selectQuestion(index: number) {
     setQuestion(index); setRegionId(null); setMobilePane("result");
     const url = new URL(window.location.href);
@@ -91,10 +95,10 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
         <p id="sample-question-scope">Prepared retrieval results from this artifact. Free-form AI queries are not running in this public demo.</p>
         <div className={styles.questions} role="group" aria-label="Sample questions">
           {filtered.map(({item,index}) => <button key={item.question} type="button" aria-pressed={question === index} onClick={() => selectQuestion(index)}>{item.question}</button>)}
-          {filtered.length === 0 ? <p role="status">No sample question matches. <button type="button" onClick={() => setQuery("")}>Show all questions</button></p> : null}
+          {filtered.length === 0 ? <div className={styles.empty} role="status"><p><strong>No sample question matches.</strong> Clear the filter to read a prepared result.</p><button type="button" onClick={() => setQuery("")}>Show all questions</button></div> : null}
         </div>
       </div>
-      <div className={styles.mobileTabs} ref={switcher} aria-label="Reading pane">
+      {noMatch ? null : <><div className={styles.mobileTabs} ref={switcher} aria-label="Reading pane">
         <button type="button" aria-pressed={mobilePane === "result"} onClick={() => setMobilePane("result")}>Result</button>
         <button type="button" aria-pressed={mobilePane === "source"} onClick={() => setMobilePane("source")}>Source</button>
       </div>
@@ -102,7 +106,7 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
         <article className={styles.result} aria-label="Selected sample answer">
           <header><span>Retrieved source passage</span><span className={styles.lifecycle}>{`${STATE_WORD.candidate} · inspect evidence`}</span></header>
           {answer ? <><h2>{answer.question}</h2>
-            {answer.status === "grounded" ? <><blockquote data-evidence-inset="">{segments ? segments.map((part, index) => part.regionId === null ? tableRows(part.text) : <span key={index} data-answer-segment="" data-region-id={part.regionId} data-active={part.regionId === active?.id ? "1" : "0"}>{tableRows(part.text)}</span>) : tableRows(answer.answer)}</blockquote>
+            {answer.status === "grounded" ? <><blockquote data-evidence-inset="">{segments ? segments.map((part, index) => part.regionId === null ? tableRows(part.text) : <span key={index} data-answer-segment="" data-region-id={part.regionId} data-active={part.regionId === active?.id ? "1" : "0"}><span data-segment-text="">{tableRows(part.text)}</span></span>) : tableRows(answer.answer)}</blockquote>
               <p className={styles.answerNote}>Retrieval selected this quotation from the source. Check it on the cited page before relying on it.</p></>
               : <p className={styles.answerNote} role="status">{EXPLORE_COPY.askAbstentions[answer.reason]}</p>}
             <div className={styles.citations} aria-label="Source evidence">{regions.map(region => <button type="button" key={region.id} aria-pressed={active?.id === region.id} onClick={() => {setRegionId(region.id); arrivingAtSource.current = mobilePane !== "source"; setMobilePane("source");}}><span>{region.filename}</span><strong>Page {region.page} →</strong></button>)}</div>
@@ -113,7 +117,7 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
           <header><span>{active ? sourcePageQualifier(active.representationKind) : "Source"}</span><span>{active ? `Page ${active.page}` : "Unavailable"}</span></header>
           {active ? <><OriginalSourcePage active={active} regions={regions} onSelectRegion={setRegionId} spotlight /><div className={styles.sourceExcerpt}><p>Source evidence · exact selected passage</p><blockquote data-evidence-inset="">{quoted && cite ? <>{tableRows(quoted[0])}<span data-quoted="">{tableRows(cite.excerpt)}</span>{tableRows(quoted[1])}</> : tableRows(active.excerpt)}</blockquote></div></> : <p>The sample has no source page for this answer.</p>}
         </aside>
-      </div>
+      </div></>}
     </>}
     <p className={styles.boundary}>{technical.documents.length} public filings · Apple SEC documents · <Link href="/reproducibility">View the sample manifest</Link>.<br />This sample is compiled from Apple’s public SEC filings at a single permission level: one issuer’s clean, English-language filings. <Link href="/sources">Supported scope</Link> · <Link href="/evaluation">Evaluate your documents</Link></p>
   </div>;

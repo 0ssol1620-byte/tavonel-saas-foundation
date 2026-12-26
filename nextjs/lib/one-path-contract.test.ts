@@ -20,7 +20,7 @@ describe("approved one-path experience", () => {
   it("has exactly five shared customer destinations", () => {
     expect(CUSTOMER_NAV).toEqual([
       { href: "/platform", label: "Product" },
-      { href: "/methods", label: "How it works" },
+      { href: "/compiler", label: "How it works" },
       { href: "/journal", label: "Resources" },
       { href: "/docs", label: "Docs" },
       { href: "/pricing", label: "Pricing" },

@@ -4736,6 +4736,9 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ASK_CLAIM_GROUNDING_J10_AFFECTED_UNIT_FILES }),
   affectedGroup('onboarding-recommend-j12', new RegExp(`^nextjs/(?:${exactPathAlternation(ONBOARDING_RECOMMEND_J12_AFFECTED_PATHS)})$`),
     { unitFiles: ONBOARDING_RECOMMEND_J12_AFFECTED_UNIT_FILES }),
+  // s56 Ask relevance floor: the gate and its suite; the route suite pins the abstention it serves. Product code, so never nativeReuse.
+  affectedGroup('ask-relevance-floor-s56', /^nextjs\/lib\/ask-relevance-gate(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/ask-relevance-gate.test.ts', 'lib/ask-route-limits.test.ts'] }),
   // jev-j07-pair-s56: the 2 exact paths above select 1 direct suite and no browser suite.
   affectedGroup('jev-j07-pair-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(JEV_J07_PAIR_S56_AFFECTED_PATHS)})$`),
     { unitFiles: JEV_J07_PAIR_S56_AFFECTED_UNIT_FILES }),

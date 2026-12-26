@@ -26,6 +26,8 @@ vi.mock("next/link", () => ({
     createElement("a", { href, className, target, rel, "data-next-link": "" }, children),
 }));
 
+/* The filter is the one state that starts as "", so a test can render the workbench as if it were typed. */
+const filterHarness = vi.hoisted(() => ({ query: "" }));
 const copyHarness = vi.hoisted(() => ({ enabled: false, setCopiedPane: vi.fn() }));
 vi.mock("react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react")>();
@@ -34,7 +36,7 @@ vi.mock("react", async (importOriginal) => {
     useCallback: (callback: unknown, dependencies: unknown[]) => copyHarness.enabled
       ? callback : actual.useCallback(callback as (...args: never[]) => unknown, dependencies),
     useState: (initial: unknown) => copyHarness.enabled
-      ? [initial, initial === null ? copyHarness.setCopiedPane : vi.fn()] : actual.useState(initial),
+      ? [initial, initial === null ? copyHarness.setCopiedPane : vi.fn()] : actual.useState(initial === "" ? filterHarness.query : initial),
   };
 });
 vi.mock("@/components/world-visual/original-source-page", () => ({default: ({active, spotlight}: {active: {id:string}; spotlight?: boolean}) => <div data-source-id={active.id} data-spotlight-prop={spotlight ? "1" : "0"} />}));
@@ -69,6 +71,28 @@ describe("source-first workbench", () => {
     expect(html).toContain('aria-label="Reading pane"');
     expect(html).toContain('aria-label="Original source viewer"');
     expect(html).not.toContain("<canvas");
+  });
+});
+
+describe("a filter that matches no sample question", () => {
+  afterEach(() => { filterHarness.query = ""; });
+
+  it("leaves no earlier answer, source or pane switcher on screen, and offers the reset", () => {
+    filterHarness.query = "zzz no such question";
+    const html = markup();
+    expect(html).toContain("No sample question matches.");
+    expect(html).toContain("Show all questions");
+    expect(html).not.toContain('aria-label="Selected sample answer"');
+    expect(html).not.toContain('aria-label="Original source viewer"');
+    expect(html).not.toContain('aria-label="Reading pane"');
+    expect(html).not.toContain("data-evidence-inset");
+  });
+
+  it("keeps the reading panes while the filter still matches", () => {
+    filterHarness.query = answers[0].question.slice(0, 8).toUpperCase();
+    const html = markup();
+    expect(html).not.toContain("No sample question matches.");
+    expect(html).toContain('aria-label="Selected sample answer"');
   });
 });
 
@@ -181,7 +205,7 @@ describe("both Ask consumers render the retriever's state", () => {
       // E9. Whatever is drawn inside the quotation, once its tags are taken out the text is the answer, its table rows on their own lines.
       expect(insetText(article), view.question).toBe(tableRows(view.answer));
       // The old whole-markup pin, kept: take out only the segment spans E9 may draw, and the inset is the answer in one text run, no other element or attribute.
-      const plain = article.replace(/<span data-answer-segment="" data-region-id="[^"]+" data-active="[01]">|<\/span>/g, "");
+      const plain = article.replace(/<span data-answer-segment="" data-region-id="[^"]+" data-active="[01]">|<span data-segment-text="">|<\/span>/g, "");
       expect(plain, view.question).toContain('<blockquote data-evidence-inset="">' + escaped(tableRows(view.answer)) + '</blockquote>');
       expect(article).toContain("Retrieval selected this quotation from the source");
       expect(article).not.toContain(OVERFLOW.slice(0, 30));

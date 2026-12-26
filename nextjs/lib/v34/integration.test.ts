@@ -23,6 +23,19 @@ const llmsPaths = new Set(
   [...read("public/llms.txt").matchAll(/https:\/\/tavonel\.com(\/[^)\s]*)?/g)].map((match) => (match[1] ?? "/").replace(/\/$/, "") || "/"),
 );
 
+/** s56 PR-G: the thin pages that answer 301. Their page files stay, and nothing lists them. */
+const THIN: ReadonlyArray<readonly [string, string]> = [
+  ["/docs/changelog", "/changelog"],
+  ["/billing", "/pricing#credits"],
+  ["/research/notes", "/benchmarks#methodology"],
+  ["/evaluation", "/enterprise#evaluation-scope"],
+  ["/methods", "/compiler"],
+  ["/studio", "/demo#walkthrough"],
+];
+const thinSources = new Set(THIN.map(([source]) => source));
+const listedLivePaths = V34_LIVE_PATHS.filter((path) => !thinSources.has(path));
+const withoutHash = (path: string) => path.split("#")[0]!;
+
 /** D33 §1.1, decision 6: the nine retired sources and where they go. */
 const REDIRECTS: ReadonlyArray<readonly [string, string]> = [
   ["/product", "/platform"],
@@ -30,7 +43,7 @@ const REDIRECTS: ReadonlyArray<readonly [string, string]> = [
   ["/product/continuous-knowledge", "/changes"],
   ["/product/document-understanding", "/compiler"],
   ["/product/knowledge-compiler", "/journal/compiler"],
-  ["/how-it-works", "/methods"],
+  ["/how-it-works", "/compiler"],
   ["/knowledge-compiler", "/journal/compiler"],
   ["/integrations", "/connect"],
   ["/resources", "/journal"],
@@ -86,12 +99,12 @@ describe("registry and app pages", () => {
 
 describe("registry, sitemap and llms.txt", () => {
   it("lists every live route in the sitemap and no held route", () => {
-    for (const path of V34_LIVE_PATHS) expect(sitemapPaths.has(path), `${path} is live and not in the sitemap`).toBe(true);
+    for (const path of listedLivePaths) expect(sitemapPaths.has(path), `${path} is live and not in the sitemap`).toBe(true);
     for (const route of V34_HELD_ROUTES) expect(sitemapPaths.has(route.path), `${route.path} is held and in the sitemap`).toBe(false);
   });
 
   it("lists every live route in llms.txt and no held route", () => {
-    for (const path of V34_LIVE_PATHS) expect(llmsPaths.has(path), `${path} is live and not in llms.txt`).toBe(true);
+    for (const path of listedLivePaths) expect(llmsPaths.has(path), `${path} is live and not in llms.txt`).toBe(true);
     for (const route of V34_HELD_ROUTES) expect(llmsPaths.has(route.path), `${route.path} is held and in llms.txt`).toBe(false);
   });
 
@@ -156,6 +169,31 @@ describe("redirects", () => {
     }
   });
 
+  it("answers 301 for each thin page, unlisted, with a /ko twin, and leaves /explore alone", async () => {
+    const all = await redirects();
+    const generic = all.findIndex((r) => r.source === "/ko/:path*");
+    for (const [source, destination] of THIN) {
+      expect(all.find((r) => r.source === source), source).toMatchObject({ destination, statusCode: 301 });
+      const twin = all.findIndex((r) => r.source === `/ko${source}`);
+      expect(twin, `/ko${source}`).toBeGreaterThanOrEqual(0);
+      expect(twin).toBeLessThan(generic);
+      expect(all[twin]).toMatchObject({ destination, permanent: false });
+      expect(sitemapPaths.has(source), `${source} redirects and is in the sitemap`).toBe(false);
+      expect(llmsPaths.has(source), `${source} redirects and is in llms.txt`).toBe(false);
+    }
+    expect(all.some((r) => r.source === "/explore")).toBe(false);
+    expect(sitemapPaths.has("/explore")).toBe(true);
+  });
+
+  it.each([
+    ["components/pricing-page-client.tsx", "credits"],
+    ["app/benchmarks/page.tsx", "methodology"],
+    ["components/v34/routes/enterprise/enterprise.tsx", "evaluation-scope"],
+    ["components/signed-product-demo.tsx", "walkthrough"],
+  ])("%s carries the #%s anchor a redirect lands on", (file, anchor) => {
+    expect(read(file)).toMatch(new RegExp(`id=\\{?"${anchor}"`));
+  });
+
   it("sends each /ko twin straight to the final destination, ahead of the generic /ko rule", async () => {
     const all = await redirects();
     const generic = all.findIndex((r) => r.source === "/ko/:path*");
@@ -170,14 +208,14 @@ describe("redirects", () => {
   it("has no destination that is itself a redirect source", async () => {
     const all = await redirects();
     const sources = new Set(all.map((r) => r.source));
-    for (const r of all) expect(sources.has(r.destination), `${r.source} -> ${r.destination} is a chain`).toBe(false);
+    for (const r of all) expect(sources.has(withoutHash(r.destination)), `${r.source} -> ${r.destination} is a chain`).toBe(false);
   });
 
   it("sends every redirect to a page that exists, so no 308 lands on a 404", async () => {
     const checked = (await redirects()).filter((entry) => !entry.destination.includes(":"));
     expect(checked.length, "the redirect table is not empty, so this test is not vacuous").toBeGreaterThan(0);
     for (const r of checked) {
-      expect(existsSync(join(root, pageFile(r.destination))), `${r.source} -> ${r.destination} has no page file`).toBe(true);
+      expect(existsSync(join(root, pageFile(withoutHash(r.destination)))), `${r.source} -> ${r.destination} has no page file`).toBe(true);
     }
   });
 

@@ -83,6 +83,7 @@ export function Walkthrough({ onStepChange }: { onStepChange?: (index: number) =
             <p className={styles.eyebrow}>{pad(i)} / {step.label}</p>
             <h3 className={styles.heading}>{step.heading}</h3>
             <p className={styles.body}>{step.body}</p>
+            {step.check ? <p className={styles.check}><span className={styles.checkLabel}>Check it</span>{step.check}</p> : null}
             <button type="button" className={styles.next} data-step={(i + 1) % COUNT} onClick={() => go(i + 1, true)}>
               {step.nextLabel} →
             </button>
@@ -90,6 +91,16 @@ export function Walkthrough({ onStepChange }: { onStepChange?: (index: number) =
           <div className={styles.record}>
             <p className={styles.kind}>{step.record.kind}</p>
             <h4 className={styles.title}>{keepIds(step.record.title)}</h4>
+            {step.record.figures ? (
+              <dl className={styles.figures}>
+                {step.record.figures.map((figure) => (
+                  <div key={figure.source} className={styles.figure}>
+                    <dt className={styles.figureSource}>{figure.source}</dt>
+                    <dd className={styles.figureValue}>{figure.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
             <p className={styles.meta}>{keepIds(step.record.meta)}</p>
             <a className={styles.link} href={step.record.url} target="_blank" rel="noopener noreferrer">
               {step.record.linkLabel} →

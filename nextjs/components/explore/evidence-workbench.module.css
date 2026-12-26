@@ -22,6 +22,10 @@
 .questions { display:flex; flex-wrap:wrap; gap:8px; }
 .questions button { min-height:44px; padding:10px 12px; color:#c8d2da; background:#0a0f12; border:1px solid var(--v34-d-control-border, #6b7280); border-radius:9px; text-align:left; font:14px/1.4 var(--f-sans); cursor:pointer; transition:border-color .14s, color .14s, background .14s; }
 .questions button[aria-pressed=true] { color:#062219; background:#6cf4c3; border-color:#96ffdb; box-shadow:0 0 24px #59e7b921; }
+/* No match: one hint in place of the reading panes. It takes the whole row the question buttons wrap in. */
+.empty { flex:1 0 100%; display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:16px; border:1px dashed var(--v34-d-control-border, #6b7280); border-radius:10px; }
+.empty p { margin:0; font:14px/1.5 var(--f-sans); color:var(--text-lo); }
+.empty strong { display:block; font-weight:600; color:var(--text-hi); }
 .reading { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
 .result, .source { background:linear-gradient(135deg,#1b2225ee,#101316f5 65%); border:1px solid #ffffff21; border-radius:16px; min-width:0; overflow:hidden; box-shadow:inset 0 1px #ffffff0b, 0 18px 40px #0005; }
 @supports (backdrop-filter:blur(1px)) {
@@ -31,7 +35,7 @@
 .lifecycle { color:var(--text-mid); }
 .result h2 { font-size:22px; line-height:1.35; font-weight:600; margin:24px 24px 18px; }
 /* The retrieved passage is the source's own words: a paper inset inside the dark card ([data-evidence-inset]). */
-.result > blockquote { margin:0 24px 20px; border:1px solid color-mix(in srgb, var(--tv-action-hover) 45%, #ffffff1c); border-radius:10px; padding:14px 16px; background:color-mix(in srgb, var(--tv-action-hover) 7%, #0a0f12); color:#cee5dc; font:14px/1.65 var(--f-sans); font-variant-numeric:tabular-nums; }
+.result > blockquote { margin:0 24px 20px; border:1px solid color-mix(in srgb, var(--tv-action-hover) 45%, #ffffff1c); border-radius:10px; padding:14px 16px; background:color-mix(in srgb, var(--tv-action-hover) 7%, #0a0f12); color:#cee5dc; font:14px/1.65 var(--f-sans); font-variant-numeric:tabular-nums; border-left-color:#6cf4c3; }
 .answerNote { font-size:13px; color:var(--text-lo); margin:0 24px 20px; line-height:1.6; }
 .citations { margin:0 24px; display:grid; gap:8px; }
 .citations button { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px; background:#ffffff06; color:var(--text-hi); padding:12px; border:1px solid var(--v34-d-control-border, #6b7280); border-radius:9px; text-align:left; font-size:13px; cursor:pointer; }
@@ -47,14 +51,17 @@
 .workbench .version a { color:var(--text-hi); text-decoration:none; }
 .sourceExcerpt { padding:16px 20px; border-top:1px solid var(--hairline); }
 .sourceExcerpt p { font-size:13px; color:var(--text-lo); }
-.sourceExcerpt blockquote { font-size:14px; line-height:1.65; margin:8px 0; padding:10px 12px; border:1px solid color-mix(in srgb, var(--tv-changed) 40%, #ffffff1c); border-radius:8px; background:color-mix(in srgb, var(--tv-changed) 6%, #0a0f12); color:#c8d2da; max-height:170px; overflow:auto; }
+.sourceExcerpt blockquote { font-size:14px; line-height:1.65; margin:8px 0; padding:10px 12px; border:1px solid color-mix(in srgb, var(--tv-changed) 40%, #ffffff1c); border-radius:8px; border-left-color:#6cf4c3; background:color-mix(in srgb, var(--tv-changed) 6%, #0a0f12); color:#c8d2da; max-height:170px; overflow:auto; }
 /* One card per cited passage, so three excerpts never read as one wall. The cards not in focus are
    clamped; choosing a citation below focuses its passage and opens it in full. A passage that does not
    split (answerSegments returns null) stays in the single inset above. */
 .result > blockquote:has([data-answer-segment]) { border:0; padding:0; background:none; white-space:normal; display:grid; gap:6px; text-align:center; color:var(--text-lo); }
-.result [data-answer-segment] { display:block; white-space:pre-line; overflow-wrap:anywhere; padding:12px 14px; border:1px solid var(--v34-d-hair-16, #ffffff29); border-radius:10px; background:#0a0f12; color:#cee5dc; text-align:left; }
-/* The thick bottom border is the padding of a clamped card: padding itself would show a sliced fourth line. */
-.result [data-answer-segment][data-active="0"] { padding-bottom:0; border:0; border-bottom:12px solid #0a0f12; box-shadow:0 0 0 1px var(--v34-d-hair-16, #ffffff29); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-clamp:3; overflow:hidden; color:var(--text-lo); }
+.result [data-answer-segment] { display:block; padding:12px 14px; border:1px solid var(--v34-d-hair-16, #ffffff29); border-radius:10px; background:#0a0f12; color:#cee5dc; text-align:left; }
+.result [data-segment-text] { display:block; white-space:pre-line; overflow-wrap:anywhere; }
+.result [data-answer-segment][data-active="0"] { color:var(--text-lo); }
+/* The clamp sits on the inner span, which has no border or padding: the clipped lines end at its own edge,
+   so none of them lies over the card's border. */
+.result [data-answer-segment][data-active="0"] > [data-segment-text] { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-clamp:3; overflow:hidden; }
 /* E9. The selected citation's words, in the answer and in the source passage: one style, drawn where the text is (no box, no motion, no handler). */
 .result [data-answer-segment][data-active="1"], .sourceExcerpt [data-quoted] { background:#6cf4c314; color:#d9fff0; }
 .result [data-answer-segment][data-active="1"] { border-color:#6cf4c3; }
