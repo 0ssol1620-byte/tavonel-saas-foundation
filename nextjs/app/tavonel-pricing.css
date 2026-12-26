@@ -403,3 +403,11 @@
 */
 .pricing-page .usage-estimator .usage-estimator-fit > div { flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 8px; }
 .pricing-page .usage-estimator .usage-estimator-fit dd { padding-left: 24px; text-align: left; }
+
+/*
+  On phones the plan head's price is visually hidden (paper-product.css). Its inner spans keep their own
+  boxes over the plan name, so they are made transparent too; they stay in the accessibility tree.
+*/
+@media (max-width: 700px) {
+  .pricing-page .plan .plan-head :is(.price, .price-period) * { opacity: 0; }
+}
