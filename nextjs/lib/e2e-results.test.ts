@@ -70,6 +70,11 @@ describe("result boards", () => {
     expect(entry.source).toBe("https://arxiv.org/pdf/2605.25030");
   });
 
+  it("labels every row of ours with held-out status and receipt availability", () => {
+    for (const entry of ours) expect(entry.labels?.join(" "), entry.name).toMatch(/held-out.*(receipt|misses)/);
+    for (const entry of board("financebench").groups[0]!.rows) expect(entry.labels).toContain("Gold evidence page given");
+  });
+
   it("calls the 40-question figures retrieval and nothing else", () => {
     expect(board("forty-questions").measure).toContain("Retrieval only");
   });

@@ -44,6 +44,7 @@ export function E2eResults() {
                       <span className={styles.bar} style={{ width: `${row.value}%` }} />
                     </span>
                     <span className={styles.detail}>{row.detail}</span>
+                    {row.labels ? <span className={styles.detail} data-row-labels="">{row.labels.join(" · ")}</span> : null}
                   </li>
                 ))}
               </ul>
@@ -51,7 +52,7 @@ export function E2eResults() {
                 <p className={styles.note} key={row.name}>
                   The primary score is the one above, graded by the benchmark&rsquo;s own judge model, gpt-4o-2024-08-06.
                   Secondary judge check, not charted or compared: the same answers graded by gpt-4o-mini passed{" "}
-                  {count(row)} ({figure(row)}).
+                  {count(row)} ({figure(row)}).{row.labels ? ` ${row.labels.join(" · ")}.` : null}
                 </p>
               ))}
             </div>

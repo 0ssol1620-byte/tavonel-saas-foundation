@@ -32,7 +32,7 @@ Each figure holds only under the reader, judge and conditions written beside it.
 - FinanceBench, 150 questions | Tavonel, strict gpt-4o judge: 88.67% (133/150). Same answers; judge gpt-4o-2024-08-06; 8 of the 11 differences are rounding; 2026-12-24
 - LoCoMo, 1,540 questions | Tavonel, claude-opus-5-6 judge: 92.92% (1431/1540). Reader and judge claude-opus-5-6, 20 sessions retrieved; 2026-12-24
 - LoCoMo, 1,540 questions | Tavonel, gpt-4o-mini judge: 86.30% (1329/1540). Same answers; judge gpt-4o-mini; 2026-12-24
-- MultiHop-RAG, 200-question sample | Tavonel: 90.0% (180/200). BM25 and dense retrieval, bge-reranker-v2-m3, claude-opus-5-6 reader; rule-based strict match, no model judge; 2026-12-24
+- MultiHop-RAG, 200-question sample | Tavonel, gpt-4o judge: 90.5% (181/200). BM25 and dense retrieval, bge-reranker-v2-m3, claude-opus-5-6 reader, run 2026-12-24; judge gpt-4o-2024-08-06, cross-graded 2026-12-25
 
 ## Pages
 
