@@ -100,7 +100,7 @@ function Patent() {
       </div>
       <div className={s.copy}>
         <p className={s.badge} data-routing="">{PATENT.badge}</p>
-        <h3 className={s.title}>{PATENT.title}</h3>
+        <p className={s.title}>{PATENT.title}</p>
         <ul className={s.numerals} aria-label="Reference numerals">
           {PATENT.numerals.map((numeral) => <li key={numeral} className={s.numeral}>{numeral}</li>)}
         </ul>
@@ -117,7 +117,7 @@ function Patent() {
 function Finance() {
   return (
     <div className={s.stack}>
-      <h3 className={s.title}>{FINANCE.title}</h3>
+      <p className={s.title}>{FINANCE.title}</p>
       <p className={s.equation}>{FINANCE.equation}</p>
       <div className={s.turn} data-locator="">
         <Sourced surface={FINANCE.surface}>
@@ -154,7 +154,7 @@ const SUMMARY_CLASS = [s.n1, s.n2, s.n3, s.n4];
 function Memory() {
   return (
     <div className={s.stack}>
-      <h3 className={s.title}>{MEMORY.title}</h3>
+      <p className={s.title}>{MEMORY.title}</p>
       <p className={s.equation}>{MEMORY.score}</p>
       <div className={s.matrix}>
         {SYSTEMS.map((system, i) => (
@@ -209,7 +209,7 @@ function Redline() {
   return (
     <div className={s.stack}>
       <p className={s.synthetic}>{SYNTHETIC_LABEL}</p>
-      <h3 className={s.title}>{REDLINE.title}</h3>
+      <p className={s.title}>{REDLINE.title}</p>
       <div className={s.card}>
         <p className={s.cardTitle}>{REDLINE.cardTitle}</p>
         <p className={s.clauseHead}>{REDLINE.heading}</p>

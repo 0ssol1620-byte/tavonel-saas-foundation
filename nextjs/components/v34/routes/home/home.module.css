@@ -638,8 +638,6 @@
 }
 
 .windowBarTitle {
-  margin: 0;
-  line-height: 1.4;
   display: inline-flex;
   align-items: center;
   gap: 10px;

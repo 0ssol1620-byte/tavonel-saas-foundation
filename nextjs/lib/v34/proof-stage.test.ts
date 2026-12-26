@@ -76,7 +76,8 @@ describe("proof stage", () => {
     expect(visible.match(/Inspect source/g)).toHaveLength(4);
   });
 
-  it("sits under a section heading, so no level is skipped after the h1", () => {
+  it("adds no heading of its own, and the page skips no level after the h1", () => {
+    expect(html).not.toMatch(/<h[1-6]\b/);
     const home = renderToStaticMarkup(createElement(HomeBody));
     const levels = [...home.matchAll(/<h([1-6])\b/g)].map((m) => Number(m[1]));
     levels.reduce((previous, level) => {

@@ -71,7 +71,7 @@ function EvidenceBridge({ action }: { action: { href: string } }) {
     <section id={HERO.secondaryAnchor} className={`${surfaceClass("deep")} ${s.bridgeBand}`} aria-label={PROOF_TRACE.regionLabel} data-proof-trace="">
       <div className={s.window} data-hero-window="">
         <div className={s.windowBar}>
-          <h2 className={s.windowBarTitle}><span className={s.liveDot} aria-hidden="true" />{PROOF_TRACE.title}</h2>
+          <span className={s.windowBarTitle}><span className={s.liveDot} aria-hidden="true" />{PROOF_TRACE.title}</span>
           <span className={s.windowBarCount}>{PROOF_TRACE.scope}</span>
         </div>
         <ProofStage action={action} />
