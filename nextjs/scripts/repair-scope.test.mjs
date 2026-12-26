@@ -9251,7 +9251,7 @@ const V34_OWNER_PINS = Object.freeze([
   ['v34-shell', 53, 'fb75f8f1b4f23a97', 23, '21eb9fb399a9a589', ['e2e/contrast-zoom-audit.spec.ts', 'e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
   ['v34-route-registry', 6, '65af104d1ff748b6', 55, '669eeeff28aeda73', ['e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
   ['v34-world', 30, '8d3b99b7906bb04e', 23, 'd50a1bcfb6ae00e4', ['e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
-  ['v34-route-bodies', 282, 'f67569641709d4fe', 62, '9ecf45911edadca2', ['e2e/contrast-zoom-audit.spec.ts', 'e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
+  ['v34-route-bodies', 294, 'cc4d7d97a8bf32e4', 63, '2d316bba60ceeccb', ['e2e/contrast-zoom-audit.spec.ts', 'e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
   ['v34-guard-suites', 16, 'e9430ba0f32b1570', 17, 'c4552d42b0d607c1', ['e2e/contrast-zoom-audit.spec.ts'], {}],
   ['korean-surface-removal', 7, '5a0ac5aad8981bd9', 7, 'da5472447e57fca6', ['e2e/launch-qa-accessibility.spec.ts'], {}],
   ['proposals-library', 18, '5fbfdcd64fff1ba7', 11, 'bc7f290839aedeb5', [], { 'e2e/change-proposals.spec.ts': V34_CHANGE_PROPOSALS_CLAIM }],

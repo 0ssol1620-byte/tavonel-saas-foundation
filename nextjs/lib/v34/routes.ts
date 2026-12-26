@@ -21,6 +21,7 @@ export const V34_ROUTE_KEYS = [
   "engineering", "billing", "catalog", "marketplace", "steward", "skills", "outcomes", "film",
   "trading", "realestate", "community", "journal", "journal-compiler", "journal-mcp",
   "journal-revision", "journal-markets", "journal-property", "journal-research",
+  "journal-lme-misses", "journal-financebench", "journal-ocr-skip",
 ] as const;
 export type V34RouteKey = (typeof V34_ROUTE_KEYS)[number];
 
@@ -151,11 +152,11 @@ const ROWS: readonly Row[] = [
   { key: "compiler", path: "/compiler", title: "The compiler that reads documents into records",
     description: "See how a source file becomes records with evidence regions, which formats the compiler reads today and how each result is checked.",
     release: "live", nav: { group: "product", label: "Compiler" }, schema: "WebPage", ogLabel: "Compiler" },
-  { key: "markets", path: "/markets", title: "Market filings compiled into a cited World",
-    description: "Explore a compiled sample of SEC filings, follow each figure to the filing that states it and compare periods side by side.",
+  { key: "markets", path: "/markets", title: "10-K filings compiled into a cited World",
+    description: "Explore a compiled sample of SEC filings, trace each figure to its filing and see how our 10-K benchmark run was graded.",
     release: "live", nav: { group: "for-you", label: "Markets" }, schema: "WebPage", ogLabel: "Markets" },
-  { key: "engineering", path: "/engineering", title: "Engineering references with revision history",
-    description: "Keep standards and procedures as a World where each requirement cites its source and a revision shows which controls changed.",
+  { key: "engineering", path: "/engineering", title: "Engineering references and patent drawing proof",
+    description: "Keep standards as a World with cited requirements and revisions, and see a patent drawing where OCR missed the callout numbers.",
     release: "live", nav: { group: "for-you", label: "Engineering" }, schema: "WebPage", ogLabel: "Engineering" },
   { key: "billing", path: "/billing", title: "How credits, pages and billing work together",
     description: "Credits pay for the pages a compile reads and the balance is checked before a run. Plans, prices and refund terms are on /pricing.",
@@ -219,6 +220,15 @@ const ROWS: readonly Row[] = [
   { key: "journal-research", path: "/journal/research", title: "A research record built from public sources",
     description: "A worked method for a literature review: an evidence register that ties each claim to its method, limitation and source passage.",
     release: "live", nav: null, schema: "Article", article: { published: "2026-11-17", modified: "2026-11-17" }, ogLabel: "Journal" },
+  { key: "journal-lme-misses", path: "/journal/longmemeval-13-misses", title: "All 13 misses from our LongMemEval-S run",
+    description: "Each question our LongMemEval-S run got wrong, with the expected answer, what we answered, the run setup and a public JSON file.",
+    release: "live", nav: null, schema: "Article", article: { published: "2026-12-26", modified: "2026-12-26" }, ogLabel: "Journal" },
+  { key: "journal-financebench", path: "/journal/financebench-self-vs-strict-judge", title: "FinanceBench: 96.0% self vs 88.7% strict judge",
+    description: "The same FinanceBench answers scored by the model that wrote them and by gpt-4o, and why the grader has to be named with a score.",
+    release: "live", nav: null, schema: "Article", article: { published: "2026-12-26", modified: "2026-12-26" }, ogLabel: "Journal" },
+  { key: "journal-ocr-skip", path: "/journal/ocr-skip-router", title: "When a PDF page can skip OCR, and the limits",
+    description: "A three-signal rule for reading a PDF page from its text layer, what a 73-page OCR validation found and why the rule is still off.",
+    release: "live", nav: null, schema: "Article", article: { published: "2026-12-26", modified: "2026-12-26" }, ogLabel: "Journal" },
 ];
 
 export const V34_ROUTES: readonly V34RouteRecord[] = ROWS.map(({ titleBrand = "TAVONEL", ...row }) => {

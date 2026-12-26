@@ -26,17 +26,17 @@ function strings(value: unknown): string[] {
 }
 
 describe("V34 route registry", () => {
-  it("has 44 unique keys and paths, in key-list order", () => {
-    expect(V34_ROUTES).toHaveLength(44);
-    expect(new Set(V34_ROUTES.map((r) => r.key)).size).toBe(44);
-    expect(new Set(V34_ROUTES.map((r) => r.path)).size).toBe(44);
+  it("has 47 unique keys and paths, in key-list order", () => {
+    expect(V34_ROUTES).toHaveLength(47);
+    expect(new Set(V34_ROUTES.map((r) => r.key)).size).toBe(47);
+    expect(new Set(V34_ROUTES.map((r) => r.path)).size).toBe(47);
     expect(V34_ROUTES.map((r) => r.key)).toEqual([...V34_ROUTE_KEYS]);
   });
 
-  it("holds exactly the 16 decided routes and ships 28", () => {
+  it("holds exactly the 16 decided routes and ships 31", () => {
     const held = V34_ROUTES.filter((r) => r.release === "held").map((r) => r.key);
     expect([...held].sort()).toEqual([...HELD_KEYS].sort());
-    expect(V34_LIVE_PATHS).toHaveLength(28);
+    expect(V34_LIVE_PATHS).toHaveLength(31);
     expect(V34_HELD_PATHS).toHaveLength(16);
   });
 
@@ -67,8 +67,8 @@ describe("V34 route registry", () => {
       if (r.release === "live") expect(r.description.length, `${r.key} is truncated in a search result`).toBeLessThanOrEqual(132);
       expect(r.description, r.key).not.toContain(";");
     }
-    expect(new Set(V34_ROUTES.map((r) => r.title)).size).toBe(44);
-    expect(new Set(V34_ROUTES.map((r) => r.description)).size).toBe(44);
+    expect(new Set(V34_ROUTES.map((r) => r.title)).size).toBe(47);
+    expect(new Set(V34_ROUTES.map((r) => r.description)).size).toBe(47);
   });
 
   it("points every nav entry at a registered route and names four primary links", () => {

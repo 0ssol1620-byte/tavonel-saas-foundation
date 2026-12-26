@@ -66,7 +66,8 @@ export const PUBLIC_MARKETING_PATHS = new Set([
   */
   "/platform", "/world", "/changes", "/connect", "/personal", "/methods", "/capabilities", "/compare", "/studio",
   "/company", "/compiler", "/markets", "/engineering", "/billing", "/journal", "/journal/compiler",
-  "/journal/mcp", "/journal/revision", "/journal/research", "/research/program",
+  "/journal/mcp", "/journal/revision", "/journal/research",
+  "/journal/longmemeval-13-misses", "/journal/financebench-self-vs-strict-judge", "/journal/ocr-skip-router", "/research/program",
   // Conversion pass 2026-11-09: /reproducibility is indexable and in the sitemap now.
   "/reproducibility",
   // EN-0: the cookbooks index is in the sitemap and on /resources, so it is measured; its six

@@ -1,3 +1,5 @@
+import type { Route } from "next";
+
 /*
   The three cases shown at /benchmarks/cases.
 
@@ -6,6 +8,8 @@
   relabel one as a product trace. q-a06 stays open until a run through retrieval and routing answers
   it: the 2026-12-25 page-image read was handed page 29 directly.
 */
+
+export const HARDEST_CASES_PATH = "/benchmarks/cases" as Route;
 
 export const PATENT_CASE = {
   id: "40Q q-a06",
