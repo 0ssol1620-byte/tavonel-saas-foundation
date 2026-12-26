@@ -91,7 +91,7 @@ const ROWS: readonly Row[] = [
     description: "A preview of Autopilot, which keeps a World current by watching sources and proposing updates for a person to review before anything is published.",
     release: "held", nav: { group: "product", label: "Autopilot" }, schema: "WebPage", ogLabel: "Autopilot" },
   { key: "connect", path: "/connect", title: "Connect a World to your AI client over MCP",
-    description: "Read a World from an MCP client through a local stdio server or the HTTP API, with an API key and read-only tools, step by step.",
+    description: "Connect your AI client to an active World over MCP and read it with read-only tools, following the setup steps for your client.",
     release: "live", nav: { group: "build-trust", label: "Connect" }, schema: "WebPage", ogLabel: "Connect" },
   { key: "pricing", path: "/pricing", title: "Pricing for compiling and reading Worlds",
     description: "Plans priced in pages and dollars, with the free evaluation, each month's allowance and a per-page ceiling you approve before a run.",

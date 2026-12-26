@@ -117,7 +117,7 @@ function Timeline({ steps }: { steps: ExploreChangeView["timeline"] }) {
               removed={step.objects.removed}
               untouched={step.objects.untouched}
               compact
-              label={`${step.id.toUpperCase()} object diff`}
+              label={`${step.arrival.label} object changes`}
             />
             <dl className={styles.timelineCounts}>
               <div>

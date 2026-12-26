@@ -54,7 +54,7 @@ describe("source-first workbench", () => {
   it("opens on a real retrieved passage with an explicit demo boundary", () => {
     const html = markup();
     expect(html).toContain("Find a sample question");
-    expect(html).toContain("Free-form AI queries are not running");
+    expect(html).toContain("Typing your own question is not available");
     // E11. One word for the sample's lifecycle, from the one table the Evidence act reads, and as ONE
     // text node (a split would let React put a comment node inside the string).
     expect(html).toContain("PUBLISHED SAMPLE · inspect evidence");
@@ -268,7 +268,7 @@ describe("both Ask consumers render the retriever's state", () => {
     expect(article).toContain('aria-label="Source evidence"');
     for (const region of company.regions) expect(article).toContain(`Page ${region.page} →`);
     expect(company.regions.some(region => article.includes(encodeURIComponent(region.evidenceId)))).toBe(true);
-    expect(article).toContain("Open full evidence inspector ↗");
+    expect(article).toContain("Open the full source page ↗");
     expect(source).toContain("data-source-id=");
     expect(source).toContain("Source evidence · exact selected passage");
   });
@@ -433,7 +433,7 @@ describe("explore redesign components", () => {
     expect(html).toContain('data-mcp-packet-viewer="1"');
     expect(html).toContain("RECORDED RESPONSE");
     expect(html).toContain("tools/call");
-    expect(html).toContain("isError: false");
+    expect(html).toContain("Success");
     expect(html).toContain("Opening it sends nothing to TAVONEL");
     expect(html).toContain("approved workspaces only");
     expect(html).toContain('data-json-token="key"');

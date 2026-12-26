@@ -32,7 +32,7 @@ export function ClientSetup({ remoteOpen }: { remoteOpen: boolean }) {
         </div>
         {remoteOpen ? (
           <div className={s.group}>
-            <h3 className={s.groupTitle}>Remote OAuth</h3>
+            <h3 className={s.groupTitle}>Remote connector (sign in with OAuth)</h3>
             <p className={s.note}>Connects by URL with {MCP_LIVE_TOOL_COUNT_WORD} read-only tools, with nothing to install. For owners and admins of a workspace on a paid plan or the free evaluation.</p>
             <ClientTabs label="Client for the remote connector" tabs={tabs(REMOTE_CLIENT_SETUP, "remote")} />
           </div>

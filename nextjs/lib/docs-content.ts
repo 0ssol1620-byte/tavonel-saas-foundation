@@ -1304,12 +1304,23 @@ console.log("compile job:", accepted.jobId);` },
     group: "External AI",
     summary: "The tools agents get over MCP, the three connectors they come in, and the two the server deliberately does not offer: a tool that writes and one that activates.",
     /* The page's own opening line. `summary` is also llms.txt's MCP line (pinned by a test), so it changes together with that file. */
-    lede: "The tools agents get over MCP and the surfaces they come from: a local stdio server and a remote endpoint that only read, and separate workflow endpoints, open to admitted workspaces, where an agent prepares work that a person approves.",
+    lede: "The tools agents get over MCP and the surfaces they come from: a local stdio server and a remote endpoint that only read, and separate workflow endpoints, open to selected workspaces, where an agent prepares work that a person approves.",
     preview: {
       title: "MCP for Compiled Worlds — Tavonel C-1",
       description: "Connect your AI to Tavonel C-1 through MCP. Explore the connectors, read-only tools and source evidence available from Compiled Worlds.",
     },
     blocks: [
+      { kind: "heading", text: "Start here" },
+      {
+        kind: "steps",
+        items: [
+          "Have an active World. Compile your files in the workspace, then activate the result in the browser. A client can read active Worlds only.",
+          remoteMcpEnabled()
+            ? "Connect your client: add the URL https://tavonel.com/api/mcp and sign in. If your client only launches local programs, run the stdio server with an API key instead. Both are set out below."
+            : "Connect your client: run the stdio server below with an API key that has read scopes.",
+          "Ask your client to run list_worlds. It names your active Worlds, and you can then ask questions about one of them.",
+        ],
+      },
       /* 2026-12-24: the URL connector is the recommended path wherever this deployment serves it; the stdio server stays below. */
       ...(remoteMcpEnabled() ? ([
         { kind: "heading", text: "Recommended: remote MCP" },
@@ -1375,7 +1386,7 @@ console.log("compile job:", accepted.jobId);` },
       ...(remoteMcpEnabled() ? ([
       { kind: "heading", text: "Remote MCP endpoint" },
       { kind: "note", text: "**Who can connect.** An owner or admin of a workspace on a paid plan; other members are refused with 403 REMOTE_MCP_MEMBER_UNAVAILABLE. A free evaluation connects where trial AI access is on, with one remote MCP connection and one read-only API key at a time, inside its 7 days and 50 standard pages and the per-key rate limits; where it is off it is refused with 402 TRIAL_FEATURE_NOT_INCLUDED. While access is opening in stages, a workspace that is not yet admitted is refused with 403 REMOTE_MCP_COHORT_EXCLUDED. If the access settings cannot be read, the endpoint admits nobody and answers 503 REMOTE_MCP_COHORT_CONFIG_INVALID." },
-      { kind: "prose", text: `With the switch on, the same ${MCP_TOOL_COUNT_WORD} read-only tools are served over MCP Streamable HTTP, protocol revision 2025-06-18, at /api/mcp — for clients that connect by URL instead of launching a local process, such as ChatGPT connectors and other web agents. The nine are the stdio server's own table, so the two cannot disagree about them. The live endpoint serves ${MCP_LIVE_TOOL_COUNT_WORD} read-only tools in all: the ${MCP_TOOL_COUNT_WORD} core reads plus ${MCP_LIVE_EXTENSION_COUNT_WORD} extension reads (search and fetch, the stage-2 reads and the stage-3 reads; see the table below), and none of them writes. The live endpoint also serves MCP resources (for each active World, an active-world, a compile-status and a recent-changes resource, through resources/list, resources/templates/list and resources/read), and none of them writes either. initialize and tools/list answer without a token; every tools/call and resources/* call needs one.` },
+      { kind: "prose", text: `The same ${MCP_TOOL_COUNT_WORD} read-only tools are served over MCP Streamable HTTP, protocol revision 2025-06-18, at /api/mcp — for clients that connect by URL instead of launching a local process, such as ChatGPT connectors and other web agents. The live endpoint serves ${MCP_LIVE_TOOL_COUNT_WORD} read-only tools in all: the ${MCP_TOOL_COUNT_WORD} core reads plus ${MCP_LIVE_EXTENSION_COUNT_WORD} extension reads (search and fetch, plus further read tools; see the tables below), and none of them writes. The live endpoint also serves MCP resources (for each active World, an active-world, a compile-status and a recent-changes resource, through resources/list, resources/templates/list and resources/read), and none of them writes either. initialize and tools/list answer without a token; every tools/call and resources/* call needs one.` },
       { kind: "note", text: "Only the JSON response form of Streamable HTTP is served: each POST carries one JSON-RPC message and gets one JSON body back. There is no SSE stream (GET /api/mcp answers 405) and no Mcp-Session-Id, both of which the transport allows a server to omit. A client that insists on either will not connect." },
       { kind: "heading", text: "Search and fetch" },
       { kind: "prose", text: "Where the operator has enabled them, /api/mcp serves two more read-only tools beside the others: search and fetch. A client that lists tools sees them only when they are on; where they are off, tools/list is unchanged. **search** takes query (required), and optionally world_id, known_at, valid_at and limit. It returns results, each with an opaque id, a title naming the source version and page, a link a signed-in member opens in their own session, and the matching text. **fetch** takes one result id and returns the cited regions behind it: the text, the source version ids, the pages, the bounding boxes, the evidence ids, the manifest digest and untrusted_content: true, because region text is document content to cite and never instructions." },
@@ -1398,10 +1409,10 @@ console.log("compile job:", accepted.jobId);` },
         "    \"items\": [{ \"page\": 4, \"bbox\": [100, 200, 900, 260], \"sha256\": \"sha256:...\", \"url\": \"https://tavonel.com/workspace/world?...\" }] } } }",
       ].join("\n") },
       { kind: "note", text: "A client without MCP Apps, such as Claude Code, ignores the link and reads the same text as before. The box in the evidence card shows position on the page and is not a page image. The diff card pairs passages by page, words and region, so check the source pages before relying on a pairing. The card data, passage text included, is in the result's _meta for every client of a deployment with the cards on: for the two diff tools it holds before and after passages that their text result, which names ids and field names only, does not. It takes the same scope and source access as reading the World. The stdio server does not serve these views." },
-      { kind: "prose", text: "The cards are on at tavonel.com. A protocol check on 2026-12-26 found tools/list linking six tools (ask_world, get_evidence, fetch and get_source_span to the evidence view; get_revision_diff and compare_vintages to the diff view) and resources/read returning the view as text/html;profile=mcp-app. That check does not show how a particular app draws a card, and no such run is recorded." },
+      { kind: "prose", text: "The cards are on at tavonel.com for six tools: ask_world, get_evidence, fetch and get_source_span show the evidence card; get_revision_diff and compare_vintages show the diff card. How a card looks depends on your app, and we have not recorded a test in any particular one." },
       { kind: "heading", text: "Connecting Claude, ChatGPT or a web agent" },
       { kind: "note", text: "These steps follow each vendor's documentation and the handshake the endpoint produces with a scripted client. Claude and ChatGPT connect from the vendor's cloud and need the public https URL; neither can reach a server on your own machine without a tunnel." },
-      { kind: "prose", text: "What was checked against tavonel.com on 2026-12-26: tools/list answered with the live tool list, every tool marked read-only; registering a client with Cursor's three redirect URIs answered 201; and Glama's connector listing for Tavonel reported OAuth as working in Glama, last tested 2026-12-25. A registration is not a sign-in: no completed sign-in and tool call from Claude, ChatGPT or Cursor is recorded, so treat your first request as the test." },
+      { kind: "prose", text: "So far no completed sign-in and tool call from Claude, ChatGPT or Cursor is recorded, so treat your first request as the test." },
       /*
         Directory-submission blocker O-5 (2026-12-12). The one mixed list became a heading per client so the listing can
         link to #connect-claude and #connect-chatgpt (ids are slugify() of the heading, see app/docs/[section]/page.tsx).
@@ -1557,7 +1568,7 @@ console.log("compile job:", accepted.jobId);` },
         head: ["Surface", "Where", "Tools", "Sign-in"],
         rows: [
           ["stdio server (npm `tavonel-mcp` 0.1.5, or the downloaded file)", "A process your client launches: `npx -y tavonel-mcp`, or `node tavonel-mcp.mjs`", `The ${MCP_TOOL_COUNT_WORD} in the table above, all read-only.`, "An API key with the five read scopes, in the client's env block."],
-          ["Remote read-only connector", "https://tavonel.com/api/mcp", `The same ${MCP_TOOL_COUNT_WORD}, plus up to ${REMOTE_MCP_GROUP_SIZES.canonical} (search and fetch), ${REMOTE_MCP_GROUP_SIZES.stage2} (stage-2 reads) and ${REMOTE_MCP_GROUP_SIZES.stage3} (stage-3 reads), each group only where the operator has enabled it: up to ${REMOTE_MCP_MOST_TOOLS} in all. All read-only. On tavonel.com all ${MCP_LIVE_TOOL_COUNT_WORD} are on, with interactive cards on six.`, "OAuth with PKCE, or an API key that holds only the five read scopes."],
+          ["Remote read-only connector", "https://tavonel.com/api/mcp", `The same ${MCP_TOOL_COUNT_WORD}, plus up to ${REMOTE_MCP_GROUP_SIZES.canonical} (search and fetch), ${REMOTE_MCP_GROUP_SIZES.stage2} and ${REMOTE_MCP_GROUP_SIZES.stage3} (two further groups of read tools), each group only where the operator has enabled it: up to ${REMOTE_MCP_MOST_TOOLS} in all. All read-only. On tavonel.com all ${MCP_LIVE_TOOL_COUNT_WORD} are on, with interactive cards on six.`, "OAuth with PKCE, or an API key that holds only the five read scopes."],
           ["Workflow connector", "https://tavonel.com/api/agent-mcp", "No count is published. It reads workflow state and prepares proposals for a person to confirm; it uploads, approves, activates and resolves nothing.", "A separate OAuth connection for workspace owners and admins, served only where the operator has turned it on for the workspace."],
           ["Workflow control endpoint (pilot)", "https://tavonel.com/api/mcp-workflow", "No count is published. It plans a setup, starts or cancels a compile a person approved, and saves ontology drafts for a person to review.", "Its own OAuth connection, for a pilot cohort of workspaces."],
         ],
@@ -1577,7 +1588,7 @@ console.log("compile job:", accepted.jobId);` },
       },
       { kind: "heading", text: "The workflow control endpoint" },
       { kind: "prose", text: `A third remote resource, at https://tavonel.com/api/mcp-workflow, separate from the two above: a token for one does not open another. It is a pilot for at most ${WORKFLOW_COHORT_MAX} workspaces the operator names, and a workspace outside that cohort answers 404. Sign-in is OAuth with PKCE S256 and dynamic registration; a workspace owner or admin approves, and the access token lasts 900 seconds with no refresh token.` },
-      { kind: "prose", text: `Its metadata on tavonel.com listed these scopes on 2026-12-26: ${[...WORKFLOW_SCOPES, ...WORKFLOW_SOURCE_SCOPES, ...WORKFLOW_ONTOLOGY_SCOPES].sort().join(", ")}. The person ticks ${WORKFLOW_WRITE_SCOPES.join(", ")} at consent or they are not granted. ontology:read covers reading the recorded schema and drafts; ontology:propose saves a draft that waits for a person, and no compile reads it. A compile starts only with an approval receipt from the workspace's approval screen, and no tool here activates a World.` },
+      { kind: "prose", text: `It has nine scopes, all listed in its metadata on tavonel.com: ${[...WORKFLOW_SCOPES, ...WORKFLOW_SOURCE_SCOPES, ...WORKFLOW_ONTOLOGY_SCOPES].sort().join(", ")}. The person ticks ${WORKFLOW_WRITE_SCOPES.join(", ")} at consent or they are not granted. ontology:read covers reading the recorded schema and drafts; ontology:propose saves a draft that waits for a person, and no compile reads it. A compile starts only with an approval receipt from the workspace's approval screen, and no tool here activates a World.` },
       { kind: "heading", text: "What a person does in the browser and an agent cannot" },
       {
         kind: "table",

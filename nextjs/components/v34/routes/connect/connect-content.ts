@@ -49,7 +49,7 @@ export const DIAGRAM = {
   client can connect to here, and a URL or a sign-in method that answers 404 is neither.
 */
 export const TRANSPORTS = {
-  eyebrow: "Transports",
+  eyebrow: "Connection options",
   title: "How your client connects.",
   table: "The ways a client connects and the state of each",
   columns: ["Transport", "Where it runs", "Sign-in", "State"],
@@ -78,13 +78,13 @@ export const STEPS = {
   eyebrow: "Local server",
   title: "From install to first read, step by step.",
   items: [
-    { title: "Get the server", text: `Your client starts it from npm with npx -y ${MCP_PACKAGE_SPEC}. To read the file before it runs, download tavonel-mcp.mjs and check it against the sha256 in the distribution record.` },
+    { title: "Get the server", text: `Your client starts it from npm with npx -y ${MCP_PACKAGE_SPEC}. To read the file before it runs, download tavonel-mcp.mjs and check it against the published sha256 checksum.` },
     { title: "Create a read key", text: "Open Developers in the workspace and create an API key with read scopes; the server reads with this key. This needs a paid plan or the free evaluation, which holds one read-only key." },
-    { title: "Register it", text: "Copy the block for your client from the setup tabs and put your key in place of the placeholder. The key goes in the env block, which keeps it out of process listings." },
-    { title: "Check it", text: "With TAVONEL_API_KEY set in your shell, run the check command. It checks the key, the distribution pin and one real read, and names which of the three failed. Restart the client afterwards, because it reads its config at launch." },
+    { title: "Register it", text: "Copy the block for your client from the setup tabs and put your key in place of the placeholder. Put the key in the env block of the config file, which keeps it out of your computer’s process list." },
+    { title: "Check it", text: "With TAVONEL_API_KEY set in your shell, run the check command. It checks the key, the file version and one real read, and names which of the three failed. Restart the client afterwards, because it reads its config at launch." },
     { title: "Read a World", text: "List the tools the client now offers and read an active World with them. Every result carries its source version and the location inside it." },
   ],
-  files: { server: "Download the server", channel: "Distribution record", workspace: "Open your workspace to create a key" },
+  files: { server: "Download the server", channel: "Version and checksum file", workspace: "Open your workspace to create a key" },
   check: "Command that checks the setup",
   checkLanguage: "BASH",
 } as const;
@@ -107,7 +107,7 @@ export const SOURCES = {
   request: "Discuss your sources",
   explore: "Open the public Compiled World",
   legend: [
-    ["Read-only", "We hold an OAuth grant scoped to reading, run the sync and write nothing back."],
+    ["Read-only", "You grant read-only access. We run the import and write nothing back."],
     ["Customer-run", "You run the import agent inside your network, and the storage credential stays there."],
   ],
   details: "Security and sync details",
@@ -115,7 +115,7 @@ export const SOURCES = {
   writes: "Writes back",
   writesValue: "None. Discovery and download only.",
   deletion: "Deletion",
-  cursor: "Incremental cursor",
+  cursor: "How changes are tracked",
   agentTitle: "Operating the agent",
   agentTable: "How the source agent is installed, run and updated",
   agentColumns: ["Topic", "Answer"],
@@ -124,7 +124,7 @@ export const SOURCES = {
 } as const;
 
 export const BRIDGE = {
-  title: "Learn the connection by making it.",
+  title: "Try one read from start to finish.",
   text: "Follow one read from an MCP client to the source it came from.",
   href: to("journal-mcp"),
   label: "Read the connection guide",

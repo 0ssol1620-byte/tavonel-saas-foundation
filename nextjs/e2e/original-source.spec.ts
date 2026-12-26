@@ -18,7 +18,7 @@ async function openEntrySheet(page: import("@playwright/test").Page) {
   // The annual-report prepared question selects the original PDF named below. The default
   // question now selects a quarterly reference render, which must not stand in for this proof.
   await page.getByRole("group", { name: "Sample questions" }).getByRole("button").nth(2).click();
-  await page.getByRole("button", { name: "Open full evidence inspector ↗" }).first().click();
+  await page.getByRole("button", { name: "Open the full source page ↗" }).first().click();
   await expect(page.locator("[data-source-sheet]").first()).toBeVisible({ timeout: 20_000 });
 }
 

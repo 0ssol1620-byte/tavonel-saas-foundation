@@ -77,8 +77,8 @@ test("the entry offers source evidence before graph navigation", async ({ page }
   const journey = page.locator("[data-proof-journey]");
   const step = (id: string) => page.locator(`[data-proof-step="${id}"]`);
   const toTour = () => page.locator(`${STAGE} nav[aria-label="Acts"] button`).first().click();
-  await expect(journey.getByRole("heading", { name: "Four steps, no account." })).toBeVisible();
-  await expect(journey).toContainText("0 of 4 walked");
+  await expect(journey.getByRole("heading", { name: "Check one answer in four steps. No account needed." })).toBeVisible();
+  await expect(journey).toContainText("0 of 4 done");
 
   // 01: the passage opens in the Evidence act, on the region the answer cites.
   await step("evidence").getByRole("button", { name: "Open the source passage" }).click();
@@ -90,7 +90,7 @@ test("the entry offers source evidence before graph navigation", async ({ page }
   await expect(step("evidence")).toHaveAttribute("data-walked", "1");
 
   // 02: the World opens on the object that passage supports.
-  await step("world").getByRole("button", { name: "Follow it into the World" }).click();
+  await step("world").getByRole("button", { name: "See what it connects to" }).click();
   await expect(page.locator(STAGE)).toHaveAttribute("data-world-act", "world");
 
   // 03: the comparison of two complete compiles, with its measured counts.
@@ -101,7 +101,7 @@ test("the entry offers source evidence before graph navigation", async ({ page }
 
   // 04: the recorded MCP reply, opened in place and announced as collapsed first.
   await toTour();
-  const mcp = step("mcp").getByRole("button", { name: "Read the recorded MCP reply" });
+  const mcp = step("mcp").getByRole("button", { name: "See what your AI receives" });
   await expect(mcp).toHaveAttribute("aria-expanded", "false");
   await mcp.click();
   await expect(mcp).toHaveAttribute("aria-expanded", "true");
@@ -113,7 +113,7 @@ test("the entry offers source evidence before graph navigation", async ({ page }
   // The boundary travels with the panel, not two clicks away.
   await expect(exchange).toContainText("Opening it sends nothing to TAVONEL");
   await expect(exchange).toContainText("approved workspaces only");
-  await expect(journey).toContainText("4 of 4 walked");
+  await expect(journey).toContainText("4 of 4 done");
 });
 
 test("Act 1 draws a curated composition of compiled objects", async ({ page }) => {

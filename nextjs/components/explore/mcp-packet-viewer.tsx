@@ -103,13 +103,13 @@ export default function McpPacketViewer({
       data-mcp-packet-viewer="1"
     >
       <header className={styles.exchangeHead}>
-        <div className={styles.packetBar} aria-label="Recorded MCP packet metadata">
+        <div className={styles.packetBar} aria-label="Recorded MCP reply details">
           <p className={styles.badge}>{EXPLORE_PROOF_COPY.recordedBadge}</p>
           <ul className={styles.packetMeta}>
             <li>MCP {exchange.protocolVersion}</li>
             <li>tools/call</li>
             <li>{exchange.tool}</li>
-            <li data-status="ok">isError: false</li>
+            <li data-status="ok">Success</li>
           </ul>
         </div>
         <h3 id="proof-journey-exchange-heading">{EXPLORE_PROOF_COPY.exchangeHeading}</h3>
@@ -118,7 +118,7 @@ export default function McpPacketViewer({
 
       <p className={styles.exchangeIntro}>{EXPLORE_PROOF_COPY.exchangeIntro}</p>
 
-      <div className={styles.packetTabs} role="group" aria-label="MCP packet view">
+      <div className={styles.packetTabs} role="group" aria-label="Request or reply">
         <button
           type="button"
           aria-pressed={activeTab === "request"}
@@ -131,7 +131,7 @@ export default function McpPacketViewer({
           aria-pressed={activeTab === "response"}
           onClick={() => setActiveTab("response")}
         >
-          Reply · isError false
+          Reply
         </button>
       </div>
 
@@ -159,7 +159,7 @@ export default function McpPacketViewer({
 
         <figure data-packet-pane="response">
           <figcaption className={styles.frameHead}>
-            <span>Reply · isError false</span>
+            <span>Reply</span>
             <button
               type="button"
               className={styles.copyButton}

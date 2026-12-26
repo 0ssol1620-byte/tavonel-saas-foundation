@@ -72,7 +72,7 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
   return <div className={styles.workbench} data-evidence-workbench="">
     {/* The tagline lives once, under the stage H1. This header is only the sample's scope; the filing count and manifest sit below the questions so the first question stays in view on a phone. */}
     <div className={styles.intro}>
-      <p className={styles.eyebrow}>Explore / public knowledge sample</p>
+      <p className={styles.eyebrow}>Public sample · Apple SEC filings</p>
       <p className={styles.scope}>Read-only sample · sources captured {capturedOn}</p>
     </div>
     <div className={styles.tabs} aria-label="Explore views">
@@ -92,7 +92,7 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
       <div className={styles.questionArea}>
         <label htmlFor="sample-question-filter">Find a sample question</label>
         <input id="sample-question-filter" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={EXPLORE_COPY.preparedFilter(answers.length)} aria-describedby="sample-question-scope" />
-        <p id="sample-question-scope">Prepared retrieval results from this artifact. Free-form AI queries are not running in this public demo.</p>
+        <p id="sample-question-scope">Pick a prepared question to see its answer and source page. Typing your own question is not available in this public demo.</p>
         <div className={styles.questions} role="group" aria-label="Sample questions">
           {filtered.map(({item,index}) => <button key={item.question} type="button" aria-pressed={question === index} onClick={() => selectQuestion(index)}>{item.question}</button>)}
           {filtered.length === 0 ? <div className={styles.empty} role="status"><p><strong>No sample question matches.</strong> Clear the filter to read a prepared result.</p><button type="button" onClick={() => setQuery("")}>Show all questions</button></div> : null}
@@ -110,8 +110,8 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
               <p className={styles.answerNote}>Retrieval selected this quotation from the source. Check it on the cited page before relying on it.</p></>
               : <p className={styles.answerNote} role="status">{EXPLORE_COPY.askAbstentions[answer.reason]}</p>}
             <div className={styles.citations} aria-label="Source evidence">{regions.map(region => <button type="button" key={region.id} aria-pressed={active?.id === region.id} onClick={() => {setRegionId(region.id); arrivingAtSource.current = mobilePane !== "source"; setMobilePane("source");}}><span>{region.filename}</span><strong>Page {region.page} →</strong></button>)}</div>
-          </> : <p>No prepared answer is available in this artifact.</p>}
-          {active ? <div className={styles.version}><span>Source version</span><details className={styles.hash}><summary title={active.sourceVersionId}><code>{active.sourceVersionId.length > 24 ? `${active.sourceVersionId.slice(0, 12)}…${active.sourceVersionId.slice(-6)}` : active.sourceVersionId}</code> full hash</summary><code>{active.sourceVersionId}</code></details><button type="button" onClick={() => onOpenRegion(active.id, citedRegionIds(answer))}>Open full evidence inspector ↗</button><Link href={`/explore?act=evidence&evidence=${encodeURIComponent(active.id)}` as Route}>Permanent evidence link</Link></div> : <p role="status">No source region is available. Choose another sample question.</p>}
+          </> : <p>No prepared answer is available in this sample.</p>}
+          {active ? <div className={styles.version}><span>Source version</span><details className={styles.hash}><summary title={active.sourceVersionId}><code>{active.sourceVersionId.length > 24 ? `${active.sourceVersionId.slice(0, 12)}…${active.sourceVersionId.slice(-6)}` : active.sourceVersionId}</code> full hash</summary><code>{active.sourceVersionId}</code></details><button type="button" onClick={() => onOpenRegion(active.id, citedRegionIds(answer))}>Open the full source page ↗</button><Link href={`/explore?act=evidence&evidence=${encodeURIComponent(active.id)}` as Route}>Permanent evidence link</Link></div> : <p role="status">No source region is available. Choose another sample question.</p>}
         </article>
         <aside className={styles.source} aria-label="Original source viewer">
           <header><span>{active ? sourcePageQualifier(active.representationKind) : "Source"}</span><span>{active ? `Page ${active.page}` : "Unavailable"}</span></header>
@@ -119,6 +119,6 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
         </aside>
       </div></>}
     </>}
-    <p className={styles.boundary}>{technical.documents.length} public filings · Apple SEC documents · <Link href="/reproducibility">View the sample manifest</Link>.<br />This sample is compiled from Apple’s public SEC filings at a single permission level: one issuer’s clean, English-language filings. <Link href="/sources">Supported scope</Link> · <Link href="/evaluation">Evaluate your documents</Link></p>
+    <p className={styles.boundary}>{technical.documents.length} public filings · Apple SEC documents · <Link href="/reproducibility">How to reproduce this sample</Link>.<br />This sample is compiled from Apple’s public SEC filings only: one issuer’s clean, English-language filings. <Link href="/sources">Supported scope</Link> · <Link href="/evaluation">Evaluate your documents</Link></p>
   </div>;
 }

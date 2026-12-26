@@ -175,7 +175,7 @@ const GUIDES = {
       await point(page.getByText("Read-only sample · sources captured"));
     });
     await beat("g1-prepared", async () => {
-      await point(page.getByText("Prepared retrieval results from this artifact."), { block: "start" });
+      await point(page.getByText("Pick a prepared question to see its answer"), { block: "start" });
     });
     await beat("g1-question", async () => {
       await click(page.getByRole("button", { name: "What were Products and Services net sales for the three months ended in December?" }));
@@ -200,7 +200,7 @@ const GUIDES = {
       await point(page.getByRole("link", { name: /Permanent evidence link/ }));
     });
     await beat("g1-inspector", async () => {
-      await click(page.getByRole("button", { name: /Open full evidence inspector/ }));
+      await click(page.getByRole("button", { name: /Open the full source page/ }));
       await page.waitForURL(/act=evidence/, { timeout: 45_000 });
       await wait(1200);
       await point(page.locator('p[data-support="direct"]'), { block: "start" });
@@ -229,7 +229,7 @@ const GUIDES = {
       await point(page.getByText("Unchanged object identities", { exact: true }));
     });
     await beat("g1-noregion", async () => {
-      await point(page.getByText("A page with no region carries nothing in this World.", { exact: false }).first());
+      await point(page.getByText("Nothing in this sample comes from a page without a source region.", { exact: false }).first());
     });
     await beat("g1-evidence", async () => {
       // On a phone each footer group is a closed <details>: open the one that holds the link first.

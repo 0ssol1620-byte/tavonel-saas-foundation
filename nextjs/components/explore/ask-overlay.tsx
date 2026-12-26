@@ -105,7 +105,7 @@ export default function AskOverlay({
       </div>
 
       {!answer ? (
-        <p className={styles.askNote}>No prepared answer is available in this artifact.</p>
+        <p className={styles.askNote}>No prepared answer is available in this sample.</p>
       ) : (
         <>
           {answer.status === "grounded" ? (
