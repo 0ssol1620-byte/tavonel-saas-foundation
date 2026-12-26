@@ -20,7 +20,6 @@ import {
 import s from "./security.module.css";
 
 const ordinal = (index: number) => String(index + 1).padStart(2, "0");
-const shortDigest = (value: string) => `${value.slice(0, 16)}…${value.slice(-8)}`;
 
 /** The sample package's figures, read from the compiled demo. A package that does not verify is not shown. */
 function SamplePackage() {
@@ -29,7 +28,6 @@ function SamplePackage() {
   const facts = [
     ["Files", String(signedExport.fileCount)],
     ["Signature", signedExport.signature.algorithm],
-    ["Manifest", shortDigest(signedExport.manifestDigest)],
     ["Checked", "Signature verified when this page was built"],
   ] as const;
   return (

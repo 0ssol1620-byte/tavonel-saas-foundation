@@ -229,35 +229,6 @@ const plansFor = (availability: PlanAvailabilityByCode, selfService: boolean): P
 ];
 
 /*
-  G2-003. The three steps between this card and a first compile, written on the card.
-
-  The review's finding was that no purchasable path exists: four inert buttons, and a Developer
-  label promising checkout that led to a Google sign-in. The anchors fix where a click goes; this
-  fixes what the buyer is told about it, which is the half that loses the sale. Each path is the
-  route this page will actually take in the state it is rendered in -- the two flags are the same
-  ones the anchor's href is computed from -- so a closed checkout cannot leave a card describing
-  an open one.
-
-  "First compile" is deliberately the last step on both paid plans. Whether that first compile is
-  your own files or the public Compiled World is the intake gate's sentence, printed under the
-  grid from `activationPolicy` rather than paraphrased here.
-*/
-function planPath(
-  plan: Plan,
-  state: { liveCheckout: boolean; selfService: boolean },
-) {
-  if (plan.kind === "evaluation") {
-    return state.selfService
-      ? `Sign in → workspace owner accepts processing terms → ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages, your first World`
-      : "Explore the public World → inspect its evidence → discuss your sources";
-  }
-  if (plan.kind === "enterprise") return "Talk to us → we scope it against your material → a written quote";
-  return plan.offerCode && state.liveCheckout
-    ? "Sign in → workspace owner accepts processing terms → checkout and first compile"
-    : "Not sold online today: request access → scope your sources → agree a pilot";
-}
-
-/*
   The usage details, after the plan choices, derived rather than retyped.
 
   The page already carried every one of these facts, spread between a lede, four cards, an
@@ -1059,59 +1030,13 @@ export default function PricingPageClient({
           surface={deep ? "deep" : "paper"}
           title="Pages and dollars."
           lead={<>
-            {PERSONAL.label} includes {grouped(PERSONAL.includedPages)} standard pages each month, rising to{" "}
-            {grouped(BUSINESS.includedPages)} on {BUSINESS.label}. Need more in a month? Talk to us and we will
-            arrange the additional volume.
+            {selfService ? `Try it free for ${TRIAL_ALLOWANCE.days} days, no card needed. ` : ""}
+            Paid plans start at ${PERSONAL.priceUsd} a month and include {grouped(PERSONAL.includedPages)} to{" "}
+            {grouped(BUSINESS.includedPages)} standard pages.
           </>}
         />
         <section className="scene doc">
           <div className="shell">
-            {/*
-              BA-129. The kicker restated the headline word for word, so it is gone.
-
-              BQ-028 / BQ-097: the H1 is the noun phrase, and the second half of it is the first
-              sentence of the lede. A `<br/>` with no space either side of it merges the words on
-              both sides in the accessible name -- "arithmetic.Processing" -- and a two-sentence
-              H1 is two claims at display size when one of them is the page's subject and the
-              other is the argument for it.
-            */}
-            {/*
-              BA-122. The rate line used to open on {liveCheckout ? "Standard" : "Pilot"}, which in
-              this deployment renders "Pilot" -- telling a buyer the unit price is provisional. It
-              is not: the standard rate is what the reservation code charges, whatever the posture
-              is. Posture belongs to the plan CTAs and to /refunds, never to the unit price.
-
-              BQ-134: the two figures are no longer bolded mid-sentence. A price set in bold inside
-              a paragraph of prose is a heading pretending to be emphasis, and this paragraph is
-              two sentences long -- there is nothing in it a reader has to be steered past.
-            */}
-            <div className="pricing-context">
-              {/*
-                BA-119. Audit M04's disclosure stays -- both gates are still read from
-                `activationPolicy` on the server and printed in the policy's own words -- but not as
-                two identical grey notices between the price and the plans.
-
-                The intake gate is fine print under the grid (below). The promotion gate is a feature
-                tile in "How your plan works": it is closed on purpose, it is one of the things this
-                product is sold on, and rendering it in `.notice.static` beside a closed gate made a
-                designed property read as a defect.
-              */}
-              <aside className="paper-purchase-boundary" aria-label="Before choosing a plan">
-                <h2>{selfService ? "Check the scope before choosing a plan" : "Start with the sample. Agree on your evaluation."}</h2>
-                {/* Review PR201-R1 B3: open or closed, the policy sentence says how a workspace gets in. */}
-                <p>{gates.find(gate => gate.id === "customerData")?.reason}</p>
-                {/*
-                  No plan-scope sentence here: what a plan includes is pricing wording, which is the
-                  founder's (CLAUDE.md). The proposed sentence waits in PR #141's "Founder wording
-                  approval needed" list; main's Team card keeps "Single-member workspace".
-                */}
-                <nav className="pricing-utility-links" aria-label="Pricing resources">
-                  <Link href="/enterprise#evaluation-scope">Discuss an evaluation</Link>
-                  <Link href="/sources">Read processing limits</Link>
-                  <Link href="/status">Check current availability</Link>
-                </nav>
-              </aside>
-            </div>
             <PricingPlanOverview plans={PLANS.map(plan => ({
               name: plan.name, price: plan.price,
               unit: plan.kind === "evaluation" && !selfService ? "to explore the public World" : plan.unit,
@@ -1223,9 +1148,8 @@ export default function PricingPageClient({
                     and the other three stay ghost, and each label says what happens next instead
                     of four plans all saying "Request access".
 
-                    G2-003. It is an anchor now, with the destination in the markup, and the three
-                    steps between here and a first compile are written under it rather than
-                    discovered one redirect at a time.
+                    G2-003. It is an anchor now, with the destination in the markup. How a workspace
+                    opens is said once, in the note under the grid, not under each button.
                   */}
                   <a
                     className={plan.code === "personal" ? "btn" : "btn ghost"}
@@ -1254,13 +1178,12 @@ export default function PricingPageClient({
                           : billingBusy === plan.offerCode
                             ? "Opening checkout…"
                             // Conversion pass 2026-11-09 (funnel audit fix 2): the label names the purchase and its
-                            // catalog price. The path under the button still says sign-in comes first.
+                            // catalog price. The note under the plan grid says how a workspace opens.
                             : `Buy ${plan.name} — $${BILLING_OFFERS[plan.offerCode].priceUsd}/month`}
                   </a>
                   {plan.kind === "evaluation" && !selfService ? (
                     <Link className="fine pricing-secondary-link" href="/contact">Discuss your sources</Link>
                   ) : null}
-                  <p className="fine">{planPath(plan, { liveCheckout, selfService })}</p>
                   {plan.code ? (
                     /*
                       Journey A9 (D-08). Both regions are in the card before any sentence arrives -- a
@@ -1294,13 +1217,27 @@ export default function PricingPageClient({
               record and presents the applicable tax, the renewal terms and the final amount before
               you pay. Paid plans are billed monthly; there is no annual billing option today.
             </p>
-            {/* BA-119(a). The intake gate, in the policy's own words, as fine print under the grid. */}
-            {gates.filter((gate) => gate.id === "customerData" && !gate.enabled).map((gate) => (
-              <p className="fine" key={gate.id} data-purchase-gate={gate.id}>
-                {gate.reason}{" "}
-                <Link href={"/status" as Route}>See current availability</Link>
-              </p>
-            ))}
+            {/*
+              How a workspace opens, once, under the plans: the policy's own sentence, open or closed
+              (review PR201-R1 B3). It used to sit between the hero and the plans.
+            */}
+            <div className="pricing-context">
+              <aside className="paper-purchase-boundary" aria-label="Before choosing a plan">
+                <h2>{selfService ? "Check the scope before choosing a plan" : "Start with the sample. Agree on your evaluation."}</h2>
+                {/* Review PR201-R1 B3: open or closed, the policy sentence says how a workspace gets in. */}
+                <p data-purchase-gate={ownFilesOpen ? undefined : "customerData"}>{gates.find(gate => gate.id === "customerData")?.reason}</p>
+                {/*
+                  No plan-scope sentence here: what a plan includes is pricing wording, which is the
+                  founder's (CLAUDE.md). The proposed sentence waits in PR #141's "Founder wording
+                  approval needed" list; main's Team card keeps "Single-member workspace".
+                */}
+                <nav className="pricing-utility-links" aria-label="Pricing resources">
+                  <Link href="/enterprise#evaluation-scope">Discuss an evaluation</Link>
+                  <Link href="/sources">Read processing limits</Link>
+                  <Link href="/status">Check current availability</Link>
+                </nav>
+              </aside>
+            </div>
             {/*
               G2-007. The rows on which the paid plans differ, open below the plan grid rather than inside the
               details fold: it is the one place the four plans are read side by side, including which are

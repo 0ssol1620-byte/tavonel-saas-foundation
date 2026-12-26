@@ -52,14 +52,15 @@ describe("pricing plan overview", () => {
     expect(html).not.toContain("View plan details");
   });
 
-  it("keeps the gated evaluation wording before the overview and ships no unapproved plan-scope wording", () => {
+  it("keeps the gated evaluation wording, the access note under the plans, and ships no unapproved plan-scope wording", () => {
     expect(english).toContain('unit: plan.kind === "evaluation" && !selfService ? "to explore the public World" : plan.unit');
     // SEC-2 / FE-B2 (review 2): plan-scope wording is pricing wording and is founder-only. main's
     // card line stays; the proposed sentence is listed for founder approval, not shipped.
     expect(english).not.toContain("single-member workspaces. The Team name does not include");
     // The plan cards name what each plan delivers and carry no membership line.
     expect(english).not.toContain("<b>Single-member workspace</b>");
-    expectDisclosureBefore(english, 'gates.find(gate => gate.id === "customerData")?.reason', "<PricingPlanOverview");
+    // 2026-12-27 polish: the policy sentence is one note under the plan grid, no longer above it.
+    expectDisclosureBefore(english, "<PricingPlanCompare", 'gates.find(gate => gate.id === "customerData")?.reason');
     expect(english).toContain("plans={PLANS.map(plan => ({");
     expect(english).toContain('id={pricingPlanId(index)} tabIndex={-1}');
   });
