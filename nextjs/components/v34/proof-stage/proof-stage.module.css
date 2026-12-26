@@ -42,8 +42,8 @@
 
 .hiddenInput {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  width: 44px;
+  height: 44px;
   margin: 0;
   opacity: 0;
   pointer-events: none;
@@ -258,6 +258,32 @@
   cursor: pointer;
 }
 
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--v34-lime);
+  text-underline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover,
+  .inspect:hover {
+    border-color: var(--v34-lime);
+    background: var(--v34-step-bg);
+    color: var(--v34-fg);
+  }
+
+  .tab:hover {
+    color: var(--v34-fg);
+  }
+
+  .link:hover {
+    color: var(--v34-lime-hover);
+    text-decoration-thickness: 2px;
+  }
+}
+
 .upright:checked + .chip,
 .y1:checked ~ .systems .m1,
 .y2:checked ~ .systems .m2,
@@ -441,14 +467,6 @@
 .value {
   font-weight: 650;
   font-variant-numeric: tabular-nums;
-}
-
-.link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--v34-lime);
-  text-underline-offset: 3px;
 }
 
 .cta {
