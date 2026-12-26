@@ -263,6 +263,8 @@ describe("public surface: robots, sitemap and llms.txt agree", () => {
     const sitemapDocsSlugs = sitemapPaths
       .filter((path) => path.startsWith("/docs/"))
       .map((path) => path.slice("/docs/".length))
+      // /docs/changelog answers 301 to /changelog (s56 PR-G): searchable in the docs, not listed.
+      .concat("changelog")
       .sort();
     expect(sitemapDocsSlugs, "sitemap /docs/<slug> set vs docs search index slug set").toEqual(
       docsSearchIndex()
@@ -1125,7 +1127,7 @@ describe("the nine retired sources", () => {
     ["/product/continuous-knowledge", "/changes"],
     ["/product/document-understanding", "/compiler"],
     ["/product/knowledge-compiler", "/journal/compiler"],
-    ["/how-it-works", "/methods"],
+    ["/how-it-works", "/compiler"],
     ["/knowledge-compiler", "/journal/compiler"],
     ["/integrations", "/connect"],
     ["/resources", "/journal"],

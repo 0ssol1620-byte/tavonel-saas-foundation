@@ -163,7 +163,7 @@ jobs:
           merge-multiple: true
           path: shard-counts
       - name: Require the pinned Product QA test count across all six shards
-        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 6 4659
+        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 6 4556
 
   # The Playwright run that was one 39-minute step, split into six `--shard=i/6` legs (measured on main ef8e2ccc: 4,491 tests, 4,503 with the INTAKE-1 spec, 4,523 with the docs UI specs of #267 on train 1207;
   # 66.9 minutes of test time on two workers). Each leg builds its own production bundle in parallel, so the build is not on the
@@ -439,7 +439,7 @@ jobs:
     steps:
       - name: Require every V34 matrix shard
         run: test "${{ needs.v34-matrix-shard.result }}" = "success"
-      # Same guard as Product QA: an empty sharded run exits 0. 478 is `playwright test --list` for the two projects below (445 before the three s56 journal routes, 476 while the header had a More menu, 464 before /compare joined the V34 route table).
+      # Same guard as Product QA: an empty sharded run exits 0. 434 is `playwright test --list` for the two projects below (478 before /billing, /methods, /studio and /evaluation began answering 301 in s56 PR-G, 445 before the three s56 journal routes, 476 while the header had a More menu, 464 before /compare joined the V34 route table).
       - uses: actions/checkout@v4
         with:
           sparse-checkout: nextjs/scripts/launch-qa
@@ -449,7 +449,7 @@ jobs:
           merge-multiple: true
           path: shard-counts
       - name: Require the pinned V34 test count across all three shards
-        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 3 478
+        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 3 434
 
   v34-matrix-shard:
     name: V34 matrix shard ${{ matrix.shard }}/3

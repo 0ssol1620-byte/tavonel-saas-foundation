@@ -106,7 +106,7 @@ export const JUMP = {
   team: TASKS.title,
   trace: TRACE.title,
   run: OPERATIONS.title,
-  pilot: PILOT.title,
+  "evaluation-scope": PILOT.title,
   scoped: SCOPED.title,
   review: REVIEW.title,
   cost: COST.title,

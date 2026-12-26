@@ -351,7 +351,7 @@ const V34_IN_SENTENCE: Record<string, RegExp> = {
   sentence links are plain inline boxes now (app/paper-product.css), and these rows hold them to the classifier's
   rules like the rows above, without the class assertions that only a V34 sheet can meet.
 */
-const RETAINED_IN_SENTENCE = ["/pricing", "/evaluation"];
+const RETAINED_IN_SENTENCE = ["/pricing"];
 const IN_SENTENCE_ROWS: [string, RegExp | null][] = [
   ...Object.entries(V34_IN_SENTENCE),
   ...RETAINED_IN_SENTENCE.map((route): [string, null] => [route, null]),

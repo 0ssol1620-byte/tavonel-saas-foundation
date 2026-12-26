@@ -58,7 +58,7 @@ const TEMPLATES = {
     "/solutions/document-intelligence", "/solutions/knowledge-graph", "/solutions/source-grounded-assistants",
     "/solutions/knowledge-operations", "/integrations", "/demo",
   ],
-  T2: ["/pricing", "/evaluation", "/contact"],
+  T2: ["/pricing", "/contact"],
   T3: [
     "/docs", "/docs/quickstart", "/developers", "/api", "/cookbooks", "/cookbooks/documents-to-grounded-work", "/sources",
     "/changelog", "/resources", "/guide",
@@ -66,7 +66,7 @@ const TEMPLATES = {
   T4: ["/explore"],
   T5: [
     "/trust", "/security", "/enterprise", "/status", "/evidence", "/benchmarks", "/benchmarks/gdp-pdf", "/research",
-    "/research/notes", "/reproducibility", "/privacy", "/terms", "/refunds", "/subprocessors",
+    "/reproducibility", "/privacy", "/terms", "/refunds", "/subprocessors",
   ],
 } as const;
 type Template = keyof typeof TEMPLATES;
@@ -336,15 +336,15 @@ test.describe("the type-scale detector", () => {
   });
 
   test("reports an H1 that left the template's role", async ({ page }) => {
-    // /evaluation is the T2 page that is still a retained Display 2 page; /pricing moved to the V34 roles (WO-UI-A1).
-    const evaluation = await readRoute(page, "/evaluation");
-    expect(h1Drift([{ route: "/evaluation", h1: evaluation.h1 }], evaluation.displayTwo)).toEqual([]);
+    // /trust is a retained Display 2 page (/evaluation, which this read before, answers 301 since s56 PR-G).
+    const evaluation = await readRoute(page, "/trust");
+    expect(h1Drift([{ route: "/trust", h1: evaluation.h1 }], evaluation.displayTwo)).toEqual([]);
     await set(page, "main h1", "font-size", "56px");
     const drifted = await page.evaluate(read);
-    expect(h1Drift([{ route: "/evaluation", h1: drifted.h1 }], drifted.displayTwo)).toEqual(["/evaluation: H1 size 56px, expected 52px"]);
+    expect(h1Drift([{ route: "/trust", h1: drifted.h1 }], drifted.displayTwo)).toEqual(["/trust: H1 size 56px, expected 52px"]);
     // And pairwise, without the token: the same template, two different sizes.
-    expect(h1Drift([{ route: "/contact", h1: evaluation.h1 }, { route: "/evaluation", h1: drifted.h1 }])).toEqual([
-      "/evaluation: H1 size 56px, expected 52px",
+    expect(h1Drift([{ route: "/benchmarks", h1: evaluation.h1 }, { route: "/trust", h1: drifted.h1 }])).toEqual([
+      "/trust: H1 size 56px, expected 52px",
     ]);
   });
 });

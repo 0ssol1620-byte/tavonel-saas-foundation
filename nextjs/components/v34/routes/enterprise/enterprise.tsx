@@ -101,7 +101,7 @@ export function EnterpriseBody() {
         </ul>
       </Section>
 
-      <Section id={"pilot" satisfies JumpId} surface="deep" title={PILOT.title}>
+      <Section id={"evaluation-scope" satisfies JumpId} surface="deep" title={PILOT.title}>
         <Steps steps={PILOT.steps} />
         <p className={s.prose}>{PILOT.outcome}</p>
       </Section>

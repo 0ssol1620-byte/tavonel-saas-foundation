@@ -2,15 +2,10 @@ import { test, expect } from "@playwright/test";
 import { HOME_MOUNTS_LANDING_V2, HOME_NOT_MOUNTED_REASON } from "./support/held-feature";
 
 test("How it works explains a pipeline rather than repeating the Product World", async ({ page }) => {
-  // V34 (D33 1.1): /how-it-works answers 308 to /methods, which owns the pipeline.
+  // /how-it-works answers 308 to /compiler; /methods, which it used to land on, answers 301 there too (s56 PR-G).
   await page.goto("/how-it-works");
-  await expect(page).toHaveURL(/\/methods$/);
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tavonel.com/methods");
-  const process = page.locator("main ol").filter({ has: page.getByRole("heading", { level: 3 }) }).first();
-  await expect(process.locator(":scope > li")).toHaveCount(6);
-  // Lead decision 13 (WO-CI-24): the soft "full-corpus compiles" line is retired; the V34 /methods
-  // stages have no counterpart.
-  await expect(page.getByRole("heading", { name: "From a source file to the next version." })).toBeVisible();
+  await expect(page).toHaveURL(/\/compiler$/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tavonel.com/compiler");
   await expect(page.locator('[data-visual-world="explore"]')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });

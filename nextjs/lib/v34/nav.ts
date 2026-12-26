@@ -62,10 +62,7 @@ export const V34_MORE_GROUPS: readonly NavGroup[] = [
       route("evidence", "Evidence"),
       route("changes", "Changes"),
       route("autopilot", "Autopilot"),
-      /* Decision 2: /studio is the reference walkthrough; the filled action is "Create your World". */
-      route("studio", "Reference walkthrough"),
       route("capabilities", "Capabilities"),
-      route("methods", "How it works"),
       route("steward", "Steward"),
       route("skills", "Skills"),
       route("outcomes", "Outcomes"),
@@ -107,7 +104,6 @@ export const V34_MORE_GROUPS: readonly NavGroup[] = [
       route("contact", "Contact"),
       route("journal", "Journal"),
       route("film", "Film"),
-      route("billing", "Billing"),
     ],
   },
 ];
@@ -150,7 +146,6 @@ export const V34_FOOTER_GROUPS: readonly NavGroup[] = [
     entries: [
       ...V34_MORE_GROUPS[3].entries,
       retained("/changelog", "Changelog"),
-      retained("/research/notes", "Research notes"),
       retained("/research/program", "Research program"),
     ],
   },
