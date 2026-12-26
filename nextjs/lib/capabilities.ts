@@ -54,11 +54,22 @@ export function readCapabilities(status: StatusResponse | null, failed: boolean)
       : { name, state: "Not configured", tone: "closed", note: closedText };
   };
 
+  /*
+    `candidatePromotion.enabled === false` means no candidate promotes itself, not that nobody can
+    activate one: a person does, through the promote route. "Closed" read as the second.
+  */
+  const activation = (): Capability => {
+    const row = gate("candidatePromotion", "Activating a World", "", "");
+    return row.state === "Closed"
+      ? { ...row, state: "By a person", tone: "open", note: "A person activates a candidate in the workspace, on a paid plan or for the free evaluation's one World. Nothing is activated automatically." }
+      : row;
+  };
+
   return [
     gate("customerIntake", "Document intake", "Private-pilot intake is open.", "Intake is closed today."),
     gate("cdr", "Content disarm", "Sanitization runs before anything is read.", "Sanitization is not active."),
     gate("ocrGpu", "OCR on scans", "Qualified GPU OCR is available.", "GPU OCR is gated."),
-    gate("candidatePromotion", "Activating a World", "", "Activation is always an explicit human decision. Closed on purpose, not pending."),
+    activation(),
     gate("customerData", "Customer-data compilation", "", "TAVONEL compiles synthetic sources only. Customer data stays gated until every named security precondition has evidence."),
     flag(status?.auth, "Google sign-in", ["google_oauth_configured"], "Sign-in is available to pilot users.", "No auth provider is configured here."),
     flag(

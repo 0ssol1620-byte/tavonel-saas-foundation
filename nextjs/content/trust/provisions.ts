@@ -99,10 +99,10 @@ export const TRUST_PROVISIONS: readonly TrustProvision[] = [
   },
   {
     id: "roles_sso_seats",
-    subject: "Roles, single sign-on and a seat model",
+    subject: "Single sign-on, SCIM and custom roles",
     state: "not_provided",
-    line: "Access control is a workspace membership checked server-side on every request. The account that owns a workspace is the account that reaches it, and source-level access is enforced at the grain of the workspace rather than the member.",
-    source: ENTERPRISE_TEMPLATE,
+    line: "There is no single sign-on, SCIM or custom role. A workspace has owner, admin and member roles checked server-side, and invitations count against the plan's seats. Per-member source permissions are not sold.",
+    source: PRICING,
   },
   {
     id: "subprocessor_record",

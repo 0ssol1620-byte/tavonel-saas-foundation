@@ -142,6 +142,14 @@ export function corpusPartsSentence(sources: number): string | null {
 }
 
 /** The one wording of the per-run ceiling. Every surface that states it (intake, /compare, /pricing) reads this. */
+/*
+  s56 PR-TRUTH: the evaluation admits `TRIAL_ALLOWANCE.files` files but activates one World, and a
+  selection past one compile is split (`enqueueCorpusCompile`). Said together, or "50 files" reads as
+  "50 files in one World". `TAVONEL_GLOBAL_COLLECTION_COMPILE` is off; turning it on changes this.
+*/
+export const TRIAL_WORLD_SENTENCE =
+  `One compile takes up to ${COMPILE_MAX_DOCUMENTS} files. A larger selection compiles as separate Worlds that are not merged, and the free evaluation activates only one of them.`;
+
 export const CORPUS_RUN_SENTENCE = `Up to ${CORPUS_MAX_DOCUMENTS} sources per run, compiled in parts of ${COMPILE_MAX_DOCUMENTS}.`;
 
 export function compileLimitsNotice(archiveMb: number) {
