@@ -914,7 +914,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
         {technical.documents.some((document) =>
           document.compiledPageCount !== undefined && document.compiledPageCount < document.pageCount) ? (
           <p className={styles.nextSourceNote}>
-            A page with no region carries nothing in this World.{" "}
+            Nothing in this sample comes from a page without a source region.{" "}
             <Link href={"/explore?act=evidence" as Route}>See what a region is</Link>.
           </p>
         ) : null}
@@ -961,9 +961,9 @@ function McpDialog({ exchange, access, onAccess, onClose }: {
       <header className={styles.mcpModalHead}>
         <div>
           <p className={styles.eyebrow}>READ-ONLY · RECORDED SAMPLE</p>
-          <h2>search_world</h2>
+          <h2>What your AI client receives</h2>
         </div>
-        <button type="button" className={styles.mcpClose} onClick={onClose} aria-label="Close MCP packet">
+        <button type="button" className={styles.mcpClose} onClick={onClose} aria-label="Close MCP example">
           Close
         </button>
       </header>

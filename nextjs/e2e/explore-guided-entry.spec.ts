@@ -12,7 +12,7 @@ test("entry offers real source evidence without requiring graph navigation", asy
   await expect(proof.locator('[data-answer-segment][data-active="1"]')).toHaveCount(1);
   await expect(page.locator("[data-quoted]")).toHaveCount(1);
   await expect(proof).not.toContainText(/sha256:|100%|verified answer/);
-  const inspect=proof.getByRole("button",{name:"Open full evidence inspector ↗"});
+  const inspect=proof.getByRole("button",{name:"Open the full source page ↗"});
   expect((await inspect.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await inspect.click();
   await expect(page.locator(STAGE)).toHaveAttribute("data-world-act","evidence");

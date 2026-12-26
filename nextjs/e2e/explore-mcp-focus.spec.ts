@@ -5,7 +5,7 @@ test("MCP packet traps Tab and returns focus on Escape and Close", async ({ page
   await expect(page.locator('[data-world-act="world"]')).toBeVisible({ timeout: 20_000 });
   const trigger = page.getByRole("button", { name: "MCP", exact: true });
   const dialog = page.getByRole("dialog", { name: "Recorded MCP exchange" });
-  const close = dialog.getByRole("button", { name: "Close MCP packet" });
+  const close = dialog.getByRole("button", { name: "Close MCP example" });
 
   await trigger.press("Enter");
   await expect(close).toBeFocused();

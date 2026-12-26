@@ -59,8 +59,8 @@ describe("the four steps a visitor is given", () => {
   it("adds up to the three minutes the eyebrow promises", () => {
     const seconds = EXPLORE_PROOF_STEPS.reduce((total, step) => total + step.seconds, 0);
     expect(seconds).toBe(180);
-    expect(EXPLORE_PROOF_COPY.eyebrow).toContain("THREE-MINUTE");
-    expect(EXPLORE_PROOF_COPY.progress(0, 4)).toBe("0 of 4 walked");
+    expect(EXPLORE_PROOF_COPY.eyebrow).toContain("THREE MINUTES");
+    expect(EXPLORE_PROOF_COPY.progress(0, 4)).toBe("0 of 4 done");
   });
 
   it("gives every step an action and a body long enough to say what it opens", () => {
@@ -176,10 +176,10 @@ describe("the recorded MCP reply is the sample's own text", () => {
 describe("the journey's first paint", () => {
   it("introduces four steps and says how far the reader has got", () => {
     const html = markup();
-    expect(html).toContain("THE THREE-MINUTE PROOF");
-    expect(html).toContain("Four steps, no account.");
-    expect(html).toContain("Journey progress");
-    expect(html).toContain("0 of 4 walked");
+    expect(html).toContain("GUIDED TOUR · ABOUT THREE MINUTES");
+    expect(html).toContain("Check one answer in four steps. No account needed.");
+    expect(html).toContain("Tour progress");
+    expect(html).toContain("0 of 4 done");
   });
 
   it("is an ordered list of the four steps, in order", () => {
@@ -215,15 +215,15 @@ describe("the journey's first paint", () => {
     expect(html).toContain('aria-controls="proof-journey-exchange"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('data-proof-exchange="recorded"');
-    expect(html).not.toContain("One read-only call, answered from this sample");
+    expect(html).not.toContain("One example question and the reply your AI receives");
   });
 
   it("shows the steps already walked, and says which of them", () => {
     const html = markup(answers, ["evidence", "world"]);
-    expect(html).toContain("2 of 4 walked");
+    expect(html).toContain("2 of 4 done");
     expect(html).toContain('data-proof-step="evidence" data-walked="1"');
     expect(html).toContain('data-proof-step="change" data-walked="0"');
-    expect(html).toContain("WALKED");
+    expect(html).toContain("DONE");
   });
 
   it("leaves a step unpressed only while the sample has nothing behind it", () => {

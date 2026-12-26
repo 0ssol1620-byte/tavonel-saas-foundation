@@ -332,14 +332,14 @@ const EN: GuideChapter[] = [
           "Each row under the passage names its source file and page. Choose a row to open that page; on a phone, **Result** and **Source** switch between the passage and the page.",
         ],
       },
-      { kind: "note", text: "“Prepared retrieval results from this artifact. Free-form AI queries are not running in this public demo.”" },
+      { kind: "note", text: "“Pick a prepared question to see its answer and source page. Typing your own question is not available in this public demo.”" },
       { kind: "media", video: "guide-1-explore", title: "Follow a result to its source in the public World" },
     ],
     links: [{ href: "/explore", label: "Explore a Compiled World" }],
   },
   /*
     3. The source pane and the evidence act: evidence-workbench.tsx ("Source version",
-    "Permanent evidence link", "Open full evidence inspector", `sourcePageQualifier` in
+    "Permanent evidence link", "Open the full source page", `sourcePageQualifier` in
     lib/source-page-rasters.ts) and components/explore/evidence-act.tsx (State, Evidence,
     Relations, "Previous" / "Next"). The source version definition is /docs/concepts' table.
   */
@@ -353,7 +353,7 @@ const EN: GuideChapter[] = [
         items: [
           "**Source version** names the version of the document the region is bound to: the document plus the sha256 of its sanitized bytes.",
           "**Permanent evidence link** is an address for this piece of evidence that you can copy and share.",
-          "**Open full evidence inspector** opens the object beside the source region that supports it, with its state, its evidence and its relations. When the object has more than a single region, **Previous** and **Next** step through them.",
+          "**Open the full source page** opens the object beside the source region that supports it, with its state, its evidence and its relations. When the object has more than a single region, **Previous** and **Next** step through them.",
         ],
       },
       { kind: "note", text: "“Retrieval selected this quotation from the source. Check it on the cited page before relying on it.”" },
@@ -701,7 +701,7 @@ const KO: GuideChapter[] = [
           "발췌 아래의 각 행은 원문 파일과 페이지를 알려 줍니다. 행을 고르면 그 페이지가 열립니다. 휴대폰에서는 **Result**와 **Source**로 발췌와 페이지를 오갑니다.",
         ],
       },
-      { kind: "note", text: "“Prepared retrieval results from this artifact. Free-form AI queries are not running in this public demo.” 이 아티팩트에서 준비한 검색 결과이며, 이 공개 데모에서는 자유 형식 AI 질의가 실행되지 않습니다." },
+      { kind: "note", text: "“Pick a prepared question to see its answer and source page. Typing your own question is not available in this public demo.” 준비된 질문을 고르면 답과 원문 페이지가 보입니다. 이 공개 데모에서는 직접 질문을 입력할 수 없습니다." },
       { kind: "media", video: "guide-1-explore", title: "공개 World에서 결과를 출처까지 따라가기" },
     ],
     links: [{ href: "/explore", label: "Compiled World 살펴보기" }],
@@ -716,7 +716,7 @@ const KO: GuideChapter[] = [
         items: [
           "**Source version**은 영역이 묶인 문서의 버전을 가리킵니다. 문서와, 정제된 바이트의 sha256입니다.",
           "**Permanent evidence link**는 이 근거의 주소이며, 복사해서 공유할 수 있습니다.",
-          "**Open full evidence inspector**는 객체를, 그것을 받치는 원문 영역과 함께 엽니다. 객체의 상태, 근거, 관계가 보입니다. 객체에 영역이 하나보다 많으면 **Previous**와 **Next**로 차례로 넘깁니다.",
+          "**Open the full source page**는 객체를, 그것을 받치는 원문 영역과 함께 엽니다. 객체의 상태, 근거, 관계가 보입니다. 객체에 영역이 하나보다 많으면 **Previous**와 **Next**로 차례로 넘깁니다.",
         ],
       },
       { kind: "note", text: "“Retrieval selected this quotation from the source. Check it on the cited page before relying on it.” 검색이 원문에서 고른 인용이니, 의존하기 전에 인용된 페이지에서 확인하라는 뜻입니다." },

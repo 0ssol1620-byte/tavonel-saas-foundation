@@ -406,7 +406,7 @@ test("the prepared-question filter has an honest empty state and a usable reset"
   // not about consent, so it starts with a stored refusal.
   await page.addInitScript(() => localStorage.setItem("tavonel.analytics-consent.v1", JSON.stringify({ allowed: false, expires: Date.now() + 86_400_000 })));
   await page.goto("/explore");
-  await expect(page.getByText("Free-form AI queries are not running", { exact: false })).toBeVisible();
+  await expect(page.getByText("Typing your own question is not available", { exact: false })).toBeVisible();
   await page.getByLabel("Find a sample question").fill("a question outside this prepared sample");
   await expect(page.getByText("No sample question matches.", { exact: false })).toBeVisible();
   const questions = page.getByRole("group", { name: "Sample questions" }).locator("button[aria-pressed]");

@@ -106,8 +106,8 @@ describe("computed, not typed", () => {
     for (const connector of CONNECTORS.filter((c) => c.provider !== "google_drive")) expect(drive).not.toContain(connector.description);
     const none = only([]);
     for (const connector of CONNECTORS) expect(none).not.toContain(connector.description);
-    expect(none, "the read-only legend goes with its cards").not.toContain("We hold an OAuth grant");
-    expect(drive).toContain("We hold an OAuth grant");
+    expect(none, "the read-only legend goes with its cards").not.toContain("You grant read-only access");
+    expect(drive).toContain("You grant read-only access");
     // The test env configures no provider, so the page's own default (configuredOAuthProviders) shows none.
     expect(configuredOAuthProviders()).toEqual([]);
     for (const connector of CONNECTORS) expect(closed).not.toContain(connector.description);

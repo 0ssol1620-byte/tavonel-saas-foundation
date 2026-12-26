@@ -63,10 +63,10 @@ export const EXPLORE_PROOF_STEPS: readonly ExploreProofStep[] = Object.freeze([
     id: "world",
     ordinal: "02",
     seconds: 40,
-    title: "Follow it into the World",
-    action: "Follow it into the World",
+    title: "See what it connects to",
+    action: "See what it connects to",
     body:
-      "That passage was compiled into objects and relations. Open the object it supports and see what the compiler connected it to.",
+      "That passage was turned into facts and links. Open the item it supports and see what it is connected to.",
   },
   {
     id: "change",
@@ -81,8 +81,8 @@ export const EXPLORE_PROOF_STEPS: readonly ExploreProofStep[] = Object.freeze([
     id: "mcp",
     ordinal: "04",
     seconds: 60,
-    title: "Read the MCP reply",
-    action: "Read the recorded MCP reply",
+    title: "See what your AI receives",
+    action: "See what your AI receives",
     body:
       "A connected client reads this World through read-only tools. Open the request and the response this sample produced for step 01 — recorded when this page was built, not called now.",
   },
@@ -110,30 +110,30 @@ export function parseWalkedSteps(raw: string | null): ExploreProofStepId[] {
 
 /** Reader-facing strings for the journey. Kept here so the copy guard and the tests read one module. */
 export const EXPLORE_PROOF_COPY = {
-  eyebrow: "THE THREE-MINUTE PROOF",
-  heading: "Four steps, no account.",
+  eyebrow: "GUIDED TOUR · ABOUT THREE MINUTES",
+  heading: "Check one answer in four steps. No account needed.",
   lede:
-    "One prepared answer, followed all the way: to the page region it was read from, to the objects it became, to what four later filings changed, and to the reply a connected client receives.",
-  progressLabel: "Journey progress",
+    "Start with one prepared answer. See the page it was read from, what it connects to, what four later filings changed, and what your AI client would receive.",
+  progressLabel: "Tour progress",
   /** `walked` is a count of distinct steps visited in this page session. */
-  progress: (walked: number, total: number) => `${walked} of ${total} walked`,
-  walkedMark: "WALKED",
+  progress: (walked: number, total: number) => `${walked} of ${total} done`,
+  walkedMark: "DONE",
   explainSummary: "What each step shows",
   opens: "Opens",
   recordedBadge: "RECORDED RESPONSE",
-  exchangeHeading: "One read-only call, answered from this sample",
+  exchangeHeading: "One example question and the reply your AI receives",
   exchangeIntro:
-    "The request shape below is `search_world`'s own: a collection id, a question and a limit. The response is what this World returned for the question in step 01, in the tool's text format — a heading line, then one line per region, headed by its page and evidence id.",
+    "Your AI client calls the `search_world` tool with a World id, a question and a limit. The reply below is what this sample returned for the question in step 01: a heading, then one line per source passage with its page number.",
   exchangeRecordedNote:
     "Recorded when this page was built from the five public filings. Opening it sends nothing to TAVONEL, and no free-form query box runs in this public demo.",
   exchangeTrimNote:
-    "Trimmed to what this page carries: the live tool's heading also reports the World version and the retrieval profile, and its packet is also returned as structured content. The id in the box is this sample World's own.",
+    "Shortened for this page: the live reply also reports the World version and search settings, and includes the same data as structured content. The id shown belongs to this sample.",
   exchangeUnavailable:
     "This sample has no prepared answer to replay, so no exchange is shown. Nothing is invented to fill the step.",
-  isHeading: "This is",
+  isHeading: "What this is",
   isText:
-    "The argument list the read-only `search_world` tool accepts, and the reply this sample's retrieval produced for a prepared question — the same region the answer above cites.",
-  isNotHeading: "This is not",
+    "The inputs the read-only `search_world` tool accepts, and this sample's reply to a prepared question, citing the same passage as the answer above.",
+  isNotHeading: "What this is not",
   isNotText:
     "A live call, a free-form query, or an offer of anonymous access to the endpoint. The hosted MCP endpoint answers approved workspaces only; this panel is a recording of one reply.",
 } as const;

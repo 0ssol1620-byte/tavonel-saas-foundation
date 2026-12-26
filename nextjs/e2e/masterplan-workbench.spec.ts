@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 test("source-first sample filters honestly and restores the selected question", async ({page}) => {
   await page.goto("/explore");
   await expect(page.getByLabel("Find a sample question")).toBeVisible();
-  await expect(page.getByText("Free-form AI queries are not running", {exact:false})).toBeVisible();
+  await expect(page.getByText("Typing your own question is not available", {exact:false})).toBeVisible();
   await page.getByLabel("Find a sample question").fill("no matching prepared question");
   await expect(page.getByText("No sample question matches.", {exact:false})).toBeVisible();
   // No match leaves no earlier answer or source on screen.
