@@ -11,7 +11,7 @@ import { diffWorldVersions, type WorldVersionDiff } from "./world-version-diff";
 import type { WorldReadModel } from "./world-read-model";
 import {
   COUNTS, DIGEST_SCHEMA, EVIDENCE_IDS_MAX, NEXT_CURSOR, SHA256, STABLE_ID, STRING_LIST, StageError,
-  content, cursorProperty, digestArg, limitArg, limitProperty, obj, refuse, revisionProperty, strictArgs, worldArg, worldProperty,
+  content, cursorProperty, digestArg, evidenceFamily, limitArg, limitProperty, obj, refuse, revisionProperty, strictArgs, worldArg, worldProperty,
   type Call, type Handle, type Json, type Principal,
 } from "./remote-mcp-stages";
 
@@ -129,6 +129,7 @@ const OUTPUT_SCHEMAS = {
   get_source_span: strict({
     ...REVISION,
     evidence_id: { type: "string" },
+    matching_evidence_ids: STRING_LIST,
     source_id: { type: "string" },
     source_version_id: { type: "string" },
     page: { type: "integer", minimum: 0 },
@@ -199,6 +200,7 @@ const OUTPUT_SCHEMAS = {
       items: strict({
         evidence_id: { type: "string" },
         found: { type: "boolean" },
+        matching_evidence_ids: STRING_LIST,
         source_id: nullableString,
         source_version_id: nullableString,
         page: { type: ["integer", "null"], minimum: 0 },
@@ -524,16 +526,20 @@ export function createStage3Tools(input: Stage3Input) {
       const args = strictArgs(raw, "get_source_span", ["world_id", "evidence_id", "revision"]);
       const world = worldArg(args), revision = digestArg(args, "revision", false), id = idArg(args, "evidence_id");
       const model = await readWorld(world, revision);
-      const span = model.evidence.find((item) => item.id === id);
+      const family = evidenceFamily(model.evidence, id);
+      const span = family[0];
       if (!span) return refuse("NOT_FOUND: no such evidence in this World");
+      const rowIds = new Set(family.map((item) => item.id));
+      const cites = (item: { evidenceRefs: string[] }) => item.evidenceRefs.some((entry) => rowIds.has(entry));
       const excerpt = typeof span.excerpt === "string" ? span.excerpt : "";
       return fit({
-        world_id: world, resolved_revision: model.world.manifestDigest, evidence_id: span.id, source_id: span.sourceId, source_version_id: span.sourceVersionId,
+        world_id: world, resolved_revision: model.world.manifestDigest, evidence_id: span.id,
+        matching_evidence_ids: family.slice(0, EVIDENCE_IDS_MAX).map((item) => item.id), source_id: span.sourceId, source_version_id: span.sourceVersionId,
         page: span.page, bbox: [...span.bbox], block_id: span.blockId, digest: span.digest, authority: span.authority,
         excerpt: excerpt.slice(0, EXCERPT_MAX), excerpt_truncated: excerpt.length > EXCERPT_MAX,
         referenced_by: {
-          objects: model.objects.filter((item) => item.evidenceRefs.includes(id)).map((item) => item.id).sort(byText).slice(0, EVIDENCE_IDS_MAX),
-          relations: model.relations.filter((item) => item.evidenceRefs.includes(id)).map((item) => item.id).sort(byText).slice(0, EVIDENCE_IDS_MAX),
+          objects: model.objects.filter(cites).map((item) => item.id).sort(byText).slice(0, EVIDENCE_IDS_MAX),
+          relations: model.relations.filter(cites).map((item) => item.id).sort(byText).slice(0, EVIDENCE_IDS_MAX),
         },
         rights: "not_recorded", data_notice: DATA_NOTICE,
       });
@@ -643,17 +649,19 @@ export function createStage3Tools(input: Stage3Input) {
       }
       const ids = [...new Set(list as string[])];
       const model = await readWorld(world, revision);
-      const spans = new Map(model.evidence.map((item) => [item.id, item]));
       const citations = ids.map((id) => {
-        const span = spans.get(id);
+        const family = evidenceFamily(model.evidence, id);
+        const span = family[0];
+        const rowIds = new Set(family.map((item) => item.id));
+        const cites = (item: { evidenceRefs: string[] }) => item.evidenceRefs.some((entry) => rowIds.has(entry));
         return {
-          evidence_id: id, found: span !== undefined,
+          evidence_id: id, found: span !== undefined, matching_evidence_ids: family.slice(0, EVIDENCE_IDS_MAX).map((item) => item.id),
           source_id: span?.sourceId ?? null, source_version_id: span?.sourceVersionId ?? null, page: span?.page ?? null,
           bbox: span ? [...span.bbox] : null, block_id: span?.blockId ?? null, digest: span?.digest ?? null,
           supports: span
             ? {
-              objects: model.objects.filter((item) => item.evidenceRefs.includes(id)).sort((a, b) => byText(a.id, b.id)).slice(0, EVIDENCE_IDS_MAX).map(ref),
-              relations: model.relations.filter((item) => item.evidenceRefs.includes(id)).sort((a, b) => byText(a.id, b.id)).slice(0, EVIDENCE_IDS_MAX)
+              objects: model.objects.filter(cites).sort((a, b) => byText(a.id, b.id)).slice(0, EVIDENCE_IDS_MAX).map(ref),
+              relations: model.relations.filter(cites).sort((a, b) => byText(a.id, b.id)).slice(0, EVIDENCE_IDS_MAX)
                 .map((item) => ({ id: item.id, predicate: item.predicate, subject: item.subject, object: item.object })),
             }
             : { objects: [], relations: [] },

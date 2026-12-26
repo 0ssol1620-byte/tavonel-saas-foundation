@@ -8,6 +8,7 @@ import {
 } from "@/public/developer/tavonel-mcp.mjs";
 import { COLLECTION_ID_PATTERN } from "./immutable-keys";
 import { sealClaims, unsealClaims } from "./sealed-claims";
+import { STABLE_ID, evidenceFamily } from "./remote-mcp-stages";
 import { parseTemporal } from "./world-activation-history";
 import { LAYOUT_META_KEY, LAYOUT_PAGES_MAX, fitLayout } from "./remote-mcp-table-layout";
 import { LAYOUT_SCHEMA, layoutCells, type PageLayout } from "./table-layout";
@@ -230,6 +231,102 @@ const evidenceUrl = (origin: string, worldId: string, evidenceId: string) =>
 const isBbox = (value: unknown): value is number[] => Array.isArray(value) && value.length === 4 && value.every((entry) => typeof entry === "number" && Number.isFinite(entry));
 
 const content = (result: Json) => ({ content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result, isError: false });
+
+/*
+  Two repairs of the bridge's World reads, on the remote MCP only. The bridge file is pinned by sha256
+  (channel.json, the npm package), so it is not edited here.
+
+  get_evidence evidenceId: the bridge's id pattern (`word-<32 hex>`) matches no real evidence id, which is
+  `ev_<hex>` or `<evidenceId>:<chunkId>`. The lens is read without the id and filtered here.
+
+  get_world: a whole read model can be megabytes. One that does not fit a tool result is answered compact --
+  the same keys and types, lists cut short, with the real totals beside them -- unless detail is "full".
+*/
+
+const TEXT_MAX = 500;
+const ROWS_TRIED = [50, 25, 10, 5, 2, 1, 0];
+const COUNTED = ["objects", "relations", "evidence", "directory", "history", "files"];
+const HINT = 'Lists are cut short and long text is clipped. Page the whole lists with get_object, get_relation and get_evidence (limit, cursor), or call get_world with detail "full".';
+const DETAIL_PROPERTY = {
+  type: "string",
+  enum: ["compact", "full"],
+  description: 'compact (default) cuts a World too large for one tool result; "full" returns every row, which can be megabytes.',
+};
+
+/** Every list cut to `rows` (a list of numbers, a bbox, is left whole) and every string to TEXT_MAX. */
+function clip(value: unknown, rows: number): unknown {
+  if (typeof value === "string") return value.length > TEXT_MAX ? `${value.slice(0, TEXT_MAX)}…` : value;
+  if (Array.isArray(value)) return value.every((entry) => typeof entry === "number") ? value : value.slice(0, rows).map((entry) => clip(entry, rows));
+  const record = obj(value);
+  return record ? Object.fromEntries(Object.entries(record).map(([key, entry]) => [key, clip(entry, rows)])) : value;
+}
+
+/** The payload as it is when it fits one tool result, else the largest cut of it that does. */
+export function compactWorld(payload: Json): Json {
+  const model = obj(payload.model);
+  if (!model || estimateTokens(JSON.stringify(payload)) <= DELIVERY_PART_BUDGET_TOKENS) return payload;
+  const totals = Object.fromEntries(COUNTED.flatMap((key) => (Array.isArray(model[key]) ? [[key, (model[key] as unknown[]).length]] : [])));
+  let out = payload;
+  for (const rows of ROWS_TRIED) {
+    out = { ...payload, model: clip(model, rows), compact: { totals, max_rows_per_list: rows, hint: HINT } };
+    if (estimateTokens(JSON.stringify(out)) <= DELIVERY_PART_BUDGET_TOKENS) break;
+  }
+  return out;
+}
+
+/** A bridge tool as this server lists it: the two repaired reads say what they now take. Every other entry is returned as it came. */
+export function advertisedTool(entry: unknown): unknown {
+  const tool = obj(entry), schema = obj(tool?.inputSchema), properties = obj(schema?.properties);
+  if (!tool || !schema || !properties) return entry;
+  const withProperties = (added: Json, note: string) => ({ ...tool, description: `${String(tool.description)} ${note}`, inputSchema: { ...schema, properties: { ...properties, ...added } } });
+  if (tool.name === "get_evidence") {
+    return withProperties({ evidenceId: { type: "string", pattern: STABLE_ID.source } }, "An evidence id without a chunk part returns every region of that evidence.");
+  }
+  if (tool.name === "get_world") return withProperties({ detail: DETAIL_PROPERTY }, "A World too large for one tool result is answered compact, with its real totals.");
+  return entry;
+}
+
+export function createWorldReadFacade({ handle }: { handle: Handle }): Handle {
+  return async function worldReads(message: unknown) {
+    const { id, method, params } = (obj(message) ?? {}) as { id?: unknown; method?: unknown; params?: Json };
+    if (method === "tools/list") {
+      const answered = obj(await handle(message));
+      const result = obj(answered?.result);
+      return answered && Array.isArray(result?.tools) ? { ...answered, result: { ...result, tools: result.tools.map(advertisedTool) } } : answered;
+    }
+    const name = params?.name;
+    if (method !== "tools/call" || (name !== "get_evidence" && name !== "get_world")) return handle(message);
+
+    const args = obj(params?.arguments) ?? {};
+    const own = name === "get_evidence" ? "evidenceId" : "detail";
+    const { [own]: value, ...rest } = args;
+    const failed = (text: string) => ({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: true } });
+    if (name === "get_evidence") {
+      if (value === undefined) return handle(message);
+      if (typeof value !== "string" || !STABLE_ID.test(value)) return failed("INPUT_INVALID: evidenceId is not a stable id");
+      if (rest.limit !== undefined || rest.cursor !== undefined) return failed("INPUT_INVALID: evidenceId cannot be combined with limit or cursor");
+    } else if (value !== undefined && value !== "compact" && value !== "full") {
+      return failed('INPUT_INVALID: detail must be "compact" or "full"');
+    }
+
+    // The bridge still checks every other argument, reads the route and validates what came back.
+    const answered = obj(await handle({ ...(message as Json), params: { ...params, arguments: rest } }));
+    const result = obj(answered?.result);
+    if (!answered || !result || result.isError !== false || value === "full") return answered;
+    const text = obj((result.content as unknown[] | undefined)?.[0])?.text;
+    const payload = obj(JSON.parse(String(text)))!;
+    let out: Json;
+    if (name === "get_world") {
+      out = compactWorld(payload);
+      if (out === payload) return answered;
+    } else {
+      const found = evidenceFamily(payload.evidence as Array<{ id?: unknown }>, value as string);
+      if (found.length === 0) return failed(`NOT_FOUND: no evidence ${value as string} in this World`);
+      out = { ...payload, evidence: found };
+    }
+    return { ...answered, result: { ...result, content: [{ type: "text", text: JSON.stringify(out) }] } };
+  };
+}
 
 export function createCanonicalFacade(input: {
   handle: Handle;

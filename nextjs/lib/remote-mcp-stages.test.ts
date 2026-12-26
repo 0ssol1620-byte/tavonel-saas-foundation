@@ -84,6 +84,7 @@ import {
   remoteMcpToolScope,
   remoteMcpWorkspaceRef,
 } from "./remote-mcp";
+import { advertisedTool } from "./remote-mcp-facade";
 
 /* -------------------------------------------------- the in-memory World, two revisions */
 
@@ -219,7 +220,8 @@ afterEach(() => {
 describe("every flag off (production default)", () => {
   it("lists the nine bridge tools, byte for byte the bridge's own list, with no outputSchema and no stage-2 tool", async () => {
     const bridge = createServer({ call: async () => { throw new Error("no call"); } });
-    const own = JSON.stringify((await bridge({ jsonrpc: "2.0", id: 1, method: "tools/list" }) as { result: unknown }).result);
+    const listed = (await bridge({ jsonrpc: "2.0", id: 1, method: "tools/list" }) as { result: { tools: unknown[] } }).result;
+    const own = JSON.stringify({ ...listed, tools: listed.tools.map(advertisedTool) });
     for (const value of [undefined, "", "TRUE", "1", " true", "true "]) {
       vi.stubEnv("TAVONEL_REMOTE_MCP_STAGE2_TOOLS", value);
       vi.stubEnv("TAVONEL_REMOTE_MCP_OUTPUT_SCHEMAS", value);
@@ -303,10 +305,10 @@ describe("tools/list conformance: the live contract is pinned by digest", () => 
     deliberately, in the same commit as the change, and say why in the commit message.
   */
   const PINS = {
-    default: "e6bf47798728c553ef526a64c5dc75c5ca4cb177d238d6ac522efe2f5faefab6",
-    canonical: "036fd0682d7b44f872a5a62e5e777c12b81c211b3834af9e6fd246d0d517916e",
-    stage2: "84270a7cde0e3deddbaa1ec1878b89bc387fc98d7dd9f62abffb2358b7456801",
-    everything: "f51a47835b1bc4c15be136d174baa5f09ae5b4a55fd01a324af6e63c9952a810",
+    default: "4921ab4f65320d7f9f846a6a2f193c976ce90c2b8a48e2e6f890279e2d0cbfb0",
+    canonical: "1a83567b1f48cafb1de462913f46e34d7328276bc4ccda3f29d6f665ce0627f7",
+    stage2: "73de36f2c429852483139d2d3d546c0e0d484b1c9bc7ecafbbcd0e69c3ce0a3f",
+    everything: "2d2efefc9ccc546848080b59a8cd4e2766db9337b7d2e15c4d9ec04ead4c38ef",
   };
   const withFlags = async (flags: Record<string, string>) => {
     for (const [name, value] of Object.entries(flags)) vi.stubEnv(name, value);
@@ -339,7 +341,7 @@ describe("tools/list conformance: the live contract is pinned by digest", () => 
     const expected = [
       ...TOOLS.map(({ name, title, description, inputSchema }: { name: string; title: string; description: string; inputSchema: unknown }) => ({
         name, title, description, inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, outputSchema: BRIDGE_OUTPUT_SCHEMAS[name],
-      })),
+      })).map(advertisedTool),
       ...CANONICAL_TOOL_DEFINITIONS, ...STAGE2_TOOL_DEFINITIONS,
     ];
     expect(stable(tools)).toEqual(stable(expected));
@@ -370,7 +372,7 @@ describe("TAVONEL_REMOTE_MCP_OUTPUT_SCHEMAS", () => {
       expect(entry.outputSchema, entry.name).toEqual(BRIDGE_OUTPUT_SCHEMAS[entry.name]);
       const { outputSchema: _ignored, ...rest } = entry;
       const own = TOOLS.find((candidate: { name: string }) => candidate.name === entry.name)!;
-      expect(rest).toEqual({ name: own.name, title: own.title, description: own.description, inputSchema: own.inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } });
+      expect(rest).toEqual(advertisedTool({ name: own.name, title: own.title, description: own.description, inputSchema: own.inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } }));
     }
     expect(Object.keys(BRIDGE_OUTPUT_SCHEMAS).sort()).toEqual([...NINE].sort());
   });
