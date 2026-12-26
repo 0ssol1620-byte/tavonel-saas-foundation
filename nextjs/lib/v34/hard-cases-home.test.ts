@@ -40,6 +40,11 @@ describe("home hard cases", () => {
     expect(PATENT_CASE.routing).toContain("not shown");
   });
 
+  it("names the OCR image line in words, not as markdown", () => {
+    expect(panel("patent")).toContain("Raw OCR placeholder");
+    expect(panel("patent")).not.toContain("![");
+  });
+
   it("shows the grader split and both readings", () => {
     const finance = panel("finance");
     expect(finance.match(/data-verdict="correct"/g)).toHaveLength(1);

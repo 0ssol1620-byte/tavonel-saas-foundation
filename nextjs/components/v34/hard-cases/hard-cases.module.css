@@ -200,6 +200,16 @@
   line-height: 1.7;
 }
 
+.placeholder {
+  display: block;
+  margin: 4px 0;
+  padding: 6px 8px;
+  color: var(--v34-fg-muted);
+  border: 1px dashed var(--v34-fg-muted);
+  border-radius: 6px;
+  white-space: normal;
+}
+
 .numerals {
   margin: 0;
   display: grid;
