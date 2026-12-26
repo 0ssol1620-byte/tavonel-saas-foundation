@@ -121,7 +121,7 @@ const SYSTEM_IDS = ["tavonel", "mem0", "supermemory", "zep"] as const;
 /** Fewest misses first: a dot's tier is the first system whose miss count reaches it. */
 export const SYSTEMS = SYSTEM_IDS.map((id) => {
   const row = MEMORY_CHART.rows.find((entry) => entry.id === id);
-  if (!row || !("passed" in row)) throw new Error(`proof-stage: no charted LongMemEval-S row for ${id}`);
+  if (!row || !("passed" in row) || row.passed === undefined) throw new Error(`proof-stage: no charted LongMemEval-S row for ${id}`);
   return { id, name: row.name, passed: row.passed, misses: MEMORY_CHART.questions - row.passed, value: row.value, condition: row.condition };
 });
 
@@ -132,7 +132,7 @@ export const DOT_TIERS: readonly number[] = Array.from({ length: MEMORY_CHART.qu
 });
 
 const fewer = MEMORY_CHART.rows.flatMap((row) =>
-  "passed" in row && row.passed > SYSTEMS[0]!.passed ? [`${row.name} reports ${MEMORY_CHART.questions - row.passed} misses`] : [],
+  "passed" in row && row.passed !== undefined && row.passed > SYSTEMS[0]!.passed ? [`${row.name} reports ${MEMORY_CHART.questions - row.passed} misses`] : [],
 );
 
 export const MEMORY = {
