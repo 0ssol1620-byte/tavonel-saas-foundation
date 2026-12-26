@@ -81,7 +81,7 @@
   line-height: 1.55;
 }
 
-/* a record card is its own light panel (nestedLight): its text keeps the panel's ink, not the deep ground's */
+/* a record card is its own panel (nestedLight): its text takes the panel's muted ink through --v34-fg-muted */
 .recordText {
   margin: 0;
   color: var(--v34-fg-muted);

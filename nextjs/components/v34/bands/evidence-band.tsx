@@ -140,8 +140,8 @@ export function personaBandView(sample: PersonaSample, licences: readonly Source
  * The band of the route at `route` (its registry path); a route without a sample throws.
  * `surface` is the section ground the route stands on: light today, deep once the route flips.
  * On deep the heading and lead take the deep ink and the frame sits in a nestedLight inset,
- * because the crops and the quoted words are the raw-evidence surface; the frame itself
- * inherits the deep panel through --v34-band-* like every other band.
+ * a dark card on that ground; the frame itself inherits the deep panel through --v34-band-*
+ * like every other band, and only the page crops stay white.
  */
 export function PersonaEvidenceBand({ route, surface = "light" }: { route: string; surface?: V34Surface }) {
   const sample = personaSampleForRoute(route);
