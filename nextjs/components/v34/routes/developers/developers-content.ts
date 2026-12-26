@@ -49,7 +49,7 @@ export const PATHS = {
   human: {
     kind: "Human",
     label: "Ask and the workspace",
-    body: "A person asks a question and gets an answer whose citations open the exact source location behind them, or a statement that the available evidence is insufficient rather than a filled gap.",
+    body: "A person asks a question and gets an answer whose citations open the exact source location behind them, or an abstention when retrieval returns zero evidence regions. Judging whether the cited regions answer the question is your call, so open them.",
     detail: "The same World the two machine paths read, with a reviewer in front of it.",
   },
 } as const;

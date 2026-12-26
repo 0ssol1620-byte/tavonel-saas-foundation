@@ -62,9 +62,10 @@ describe("capability grid", () => {
     expect(billing?.note).toMatch(/verified webhook/i);
   });
 
-  it("keeps a disabled gate closed rather than unknown", () => {
+  it("reads the no-auto-promotion flag as activation by a person, not as closed", () => {
     const promotion = readCapabilities(HEALTHY, false).find((c) => c.name === "Activating a World");
-    expect(promotion?.tone).toBe("closed");
+    expect(promotion?.state).toBe("By a person");
+    expect(promotion?.note).toMatch(/nothing is activated automatically/i);
   });
 
   it("never opens a flag whose value is not on the allow-list", () => {
