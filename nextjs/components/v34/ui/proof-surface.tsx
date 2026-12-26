@@ -32,6 +32,8 @@ type Base = {
   children: ReactNode;
   /** "external": the caller prints the locator and provenance rows itself (proof-stage's "Inspect source"). */
   provenance?: "external";
+  /** The locator and provenance lines at 13px, where a route asks the reader to read them. */
+  readableLines?: boolean;
 };
 type Unverifiable = { verification?: never };
 
@@ -60,6 +62,7 @@ export function ProofSurface(props: ProofSurfaceProps) {
   const { source, caption, children, assetClass } = props;
   const verified = props.verification !== undefined;
   const synthetic = assetClass === "synthetic-sample";
+  const lineClass = props.readableLines ? `${s.line} ${s.readable}` : s.line;
   const locator = props.assetClass === "source-evidence"
     ? `${props.evidence.source} · page ${props.evidence.page} · region ${props.evidence.bbox1000.join(", ")}`
     : null;
@@ -82,8 +85,8 @@ export function ProofSurface(props: ProofSurfaceProps) {
         <span>{caption}</span>
         {props.provenance ? null : (
           <>
-            {locator ? <span className={s.line}>{locator}</span> : null}
-            <span className={s.line} data-provenance-line="">{provenanceLine(source)}</span>
+            {locator ? <span className={lineClass}>{locator}</span> : null}
+            <span className={lineClass} data-provenance-line="">{provenanceLine(source)}</span>
           </>
         )}
       </figcaption>
