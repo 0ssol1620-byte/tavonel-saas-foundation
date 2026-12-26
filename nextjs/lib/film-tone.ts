@@ -24,7 +24,7 @@ const LIGHT: Record<string, string> = {
   "#0e1114": "#fbfaf7",
   "rgba(123,224,190,0.85)": "#026470", // code title
   "rgba(123,224,190,0.9)": "#0590a2", // title dot
-  "rgba(123,224,190,0.8)": "#005bb3", // selected card rule
+  "rgba(123,224,190,0.8)": "#096a46", // selected card rule
   "rgba(123,224,190,0.12)": "rgba(2,100,112,0.1)", // selected row
   "#121416": "#f2f0eb", // gutter, rail
   "#1a1e22": "#efece6", // row rule
@@ -37,10 +37,10 @@ const LIGHT: Record<string, string> = {
   "#3d4a46": "#d2d6dc", // card bar
   "#7d878d": "#5c636b", // meta, dim
   "#8a9399": "#5c636b",
-  "#8fb4c9": "#1f4f86", // attributes
+  "#80bba5": "#145940", // attributes
   "#e0c07a": "#8a5a00", // touched, abstain
   "#e07a5f": "#b3261e", // removed
-  "#b48fd9": "#1f4f86", // no violet on paper (UX-L1)
+  "#b48fd9": "#145940", // no violet on paper (UX-L1)
   "#1a1614": "#e6e2da", // a page before the scan reaches it
   "rgba(46,53,59,0.9)": "#dedad2",
   "rgba(80,88,94,0.16)": "rgba(21,25,29,0.1)",

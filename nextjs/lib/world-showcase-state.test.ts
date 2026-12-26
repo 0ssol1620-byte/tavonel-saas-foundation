@@ -89,13 +89,13 @@ describe("World showcase design tokens and copy contracts", () => {
   it("matches the spec s5-1 dark tokens and s5-3 node encodings", () => {
     expect(WORLD_SHOWCASE_DARK_TOKENS.bg0).toBe("#0B0D10");
     expect(WORLD_SHOWCASE_DARK_TOKENS.surface).toBe("#181E26");
-    expect(WORLD_SHOWCASE_DARK_TOKENS.accent).toBe("#8FB5FF");
+    expect(WORLD_SHOWCASE_DARK_TOKENS.accent).toBe("#11ce89");
     expect(WORLD_SHOWCASE_DARK_TOKENS.accentText).toBe("#0B0D10");
     expect(WORLD_SHOWCASE_DARK_TOKENS.conflict).toBe("#FF9EAD");
 
     expect(WORLD_NODE_ENCODINGS.Document).toEqual({
       type: "Document",
-      color: "#A9B9D0",
+      color: "#90c2b0",
       shape: "rounded-rect",
       defaultSizePx: 12,
     });
@@ -107,7 +107,7 @@ describe("World showcase design tokens and copy contracts", () => {
     });
     expect(WORLD_NODE_ENCODINGS.Evidence).toEqual({
       type: "Evidence",
-      color: "#8FB5FF",
+      color: "#11ce89",
       shape: "dotted-circle",
       defaultSizePx: 9,
     });

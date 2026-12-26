@@ -127,7 +127,7 @@ describe("the declared palette", () => {
     "--v34-lime": "#6cf4c3", "--v34-lime-ink": "#062219", "--v34-step-bg": "#143629", "--v34-step-small": "#c8e6d3",
     "--v34-header-btn": "#0b1b15", "--v34-header-btn-hover": "#245338", "--v34-cases": "#e9eee4", "--v34-connect": "#10281e",
     "--v34-final": "#cce7bc", "--v34-world": "#07100e", "--v34-route-foot": "#e5ede0", "--v34-bridge": "#e6ece3",
-    "--v34-focus": "#4880ba", "--v34-focus-dark": "#8ae0bc", "--v34-error": "#952d2b", "--v34-ok": "#256b39",
+    "--v34-focus": "#358b6c", "--v34-focus-dark": "#8ae0bc", "--v34-error": "#952d2b", "--v34-ok": "#256b39",
     "--v34-disabled-fg": "#52665a", "--v34-disabled-bg": "#e7ebe5",
   };
 
@@ -155,7 +155,7 @@ describe("the dark palette (stage 0a, read by one surface only: .deep, the dark 
   /* Decision: lime/forest identity kept, ground #0b1012, Paper only for the raw-evidence viewer. */
   const DARK: Record<string, string> = {
     "--v34-d-ground": "#0b1012", "--v34-d-panel": "#0e0f11", "--v34-d-ink": "#f7f8f8", "--v34-d-ink-2": "#d0d6e0", "--v34-d-ink-3": "#9aa1ab",
-    "--v34-d-signal": "#6cf4c3", "--v34-d-error": "#fb7185", "--v34-d-ok": "#86efac", "--v34-d-link": "#6cf4c3", "--v34-d-info": "#93c5fd", "--v34-d-control-border": "#6b7280",
+    "--v34-d-signal": "#6cf4c3", "--v34-d-error": "#fb7185", "--v34-d-ok": "#86efac", "--v34-d-link": "#6cf4c3", "--v34-d-info": "#e3bb7a", "--v34-d-control-border": "#6b7280",
   };
   const HAIRLINES: Record<string, string> = {
     "--v34-d-hair-05": "rgb(255 255 255 / 0.05)", "--v34-d-hair-08": "rgb(255 255 255 / 0.08)", "--v34-d-hair-16": "rgb(255 255 255 / 0.16)",

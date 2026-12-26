@@ -87,7 +87,7 @@
   /* state */
   --v34-error: #952d2b;
   --v34-ok: #256b39;
-  --v34-focus: #4880ba;
+  --v34-focus: #358b6c;
   --v34-focus-dark: #8ae0bc;
 
   /*
@@ -198,7 +198,7 @@
   /* the link on a deep ground is the brand mint, the same value the .dark surfaces already read as their link (14.0 to 1 on the ground and on the panel) */
   --v34-d-link: #6cf4c3;
   /* the former blue, kept for roles that are not a link and must stay apart from the mint and from the ok green (a changed mark, a status figure, a decorative glow) */
-  --v34-d-info: #93c5fd;
+  --v34-d-info: #e3bb7a;
   --v34-d-control-border: #6b7280;
 }
 

@@ -337,7 +337,7 @@
 }
 
 /* Syntax tokens tuned to WCAG AA contrast on var(--ground) */
-.tok_key { color: #a6caff; }
+.tok_key { color: #e3bb7a; }
 .tok_string { color: #9ff6ce; }
 .tok_number { color: #e4c8ff; }
 .tok_boolean { color: var(--text-hi); font-weight: 600; }

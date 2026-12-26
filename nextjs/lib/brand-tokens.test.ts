@@ -49,7 +49,7 @@ const RETIRED_ON_PUBLIC_SURFACES = [
   "#a996ff", "#5f42e0", "#5f42a1",
 ];
 // The accent's own hexes live once, in the --tv-* block; a public sheet reads them by name.
-const ACCENT_HEXES = ["#005bb3", "#0169cd", "#004b96", "#65a7fa"];
+const ACCENT_HEXES = ["#096a46", "#0a7a51", "#07573a", "#0fbb7c", "#005bb3", "#0169cd", "#004b96", "#65a7fa"];
 
 /*
   The public surfaces' sheets: every file §8.2 re-points, plus /demo's, which read the retired
@@ -212,12 +212,12 @@ describe("the --tv-* block (UX-PLAN-2026-10-17 §4.3)", () => {
 
   it("declares the plan's colour values", () => {
     const expected: Record<string, string> = {
-      "--tv-paper": "#f5f3ee", "--tv-canvas": "#f5f3ee", "--tv-sand": "#ece5d8", "--tv-tint": "#e5edf9", "--tv-navy": "#12233f", "--tv-paper-raised": "#ffffff", "--tv-paper-sunk": "#f2f0eb",
+      "--tv-paper": "#f5f3ee", "--tv-canvas": "#f5f3ee", "--tv-sand": "#ece5d8", "--tv-tint": "#e2efeb", "--tv-navy": "#182621", "--tv-paper-raised": "#ffffff", "--tv-paper-sunk": "#f2f0eb",
       "--tv-ink": "#15191d", "--tv-ink-muted": "#4c545d",
       "--tv-rule": "rgb(21 25 29 / 0.12)", "--tv-rule-strong": "rgb(21 25 29 / 0.24)",
-      "--tv-inst-0": "#090d14", "--tv-inst-1": "#0e1013", "--tv-inst-2": "#17202c",
+      "--tv-inst-0": "#090d14", "--tv-inst-1": "#0e1013", "--tv-inst-2": "#15221d",
       "--tv-on-inst": "#edf2f5", "--tv-on-inst-muted": "#9ba0a8", "--tv-rule-inst": "rgb(255 255 255 / 0.09)",
-      "--tv-action": "#005bb3", "--tv-action-hover": "#0169cd", "--tv-action-press": "#004b96", "--tv-action-on-dark": "#65a7fa",
+      "--tv-action": "#096a46", "--tv-action-hover": "#0a7a51", "--tv-action-press": "#07573a", "--tv-action-on-dark": "#0fbb7c",
       "--tv-evidence": "#0590a2", "--tv-evidence-ink": "#026470", "--tv-evidence-wash": "#d9f5fa", "--tv-evidence-on-dark": "#51cade",
       "--tv-verified": "#1a6d51", "--tv-changed": "#8c5217", "--tv-unresolved": "#a72d23",
       // The dark-ground values §4.3 quotes beside each state, as tokens.
@@ -245,14 +245,14 @@ describe("the --tv-* block (UX-PLAN-2026-10-17 §4.3)", () => {
     const cases: Array<[string, string, number]> = [
       // Direction C, 2026-11-04: recomputed on the warm canvas (#f5f3ee) that --tv-paper now names.
       [hex("--tv-ink"), hex("--tv-paper"), 15.93],
-      [hex("--tv-ink-muted"), hex("--tv-paper"), 6.93], [hex("--tv-ink-muted"), hex("--tv-sand"), 6.13], [hex("--tv-ink-muted"), hex("--tv-tint"), 6.52], [hex("--tv-on-navy"), hex("--tv-navy"), 13.67], [hex("--tv-on-navy-muted"), hex("--tv-navy"), 8.76],
-      [hex("--tv-action"), hex("--tv-paper"), 6.02],
-      ["#ffffff", hex("--tv-action"), 6.67],
-      ["#ffffff", hex("--tv-action-hover"), 5.38],
-      ["#ffffff", hex("--tv-action-press"), 8.58],
+      [hex("--tv-ink-muted"), hex("--tv-paper"), 6.93], [hex("--tv-ink-muted"), hex("--tv-sand"), 6.13], [hex("--tv-ink-muted"), hex("--tv-tint"), 6.5], [hex("--tv-on-navy"), hex("--tv-navy"), 13.67], [hex("--tv-on-navy-muted"), hex("--tv-navy"), 8.78],
+      [hex("--tv-action"), hex("--tv-paper"), 5.99],
+      ["#ffffff", hex("--tv-action"), 6.64],
+      ["#ffffff", hex("--tv-action-hover"), 5.36],
+      ["#ffffff", hex("--tv-action-press"), 8.63],
       [hex("--tv-on-inst"), hex("--tv-inst-1"), 16.89],
       [hex("--tv-on-inst-muted"), hex("--tv-inst-1"), 7.25],
-      [hex("--tv-action-on-dark"), hex("--tv-inst-1"), 7.68],
+      [hex("--tv-action-on-dark"), hex("--tv-inst-1"), 7.64],
       [hex("--tv-evidence"), hex("--tv-paper"), 3.43],
       [hex("--tv-evidence-ink"), hex("--tv-paper"), 6.19],
       [hex("--tv-evidence-on-dark"), hex("--tv-inst-1"), 9.85],

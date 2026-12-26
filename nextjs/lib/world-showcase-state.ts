@@ -33,12 +33,12 @@ export const WORLD_SHOWCASE_DARK_TOKENS = {
   text1: "#F2F5F8",
   text2: "#B8C3CF",
   text3: "#8E9AAA",
-  accent: "#8FB5FF",
+  accent: "#11ce89",
   accentText: "#0B0D10",
   success: "#74D8AF",
   warning: "#F5C574",
   conflict: "#FF9EAD",
-  focus: "#A9C7FF",
+  focus: "#12e296",
 } as const;
 
 export type WorldNodeShape = "rounded-rect" | "circle" | "hexagon" | "diamond" | "dotted-circle";
@@ -51,11 +51,11 @@ export type WorldNodeEncoding = {
 };
 
 export const WORLD_NODE_ENCODINGS: Readonly<Record<WorldObjectType, WorldNodeEncoding>> = {
-  Document: { type: "Document", color: "#A9B9D0", shape: "rounded-rect", defaultSizePx: 12 },
+  Document: { type: "Document", color: "#90c2b0", shape: "rounded-rect", defaultSizePx: 12 },
   Topic: { type: "Topic", color: "#B7A7F5", shape: "circle", defaultSizePx: 14 },
   Entity: { type: "Entity", color: "#74D8AF", shape: "hexagon", defaultSizePx: 14 },
   Claim: { type: "Claim", color: "#F5C574", shape: "diamond", defaultSizePx: 12 },
-  Evidence: { type: "Evidence", color: "#8FB5FF", shape: "dotted-circle", defaultSizePx: 9 },
+  Evidence: { type: "Evidence", color: "#11ce89", shape: "dotted-circle", defaultSizePx: 9 },
 };
 
 export const WORLD_MOTION_TOKENS = {

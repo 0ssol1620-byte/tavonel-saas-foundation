@@ -11,7 +11,7 @@
   --proof-text-2: var(--v34-body, #3e5145);
   --proof-text-3: var(--v34-muted, #465b4e);
   --proof-accent: var(--v34-link, #205135);
-  --proof-focus: var(--v34-focus, #4880ba);
+  --proof-focus: var(--v34-focus, #358b6c);
   --proof-success: var(--v34-ok, #256b39);
   --proof-conflict: var(--v34-error, #952d2b);
   box-sizing: border-box;

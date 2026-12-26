@@ -39,7 +39,7 @@
 }
 
 .tab:focus-visible {
-  outline: 2px solid var(--tv-action, #005bb3);
+  outline: 2px solid var(--tv-action, #096a46);
   outline-offset: 3px;
   border-radius: 2px;
 }
@@ -57,7 +57,7 @@
 .fillStatic {
   position: absolute;
   inset: 0;
-  background: var(--tv-action, #005bb3);
+  background: var(--tv-action, #096a46);
   transform-origin: left center;
 }
 
@@ -129,7 +129,7 @@
 }
 
 .motion:focus-visible {
-  outline: 2px solid var(--tv-action, #005bb3);
+  outline: 2px solid var(--tv-action, #096a46);
   outline-offset: -2px;
   border-radius: 50%;
 }
