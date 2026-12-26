@@ -1,3 +1,4 @@
+import { CompileBand } from "@/components/v34/bands/compile-band";
 import Link from "next/link";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
@@ -13,8 +14,6 @@ import { Tag } from "@/components/v34/ui/tag";
 import type { EvidencePageView } from "@/lib/evidence-regions";
 import { sourceRegionRaster } from "@/lib/source-page-rasters";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
-import { signedProductDemo } from "@/lib/signed-product-demo";
-import { SampleFrame } from "../enterprise/sample-frame";
 import { v34Route } from "@/lib/v34/routes";
 import type { CorpusSource } from "@/lib/v34/world-geometry";
 import {
@@ -65,7 +64,7 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
         title={v34Route("evidence").heading}
         lead={HERO.lead}
         actions={<ButtonLink href={HERO.primary.href} tone="onDark">{HERO.primary.label}</ButtonLink>}
-        art={<SampleFrame demo={signedProductDemo} caption={HERO.caption} />}
+        art={<CompileBand />}
       />
 
       <Section surface="deep" id="regions" title={REGIONS.title} lead={REGIONS.lead}>

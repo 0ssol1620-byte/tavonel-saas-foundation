@@ -1,3 +1,4 @@
+import { CompileBand } from "@/components/v34/bands/compile-band";
 import Link from "next/link";
 import type { Route } from "next";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
@@ -17,8 +18,6 @@ import { FIRST_CALL_OPERATION, FIRST_CALL_SNIPPETS, MCP_PACKAGE_SPEC } from "@/l
 import { DEVELOPER_FILES, DEVELOPER_FILE_COUNT_WORD, MCP_LIVE_EXTENSION_COUNT_WORD, MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { PACKAGE_CONTENTS } from "@/lib/package-contents";
 import { remoteMcpEnabled } from "@/lib/remote-mcp";
-import { signedProductDemo } from "@/lib/signed-product-demo";
-import { SampleFrame } from "../enterprise/sample-frame";
 import { v34Route } from "@/lib/v34/routes";
 import { ClientSetup } from "./client-setup";
 import { CodeBlock } from "./code-block";
@@ -54,7 +53,7 @@ export function DevelopersBody() {
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         )}
-        art={<SampleFrame demo={signedProductDemo} caption={HERO.figure} />}
+        art={<CompileBand focus="export" />}
       />
 
       <ClientSetup remoteOpen={remoteMcpEnabled()} />

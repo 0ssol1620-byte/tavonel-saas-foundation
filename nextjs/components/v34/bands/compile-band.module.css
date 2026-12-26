@@ -1,14 +1,12 @@
 /*
-  The compile band. Colours come from --v34-* tokens. A synthetic-sample ProofSurface frame (dark on every surface;
-  on the deep ground the frame inherits the deep panel palette through --v34-band-*) holding one table: a stage per row, what it produced, what the run recorded. Server-rendered, no
-  script, no animation, no transition. The frame's own label sits in its top-left corner, so the stage keeps
-  52px clear above the title. Every element carries its own class; no type selector after a combinator.
+  The compile band. A dark card (--v34-d-*) with one mint signal (--v34-d-signal): a list of stages, the route's
+  own stage marked. Server-rendered, no script, no animation, no transition.
 */
 
-/* A reading width: in a hero's art column it is the column; under a hero (the foot) it stops at 52rem. */
+/* A reading width: in a hero's art column it is the column; under a hero (the foot) it stops at 40rem. */
 .band {
   min-width: 0;
-  max-width: min(100%, 52rem);
+  max-width: min(100%, 40rem);
 }
 
 /* Under a centred hero it sits on the centre line. */
@@ -16,127 +14,74 @@
   margin-inline: auto;
 }
 
-.stage {
+.card {
   min-width: 0;
-  padding: 52px 20px 16px;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
+  margin: 0;
+  padding: 18px 20px 8px;
+  border: 1px solid var(--v34-d-hair-16);
+  border-radius: var(--v34-radius-panel);
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink);
+  text-align: left;
 }
 
 .title {
-  padding: 0 0 10px;
-  color: var(--v34-band-fg, var(--v34-on-dark));
-  font-size: var(--v34-text);
+  margin: 0 0 10px;
+  color: var(--v34-d-signal);
+  font-size: var(--v34-eyebrow);
   font-weight: 650;
+  letter-spacing: 0.12em;
   line-height: 1.4;
-  text-align: left;
-  overflow-wrap: anywhere;
+  text-transform: uppercase;
+}
+
+.stages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .row {
-  border-top: 1px solid var(--v34-band-rule, var(--v34-rule-dark));
-}
-
-/* The answer leads the trace: no rule above it, and its produced line carries the weight. */
-.row[data-compile-stage="answer"] {
-  border-top: 0;
-}
-
-.row[data-compile-stage="answer"] .produced {
-  font-weight: 650;
-}
-
-.stageCell {
-  width: 6.5rem;
-  padding: 10px 12px 10px 0;
-  color: var(--v34-band-fg, var(--v34-on-dark));
+  display: grid;
+  grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr);
+  gap: 4px 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--v34-d-hair-08);
+  color: var(--v34-d-ink-2);
   font-size: var(--v34-small);
-  font-weight: 650;
-  line-height: 1.35;
-  text-align: left;
-  vertical-align: top;
+  line-height: 1.45;
 }
 
 .name {
-  display: block;
+  color: var(--v34-d-ink);
+  font-weight: 650;
 }
 
-.cell {
+.does {
   min-width: 0;
-  padding: 10px 0;
-  vertical-align: top;
+  max-width: 56ch;
 }
 
-.produced {
-  display: block;
-  max-width: 56ch;
-  color: var(--v34-band-fg, var(--v34-on-dark));
-  font-size: var(--v34-small);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
+.focus .name {
+  color: var(--v34-d-signal);
 }
 
-.recorded {
-  display: block;
-  margin-top: 2px;
-  max-width: 56ch;
-  color: var(--v34-band-muted, var(--v34-on-dark-muted));
-  font-family: var(--v34-mono);
-  font-size: var(--v34-eyebrow);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+.focus .does {
+  color: var(--v34-d-ink);
 }
 
 @media (max-width: 480px) {
-  .stage {
-    padding: 52px 12px 8px;
-  }
-
-  /*
-    The title is a <caption>. A caption inside a table whose display became block is wrapped in an anonymous
-    table box that is sized to its content, and with overflow-wrap: anywhere the content's minimum is one
-    character, so the title collapsed to a 14px column and set one character per line. It is a block of its
-    own here, as wide as the band, and breaks at word boundaries first.
-  */
-  .title {
-    display: block;
-    width: auto;
-    overflow-wrap: break-word;
-  }
-
-  /* A phone reads each stage as a stacked block: the stage name, then its full-width produced and recorded lines. */
-  .table,
-  .body,
-  .row,
-  .stageCell,
-  .cell {
-    display: block;
-    width: auto;
+  .card {
+    padding: 16px 14px 6px;
   }
 
   .row {
-    padding: 10px 0;
-  }
-
-  .stageCell {
-    padding: 0 0 3px;
-  }
-
-  .cell {
-    padding: 0;
-  }
-
-  .recorded {
-    font-size: 0.8125rem;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (forced-colors: active) {
+  .card,
   .row {
     border-color: CanvasText;
   }

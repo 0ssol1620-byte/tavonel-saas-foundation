@@ -30,7 +30,6 @@ export const HERO = {
   eyebrow: "Security",
   primary: { href: RETAINED.trust, label: "Open the Trust Center" },
   secondary: { href: RETAINED.subprocessors, label: "Subprocessors" },
-  figureCaption: "A cited answer from the public sample, compiled from repository-owned synthetic PDFs about a fictional appliance.",
 } as const;
 
 /** The page-jump index, in page order. Each id is a Section id below. */

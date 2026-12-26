@@ -1,7 +1,7 @@
+import { CompileBand } from "@/components/v34/bands/compile-band";
 import Link from "next/link";
 import FileOrRouteLink from "@/components/file-or-route-link";
 import { TRUST_PROVISIONS } from "@/content/trust/provisions";
-import { signedProductDemo } from "@/lib/signed-product-demo";
 import { v34Route } from "@/lib/v34/routes";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
@@ -17,7 +17,6 @@ import {
   COST, FINAL, HERO, JUMP, OPERATIONS, PILOT, RETAINED, REVIEW, SCOPED, TASKS, TRACE,
   registryPath, retained, type JumpId,
 } from "./enterprise-content";
-import { SampleFrame } from "./sample-frame";
 import s from "./enterprise.module.css";
 
 const ordinal = (index: number) => String(index + 1).padStart(2, "0");
@@ -86,7 +85,7 @@ export function EnterpriseBody() {
       </Section>
 
       <Section id={"trace" satisfies JumpId} surface="deep" title={TRACE.title}>
-        <SampleFrame demo={signedProductDemo} />
+        <CompileBand focus="review" />
         <Steps steps={TRACE.steps} />
       </Section>
 

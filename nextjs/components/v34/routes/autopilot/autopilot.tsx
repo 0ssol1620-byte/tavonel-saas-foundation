@@ -47,7 +47,7 @@ export function AutopilotBody() {
             <ButtonLink href={HERO_ACTIONS.changes.href} tone="secondary">{HERO_ACTIONS.changes.label}</ButtonLink>
           </>
         }
-        foot={<CompileBand centered />}
+        foot={<CompileBand focus="review" centered />}
       />
 
       <Section surface="paper" title={BRIEFING.title} lead={BRIEFING.lead}>
