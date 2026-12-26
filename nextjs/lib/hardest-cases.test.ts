@@ -37,6 +37,8 @@ describe("/benchmarks/cases", () => {
       expect(PATENT_CASE.ocrOutput.split(/\D+/)).not.toContain(numeral);
     }
     expect(card("patent")).toContain(PATENT_CASE.status);
+    expect(card("patent")).toContain("[image placeholder: no text read from it]");
+    expect(html).not.toContain("![");
     expect(card("patent")).not.toMatch(/verified/i);
     expect(PATENT_CASE.status).toContain("not yet answered through search and routing");
     expect(PATENT_CASE.vision).toContain("not a Tavonel product run");

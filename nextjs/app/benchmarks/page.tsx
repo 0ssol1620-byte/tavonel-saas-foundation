@@ -199,12 +199,13 @@ export default function BenchmarksPage() {
                 better system.
               </p>
               <p className={styles.para}>
-                None of our runs here is yet a qualified result under the rules further down: none has a
-                downloadable receipt holding its complete result. The one file published is partial: the
-                13 LongMemEval-S questions the gpt-4o judge marked wrong, each with the expected answer and
-                ours. The other runs have no file to download. Each row of ours says so, and says whether
-                it is held-out. The published figures beside them are context, not a comparison under
-                those rules.
+                These are internal runs, and none is yet a qualified result under the rules further down.
+                Each row of ours names how it was scored: by a judge model other than the reader, by the
+                reader&rsquo;s own model, by rules, or on retrieval alone. It also says whether it is
+                held-out. One partial file is published so far: the 13 LongMemEval-S questions the gpt-4o
+                judge marked wrong, each with the expected answer and ours. Complete downloadable receipts
+                are not yet available. The published figures beside our rows are context, not a comparison
+                under those rules.
               </p>
               <p className={styles.para}>
                 <a href={LME_MISSES_HREF}>Open the 13 LongMemEval-S misses (JSON)</a>
@@ -365,7 +366,7 @@ export default function BenchmarksPage() {
 
               <h2 className={styles.sectionTitle}>Archive and transparency</h2>
               <p className={styles.para}>
-                Earlier measurements, kept as they were published, and a test that showed no gain.
+                Earlier measurements, kept as they were published, including a baseline test with no measured gain.
               </p>
 
               <h2 className={styles.sectionTitle}>LongMemEval-S, retrieval stage</h2>
@@ -389,8 +390,8 @@ export default function BenchmarksPage() {
                 and the <a href="https://github.com/surge-ai/gdp-pdf">reference harness</a>.
               </p>
               <p className={styles.para}>
-                The compiled context packet, version 1, gave no gain. The measured rates and
-                how they were read are in the{" "}
+                The figures below are the baseline for version 1 of the compiled context packet. No run
+                of a later version is published here. How the rates were read is in the{" "}
                 <Link href={"/journal/research" as Route}>forensic note</Link>.
               </p>
               <p className={styles.para} data-gdp-result="true">{GDP_PDF_RESULT}</p>
