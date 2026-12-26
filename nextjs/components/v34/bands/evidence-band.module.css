@@ -111,11 +111,11 @@
   max-width: 100%;
 }
 
-/* On a deep section the frame and its caption sit in a nestedLight inset: the crops and the
-   quoted words are the raw-evidence surface, so the inset stays paper while the section
-   heading and lead take the deep ink. The frame itself still inherits the deep panel. */
+/* On a deep section the frame and its caption sit in a nestedLight inset, which is a dark card there
+   (tokens.module.css). The page crops keep their own white. The frame itself still inherits the deep panel. */
 .inset {
   padding: 20px;
+  border: 1px solid var(--v34-fg-rule);
   border-radius: var(--v34-radius-panel);
 }
 

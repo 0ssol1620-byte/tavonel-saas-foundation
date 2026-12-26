@@ -349,6 +349,28 @@ describe("contrast of every surface pair", () => {
   });
 });
 
+/* `.deep .nestedLight` is a compound selector, which classDeclarations() skips, so the dark card is measured here. */
+describe("a nested panel inside a deep section is a dark card", () => {
+  const rule = /\.deep \.nestedLight\s*\{([^{}]*)\}/.exec(topLevel);
+  const card = declarations(rule?.[1] ?? "");
+  const value = (name: string) => hex1(card.get(name) as string);
+
+  it("paints the deep panel, not paper", () => {
+    expect(rule, ".deep .nestedLight exists").not.toBeNull();
+    expect(value("background")).toBe("#0e0f11");
+    expect(value("--v34-surface")).toBe("#0e0f11");
+  });
+
+  it("re-points every role the light panel declares, so none stays a paper-ground ink", () => {
+    const light = [...(classes.get("nestedLight") as Decls).keys()].filter((key) => key.startsWith("--"));
+    expect(light.filter((key) => !card.has(key))).toEqual([]);
+  });
+
+  it.each(ROLES.map((role) => [role.what, role] as const))("%s clears its contrast on the panel", (_what, role) => {
+    expect(contrast(value(role.role), value("background"))).toBeGreaterThanOrEqual(role.min);
+  });
+});
+
 /** Token-against-token pairs that are not a surface's own: buttons, steps, states, labels. */
 const PAIRS: Array<{ name: string; fg: string; bg: string; min: number }> = [
   { name: "header and primary button", fg: "--v34-white", bg: "--v34-header-btn", min: TEXT },

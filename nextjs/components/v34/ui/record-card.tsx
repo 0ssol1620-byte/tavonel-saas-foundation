@@ -6,8 +6,8 @@ const EXTERNAL = /^https?:\/\//;
 
 /**
  * A source record: what kind of thing it is, its label, where the original lives and its status.
- * It sits on its own light panel and restates that panel's colours, so it reads the same on a
- * dark scene as on paper.
+ * It sits on its own panel and restates that panel's colours: a dark card inside a deep
+ * section, a light one everywhere else.
  */
 export function RecordCard({ kind, label, as: Heading = "h3", source, status, children }: {
   kind: string;
