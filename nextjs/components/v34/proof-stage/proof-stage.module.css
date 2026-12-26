@@ -248,7 +248,7 @@
   box-sizing: border-box;
   min-height: 44px;
   padding: 8px 14px;
-  border: 1px solid var(--v34-mint-hair);
+  border: 1px solid var(--v34-control-border);
   border-radius: 999px;
   background: var(--v34-d-panel);
   color: var(--v34-fg);

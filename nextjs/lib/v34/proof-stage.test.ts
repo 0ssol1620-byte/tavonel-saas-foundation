@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ProofStage } from "@/components/v34/proof-stage/proof-stage";
+import { HomeBody } from "@/components/v34/routes/home/home";
 import { DOT_TIERS, FINANCE, MEMORY, PATENT, REDLINE, SYSTEMS, TABS } from "@/components/v34/proof-stage/content";
 import { FINANCE_CASE } from "@/lib/hardest-cases";
 
@@ -73,6 +74,15 @@ describe("proof stage", () => {
     expect(outside).not.toMatch(/SHA-256|bbox1000|\b[0-9a-f]{64}\b|\.pdf\b/);
     expect(html.match(/popover="auto"/g)).toHaveLength(4);
     expect(visible.match(/Inspect source/g)).toHaveLength(4);
+  });
+
+  it("sits under a section heading, so no level is skipped after the h1", () => {
+    const home = renderToStaticMarkup(createElement(HomeBody));
+    const levels = [...home.matchAll(/<h([1-6])\b/g)].map((m) => Number(m[1]));
+    levels.reduce((previous, level) => {
+      expect(level - previous).toBeLessThanOrEqual(1);
+      return level;
+    }, 0);
   });
 
   it("closes with the soft call to action", () => {
