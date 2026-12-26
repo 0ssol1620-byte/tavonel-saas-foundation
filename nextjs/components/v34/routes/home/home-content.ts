@@ -90,6 +90,13 @@ export interface HomeCase {
   readonly href: Route;
 }
 
+/* The mid-page start, between the numbers and the walkthrough. Its action and trial terms are the hero's. */
+export const MID_CTA = {
+  title: "Try it on your own documents.",
+  lead: "Bring a file you know well, ask a question, and open the source behind the answer.",
+  secondary: { href: to("pricing"), label: "Compare plans →" },
+} as const;
+
 /* The band over the three recorded cases; their own words live with the component and lib/hardest-cases.ts. */
 export const HARD_CASES = {
   id: "hardest-cases",

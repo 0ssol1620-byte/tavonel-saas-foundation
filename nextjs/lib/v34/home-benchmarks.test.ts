@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { RESULT_BOARDS } from "../e2e-results";
 import { appleBridge, LME_MISSES_HREF, MEMORY_CHART, PROOF_STRIP } from "./home-benchmarks";
 
 const percent = (passed: number, questions: number) => `${((passed / questions) * 100).toFixed(1)}%`;
@@ -8,6 +9,20 @@ const percent = (passed: number, questions: number) => `${((passed / questions) 
 describe("home proof figures", () => {
   it("prints each percentage from its own count", () => {
     for (const tile of PROOF_STRIP.tiles) expect(tile.value, tile.id).toBe(percent(tile.passed, tile.questions));
+  });
+
+  it("takes the MultiHop-RAG and RealDoc-Bench counts from the /benchmarks runs, with their caveats", () => {
+    const counted = (board: string) =>
+      RESULT_BOARDS.find((entry) => entry.id === board)!.groups.flatMap((group) => group.rows).filter((row) => row.ours).map((row) => `${row.passed}/${row.total}`);
+    const tile = (id: string) => PROOF_STRIP.tiles.find((entry) => entry.id === id)!;
+    const multihop = tile("multihop");
+    expect(counted("multihop-rag")[0]).toBe(`${multihop.passed}/${multihop.questions}`);
+    expect(counted("multihop-rag")).toContain("180/200");
+    expect(multihop.detail).toContain("180/200");
+    expect(multihop.detail).toMatch(/gpt-4o.*not held-out/);
+    const images = tile("page-images");
+    expect(counted("realdoc-bench")).toContain(`${images.passed}/${images.questions}`);
+    expect(images.detail).toMatch(/sample.*Not held-out.*not of the shipped product/);
   });
 
   it("publishes as many misses as the memory count leaves out", () => {
