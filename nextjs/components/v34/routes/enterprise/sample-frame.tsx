@@ -22,20 +22,16 @@ const shortDigest = (value: string) => `${value.slice(0, 16)}…${value.slice(-8
   coordinates under the same rectangle.
 */
 const WIRE_LINES = 14;
-export function SampleFrame({ demo, caption, lens = "answer", pageText }: {
+export function SampleFrame({ demo, caption, pageText }: {
   demo: SignedProductDemo;
   /** The route's own caption, in place of the /enterprise sentence. The Sample tag stays. */
   caption?: ReactNode;
-  /** `change` reads the frame as a revision: the notice, the interval that moved, the World it is active in. */
-  lens?: "answer" | "change";
   pageText?: DemoSourcePage;
 }) {
   const { citation } = demo.answer;
   const region = citation.bbox1000 === null ? null : sourceRectStyle(citation.bbox1000);
   const cited = demo.fixture.sources.find((source) => source.documentId === citation.sourceId);
   if (!cited) throw new Error("enterprise_sample_cited_source_missing");
-  const notice = demo.fixture.sources.find((source) => source.documentId === demo.change.sourceDocumentId);
-  if (!notice) throw new Error("enterprise_sample_change_source_missing");
   const sheet = pageText?.documentId === citation.sourceId ? pageText : null;
 
   return (
@@ -69,41 +65,22 @@ export function SampleFrame({ demo, caption, lens = "answer", pageText }: {
             <p className={s.question}>{demo.answer.question}</p>
             <blockquote className={s.excerpt}>{citation.excerpt}</blockquote>
             <dl className={s.meta}>
-              {lens === "change" ? (
-                <>
-                  <div className={s.metaRow}>
-                    <dt className={s.metaName}>Changed in</dt>
-                    <dd className={s.metaValue}>{notice.label}</dd>
-                  </div>
-                  <div className={s.metaRow}>
-                    <dt className={s.metaName}>Interval</dt>
-                    <dd className={s.metaValue}>{demo.change.from} to {demo.change.to}</dd>
-                  </div>
-                  <div className={s.metaRow}>
-                    <dt className={s.metaName}>Active World</dt>
-                    <dd className={s.metaValue}>revision {demo.activation.revision} · <code className={s.code}>{shortDigest(demo.activation.manifestDigest)}</code></dd>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className={s.metaRow}>
-                    <dt className={s.metaName}>Source</dt>
-                    <dd className={s.metaValue}>{cited.label}</dd>
-                  </div>
-                  <div className={s.metaRow}>
-                    <dt className={s.metaName}>Evidence</dt>
-                    <dd className={s.metaValue}><code className={s.code}>{citation.evidenceId}</code></dd>
-                  </div>
-                  <div className={s.metaRow}>
-                    <dt className={s.metaName}>Active World</dt>
-                    <dd className={s.metaValue}>revision {demo.activation.revision} · <code className={s.code}>{shortDigest(demo.activation.manifestDigest)}</code></dd>
-                  </div>
-                  <div className={s.metaRow}>
-                    <dt className={s.metaName}>Activated by</dt>
-                    <dd className={s.metaValue}>a person, on {demo.activation.activatedAt.slice(0, 10)}</dd>
-                  </div>
-                </>
-              )}
+              <div className={s.metaRow}>
+                <dt className={s.metaName}>Source</dt>
+                <dd className={s.metaValue}>{cited.label}</dd>
+              </div>
+              <div className={s.metaRow}>
+                <dt className={s.metaName}>Evidence</dt>
+                <dd className={s.metaValue}><code className={s.code}>{citation.evidenceId}</code></dd>
+              </div>
+              <div className={s.metaRow}>
+                <dt className={s.metaName}>Active World</dt>
+                <dd className={s.metaValue}>revision {demo.activation.revision} · <code className={s.code}>{shortDigest(demo.activation.manifestDigest)}</code></dd>
+              </div>
+              <div className={s.metaRow}>
+                <dt className={s.metaName}>Activated by</dt>
+                <dd className={s.metaValue}>a person, on {demo.activation.activatedAt.slice(0, 10)}</dd>
+              </div>
             </dl>
           </div>
         </div>

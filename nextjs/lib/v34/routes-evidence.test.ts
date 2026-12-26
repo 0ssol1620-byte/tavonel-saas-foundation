@@ -136,10 +136,9 @@ describe("numbers come from the corpus and the product, prices and plans from th
     expect(html).toContain(`These status counts cover the whole public reference corpus: ${stats.records.toLocaleString("en-US")} records across ${stats.sources.total}`);
   });
 
-  it("describes the hero's synthetic demo and the region viewer's public filing as two separate samples", () => {
-    expect(html).toContain("This hero shows the synthetic signed-product demo");
-    expect(html).toContain("one page of a public filing from the compiled sample World");
-    expect(html).toContain("a separate sample from the synthetic signed-product demo in the hero above");
+  it("names the region viewer's source as a public filing, and shows no synthetic demo in the hero", () => {
+    expect(html).toContain("One page of a public filing from the compiled sample");
+    expect(html).not.toContain("synthetic signed-product demo");
   });
 
   it("leads each region detail with its cited excerpt before the region number and provenance", () => {

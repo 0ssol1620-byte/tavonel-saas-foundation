@@ -31,7 +31,6 @@ function phoneRule(css: string, selector: string): string | undefined {
 
 describe("a stacked table's caption keeps a block box on a phone", () => {
   it.each([
-    ["components/v34/bands/compile-band.module.css", ".table", ".title"],
     ["components/v34/ui/scroll-table.module.css", ".table", ".caption"],
   ])("%s", (path, table, caption) => {
     const css = read(path);

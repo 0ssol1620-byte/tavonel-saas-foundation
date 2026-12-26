@@ -379,7 +379,7 @@ describe("the persona band's presentation rules", () => {
 /*
   The count the overhaul reports (a route counts when its body file imports AND renders the band component):
   A, evidence trace, is EvidenceBand or PersonaEvidenceBand, except on the two routes that have their own
-  domain proof card (S03), where it is that card and only that card; D, set-up and assurance, is SampleFrame.
+  domain proof card (S03), where it is that card and only that card; D, set-up and assurance, is CompileBand.
   /connect and /solutions left D when each got its own drawing (routes-connect and routes-solutions hold those).
 */
 describe("route band count: archetypes A and D", () => {
@@ -397,8 +397,8 @@ describe("route band count: archetypes A and D", () => {
     }
   });
 
-  it("renders the evidence band on every other A route and the sample frame on every D route", () => {
+  it("renders the evidence band on every other A route and the compile band on every D route", () => {
     expect(A.filter((key) => !renders(key, ["EvidenceBand", "PersonaEvidenceBand"]))).toEqual([]);
-    expect(D.filter((key) => !renders(key, ["SampleFrame"]))).toEqual([]);
+    expect(D.filter((key) => !renders(key, ["CompileBand"]))).toEqual([]);
   });
 });
