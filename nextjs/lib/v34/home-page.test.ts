@@ -149,7 +149,7 @@ describe("numbers come from the corpus, prices and plans from the catalog", () =
     const text = (markup: string) => markup.replace(/<[^>]*>/g, " ").replace(/&#x?[0-9a-f]+;/gi, " ");
     const regions = {
       "corpus architecture": html.slice(at('data-corpus-index=""'), html.lastIndexOf("<details", at("data-release-context"))),
-      "trace bar": html.slice(at('data-proof-trace=""'), at("answerFirst")),
+      "trace bar": html.slice(at('data-proof-trace=""'), html.lastIndexOf("<", at('data-proof-stage=""'))),
     };
     for (const [name, markup] of Object.entries(regions)) {
       const digits = (text(markup).match(/\d+/g) ?? []).filter((d) => !/^0[1-5]$/.test(d) && d !== "1000");
