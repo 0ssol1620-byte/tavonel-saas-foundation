@@ -27,7 +27,7 @@ import {
   remoteMcpSealingKey,
   requestOrigin,
 } from "@/lib/remote-mcp";
-import { createCanonicalFacade } from "@/lib/remote-mcp-facade";
+import { createCanonicalFacade, createWorldReadFacade } from "@/lib/remote-mcp-facade";
 import { createStage2Facade, withBridgeOutputSchemas } from "@/lib/remote-mcp-stages";
 import { createStage3Facade } from "@/lib/remote-mcp-stage3";
 import { createTableLayoutFacade } from "@/lib/remote-mcp-table-layout";
@@ -347,7 +347,8 @@ async function answer(request: Request, seen: Seen) {
     return response;
   };
   const call = createClient({ baseUrl: origin, apiKey: bearer.kind === "principal" ? bearer.token : "", fetcher: tracked as typeof fetch });
-  const bridge = createServer({ call });
+  // The two bridge reads repaired here: get_evidence by id, and a get_world too large for one result.
+  const bridge = createWorldReadFacade({ handle: createServer({ call }) });
   // WO-D19-1: flag off, the bridge answers alone and the facade is never built.
   const principal = bearer.kind === "principal" ? { workspaceKey: bearer.workspaceKey, authorizationRevision: bearer.authorizationRevision } : null;
   const canonicalHandle = canonical

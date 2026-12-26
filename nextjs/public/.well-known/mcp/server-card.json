@@ -2712,6 +2712,12 @@
           "evidence_id": {
             "type": "string"
           },
+          "matching_evidence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "source_id": {
             "type": "string"
           },
@@ -2782,6 +2788,7 @@
           "world_id",
           "resolved_revision",
           "evidence_id",
+          "matching_evidence_ids",
           "source_id",
           "source_version_id",
           "page",
@@ -3319,6 +3326,12 @@
                 "found": {
                   "type": "boolean"
                 },
+                "matching_evidence_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "source_id": {
                   "type": [
                     "string",
@@ -3425,6 +3438,7 @@
               "required": [
                 "evidence_id",
                 "found",
+                "matching_evidence_ids",
                 "source_id",
                 "source_version_id",
                 "page",

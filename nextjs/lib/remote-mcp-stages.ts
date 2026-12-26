@@ -394,6 +394,16 @@ export function withBridgeOutputSchemas(handle: Handle): Handle {
 
 /* ----------------------------------------------------------------- stage-2 tools */
 
+/*
+  An answer cites a bare evidence id (`ev_<hex>`); the World's evidence rows are `<evidenceId>:<chunkId>`,
+  one per chunk. Either form names rows: the row with exactly this id, else every row under `<id>:`
+  (the colon boundary, so ev_1 never takes ev_10:...).
+*/
+export function evidenceFamily<Row extends { id?: unknown }>(rows: readonly Row[], id: string): Row[] {
+  const exact = rows.filter((row) => row.id === id);
+  return exact.length > 0 ? exact : rows.filter((row) => typeof row.id === "string" && row.id.startsWith(`${id}:`));
+}
+
 export class StageError extends Error {}
 export const refuse = (text: string): never => { throw new StageError(text); };
 const getWorldTool = TOOLS.find((entry: { name: string }) => entry.name === "get_world")!;
