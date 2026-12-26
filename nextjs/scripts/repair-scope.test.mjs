@@ -10723,8 +10723,10 @@ test('affected v34 home bands and compare: the sixteen new paths select their on
     // The film slot's three files themselves (2026-12-11): the media the band plays are owned by the same
     // owner as the band, by exact name. Every other file in public/media still fails closed.
     'public/media/quiet-proof-16x9.mp4', 'public/media/quiet-proof-16x9-poster.jpg', 'public/media/quiet-proof-16x9.en.vtt',
-    // The home hero's 40-second Tavonel C1 promo and its poster (2026-12-23).
-    'public/media/tavonel-c1-promo-v12-final.mp4', 'public/media/tavonel-c1-promo-v12-poster.jpg',
+    // The home hero's v13.9.2 media (2026-12-26): the 28-second loop and its poster in public/media,
+    // and the 89-second full film beside the other films in public/film.
+    'public/media/tavonel-hero-loop-v13-9-2-28s-en.mp4', 'public/media/tavonel-hero-loop-v13-9-2-poster.jpg',
+    'public/film/tavonel-brand-film-v13-9-2-en.mp4',
   ].map(path => `nextjs/${path}`);
   const suites = ['lib/compare-benchmarks.test.ts', 'lib/prohibited-phrases.test.ts', 'lib/v34/film-quiet-proof.test.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/routes-compare.test.ts'];
   const owners = AFFECTED_GROUPS.filter(owner => owner.group === 'v34-home-bands-compare');
