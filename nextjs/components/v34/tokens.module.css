@@ -298,6 +298,31 @@
   --v34-surface: var(--v34-paper);
 }
 
+/*
+  Inside a deep section the same panel is a dark card (visual re-audit 2026-12-26): a white record card on the
+  deep ground read as a hole in the page. It takes the panel fill, a hairline edge and the deep inks, with the
+  mint link. Page renders and crops inside it keep their own white, so scans stay readable. On a paper route the
+  card stays paper.
+*/
+.deep .nestedLight {
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink);
+  --v34-surface: var(--v34-d-panel);
+  --v34-fg: var(--v34-d-ink);
+  --v34-fg-muted: var(--v34-d-ink-3);
+  --v34-fg-link: var(--v34-d-link);
+  --v34-fg-border: var(--v34-d-control-border);
+  --v34-fg-rule: var(--v34-d-hair-16);
+  --v34-fg-hover: var(--v34-d-hair-08);
+  --v34-fg-focus: var(--v34-focus-dark);
+  --v34-fg-action: var(--v34-lime);
+  --v34-fg-action-hover: var(--v34-lime-hover);
+  --v34-fg-action-ink: var(--v34-lime-ink);
+  --v34-fg-nav-hover: var(--v34-d-ink);
+  --text-hi: var(--v34-d-ink);
+  color-scheme: dark;
+}
+
 /* ------------------------------------------------------------------- dark instrument scenes */
 
 .dark {

@@ -457,7 +457,8 @@ describe("dark bands: the counter", () => {
     // route body, so it is not counted above, but it does carry the dark scheme, so it is listed here.
     // `site` (dark-theme stage 2.1) is the document rule `html:has(.site[data-v34-chrome="deep"])`: the root of a page whose
     // RouteDesign ground is deep carries the dark scheme (scrollbar, overscroll). It is a rule on the document, not a band surface.
-    expect([...darkSchemeSelectors].sort()).toEqual([...DARK_SURFACES, "deep", "site"].sort());
+    // `.deep .nestedLight` repeats `deep`: a panel inside a deep section is dark too, and is still not a band.
+    expect([...darkSchemeSelectors].sort()).toEqual([...DARK_SURFACES, "deep", "deep", "nestedLight", "site"].sort());
   });
 });
 
