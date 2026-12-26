@@ -121,7 +121,10 @@ test("the server response carries the V34 header and one native drawer with ever
     expect(html).toContain(item.label);
   }
   expect(html.match(/<header\b[^>]*data-v34-header/g)?.length ?? 0, "one V34 header").toBe(1);
-  expect(html.match(/<dialog\b/g)?.length ?? 0, "the drawer is one native dialog").toBe(1);
+  // The drawer is the header's own <dialog>; the home page carries another <dialog> in <main> for the
+  // full-film modal, so count only the header's.
+  const header = html.match(/<header\b[^>]*data-v34-header[\s\S]*?<\/header>/)?.[0] ?? "";
+  expect(header.match(/<dialog\b/g)?.length ?? 0, "the drawer is one native dialog").toBe(1);
 });
 
 test("the drawer lists exactly the primary choices, then Sign in", async ({ page }) => {
@@ -190,7 +193,9 @@ test("following a primary link closes the drawer", async ({ page }) => {
   await page.goto("/");
   const { dialog, links } = await openMenu(page);
   await links.filter({ hasText: "Pricing" }).click();
-  await expect(page).toHaveURL(/\/pricing$/);
+  // The home hero plays a video loop now; on WebKit CI the client navigation to /pricing can finish just
+  // after the default 5 s while the loop decodes in software. The link still has to navigate.
+  await expect(page).toHaveURL(/\/pricing$/, { timeout: 15_000 });
   await expect(dialog).toBeHidden();
 });
 

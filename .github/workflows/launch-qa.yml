@@ -162,8 +162,9 @@ jobs:
           pattern: product-qa-count-*
           merge-multiple: true
           path: shard-counts
+      # 2026-12-26: 4564, PR #711's v13.9.2 home hero film adds 2 tests to e2e/home-bands.spec.ts across the four projects of the Product QA set (1440, 390, 360, reduced-motion): 8 more (4556 on main after s56 PR-G).
       - name: Require the pinned Product QA test count across all six shards
-        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 6 4556
+        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 6 4564
 
   # The Playwright run that was one 39-minute step, split into six `--shard=i/6` legs (measured on main ef8e2ccc: 4,491 tests, 4,503 with the INTAKE-1 spec, 4,523 with the docs UI specs of #267 on train 1207;
   # 66.9 minutes of test time on two workers). Each leg builds its own production bundle in parallel, so the build is not on the
