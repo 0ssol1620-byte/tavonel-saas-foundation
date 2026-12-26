@@ -381,7 +381,7 @@ export const NOTEBOOKLM_COMPARISON: AnswerPageContent = {
     rows: [
       ["Made for", "A person studying their own sources in a browser or app.", "Agents and applications that need records with evidence."],
       ["Getting started", "Add sources and ask. There is a free tier.", "Upload, approve a quoted compile, then approve the candidate. Plans are on /pricing."],
-      ["Stated source limits", "500,000 words or 200 MB per source; 50 sources per notebook without a paid AI plan, more with one.", `${PER_FILE_LIMIT_SENTENCE} ${CORPUS_RUN_SENTENCE}`],
+      ["Stated source limits", "500,000 words or 200 MB per source; 50 sources per notebook on the free tier, more on paid tiers.", `${PER_FILE_LIMIT_SENTENCE} ${CORPUS_RUN_SENTENCE}`],
       ["Citations", "Show the quoted text and jump to it in the source. Page numbers and bounding boxes are not stated.", "Source version, page and bounding box in a 0-1000 page frame."],
       ["API", "NotebookLM Enterprise has a preview API to manage notebooks and add sources. A query call is not stated. A public API for the consumer product is not stated.", "HTTP API with a developer key."],
       ["MCP", "An official MCP server is not stated.", "Read-only MCP tools, including ask_world, search_world and get_evidence."],
