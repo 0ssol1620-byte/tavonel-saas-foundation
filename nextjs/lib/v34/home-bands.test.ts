@@ -8,14 +8,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
   no real media file has to exist.
 */
 
-const media = vi.hoisted(() => ({ state: "poster" as "poster" | "player", poster: false, captions: false }));
+const media = vi.hoisted(() => ({ state: "poster" as "poster" | "player", poster: false }));
 
 vi.mock("@/lib/v34/film-quiet-proof", async (original) => {
   const actual = await original<typeof import("@/lib/v34/film-quiet-proof")>();
   return {
     ...actual,
     quietProofState: () => media.state,
-    quietProofHas: (name: string) => (name.endsWith(".vtt") ? media.captions : media.poster),
+    quietProofHas: () => media.poster,
   };
 });
 
@@ -26,15 +26,15 @@ import { WALKTHROUGH } from "@/components/v34/routes/home/home-content";
 import { WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
 import { v34RouteByPath } from "./routes";
 
-beforeEach(() => { media.state = "poster"; media.poster = false; media.captions = false; });
+beforeEach(() => { media.state = "poster"; media.poster = false; });
 
 const FILES = {
-  src: "/media/tavonel-c1-promo-v12-final.mp4",
-  poster: "/media/tavonel-c1-promo-v12-poster.jpg",
-  durationLabel: "40 seconds",
+  src: "/media/tavonel-hero-loop-v13-9-2-28s-en.mp4",
+  poster: "/media/tavonel-hero-loop-v13-9-2-poster.jpg",
+  film: "/film/tavonel-brand-film-v13-9-2-en.mp4",
+  durationLabel: "28 seconds",
+  filmDurationLabel: "89 seconds",
 };
-/* FilmSlot still takes an optional English track; the home film's subtitles are burned in, so home.tsx passes none. */
-const CAPTIONS = "/media/example.en.vtt";
 
 describe("film slot, no film yet", () => {
   const html = () => renderToStaticMarkup(createElement(FilmSlot, { durationLabel: FILES.durationLabel }));
@@ -58,53 +58,70 @@ describe("film slot, no film yet", () => {
 });
 
 describe("film slot, film in place", () => {
-  const html = (extra: Partial<typeof FILES & { captions: string }> = {}) =>
-    renderToStaticMarkup(createElement(FilmSlot, { src: FILES.src, durationLabel: FILES.durationLabel, ...extra }));
+  const html = (extra: Partial<{ src: string; poster: string; film: string }> = {}) =>
+    renderToStaticMarkup(createElement(FilmSlot, { src: FILES.src, durationLabel: FILES.durationLabel, filmDurationLabel: FILES.filmDurationLabel, ...extra }));
 
-  it("is a player with two named controls, no autoplay, loop or muted, and loads nothing before play", () => {
+  it("is the 28-second loop: muted, inline, on repeat, with no autoplay attribute and no native controls", () => {
     const out = html();
     expect(out).toContain('data-film-state="player"');
     const tag = out.match(/<video\b[^>]*>/)![0];
     // The native `controls` chrome is not used on the page: its four shadow controls are four tab stops on one
-    // host, which the V34 keyboard walk reads as a trap. Two real buttons start the film and take it full screen.
+    // host, which the V34 keyboard walk reads as a trap. The loop is not scrubbed; the full film has its own dialog.
     expect(tag).not.toMatch(/\bcontrols\b/);
-    expect(out).toMatch(/<button[^>]*aria-label="Play the film: [^"]*"[^>]*>/);
-    expect(out).toMatch(/<button[^>]*aria-label="Full screen: [^"]*"[^>]*>/);
-    expect(out.match(/<button\b/g)).toHaveLength(2);
-    expect(out).toContain("Play the film");
+    // No autoplay attribute: the player starts the loop itself, only when the visitor allows motion.
+    expect(tag).not.toMatch(/\bautoplay\b/);
+    expect(tag).toContain('muted=""');
+    expect(tag).toContain('loop=""');
+    expect(tag).toContain('playsInline=""');
     expect(tag).toContain('preload="none"');
-    expect(tag).toContain("playsInline");
     expect(tag).toContain(`width="${QUIET_PROOF.width}"`);
     expect(tag).toContain(`height="${QUIET_PROOF.height}"`);
     expect(tag).toMatch(/aria-labelledby="[^"]+"/);
-    expect(tag).not.toMatch(/autoplay|loop|muted/i);
+    expect(tag).toContain("data-hero-loop");
     expect(out).toContain(`<source src="${FILES.src}" type="video/mp4"/>`);
+    // Both cuts carry their English subtitles burned in: no separate caption track.
+    expect(out).not.toContain("<track");
+    expect(out).not.toContain("srcLang");
     const label = tag.match(/aria-labelledby="([^"]+)"/)![1]!;
     expect(out).toContain(`id="${label}"`);
   });
 
-  it("names the film in its caption, with its length", () => {
-    expect(html()).toMatch(/<figcaption[^>]*>Tavonel C1, a product film, (?:<!-- -->)?40 seconds/);
+  it("opens the 89-second film from one named control in a native dialog, with sound and native controls", () => {
+    const out = html({ film: FILES.film });
+    const open = out.match(/<button\b[^>]*aria-haspopup="dialog"[^>]*>/)![0];
+    const openButton = out.match(/<button\b[^>]*aria-haspopup="dialog"[\s\S]*?<\/button>/)![0];
+    expect(open).toContain('type="button"');
+    expect(openButton).toContain("Watch the full film");
+    expect(openButton).toContain("89 seconds");
+    const dialogId = open.match(/aria-controls="([^"]+)"/)![1]!;
+    expect(out).toContain(`<dialog id="${dialogId}"`);
+    expect(out).toMatch(/<dialog[^>]*aria-labelledby="[^"]+"/);
+    const filmTag = out.match(/<video\b[^>]*data-full-film[^>]*>/)![0];
+    expect(filmTag).toContain('controls=""');
+    expect(filmTag).not.toMatch(/autoplay|loop|muted/i);
+    expect(out).toContain(`<source src="${FILES.film}" type="video/mp4"/>`);
+    // One control on the hero, one Close inside the dialog: no other button.
+    expect(out.match(/<button\b/g)).toHaveLength(2);
+    expect(out).toContain(">Close</button>");
   });
 
-  it("adds the poster only when given one, and the English track only when given captions", () => {
-    let out = html();
-    expect(out).not.toContain("poster=");
-    expect(out).not.toContain("<track");
-    out = html({ poster: FILES.poster, captions: CAPTIONS });
-    expect(out).toContain(`poster="${FILES.poster}"`);
-    const track = out.match(/<track\b[^>]*>/)![0];
-    expect(track).toContain('kind="captions"');
-    expect(track).toContain('srcLang="en"');
-    expect(track).toContain('label="English"');
-    expect(track).toContain("default");
-    expect(track).toContain(`src="${CAPTIONS}"`);
-    expect(out).not.toMatch(/srcLang="(?!en")/);
+  it("draws no watch control and no dialog when the full film is not given", () => {
+    const out = html();
+    expect(out).not.toContain("<dialog");
+    expect(out).not.toMatch(/aria-haspopup="dialog"/);
+    expect(out.match(/<button\b/g) ?? []).toHaveLength(0);
   });
 
-  it("carries the poster as the page's one high-priority preload, and never without a film", () => {
-    expect(html({ poster: FILES.poster })).toMatch(/<link[^>]*rel="preload"[^>]*as="image"[^>]*>/);
+  it("names the loop in its caption, with its length", () => {
+    expect(html()).toMatch(/<figcaption[^>]*>Tavonel C1, a product film, (?:<!-- -->)?28 seconds/);
+  });
+
+  it("adds the poster only when given one, as the page's one high-priority preload and never without a film", () => {
+    expect(html()).not.toContain("poster=");
     expect(html()).not.toMatch(/rel="preload"/);
+    const out = html({ poster: FILES.poster });
+    expect(out).toContain(`poster="${FILES.poster}"`);
+    expect(out).toMatch(/<link[^>]*rel="preload"[^>]*as="image"[^>]*>/);
   });
 });
 
@@ -133,22 +150,26 @@ describe("the film in the home hero", () => {
       expect(out, state).not.toContain("data-world-instrument");
       expect(out, state).toContain('href="/guide"');
       expect(out, state).toContain('href="/world"');
-      expect(out, state).toContain('href="#check-the-number"');
+      expect(out, state).toContain('href="#proof-trace"');
+      expect(out, state).toContain('id="proof-trace"');
       expect(out, state).toContain('id="walkthrough"');
     }
   });
 
-  it("hands the film's files to the slot only when they exist", () => {
+  it("hands the film's files to the slot only when they exist, and always the full film's URL", () => {
     media.state = "player";
     let out = render();
     expect(out).not.toContain("poster=");
     expect(out).not.toContain("<track");
+    expect(out).toContain(`<source src="${FILES.src}" type="video/mp4"/>`);
+    expect(out).toContain(`<source src="${FILES.film}" type="video/mp4"/>`);
     media.poster = true;
-    media.captions = true;
     out = render();
-    expect(out).toContain('poster="/media/tavonel-c1-promo-v12-poster.jpg"');
-    /* The promo carries its English subtitles burned in, so the home slot attaches no caption track. */
+    expect(out).toContain('poster="/media/tavonel-hero-loop-v13-9-2-poster.jpg"');
+    /* Both cuts carry their English subtitles burned in, so the home slot attaches no caption track. */
     expect(out).not.toContain("<track");
+    /* The full film is a static file outside the traced media folder, so its link is not gated on a file check. */
+    expect(out).not.toContain("tavonel-c1-promo-v12");
   });
 });
 

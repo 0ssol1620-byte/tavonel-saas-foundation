@@ -17,13 +17,13 @@ import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
 const to = (key: V34RouteKey): Route => v34Route(key).path;
 
 export const HERO = {
-  eyebrow: "Tavonel C-1 · Knowledge compiler for AI",
-  titleLead: "Ask your documents. ",
-  titleAccent: "Check the answer.",
-  lead: "Open the exact passage, table, or drawing behind an answer. See which version it came from and what changed. A World is your documents compiled into versioned records, each linked to its source.",
-  secondary: "Check the number ↓",
+  eyebrow: "Tavonel C1 · Evidence for your AI",
+  titleLead: "Your AI quoted a number. ",
+  titleAccent: "Here's the page it came from.",
+  lead: "Scanned drawings, 10-K tables, contracts — Tavonel reads the real page and shows the exact line behind every answer, with the version it came from.",
+  secondary: "See the proof ↓",
   /** The id the secondary action scrolls to: the evidence bridge. */
-  secondaryAnchor: "check-the-number",
+  secondaryAnchor: "proof-trace",
   worldLink: { href: to("world"), label: "See a live World →" },
 } as const;
 

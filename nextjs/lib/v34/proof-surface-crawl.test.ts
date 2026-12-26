@@ -83,8 +83,10 @@ import { scan, totalVisuals } from "../../scripts/check-proof-surface.mjs";
  * no class for them (decorative is aria-hidden, synthetic-sample stamps SYNTHETIC DATA). Reviewer decision.
  * 53 -> 57 for the drawn covers of the three measurement articles (s56 PR-I), the same editorial kind as the
  * other journal covers: each appears on its card at /journal and at the head of its article.
+ * 57 -> 58 for the home hero's v13.9.2 full-film dialog (s56 H0): the 89-second film is a second <video>
+ * beside the 28-second loop, closed on arrival and opened by the visitor.
  */
-const ROUTE_CRAWL_BASELINE = 57;
+const ROUTE_CRAWL_BASELINE = 58;
 
 const DATES = { published: "2026-11-16", modified: "2026-11-17" };
 const STATUS = { activationPolicy: { ...activationPolicy } };

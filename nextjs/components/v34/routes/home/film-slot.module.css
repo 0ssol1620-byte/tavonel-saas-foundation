@@ -1,8 +1,10 @@
 /*
-  The home hero's film. Colours come from --v34-* tokens only, and from the dark palette (--v34-d-*)
-  whatever surface the hero sits on: the film's own box states its pair (dark ground, light text), so
-  it is the same picture on the current hero gradient and on the dark default stage 2 brings.
-  No animation, and the 16:9 box can only grow with its content, never overflow it.
+  The home hero's film: the 28-second muted loop, its one control and the full film's dialog.
+  Colours come from --v34-* tokens only, and from the dark palette (--v34-d-*) whatever surface the
+  hero sits on: the film's own box states its pair (dark ground, light text), so it is the same
+  picture on the current hero gradient and on the dark default stage 2 brings. No animation, and the
+  16:9 box holds its height from the first paint (poster and loop share the same aspect ratio), so
+  nothing shifts when the loop starts.
 */
 
 .film {
@@ -77,6 +79,89 @@
 .playMark {
   font-size: 0.78em;
   letter-spacing: 0.06em;
+}
+
+/* The film's length beside the control's label: quieter than the label, same line. */
+.playLength {
+  color: var(--v34-d-ink-3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The full film: a native modal dialog on the dark ground with the mint edge, the video at 16:9. */
+.dialog {
+  box-sizing: border-box;
+  width: min(1280px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 12px;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: 14px;
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink);
+  box-shadow: 0 34px 90px var(--v34-shadow-deep), 0 0 70px var(--v34-glow-mint);
+}
+
+.dialog::backdrop {
+  background: var(--v34-d-ground);
+  color: var(--v34-d-ink);
+  opacity: 0.86;
+}
+
+.dialogBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.dialogTitle {
+  margin: 0;
+  font-size: var(--v34-small);
+  font-weight: 600;
+}
+
+.dialogClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--v34-hero-lime);
+  border-radius: var(--v34-radius-button);
+  background: var(--v34-glass);
+  color: var(--v34-d-ink);
+  font: inherit;
+  font-size: var(--v34-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dialogClose:hover {
+    border-color: var(--v34-lime-hover);
+    background: var(--v34-glass-hi);
+    color: var(--v34-lime-hover);
+  }
+}
+
+.dialogClose:focus-visible {
+  outline: 3px solid var(--v34-focus-dark);
+  outline-offset: 3px;
+}
+
+/* The film itself: the dialog's full width at its own 16:9, capped by a short landscape screen. */
+.dialogVideo {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: calc(100dvh - 96px);
+  aspect-ratio: 16 / 9;
+  background: var(--v34-d-ground);
+  color: var(--v34-d-ink);
+  border-radius: 10px;
 }
 
 /* The caption sits on a dark scrim of its own, so the hero's mint glow and gradient never wash it out. */

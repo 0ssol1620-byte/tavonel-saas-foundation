@@ -37,7 +37,7 @@ test("the entry page keeps its public product routes actionable, with no console
   await expect(primary).toHaveAttribute("href", createWorldAction().href);
   await expect(primary).toHaveText(createWorldAction().href === SELF_SERVE_CTA.href ? SELF_SERVE_CTA.label : createWorldAction().label);
   const secondary = hero.locator('[data-analytics="hero-secondary"]');
-  await expect(secondary).toHaveAttribute("href", "#check-the-number");
+  await expect(secondary).toHaveAttribute("href", "#proof-trace");
   await expect(page.locator("#walkthrough")).toHaveCount(1);
   await expect(hero.locator('a[href="/world"]')).toHaveCount(1);
 

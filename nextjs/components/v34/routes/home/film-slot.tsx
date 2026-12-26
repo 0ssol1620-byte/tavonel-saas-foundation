@@ -7,22 +7,23 @@ import s from "./film-slot.module.css";
 /**
  * The home hero's film: the page's main picture. It takes the files it should play and draws no
  * conclusion of its own, so a new film replaces the current one by changing the constants in
- * `lib/v34/film-quiet-proof.ts`, nothing here. With a `src` it is a native player on its poster: no
- * autoplay, no loop, nothing fetched before play (the promo is 12 MB; a muted preview loop needs its
- * own short clip first, which does not exist yet). Without a `src` it is a title frame drawn in CSS:
- * the title, the film's length and one line. It is deliberately not a still, a play button or a
- * placeholder for a player. The ground is the dark palette (--v34-d-*), whatever surface the page
- * sits on.
+ * `lib/v34/film-quiet-proof.ts`, nothing here. With a `src` it is the 28-second muted loop on its
+ * poster, started by the player only when the visitor allows motion, with one control that opens
+ * the 89-second film in a dialog. Without a `src` it is a title frame drawn in CSS: the title, the
+ * loop's length and one line. It is deliberately not a still, a play button or a placeholder for a
+ * player. The ground is the dark palette (--v34-d-*), whatever surface the page sits on.
  */
-export function FilmSlot({ src, poster, captions, durationLabel }: {
-  /** The film. Absent: the slot is the title frame. */
+export function FilmSlot({ src, poster, film, durationLabel, filmDurationLabel }: {
+  /** The 28-second muted loop. Absent: the slot is the title frame. */
   src?: string;
-  /** A still shown before play. Fetched with the page, so it is the one image fetched at high priority. */
+  /** A still shown before the loop and while it is paused. Fetched with the page, so it is the one image fetched at high priority. */
   poster?: string;
-  /** English WebVTT, attached as the default captions track. Absent when the film's subtitles are burned in. */
-  captions?: string;
-  /** "40 seconds", counted from the film's own length. */
+  /** The 89-second full film, opened in a dialog. Absent: no watch control. */
+  film?: string;
+  /** "28 seconds", counted from the loop's own length. */
   durationLabel: string;
+  /** "89 seconds", counted from the full film's own length. */
+  filmDurationLabel?: string;
 }) {
   const id = useId();
   const captionId = `${id}-caption`;
@@ -34,11 +35,14 @@ export function FilmSlot({ src, poster, captions, durationLabel }: {
           <FilmPlayer
             src={src}
             poster={poster}
-            captions={captions}
+            film={film}
             width={QUIET_PROOF.width}
             height={QUIET_PROOF.height}
             captionId={captionId}
             label={FILM_COPY.label}
+            filmLabel={FILM_COPY.filmLabel}
+            filmOpenLabel={FILM_COPY.filmOpen}
+            filmDurationLabel={filmDurationLabel}
           />
           <figcaption id={captionId} className={s.caption}>
             {FILM_COPY.label}, {durationLabel}

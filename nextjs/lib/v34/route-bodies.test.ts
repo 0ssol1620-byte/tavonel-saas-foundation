@@ -142,7 +142,7 @@ describe("every V34 route body", () => {
 
   it("the home is an exception: its h1 is the hero line reviewed in the home QA, not the registry heading", () => {
     const h1 = h1Text(rendered.find((r) => r.key === "home")!.html);
-    expect(h1).toBe("Ask your documents. Check the answer.");
+    expect(h1).toBe("Your AI quoted a number. Here's the page it came from.");
     expect(h1).not.toBe(v34Route("home").heading);
   });
 
