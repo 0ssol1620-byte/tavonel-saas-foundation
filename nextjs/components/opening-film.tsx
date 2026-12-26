@@ -44,7 +44,7 @@ const FILLER = [
   "Any waiver must be in writing. Silence is not a waiver.",
 ];
 
-const INK = ["#1a1612", "#163050", "#173028", "#2a1736", "#1a2c18"];
+const INK = ["#1a1612", "#0f3627", "#173028", "#2a1736", "#1a2c18"];
 const AREA_DARK: [number, number, number][] = [
   [242, 166, 90],
   [80, 210, 170],

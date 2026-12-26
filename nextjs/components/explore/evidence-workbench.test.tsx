@@ -205,7 +205,7 @@ describe("both Ask consumers render the retriever's state", () => {
       // E9. Whatever is drawn inside the quotation, once its tags are taken out the text is the answer, its table rows on their own lines.
       expect(insetText(article), view.question).toBe(tableRows(view.answer));
       // The old whole-markup pin, kept: take out only the segment spans E9 may draw, and the inset is the answer in one text run, no other element or attribute.
-      const plain = article.replace(/<span data-answer-segment="" data-region-id="[^"]+" data-active="[01]">|<\/span>/g, "");
+      const plain = article.replace(/<span data-answer-segment="" data-region-id="[^"]+" data-active="[01]">|<span data-segment-text="">|<\/span>/g, "");
       expect(plain, view.question).toContain('<blockquote data-evidence-inset="">' + escaped(tableRows(view.answer)) + '</blockquote>');
       expect(article).toContain("Retrieval selected this quotation from the source");
       expect(article).not.toContain(OVERFLOW.slice(0, 30));

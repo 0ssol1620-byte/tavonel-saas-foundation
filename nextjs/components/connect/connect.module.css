@@ -12,7 +12,7 @@
   --cn-line: var(--v34-fg-rule, var(--hairline, #cbd3c8));
   --cn-line-hi: var(--v34-fg-border, var(--hairline-hi, #6b8374));
   --cn-link: var(--v34-fg-link, var(--text-hi, #205135));
-  --cn-focus: var(--v34-fg-focus, var(--text-hi, #4880ba));
+  --cn-focus: var(--v34-fg-focus, var(--text-hi, #358b6c));
   --cn-hover: var(--v34-fg-hover, var(--hairline, #dce8db));
   --cn-bad: var(--v34-error, var(--changed, #952d2b));
   --cn-ok: var(--v34-ok, var(--text-hi, #256b39));

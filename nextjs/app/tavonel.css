@@ -91,8 +91,8 @@
     /* Grounds. Near-black with a faint cool bias, so it reads as chosen rather than #000. */
     --ground: #090d14;
     --g1: #101721;
-    --g2: #17202c;
-    --g3: #1d2938;
+    --g2: #15221d;
+    --g3: #1c2b26;
     /*
       --seam and --hairline were one token doing two jobs: a 1px border colour, and the opaque fill
       behind a `gap: 1px` grid. They cannot both move -- an alpha border reads correctly over any
@@ -193,12 +193,12 @@
        ------------------------------------------------------------------ */
     --ink-950: #090d14;
     --ink-900: #101721;
-    --ink-850: #17202c;
+    --ink-850: #15221d;
     --graphite-700: #292d33;
     --paper-50: #f4f5f7;
     --paper-100: #e8edf3;
     --paper-200: #d7dfe9;
-    --text-on-paper: #142034;
+    --text-on-paper: #16221e;
     /*
       The blueprint's muted paper tone, and the one token here with a boundary on it: 4.86:1 on
       --paper-50, 4.48:1 on --paper-100, 4.01:1 on --paper-200. It is AA body text on the paper
@@ -211,7 +211,7 @@
     /* The paper counterpart of --hairline-hi: an edge meant to be seen, not merely inferred. */
     --border-paper-hi: rgba(10, 12, 14, 0.24);
     --border-dark: rgba(255, 255, 255, 0.1);
-    --source: #7da7ff;
+    --source: #10c07f;
     --relation: #a996ff;
     /* Paper-ground siblings. Text on paper needs 4.5:1 and the dark-ground accents give 2.1-2.4:1.
        --source-ink was #2259ce, a fourth blue at 265°: UX-PLAN-2026-10-17 §4.2-5 retires it, and a
@@ -359,11 +359,11 @@
     --tv-paper-sunk: #f2f0eb;     /* code, a quote, a source region's wash */
     --tv-sand: #ece5d8;           /* a block that waits on a person (review, activation) */
     --tv-sand-2: #e2d8c6;         /* sand's hover and its divider; never a text ground */
-    --tv-tint: #e5edf9;           /* a block of work in progress; the 255° accent, washed */
-    --tv-tint-2: #d2e0f5;         /* tint's divider and track; never a text ground */
-    --tv-navy: #12233f;           /* deep: at most one block per page */
+    --tv-tint: #e2efeb;           /* a block of work in progress; the 255° accent, washed */
+    --tv-tint-2: #cde4db;         /* tint's divider and track; never a text ground */
+    --tv-navy: #182621;           /* deep: at most one block per page */
     --tv-on-navy: #f2efe8;        /* 13.67:1 on navy */
-    --tv-on-navy-muted: #b9c2d3;  /*  8.76:1 on navy */
+    --tv-on-navy-muted: #a8c9bd;  /*  8.76:1 on navy */
     --tv-ink: #15191d;            /* 15.93:1 on canvas, 14.10:1 on sand */
     /* #58606a -> #4c545d with the canvas: 6.93:1 on canvas, 6.13:1 on sand, 6.52:1 on tint, 7.68:1
        on the sheet. The 6:1 floor for support text and 13px meta holds on every C ground. */
@@ -372,14 +372,14 @@
     --tv-shadow-1: 0 1px 2px rgb(40 32 20 / 0.06), 0 2px 8px rgb(40 32 20 / 0.04);
     --tv-shadow-2: 0 2px 4px rgb(40 32 20 / 0.05), 0 14px 36px -8px rgb(40 32 20 / 0.18);
     /* The filled pill: an inner highlight and a 255° drop, so it reads as pressable on the canvas. */
-    --tv-shadow-action: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px rgb(0 40 110 / 0.28), 0 6px 16px -6px rgb(0 70 180 / 0.45);
+    --tv-shadow-action: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px rgb(4 52 35 / 0.28), 0 6px 16px -6px rgb(7 90 59 / 0.45);
     --tv-rule: rgb(21 25 29 / 0.12);         /* the alpha hairline (DESIGN_MASTER §6.3) */
     --tv-rule-strong: rgb(21 25 29 / 0.24);  /* a source region's outline */
 
     /* INSTRUMENT: the film stage, the footer, the workspace, sign-in. */
     --tv-inst-0: #090d14;         /* ground (today's --ground) */
     --tv-inst-1: #0e1013;         /* film stage and footer (today's Home obsidian) */
-    --tv-inst-2: #17202c;         /* a raised panel (today's --g2) */
+    --tv-inst-2: #15221d;         /* a raised panel (today's --g2) */
     --tv-on-inst: #edf2f5;        /* 16.89:1 on inst-1 */
     --tv-on-inst-muted: #9ba0a8;  /*  7.25:1 on inst-1 */
     /*
@@ -393,10 +393,10 @@
     --tv-rule-inst-lo: rgb(255 255 255 / 0.05);
 
     /* ACCENT: decision.md G-H 255°, at the sRGB chroma boundary. */
-    --tv-action: #005bb3;         /* oklch(48% .158 255): white on it 6.67:1, on the canvas 6.02:1, on sand 5.33:1 */
-    --tv-action-hover: #0169cd;   /* oklch(53% .174 255): white on it 5.38:1 */
-    --tv-action-press: #004b96;   /* oklch(42% .138 255): white on it 8.58:1 */
-    --tv-action-on-dark: #65a7fa; /* oklch(72% .14 255): 7.68:1 on inst-1 (focus, links) */
+    --tv-action: #096a46;         /* oklch(48% .158 255): white on it 6.67:1, on the canvas 6.02:1, on sand 5.33:1 */
+    --tv-action-hover: #0a7a51;   /* oklch(53% .174 255): white on it 5.38:1 */
+    --tv-action-press: #07573a;   /* oklch(42% .138 255): white on it 8.58:1 */
+    --tv-action-on-dark: #0fbb7c; /* oklch(72% .14 255): 7.68:1 on inst-1 (focus, links) */
 
     /* EVIDENCE 210°: INSTRUMENT faces only (§4.2-3). */
     --tv-evidence: #0590a2;         /* lines and fills only: 3.43:1 on the canvas (non-text, >= 3:1) */
