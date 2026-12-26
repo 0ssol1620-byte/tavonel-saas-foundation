@@ -21,7 +21,10 @@ import { measureOverlap, type OverlapFinding } from "./support/overlap";
 
 /* 320, 412 and 1920 join the seven widths for V34 (D33 §4, A7). */
 const WIDTHS = [1920, 1440, 1280, 1024, 768, 430, 412, 390, 360, 320] as const;
-const NAMED_ROUTES = ["/docs", "/docs/concepts", "/explore", "/guide", "/pricing", ...V34_LIVE_PATHS];
+/* Registry paths that answer 301 (s56 PR-G) are left out: following one lands scrolled to an anchor, where the
+   sticky header covers text by design, and the sitemap already lists the destination. */
+const REDIRECTED = new Set(["/billing", "/methods", "/studio"]);
+const NAMED_ROUTES = ["/docs", "/docs/concepts", "/explore", "/guide", "/pricing", ...V34_LIVE_PATHS.filter(path => !REDIRECTED.has(path))];
 
 const ALLOWED: ReadonlyArray<{ kind: OverlapFinding["kind"]; route?: RegExp; a: RegExp; b?: RegExp; reason: string }> = [];
 
