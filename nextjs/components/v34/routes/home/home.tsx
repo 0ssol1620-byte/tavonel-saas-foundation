@@ -151,9 +151,6 @@ export function HomeBody() {
           <Link className={s.textLink} href={WALKTHROUGH.actions.tertiary.href} prefetch={false} data-analytics={WALKTHROUGH.actions.tertiary.analytics}>{WALKTHROUGH.actions.tertiary.label}</Link>
         </div>
         <div className={s.proof} data-corpus-index="">
-          <p className={s.footLinks}>
-            <Link className={s.textLink} href={ARCHITECTURE.link.href} prefetch={false}>{ARCHITECTURE.link.label}</Link>
-          </p>
           <details className={s.release} data-corpus-details="">
             <summary className={s.releaseSummary}>{ARCHITECTURE.summary}</summary>
             <div className={s.releaseBody}>
@@ -190,6 +187,9 @@ export function HomeBody() {
             </ol>
           </div>
           <p className={s.corpusNote}>{ARCHITECTURE.explainer}</p>
+          <p className={s.footLinks}>
+            <Link className={s.textLink} href={ARCHITECTURE.link.href} prefetch={false}>{ARCHITECTURE.link.label}</Link>
+          </p>
           <details className={s.release} data-release-context="">
             <summary className={s.releaseSummary}>{ARCHITECTURE.releaseSummary}</summary>
             <div className={s.releaseBody}>

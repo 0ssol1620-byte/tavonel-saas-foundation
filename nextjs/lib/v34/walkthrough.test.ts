@@ -72,6 +72,11 @@ describe("identifiers in the walkthrough's record text", () => {
     expect(ids("Release 5.2.0 → SA-24")).toEqual(["Release 5.2.0", "SA-24"]);
   });
 
+  it("keeps a dollar amount whole, without the comma or period after it", () => {
+    expect(ids("Total net sales · $416,161 million")).toEqual(["$416,161"]);
+    expect(ids("It was $416.2 billion, or $416,161.")).toEqual(["$416.2", "$416,161"]);
+  });
+
   it("leaves a sentence-final period outside the identifier", () => {
     expect(ids("Release 5.2.0.")).toEqual(["Release 5.2.0"]);
     expect(ids("See NIST SP 800-53.")).toEqual(["NIST SP 800-53"]);
