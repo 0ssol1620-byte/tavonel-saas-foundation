@@ -30,6 +30,8 @@ type Base = {
   source: ProofSource;
   caption: string;
   children: ReactNode;
+  /** "external": the caller prints the locator and provenance rows itself (proof-stage's "Inspect source"). */
+  provenance?: "external";
 };
 type Unverifiable = { verification?: never };
 
@@ -78,8 +80,12 @@ export function ProofSurface(props: ProofSurfaceProps) {
       </div>
       <figcaption className={s.caption} data-proof-caption="">
         <span>{caption}</span>
-        {locator ? <span className={s.line}>{locator}</span> : null}
-        <span className={s.line} data-provenance-line="">{provenanceLine(source)}</span>
+        {props.provenance ? null : (
+          <>
+            {locator ? <span className={s.line}>{locator}</span> : null}
+            <span className={s.line} data-provenance-line="">{provenanceLine(source)}</span>
+          </>
+        )}
       </figcaption>
     </figure>
   );

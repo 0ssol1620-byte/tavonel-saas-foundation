@@ -3280,6 +3280,14 @@ export const HOME_LAUNCH_S56_AFFECTED_UNIT_FILES = Object.freeze([
   'lib/v34/source-licenses.test.ts',
 ]);
 export const HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES = Object.freeze(['e2e/home-v34.spec.ts']);
+// s56 home Proof stage (the four-trace block under the hero): its component, data, sheet, suite and three committed source
+// images. home.tsx keeps its owner. Public copy, so never nativeReuse; exact paths.
+export const HOME_PROOF_STAGE_S56_AFFECTED_PATHS = Object.freeze([
+  'components/v34/proof-stage/content.ts', 'components/v34/proof-stage/proof-stage.module.css', 'components/v34/proof-stage/proof-stage.tsx', 'lib/v34/proof-stage.test.ts', 'public/proof-stage/3m-2018-10k-p058-ppe.webp', 'public/proof-stage/3m-2018-10k-p058.webp', 'public/proof-stage/us5456789-sheet1.webp',
+]);
+export const HOME_PROOF_STAGE_S56_AFFECTED_UNIT_FILES = Object.freeze([
+  'lib/v34/css-containment.test.ts', 'lib/v34/home-page.test.ts', 'lib/v34/proof-stage.test.ts', 'lib/v34/proof-surface-crawl.test.ts', 'lib/v34/route-design.test.ts',
+]);
 // s56 home memory chart: the client chart of the LongMemEval-S band, its sheet and its suite. home.tsx, home-benchmarks.ts and
 // home-page.test.ts keep their owners. Public copy, so never nativeReuse; exact paths.
 export const HOME_MEMORY_CHART_S56_AFFECTED_PATHS = Object.freeze([
@@ -4745,6 +4753,8 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: MCP_APPS_CARDS_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('hardest-cases-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(HARDEST_CASES_S56_AFFECTED_PATHS)})$`),
     { unitFiles: HARDEST_CASES_S56_AFFECTED_UNIT_FILES }),
+  affectedGroup('v34-home-proof-stage-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(HOME_PROOF_STAGE_S56_AFFECTED_PATHS)})$`),
+    { unitFiles: HOME_PROOF_STAGE_S56_AFFECTED_UNIT_FILES, browserFiles: HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES }),
   affectedGroup('v34-home-launch-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(HOME_LAUNCH_S56_AFFECTED_PATHS)})$`),
     { unitFiles: HOME_LAUNCH_S56_AFFECTED_UNIT_FILES, browserFiles: HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES }),
   affectedGroup('v34-home-memory-chart-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(HOME_MEMORY_CHART_S56_AFFECTED_PATHS)})$`),
