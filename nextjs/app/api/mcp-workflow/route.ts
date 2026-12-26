@@ -145,7 +145,7 @@ async function answer(request: Request): Promise<Response> {
     const refused = await guard(state, bearer.principal, tool, id);
     if (refused) return refused;
   }
-  const outcome = await handleWorkflowRpc(state.tools, bearer.principal, message);
+  const outcome = await handleWorkflowRpc({ ...state.tools, origin }, bearer.principal, message);
   if (method === "tools/call") {
     telemetry(tool, outcome.body);
     const result = (outcome.body as { result?: { structuredContent?: { state?: unknown; code?: unknown } } } | null)?.result?.structuredContent;

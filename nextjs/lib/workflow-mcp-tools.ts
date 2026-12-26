@@ -12,6 +12,7 @@ import { classifySources, CLASSIFY_LIMITS } from "./workflow-mcp-classify";
 import { MANIFEST_MAX_READY, SCAN_PAGE_SIZE, scanSources, type SourcesRun, type WorkflowSourcesDeps } from "./workflow-mcp-sources-tools";
 import type { WorkflowJobPort } from "./workflow-mcp-jobs";
 import type { DurableCompilePort } from "./workflow-mcp-compile";
+import { WORKFLOW_APPROVAL_PAGE_PATH } from "./workflow-mcp-paths";
 import { planClaims, sealPlan, type ApprovalConsumer, type IdempotencyStore } from "./workflow-mcp-store";
 import type { PolicyEpochReader } from "./workspace-policy-epoch";
 
@@ -56,6 +57,8 @@ export type WorkflowMcpDeps = {
   sources?: WorkflowSourcesDeps;
   /** The ontology draft store. Absent (TAVONEL_WORKFLOW_MCP_ONTOLOGY_ENABLED not "true"): the ontology tools are not_supported and not listed. */
   ontology?: OntologyDraftPort;
+  /** This request's own origin (the route sets it), so a drafted plan can name the approval screen in full. */
+  origin?: string;
 };
 
 const backingOf = (deps: WorkflowMcpDeps): WorkflowBacking => ({ sources: deps.sources !== undefined, ontology: deps.ontology !== undefined });
@@ -95,13 +98,15 @@ export async function handleWorkflowRpc(deps: WorkflowMcpDeps, principal: Workfl
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "tavonel-workflow", version: "1" },
-        instructions: "Plan with plan_knowledge_setup, then ask the person to approve in the TAVONEL workspace. This server cannot approve for them. Poll get_job_status; no push channel is used.",
+        instructions: "Plan with plan_knowledge_setup, then give the person data.approval_url to approve in the TAVONEL workspace. This server cannot approve for them. Poll get_job_status; no push channel is used.",
       });
     }
     case "ping": return rpcResult(id, {});
     case "tools/list":
       return rpcResult(id, {
-        tools: listedTools(principal.scopes, backingOf(deps)).map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, annotations: tool.annotations })),
+        tools: listedTools(principal.scopes, backingOf(deps)).map((tool) => ({
+          name: tool.name, description: tool.description, inputSchema: tool.inputSchema, ...(tool.outputSchema ? { outputSchema: tool.outputSchema } : {}), annotations: tool.annotations,
+        })),
       });
     case "tools/call": {
       const def = workflowToolDef(rpcParams.name);
@@ -209,12 +214,15 @@ async function plan(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, input: 
   const now = deps.now();
   const claims = planClaims({ workspaceKey: principal.workspaceKey, userId: principal.userId, documentIds, mode: "hosted", purpose: input.purpose as string, now, ttlSeconds: PLAN_TTL_SECONDS });
   const planId = sealPlan(claims, deps.key);
+  const approvalPath = `${WORKFLOW_APPROVAL_PAGE_PATH}#plan=${planId}`;
+  const approvalUrl = deps.origin ? `${deps.origin}${approvalPath}` : null;
   return envelope(epoch, {
     state: "draft", code: "PLAN_DRAFTED", plan_handle: planId,
     data: {
       plan_id: planId, plan_digest: claims.pd, mode: "hosted", source_count: documentIds.length, expires_at: new Date(now + PLAN_TTL_SECONDS * 1000).toISOString(),
       missing_decisions: ["human_approval", "cost_cap"],
-      next_step: "A workspace member approves this plan in the TAVONEL workspace, which returns an approval receipt and a quote id. Then call request_compile.",
+      approval_path: approvalPath, ...(approvalUrl ? { approval_url: approvalUrl } : {}),
+      next_step: `The person who connected this client, as a workspace owner or admin, opens ${approvalUrl ?? approvalPath} and approves. The screen shows an approval receipt and a quote id; call request_compile with both.`,
     },
   });
 }

@@ -53,8 +53,10 @@ To edit a draft, send the full change list again with `replaces_draft_id`. Draft
 Default off. All of these are needed:
 
 1. `TAVONEL_WORKFLOW_MCP_ENABLED=true` and the workspace in `TAVONEL_WORKFLOW_MCP_COHORT`.
-2. Migration `supabase/migrations/20261225010000_v37_workflow_ontology_drafts.sql` applied. Without it the
-   two draft tools answer `ONTOLOGY_STORE_UNAVAILABLE`.
+2. Migration `supabase/migrations/20261225010000_v37_workflow_ontology_drafts.sql` applied, **before** the
+   flag is set. Without it the two draft tools answer `ONTOLOGY_STORE_NOT_PROVISIONED` (not retryable; also
+   for a missing grant or a refused service key). `ONTOLOGY_STORE_UNAVAILABLE` is a passing database fault.
+   Both write one `workflow_mcp_ontology_store_failed` log line with the database status.
 3. `TAVONEL_WORKFLOW_MCP_ONTOLOGY_ENABLED=true` (redeploy).
 
 Existing tokens do not gain the new scopes; the person connects again.
