@@ -5,6 +5,7 @@ import {
   type ContextPacket,
   type ContextPacketItem,
 } from "./context-packet";
+import { OFF_TOPIC_REASON, questionSupportedByEvidence } from "./ask-relevance-gate";
 import { isIsoDay } from "./iso-day";
 import { expandedTokens, tokens } from "./lexical-tokens";
 import { DOCUMENT_CONTENT_NOTICE, trustOf, type DocumentContentTrust } from "./document-content-trust";
@@ -245,6 +246,12 @@ export const EVIDENCE_EXCEEDS_ANSWER_LIMIT = "EVIDENCE_EXCEEDS_ANSWER_LIMIT";
 /** The integrity abstention: a citation the packet verifier could not find in the packet. */
 export const CITED_EVIDENCE_NOT_IN_PACKET = "CITED_EVIDENCE_NOT_IN_PACKET";
 
+/* What `answer` is, in the response itself: a caller that reads only the body must not take it for a written answer. */
+export const EXCERPT_ONLY_NOTICE =
+  "Evidence excerpts only (answerMode: evidence_excerpts): no model synthesized or summarized the `answer` field. It is verbatim windows of the cited regions in rank order, and may not state the answer to the question. A window marked … is cut; check figures against the cited page.";
+export const OFF_TOPIC_NOTICE =
+  "Abstained: the retrieved regions do not support this question (most of its content words appear in none of them), so no excerpts are returned.";
+
 /*
   Answer-composition quarantine for instruction-like excerpts (BACKLOG #23).
 
@@ -265,7 +272,9 @@ export function answerPart(
 }
 export function answerGroundedQuestion(
   value: unknown,
-  question: string
+  question: string,
+  // `relevanceFloor` is Ask's (ask-relevance-gate.ts): off, the ranking is returned as it always was.
+  options: { relevanceFloor?: boolean } = {},
 ): GroundedAnswer | null {
   if (!value || typeof value !== "object") return null;
   const artifact = value as AskArtifact;
@@ -379,6 +388,9 @@ export function answerGroundedQuestion(
     trust: trustOf(chunk.text.slice(window.start, window.end)),
     };
   });
+  const offTopic = options.relevanceFloor === true && citations.length > 0
+    && !questionSupportedByEvidence(normalizedQuestion, ranked.map(({ chunk }) => ({ text: chunk.text })));
+  if (offTopic) citations.length = 0;
   const grounded = citations.length > 0;
   // The signed form. `notices` is not in it: it is a transport line that says the same thing for
   // every answer, and the published verifier (tavonel-verify-answer.mjs) recomputes exactly these
@@ -387,12 +399,12 @@ export function answerGroundedQuestion(
   const unsigned = {
     status: grounded ? ("grounded" as const) : ("abstained" as const),
     answer: citations.map((citation, index) => answerPart(citation, markedWindow(ranked[index]!.chunk.text, citation.window))).join("\n\n"),
-    reason: grounded ? null : "NO_REGION_BOUND_EVIDENCE_MATCH",
+    reason: grounded ? null : offTopic ? OFF_TOPIC_REASON : "NO_REGION_BOUND_EVIDENCE_MATCH",
     citations,
   };
   return {
     ...unsigned,
-    notices: [DOCUMENT_CONTENT_NOTICE],
+    notices: [DOCUMENT_CONTENT_NOTICE, ...(!options.relevanceFloor ? [] : grounded ? [EXCERPT_ONLY_NOTICE] : offTopic ? [OFF_TOPIC_NOTICE] : [])],
     receipt: {
       collectionId,
       manifestDigest,
@@ -478,7 +490,7 @@ export type PacketAnswer = {
  */
 export function answerFromContextPacket(
   packet: ContextPacket,
-  meta: { collectionId: string; manifestDigest: string; facetExpansion?: boolean },
+  meta: { collectionId: string; manifestDigest: string; facetExpansion?: boolean; relevanceFloor?: boolean },
 ): PacketAnswer {
   const cited = packet.items.filter(item => item.evidenceIds.length > 0 && item.text.trim().length > 0);
   // The pipeline already ordered the items (ask-evidence-window.ts rule 1); this only cuts windows.
@@ -508,14 +520,18 @@ export function answerFromContextPacket(
     });
 
   const verified = verifyGroundedCitations(citations.map(citation => citation.evidenceId), packet);
-  const status = citations.length > 0 && verified.valid ? ("grounded" as const) : ("abstained" as const);
+  const offTopic = meta.relevanceFloor === true && citations.length > 0 && verified.valid && !questionSupportedByEvidence(
+    packet.question,
+    cited.map(item => ({ text: item.text, rerankerScore: item.retrieval.rerankerScore })),
+  );
+  const status = citations.length > 0 && verified.valid && !offTopic ? ("grounded" as const) : ("abstained" as const);
   // An unverified citation is an integrity failure: nothing is retained.
   const reason =
     status === "grounded"
       ? null
       : !verified.valid
         ? CITED_EVIDENCE_NOT_IN_PACKET
-        : (packet.abstentionReasons[0] ?? "NO_REGION_BOUND_EVIDENCE_MATCH");
+        : offTopic ? OFF_TOPIC_REASON : (packet.abstentionReasons[0] ?? "NO_REGION_BOUND_EVIDENCE_MATCH");
   const unsigned = {
     status,
     answer: status === "grounded" ? citations.map((citation, index) => answerPart(citation, markedWindow(cited[index]!.text, citation.window))).join("\n\n") : "",
@@ -524,7 +540,7 @@ export function answerFromContextPacket(
   };
   return {
     ...unsigned,
-    notices: [DOCUMENT_CONTENT_NOTICE],
+    notices: [DOCUMENT_CONTENT_NOTICE, ...(!meta.relevanceFloor ? [] : status === "grounded" ? [EXCERPT_ONLY_NOTICE] : offTopic ? [OFF_TOPIC_NOTICE] : [])],
     receipt: {
       collectionId: meta.collectionId,
       manifestDigest: meta.manifestDigest,
