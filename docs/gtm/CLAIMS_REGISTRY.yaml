@@ -328,20 +328,20 @@ claims:
     review_date: "2026-12-07"
 
   - claimId: CLM-014
-    claim: "Access is a workspace membership checked server-side on every request; there are no roles, no SSO and no seat model in this deployment."
-    surface: "/security, /trust"
-    evidence: "lib/foundation-pilot.ts / lib/developer-auth.ts read the credential from the Authorization header on every route; the pricing page sells Team through /contact because seat accounting does not exist"
+    claim: "Access is a workspace membership checked server-side on every request. A workspace has owner, admin and member roles and a plan seat allowance; there is no SSO, SCIM or custom role."
+    surface: "/trust, /enterprise"
+    evidence: "nextjs/lib/workspace-membership.ts and app/api/workspaces/[workspaceKey]/invites; supabase/migrations/20261117150200_workspace_seat_allowance.sql, whose invite and seat-limit functions were present in production on 2026-12-26"
     artifact: "nextjs/lib/security/route-classification.json"
     runtime: "This deployment."
-    scope: "Current-state absence disclosure, not a roadmap promise."
+    scope: "Current-state disclosure, not a roadmap promise. Per-member source permissions are not sold."
     limitations: "S-54 records that the database half of tenant isolation is untested. The route half is asserted; the row-level half is not."
     status: SUPPORTED
     public_private: PUBLIC
     owner: engineering
-    expiry_or_revalidation: "The day a role, an invitation or an SSO path ships."
+    expiry_or_revalidation: "The day SSO, SCIM or custom roles ship, or per-member source permissions are sold."
     supportedBuild: "3157ee5"
-    lastVerifiedAt: "2026-09-08"
-    review_date: "2026-12-07"
+    lastVerifiedAt: "2026-12-26"
+    review_date: "2027-03-26"
 
   - claimId: CLM-015
     claim: "Creating, rotating and revoking a developer key writes an append-only audit row naming the workspace, the action, the target and whether a person or a key acted."
