@@ -26,6 +26,8 @@ import {
   OCR_FAILURE_CATEGORY,
   OcrEvidenceRetryableError,
   dispatchOcrAfterSanitize,
+  startOcrProgress,
+  updateOcrProgress,
   ocrFailureKind,
   type OcrDispatchResult,
   type OcrFailureCode,
@@ -846,7 +848,7 @@ async function readSanitized(
   stored: StoredImmutable,
   options: SanitizeOptions,
   /** Set only for a whole document: a segment's pages are not the source's page numbers. */
-  sourceSha256?: string,
+  skip?: { sourceSha256: string; textLayerFailure: string | null },
 ): Promise<ReadOutcome> {
   const { env, now } = ctx;
   const { immutableKey } = stored;
@@ -859,7 +861,8 @@ async function readSanitized(
   if (recorded) return { ocr: recorded, recorded: true, ocrReview: { key: reviewKey, status: "exists" } };
   let ocr: OcrDispatchResult;
   try {
-    ocr = await dispatchOcrAfterSanitize(env, immutableKey, ctx.fetcher, now, ctx.newRequestId, undefined, sourceSha256);
+    ocr = await dispatchOcrAfterSanitize(env, immutableKey, ctx.fetcher, now, ctx.newRequestId, undefined,
+      skip?.sourceSha256, skip?.textLayerFailure);
   } catch (error) {
     if (error instanceof OcrEvidenceRetryableError) throw error;
     ocr = {
@@ -952,14 +955,31 @@ async function finishWholeDocument(
 ): Promise<SanitizeResult> {
   const { filename, contentType } = sourcePartFromR2Object(ctx.object);
   // OCR skip needs the layer before the read; only the Mistral reader can be asked for some pages.
-  const skip = jevOcrSkipEnabled(ctx.env) && ocrReaderProvider(ctx.env as { TAVONEL_OCR_PROVIDER?: string }) === "mistral";
+  const mistral = ocrReaderProvider(ctx.env as { TAVONEL_OCR_PROVIDER?: string }) === "mistral";
+  const skip = jevOcrSkipEnabled(ctx.env) && mistral;
+  const bucket = ctx.env.FOUNDATION_QUARANTINE;
+  // Before the layer fetch (up to a minute) and the read, so progress is there while both run.
+  // With no reader configured nothing will be read, so nothing says "reading".
+  if (mistral || (ctx.env.FOUNDATION_OCR_URL ?? "").trim()) {
+    await startOcrProgress(bucket, stored.immutableKey, stored.outputSha256);
+  }
+  let textLayerFailure: string | null = null;
   if (skip) {
-    await prefetchTextLayer({
+    textLayerFailure = await prefetchTextLayer({
       env: ctx.env, immutablePdfKey: stored.immutableKey, inputSha256: ctx.inputSha256,
       source: { bytes: ctx.bytes, filename, contentType }, fetcher: ctx.fetcher, now: ctx.now, newRequestId: ctx.newRequestId,
     });
   }
-  const read = await readSanitized(ctx, binding.sourceKey, stored, options, skip ? ctx.inputSha256 : undefined);
+  const read = await readSanitized(ctx, binding.sourceKey, stored, options,
+    skip ? { sourceSha256: ctx.inputSha256, textLayerFailure } : undefined);
+  if (read.ocr.status === "written" || read.ocr.status === "exists") {
+    const pageCount = read.ocr.observedPageCount;
+    await updateOcrProgress(bucket, stored.immutableKey,
+      { state: "read", ...(pageCount ? { pagesRead: pageCount, pageCount } : {}) });
+  } else if (read.ocr.status === "failed" && read.ocr.reasonCode
+    && ocrFailureKind(read.ocr.reasonCode) !== "transport") {
+    await updateOcrProgress(bucket, stored.immutableKey, { state: "refused" });
+  }
 
   // D2 shadow: beside a stored ocr.json only, after it, and unable to change it (never throws).
   // Not while OCR skip serves: ocr.json then holds layer text, which cannot witness the layer.

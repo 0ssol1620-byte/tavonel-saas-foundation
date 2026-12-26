@@ -1527,7 +1527,7 @@ export default function WorkspacePage() {
       const response = await issued.json() as { readUrl?: unknown };
       const descriptor = qualifySourceVersionDescriptor(response, documentId);
       if (!descriptor || descriptor.versionKey.toLowerCase() !== expectedVersionKey.toLowerCase()
-        || typeof response.readUrl !== "string" || !response.readUrl) {
+        || (response.readUrl !== null && (typeof response.readUrl !== "string" || !response.readUrl))) {
         if (current()) clearDocument();
         return null;
       }
@@ -1576,8 +1576,9 @@ export default function WorkspacePage() {
         }
       }
 
-      const object = await fetch(response.readUrl, { cache: "no-store" });
-      const progress = object.ok ? qualifyProgress(await object.json(), descriptor) : null;
+      // Null until the worker has written the object: the source still draws, without a reading.
+      const object = typeof response.readUrl === "string" ? await fetch(response.readUrl, { cache: "no-store" }) : null;
+      const progress = object?.ok ? qualifyProgress(await object.json(), descriptor) : null;
       if (!current()) return null;
       setReading((previous) => {
         if (!current()) return previous;

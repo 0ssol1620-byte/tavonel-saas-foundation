@@ -24,6 +24,8 @@ const documentId = "doc-progress-1";
 const version = "ab".repeat(32);
 const key = `immutable/${workspaceId}/${workspaceId}/${documentId}/${version}/sanitized.pdf`;
 
+const progressKey = key.replace("/sanitized.pdf", "/ocr-progress.json");
+
 beforeEach(() => {
   getUser.mockReset().mockResolvedValue({ id: userId });
   pilotAccess.mockReset().mockReturnValue({ membership: { workspaceId } });
@@ -40,17 +42,24 @@ function request() {
 
 describe("document progress route", () => {
   it("checks the authenticated session viewer before signing the exact version descriptor", async () => {
+    listObjects.mockResolvedValue({ ok: true, objects: [{ key, size: 20 }, { key: progressKey, size: 5 }] });
     const response = await GET(request(), { params: Promise.resolve({ id: documentId }) });
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       code: "OK", documentId, versionKey: version, sourceImmutableKey: key,
-      sourceSha256: `sha256:${version}`, readUrl: "https://bucket.test/signed-progress", expiresInSeconds: 120,
+      sourceSha256: `sha256:${version}`, stage: "reading", readUrl: "https://bucket.test/signed-progress", expiresInSeconds: 120,
     });
     expect(sourceAccess).toHaveBeenCalledWith(workspaceId, [documentId], userId);
     expect(presign).toHaveBeenCalledWith(expect.any(Object), {
       workspaceId, key: `immutable/${workspaceId}/${workspaceId}/${documentId}/${version}/ocr-progress.json`,
       expiresInSeconds: 120,
     });
+  });
+
+  it("hands out no read URL until the progress object is listed", async () => {
+    const response = await GET(request(), { params: Promise.resolve({ id: documentId }) });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ code: "OK", stage: "awaiting_ocr", readUrl: null });
   });
 
   it("does not mint a progress URL when viewer authorization denies the source", async () => {

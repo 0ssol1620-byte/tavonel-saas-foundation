@@ -493,6 +493,19 @@ describe("session routes act in the resolved workspace", () => {
     expect(objects.viewer).toHaveBeenCalledWith(SHARED, [documentId], MEMBER);
   });
 
+  it("signs no progress URL before the object exists and names the stage instead", async () => {
+    const directory = objectFor(SHARED).key.slice(0, -"/sanitized.pdf".length);
+    const answer = async (...names: string[]) => {
+      objects.list.mockImplementation(async () => ({ ok: true, objects: [objectFor(SHARED),
+        ...names.map((name) => ({ key: `${directory}/${name}`, size: 20 }))] }));
+      return (await read(`tavonel_ws=${SHARED}`)).json();
+    };
+    expect(await answer()).toMatchObject({ code: "OK", stage: "awaiting_ocr", readUrl: null });
+    expect(await answer("ocr-progress.json")).toMatchObject({ stage: "reading", readUrl: "https://bucket.test/signed" });
+    expect(await answer("ocr.json")).toMatchObject({ stage: "read", readUrl: null });
+    expect(await answer("ocr-review.json")).toMatchObject({ stage: "operator_review", readUrl: null });
+  });
+
   it("reads the member's own workspace once the membership is revoked, and nothing of the shared one", async () => {
     store.members[1] = row(SHARED, MEMBER, "member", "revoked", 2);
     const response = await read(`tavonel_ws=${SHARED}`);
