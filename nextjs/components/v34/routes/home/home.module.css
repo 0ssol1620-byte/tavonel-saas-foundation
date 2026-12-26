@@ -943,7 +943,7 @@
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: clamp(10px, 1.4vw, 16px);
   margin: 0;
   padding: 0;
@@ -961,6 +961,15 @@
   border-radius: 18px;
   background: var(--v34-glass);
   color: var(--v34-fg);
+}
+
+/* Five tiles: three on the first row, two wider ones on the second. */
+.tiles > .tile {
+  grid-column: span 2;
+}
+
+.tiles > .tile:nth-child(n + 4) {
+  grid-column: span 3;
 }
 
 .tileTitle {
@@ -995,6 +1004,10 @@
 @media (max-width: 900px) {
   .tiles {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tiles > .tile:nth-child(n) {
+    grid-column: auto;
   }
 }
 
