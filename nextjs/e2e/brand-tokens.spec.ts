@@ -59,7 +59,7 @@ function v34Token(name: string) {
 }
 const ACTION = { light: v34Token("--v34-header-btn"), dark: v34Token("--v34-lime") };
 /** The V34 grounds that paint a surface (panel, row, card, scene), never a filled action. */
-const SURFACES = ["white", "paper", "green", "cases", "route-foot", "bridge", "final", "forest", "dark", "connect", "world", "step-bg", "secondary-hover"]
+const SURFACES = ["white", "paper", "green", "cases", "route-foot", "bridge", "final", "forest", "dark", "connect", "world", "step-bg", "secondary-hover", "d-panel"]
   .map((token) => v34Token(`--v34-${token}`));
 
 type Audit = { retired: string[]; actions: Array<{ what: string; background: string; darkGround: boolean }> };
