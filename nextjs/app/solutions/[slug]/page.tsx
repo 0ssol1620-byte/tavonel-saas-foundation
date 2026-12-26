@@ -256,6 +256,10 @@ const resourceTagOf = (solution: (typeof SOLUTIONS)[SolutionSlug]): ResourceTag 
 
 export const viewport = routeViewport("/solutions/*");
 
+// An unknown slug is a 404 from the router. Rendering one on demand would load this module on a
+// request, and with it the sample compile (about 27s on a new instance).
+export const dynamicParams = false;
+
 export function generateStaticParams() {
   return Object.keys(SOLUTIONS).map((slug) => ({ slug }));
 }
