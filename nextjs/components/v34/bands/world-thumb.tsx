@@ -1,24 +1,20 @@
 import { ProofSurface } from "@/components/v34/ui/proof-surface";
-import { PUBLIC_CORPUS_SHA256, readPublicCorpus } from "@/lib/v34/public-corpus";
+import { readPublicCorpus } from "@/lib/v34/public-corpus";
 import { PUBLIC_WORLD_SOURCE } from "@/lib/v34/route-provenance";
-import { KIND_COLORS, layoutWorld, projectStatic, stageUnit } from "@/lib/v34/world-geometry";
 import type { CorpusNode, WorldCorpus } from "@/lib/v34/world-geometry";
 import s from "./world-thumb.module.css";
 
 /*
-  WorldThumb: a static, server-rendered SVG of a subset of the public reference corpus, drawn with the
-  same layout and camera as the home hero (lib/v34/world-geometry.ts). No client JS, no animation.
+  WorldThumb: a static, server-rendered card schematic of one record of the public reference corpus and
+  the relationships that touch it. No client JS, no animation, no figure of its own.
 
-  SERVER-ONLY, like the corpus reader it calls. Every record and every line is the corpus's own: a view
-  picks records by a predicate over the corpus, never by hand, and every figure in the caption is counted
-  from what was picked. The provenance line under the drawing is computed by ProofSurface from the
-  corpus digest (lib/v34/route-provenance.ts).
+  SERVER-ONLY, like the corpus reader it calls. Every record and every relationship is the corpus's own:
+  a view picks records by a predicate over the corpus, never by hand, and the card shows the one of them
+  with the most relationships.
 */
 
-/** A thumb is a handful of records, not the graph: past this the drawing is a smear and the markup is heavy. */
-export const THUMB_MAX_RECORDS = 72;
-const THUMB_HUBS = 8;
-const VIEW_BOX = { width: 600, height: 340 } as const;
+/** How many related records a card stack shows: enough to read as a chain, few enough to read at all. */
+export const THUMB_MAX_LINKS = 3;
 
 type View = { what: string; pick: (corpus: WorldCorpus) => Set<string> };
 
@@ -35,99 +31,80 @@ const withNeighbours = (...kinds: string[]) => (c: WorldCorpus) => {
   return out;
 };
 
-/** The records a route's thumb may draw: the part of the public corpus its subject is about. */
+/** The records a route's thumb may draw from: the part of the public corpus its subject is about. */
 export const THUMB_VIEWS = {
-  world: { what: "All domains", pick: (c) => new Set(c.nodes.map((n) => n.id)) },
   federation: { what: "Every domain except Standards", pick: (c) => new Set(c.nodes.filter((n) => n.domain !== "Standards").map((n) => n.id)) },
   marketplace: { what: "Creative domain", pick: byDomain("Creative") },
   governance: { what: "Standards domain", pick: byDomain("Standards") },
   teams: { what: "Science domain", pick: byDomain("Science") },
-  studio: { what: "Entity records with the records they connect to", pick: withNeighbours("Entity") },
+  studio: { what: "Standards changes and the records they connect to", pick: (c) => new Set(c.nodes.filter((n) => n.kind === "Change" && n.domain === "Standards").map((n) => n.id)) },
   catalog: { what: "Source records", pick: (c) => new Set(c.nodes.filter((n) => n.kind === "Source").map((n) => n.id)) },
   outcomes: { what: "Claims and changes with the records they touch", pick: withNeighbours("Claim", "Change") },
 } as const satisfies Record<string, View>;
 
 export type ThumbView = keyof typeof THUMB_VIEWS;
 
-export type ThumbSubset = {
-  /** Records drawn, in corpus order. */
-  nodes: CorpusNode[];
-  /** Relationships whose two ends are both drawn. */
-  edges: WorldCorpus["edges"][number][];
-  /** Records the view matched before the cap. */
-  matched: number;
+export type ThumbLink = {
+  node: CorpusNode;
+  relation: string;
+  /** True when the relationship starts at the focus record. */
+  outgoing: boolean;
 };
 
+export type ThumbSchematic = { focus: CorpusNode; links: ThumbLink[] };
+
 /**
-  The view's records, capped at THUMB_MAX_RECORDS. Over the cap each domain gets an even share of the
-  cap and keeps its best-connected records plus an even share of each one's neighbours, so every
-  domain the view reaches is drawn and what is drawn stays connected.
-  ponytail: first-edges-win neighbour pick; a different cap rule is a decision, not a tweak.
+  The view's record with the most relationships (ties by id) and up to THUMB_MAX_LINKS of them.
+  Relationships whose other end is also in the view come first; corpus order otherwise.
 */
-export function thumbSubset(corpus: WorldCorpus, view: ThumbView): ThumbSubset {
+export function thumbSchematic(corpus: WorldCorpus, view: ThumbView): ThumbSchematic {
   const ids = THUMB_VIEWS[view].pick(corpus);
-  const inside = corpus.edges.filter((e) => ids.has(e.a) && ids.has(e.b));
-  let keep = ids;
-  if (ids.size > THUMB_MAX_RECORDS) {
-    const domain = new Map(corpus.nodes.map((n) => [n.id, n.domain]));
-    const groups = new Map<string, string[]>();
-    for (const id of ids) groups.set(domain.get(id)!, [...(groups.get(domain.get(id)!) ?? []), id]);
-    const near = new Map<string, string[]>();
-    for (const e of inside) {
-      if (domain.get(e.a) !== domain.get(e.b)) continue;
-      near.set(e.a, [...(near.get(e.a) ?? []), e.b]);
-      near.set(e.b, [...(near.get(e.b) ?? []), e.a]);
-    }
-    const quota = Math.floor(THUMB_MAX_RECORDS / groups.size);
-    keep = new Set();
-    for (const group of groups.values()) {
-      if (group.length <= quota) {
-        for (const id of group) keep.add(id);
-        continue;
-      }
-      const hubs = [...group].sort((a, b) => (near.get(b)?.length ?? 0) - (near.get(a)?.length ?? 0) || (a < b ? -1 : 1)).slice(0, THUMB_HUBS);
-      const share = Math.floor((quota - hubs.length) / hubs.length);
-      for (const hub of hubs) keep.add(hub);
-      for (const hub of hubs) for (const n of (near.get(hub) ?? []).filter((id) => !keep.has(id)).slice(0, share)) keep.add(n);
-    }
+  const degree = new Map<string, number>();
+  for (const e of corpus.edges) {
+    degree.set(e.a, (degree.get(e.a) ?? 0) + 1);
+    degree.set(e.b, (degree.get(e.b) ?? 0) + 1);
   }
-  return {
-    nodes: corpus.nodes.filter((n) => keep.has(n.id)),
-    edges: inside.filter((e) => keep.has(e.a) && keep.has(e.b)),
-    matched: ids.size,
-  };
+  const focusId = [...ids].sort((a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0) || (a < b ? -1 : 1))[0]!;
+  const byId = new Map(corpus.nodes.map((n) => [n.id, n]));
+  const links = corpus.edges
+    .filter((e) => e.a === focusId || e.b === focusId)
+    .map((e) => ({ node: byId.get(e.a === focusId ? e.b : e.a)!, relation: e.relation, outgoing: e.a === focusId }))
+    .sort((x, y) => Number(ids.has(y.node.id)) - Number(ids.has(x.node.id)))
+    .slice(0, THUMB_MAX_LINKS);
+  return { focus: byId.get(focusId)!, links };
 }
 
-const px = (n: number) => Math.round(n * 10) / 10;
-
 export function WorldThumb({ view }: { view: ThumbView }) {
-  const corpus = readPublicCorpus();
-  const picked = thumbSubset(corpus, view);
-  const layout = layoutWorld({ sources: corpus.sources, nodes: picked.nodes, edges: picked.edges }, "layers");
-  const { width, height } = VIEW_BOX;
-  const projected = projectStatic(layout, { width, height });
-  const unit = stageUnit(width);
-  const lines = `${picked.nodes.length.toLocaleString("en-US")} of ${picked.matched.toLocaleString("en-US")} records and ${picked.edges.length.toLocaleString("en-US")} relations drawn`;
+  const { focus, links } = thumbSchematic(readPublicCorpus(), view);
   const { what } = THUMB_VIEWS[view];
-  const label = `Static view of the public reference corpus. ${what}: ${lines}.`;
   return (
     <div className={s.thumb} data-world-thumb={view}>
       <ProofSurface
         assetClass="compiled-proof"
         source={PUBLIC_WORLD_SOURCE}
-        caption={`${what}: ${lines}`}
+        caption={`${what}: one record and how it connects`}
       >
-        <svg className={s.svg} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} data-corpus-sha256={PUBLIC_CORPUS_SHA256.slice(0, 8)}>
-          <g className={s.edges}>
-            {projected.edges.map((e) => <line key={`${e.a}>${e.b}>${e.relation}`} x1={px(e.x1)} y1={px(e.y1)} x2={px(e.x2)} y2={px(e.y2)} />)}
-          </g>
-          {/* One dot per record, at the radius the layout gives it: a source is the small fixed dot that
-              anchors its particle constellation in the instrument (world-geometry.ts), every other record a
-              glow sized by its relationships. A static thumb has no particles, so the dot is all there is. */}
-          {[...projected.nodes].sort((a, b) => b.depth - a.depth).map((n) => (
-            <circle key={n.id} cx={px(n.x)} cy={px(n.y)} r={px(n.r * unit)} fill={KIND_COLORS[n.kind]} />
-          ))}
-        </svg>
+        <div className={s.board}>
+          <div className={s.focus} data-thumb-record={focus.id}>
+            <p className={s.kind}>{focus.kind} · {focus.domain}</p>
+            <p className={s.title}>{focus.label}</p>
+          </div>
+          <ul className={s.links}>
+            {links.map((link) => (
+              <li key={`${link.node.id}:${link.relation}:${link.outgoing}`} className={s.link} data-thumb-link={link.node.id}>
+                <p className={s.relation}>
+                  <span aria-hidden="true">{link.outgoing ? "↓" : "↑"} </span>
+                  {link.relation}
+                  <span className={s.visuallyHidden}>{link.outgoing ? " (from the record above)" : " (to the record above)"}</span>
+                </p>
+                <div className={s.card}>
+                  <p className={s.kind}>{link.node.kind}</p>
+                  <p className={s.title}>{link.node.label}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       </ProofSurface>
     </div>
   );

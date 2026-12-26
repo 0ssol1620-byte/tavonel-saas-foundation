@@ -21,7 +21,7 @@ export function WorldBody() {
   const stats = PUBLIC_CORPUS_STATS(corpus);
   const loaded = Object.values(corpus.sources).filter((source) => source[1] !== CATALOG_LABEL);
   const n = (value: number) => value.toLocaleString("en-US");
-  const sourcesLead = `${n(stats.sources.total)} public sources in all: ${n(stats.sources.loaded)} source documents cited by the reference World and ${n(stats.sources.referenceOnly)} catalog references.`;
+  const sourcesLead = `The fixed public sample holds ${n(stats.sources.loaded)} source documents cited by the reference World and ${n(stats.sources.referenceOnly)} catalog references.`;
   return (
     <>
       {/* The interactive instrument is the hero's art: one corpus view, with no static thumb repeating it above. */}
@@ -63,7 +63,7 @@ export function WorldBody() {
           ])}
         />
         <p className={s.tableNote}>
-          {loaded.length.toLocaleString("en-US")} of {stats.sources.total.toLocaleString("en-US")} public sources
+          {loaded.length.toLocaleString("en-US")} sources in this table
           are source documents the curated records cite. The other {stats.sources.referenceOnly.toLocaleString("en-US")} are
           catalog entries that name a public data publisher.
         </p>

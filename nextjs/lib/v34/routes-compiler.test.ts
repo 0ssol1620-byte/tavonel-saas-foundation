@@ -143,7 +143,7 @@ describe("numbers are computed, prices and plans come from the catalog, tools fr
     expect(html).toContain("Public reference corpus");
     // The 31 sources are disambiguated as loaded documents + catalog references, and the catalogs fold into a disclosure.
     expect(html).toContain(`${stats.sources.loaded} source documents and ${stats.sources.referenceOnly} catalog references`);
-    expect(html).toContain(`${stats.sources.total} public sources:`);
+    expect(html).toContain("The fixed public sample holds");
     expect(html).toMatch(new RegExp(`<details[^>]*><summary[^>]*>${stats.sources.referenceOnly} reference catalogs</summary>`));
     expect(html).toContain('href="/world"');
   });

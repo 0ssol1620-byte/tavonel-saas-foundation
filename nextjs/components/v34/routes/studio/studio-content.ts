@@ -5,8 +5,8 @@ import { STANDARDS_STEPS } from "@/lib/v34/walkthrough";
 /*
   The words of the studio page that are not computed. The page title and lead are the registry's;
   the four middle steps take their heading, body and source record from lib/v34/walkthrough.ts (its
-  NIST SP 800-53 steps), and the counts come from the corpus
-  snapshot at render time. There is no number in this file: ordinals are counted from the list
+  NIST SP 800-53 steps), and the sample records come from
+  the same corpus. There is no number in this file: ordinals are counted from the list
   position.
 */
 
@@ -57,10 +57,9 @@ export const STEPS = {
 
 export const SAMPLE = {
   eyebrow: "What the sample holds",
-  title: "Every figure counted from the public reference corpus.",
+  title: "A fixed public sample you can inspect.",
   lead: "The walkthrough runs over a fixed public corpus, so you can check each record it cites.",
   link: { href: to("world"), label: "Inspect the World →" },
-  stats: { records: "Records", relations: "Relationships", sources: "Public sources" },
 } as const;
 
 export const NEXT = {

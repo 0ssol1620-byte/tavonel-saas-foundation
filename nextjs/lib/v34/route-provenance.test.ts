@@ -2,23 +2,19 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PUBLIC_CORPUS_PATH, PUBLIC_CORPUS_SHA256, PUBLIC_CORPUS_STATS } from "./public-corpus";
+import { PUBLIC_CORPUS_PATH } from "./public-corpus";
 import { ASSET_CLASSES, isSha256Hex, provenanceLine, PUBLIC_WORLD_SOURCE, scanRender, SYNTHETIC_LABEL } from "./route-provenance";
 
 const root = join(import.meta.dirname, "..", "..");
 
 describe("provenance line", () => {
-  it("is computed from the corpus: every figure in it comes from PUBLIC_CORPUS_STATS and the hash from the file", () => {
-    const stats = PUBLIC_CORPUS_STATS();
-    const line = provenanceLine(PUBLIC_WORLD_SOURCE);
-    expect(line).toBe(`${stats.sources.total} public sources · ${stats.records} records · ${stats.relations.toLocaleString("en-US")} relations · hash ${PUBLIC_CORPUS_SHA256.slice(0, 8)}`);
-    // The documented numbers are expected values here only; the module types none of them.
-    expect(line).toBe("31 public sources · 567 records · 1,513 relations · hash d630a531");
+  it("names the fixed sample and prints no corpus total or hash; the digest still has to be the file's", () => {
+    expect(provenanceLine(PUBLIC_WORLD_SOURCE)).toBe("Fixed public reference sample · not live platform totals");
     const bytes = readFileSync(join(root, "public", PUBLIC_CORPUS_PATH));
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(PUBLIC_WORLD_SOURCE.digest);
   });
 
-  it("types none of the figures it prints", () => {
+  it("types none of the corpus figures", () => {
     const source = readFileSync(join(import.meta.dirname, "route-provenance.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     for (const figure of ["567", "1513", "1,513", "d630a531", "275240"]) expect(source).not.toContain(figure);
   });

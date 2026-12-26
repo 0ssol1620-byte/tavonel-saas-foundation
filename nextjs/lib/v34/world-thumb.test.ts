@@ -4,13 +4,13 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { THUMB_MAX_RECORDS, THUMB_VIEWS, WorldThumb, thumbSubset, type ThumbView } from "@/components/v34/bands/world-thumb";
+import { THUMB_MAX_LINKS, THUMB_VIEWS, WorldThumb, thumbSchematic, type ThumbView } from "@/components/v34/bands/world-thumb";
 import { PUBLIC_CORPUS_SHA256, PUBLIC_CORPUS_STATS, readPublicCorpus } from "./public-corpus";
 import { provenanceLine, PUBLIC_WORLD_SOURCE } from "./route-provenance";
 
 /*
-  WorldThumb (PR-7): a static, server-rendered subset of the real public corpus on the eight C-archetype
-  routes. A view picks records by a predicate over the corpus; it never invents a record or a line.
+  WorldThumb: a static, server-rendered card schematic of one real record of the public corpus and its
+  relationships. A view picks records by a predicate over the corpus; it never invents one.
 */
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -18,46 +18,37 @@ const corpus = readPublicCorpus();
 const views = Object.keys(THUMB_VIEWS) as ThumbView[];
 const render = (view: ThumbView) => renderToStaticMarkup(createElement(WorldThumb, { view }));
 
-describe("the eight views", () => {
-  it("are the eight C-archetype routes", () => {
-    expect(views.sort()).toEqual(["catalog", "federation", "governance", "marketplace", "outcomes", "studio", "teams", "world"]);
+describe("the seven views", () => {
+  it("are the routes that draw a thumb", () => {
+    expect(views.sort()).toEqual(["catalog", "federation", "governance", "marketplace", "outcomes", "studio", "teams"]);
   });
 
   for (const view of views) {
-    it(`${view}: draws only records and relationships of the corpus, within the cap, deterministically`, () => {
-      const subset = thumbSubset(corpus, view);
-      const ids = new Set(corpus.nodes.map((n) => n.id));
-      expect(subset.nodes.length).toBeGreaterThan(0);
-      expect(subset.nodes.length).toBeLessThanOrEqual(THUMB_MAX_RECORDS);
-      expect(subset.nodes.length).toBeLessThanOrEqual(subset.matched);
-      for (const n of subset.nodes) expect(ids.has(n.id), n.id).toBe(true);
-      const drawn = new Set(subset.nodes.map((n) => n.id));
-      const real = new Set(corpus.edges.map((e) => `${e.a}\u0000${e.b}\u0000${e.relation}`));
-      for (const e of subset.edges) {
-        expect(drawn.has(e.a) && drawn.has(e.b), `${e.a} -> ${e.b}`).toBe(true);
-        expect(real.has(`${e.a}\u0000${e.b}\u0000${e.relation}`)).toBe(true);
+    it(`${view}: shows only records and relationships of the corpus, within the cap, deterministically`, () => {
+      const { focus, links } = thumbSchematic(corpus, view);
+      expect(THUMB_VIEWS[view].pick(corpus).has(focus.id)).toBe(true);
+      expect(links.length).toBeGreaterThan(0);
+      expect(links.length).toBeLessThanOrEqual(THUMB_MAX_LINKS);
+      for (const { node, relation, outgoing } of links) {
+        const [a, b] = outgoing ? [focus.id, node.id] : [node.id, focus.id];
+        expect(corpus.edges.some((e) => e.a === a && e.b === b && e.relation === relation), `${a} ${relation} ${b}`).toBe(true);
       }
-      expect(thumbSubset(corpus, view)).toEqual(subset);
+      expect(thumbSchematic(corpus, view)).toEqual({ focus, links });
     });
   }
 
-  it("world draws the whole corpus's domains; a domain view draws only its own", () => {
-    expect(new Set(thumbSubset(corpus, "world").nodes.map((n) => n.domain)).size).toBe(PUBLIC_CORPUS_STATS(corpus).domains.length);
-    expect(new Set(thumbSubset(corpus, "governance").nodes.map((n) => n.domain))).toEqual(new Set(["Standards"]));
-    expect(new Set(thumbSubset(corpus, "marketplace").nodes.map((n) => n.domain))).toEqual(new Set(["Creative"]));
-    expect(thumbSubset(corpus, "catalog").nodes.every((n) => n.kind === "Source")).toBe(true);
-    expect(thumbSubset(corpus, "federation").nodes.some((n) => n.domain === "Standards")).toBe(false);
-  });
-
-  it("a view smaller than the cap is drawn whole", () => {
-    const studio = thumbSubset(corpus, "studio");
-    expect(studio.nodes).toHaveLength(studio.matched);
+  it("a domain view focuses on its own domain; the catalog on a source", () => {
+    expect(thumbSchematic(corpus, "governance").focus.domain).toBe("Standards");
+    expect(thumbSchematic(corpus, "marketplace").focus.domain).toBe("Creative");
+    expect(thumbSchematic(corpus, "teams").focus.domain).toBe("Science");
+    expect(thumbSchematic(corpus, "catalog").focus.kind).toBe("Source");
+    expect(thumbSchematic(corpus, "federation").focus.domain).not.toBe("Standards");
   });
 });
 
 describe("the render", () => {
   for (const view of views) {
-    it(`${view}: one proof surface carrying the corpus digest and the computed provenance line`, () => {
+    it(`${view}: one proof surface carrying the corpus digest and the fixed-sample line`, () => {
       const html = render(view);
       expect(html).toContain(`data-world-thumb="${view}"`);
       expect(html).toContain('data-proof-surface=""');
@@ -65,40 +56,24 @@ describe("the render", () => {
       expect(html).toContain('data-origin="public-source"');
       expect(html).toContain('data-verified="false"');
       expect(html).toContain(provenanceLine(PUBLIC_WORLD_SOURCE));
-      expect(html).toMatch(/<svg\b[^>]*role="img"[^>]*aria-label="[^"]{20,}"/);
       expect(html).not.toMatch(/undefined|NaN|\[object/);
     });
 
-    it(`${view}: is static, with no script, no animation and no raster`, () => {
+    it(`${view}: is static text cards, with no drawing, script or raster`, () => {
       const html = render(view);
-      expect(html).not.toMatch(/<script\b|<animate|<set\b|onclick|style="[^"]*animation/i);
+      expect(html).not.toMatch(/<svg\b|<script\b|<animate|onclick|style="/i);
       expect(html).not.toMatch(/<img\b|<canvas\b|<video\b/);
+      expect((html.match(/data-thumb-link=/g) ?? []).length).toBe(thumbSchematic(corpus, view).links.length);
     });
 
-    it(`${view}: the caption counts what it draws`, () => {
-      const subset = thumbSubset(corpus, view);
-      const html = render(view);
-      expect(html).toContain(`${subset.nodes.length.toLocaleString("en-US")} of ${subset.matched.toLocaleString("en-US")} records`);
-      expect(html).toContain(`${subset.edges.length.toLocaleString("en-US")} relations drawn`);
-      expect((html.match(/<line\b/g) ?? []).length).toBe(subset.edges.length);
-      expect((html.match(/<(?:circle|rect)\b/g) ?? []).length).toBe(subset.nodes.length);
+    it(`${view}: prints no corpus total and no hash`, () => {
+      const visible = render(view).replace(/<[^>]*>/g, " ");
+      const stats = PUBLIC_CORPUS_STATS(corpus);
+      for (const n of [stats.records, stats.relations]) expect(visible).not.toContain(n.toLocaleString("en-US"));
+      expect(visible).not.toContain(`${stats.sources.total} public sources`);
+      expect(visible).not.toContain(PUBLIC_CORPUS_SHA256.slice(0, 8));
     });
   }
-
-  it("keeps every record inside the viewBox, so nothing is cropped", () => {
-    for (const view of views) {
-      const html = render(view);
-      const [w, h] = html.match(/viewBox="0 0 (\d+) (\d+)"/)!.slice(1).map(Number) as [number, number];
-      const centres = [...html.matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)"/g), ...html.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)"/g)];
-      expect(centres.length, view).toBeGreaterThan(0);
-      for (const [, x, y] of centres) {
-        expect(Number(x), view).toBeGreaterThanOrEqual(0);
-        expect(Number(x), view).toBeLessThanOrEqual(w);
-        expect(Number(y), view).toBeGreaterThanOrEqual(0);
-        expect(Number(y), view).toBeLessThanOrEqual(h);
-      }
-    }
-  });
 
   it("states no verification and no customer", () => {
     for (const view of views) expect(render(view)).not.toMatch(/verified by|certified|customer|인증/i);

@@ -3,13 +3,11 @@ import Link from "next/link";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { ButtonLink } from "@/components/v34/ui/button-link";
-import { CorpusStats } from "@/components/v34/ui/corpus-stats";
 import { createWorldAction } from "@/components/v34/ui/create-world";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { RecordCard } from "@/components/v34/ui/record-card";
 import { Section } from "@/components/v34/ui/section";
-import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { v34Route } from "@/lib/v34/routes";
 import { FINAL, NEXT, SAMPLE, STEPS } from "./studio-content";
 import s from "./studio.module.css";
@@ -21,7 +19,6 @@ const ordinal = (index: number) => String(index + 1).padStart(2, "0");
 /** The page body, without the V34 frame, so it can be rendered on its own. */
 export function StudioBody() {
   const record = v34Route("studio");
-  const stats = PUBLIC_CORPUS_STATS(readPublicCorpus());
   const action = createWorldAction();
   return (
     <>
@@ -68,13 +65,6 @@ export function StudioBody() {
 
       <Section surface="deep" eyebrow={SAMPLE.eyebrow} title={SAMPLE.title} lead={SAMPLE.lead}>
         <div className={s.sample}>
-          <CorpusStats
-            stats={[
-              { label: SAMPLE.stats.records, value: stats.records },
-              { label: SAMPLE.stats.relations, value: stats.relations },
-              { label: SAMPLE.stats.sources, value: stats.sources.total },
-            ]}
-          />
           <Link className={s.textLink} href={SAMPLE.link.href} prefetch={false}>{SAMPLE.link.label}</Link>
         </div>
       </Section>

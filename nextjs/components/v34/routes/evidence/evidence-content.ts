@@ -110,10 +110,10 @@ export const PROVENANCE_RECORD_ID = "control-ac-1";
 export const PROVENANCE = {
   eyebrow: "Public reference corpus",
   title: "Every record shows its authority.",
-  /** `shown` of `stats.sources.total` public sources, with the loaded-document and catalog-reference split. */
-  lead: (stats: { sources: { total: number; loaded: number; referenceOnly: number } }, shown: number) => {
+  /** `shown` sources of the fixed public sample; no corpus total is printed. */
+  lead: (shown: number) => {
     const n = (value: number) => value.toLocaleString("en-US");
-    return `Every curated reference record names its source and that source's revision. The first table prints one record; the second lists ${n(shown)} of the ${n(stats.sources.total)} public sources in the corpus: ${n(stats.sources.loaded)} source documents and ${n(stats.sources.referenceOnly)} catalog references.`;
+    return `Every curated reference record names its source and that source's revision. The first table prints one record; the second lists ${n(shown)} sources from the fixed public sample.`;
   },
   index: { href: to("world"), label: "Open the World corpus index →" },
   recordColumns: ["Field", "Value"],
