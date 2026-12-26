@@ -46,7 +46,7 @@ export const WALKTHROUGH = {
 export const PROOF_TRACE = {
   title: "Proof trace",
   regionLabel: "Proof trace",
-  scope: "Public Apple filings",
+  scope: "Answers you can open",
   openLabel: "Open the cited page",
 } as const;
 

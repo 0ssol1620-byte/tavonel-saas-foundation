@@ -5,13 +5,14 @@ import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { createWorldAction } from "@/components/v34/ui/create-world";
 import { SELF_SERVE_CTA } from "@/lib/site-navigation";
-import { appleBridge, MEMORY_CHART, PROOF_STRIP, TRIAL_NOTE, type ProofTile } from "@/lib/v34/home-benchmarks";
+import { MEMORY_CHART, PROOF_STRIP, TRIAL_NOTE, type ProofTile } from "@/lib/v34/home-benchmarks";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
 import { surfaceClass } from "@/components/v34/ui/surface";
 import { Tag } from "@/components/v34/ui/tag";
 import { HardCases } from "@/components/v34/hard-cases/hard-cases";
+import { ProofStage } from "@/components/v34/proof-stage/proof-stage";
 import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
 import {
   FILM_COPY, QUIET_PROOF, quietProofDuration, quietProofFile, quietProofHas, quietProofState,
@@ -26,7 +27,6 @@ import { FilmSlot } from "./film-slot";
 import HomeAnalytics from "./home-analytics";
 import HomeDropGuard from "./home-drop-guard";
 import { MemoryChart } from "./memory-chart";
-import { ProofTraceVisual } from "./proof-trace-visual";
 import s from "./home.module.css";
 
 /** "01", "02", ... counted from the list position. */
@@ -63,28 +63,19 @@ const WINDOW_SOURCE = recordOf("Connect");
 const WINDOW_RELATION = recordOf("Keep current");
 
 /**
- * The evidence bridge: the window that crosses the edge under the hero. It shows one Apple figure
- * twice -- the FY2025 10-K states it in millions, the 2026 proxy statement rounds it -- with the
- * compiler's own page and region for each and a crop rendered from the committed filing
- * (lib/v34/home-benchmarks.ts). Server component, no script.
+ * The evidence bridge: the window that crosses the edge under the hero, holding the four worked
+ * traces (components/v34/proof-stage). Server component, no script.
  */
-function EvidenceBridge() {
-  const bridge = appleBridge();
+function EvidenceBridge({ action }: { action: { href: string } }) {
   return (
     <section id={HERO.secondaryAnchor} className={`${surfaceClass("deep")} ${s.bridgeBand}`} aria-label={PROOF_TRACE.regionLabel} data-proof-trace="">
-      <figure className={s.window} data-hero-window="">
-        <span className={s.windowAmbient} aria-hidden="true" />
+      <div className={s.window} data-hero-window="">
         <div className={s.windowBar}>
           <span className={s.windowBarTitle}><span className={s.liveDot} aria-hidden="true" />{PROOF_TRACE.title}</span>
           <span className={s.windowBarCount}>{PROOF_TRACE.scope}</span>
         </div>
-        <div className={s.answerFirst}>
-          <p className={s.windowKicker}>{bridge.question}</p>
-          <p className={s.windowAnswer}>{bridge.answer}</p>
-          <p className={s.windowCite}>{bridge.check}</p>
-        </div>
-        <ProofTraceVisual filings={bridge.filings} link={bridge.link} />
-      </figure>
+        <ProofStage action={action} />
+      </div>
     </section>
   );
 }
@@ -135,7 +126,7 @@ export function HomeBody() {
         art={<HeroArt />}
       />
 
-      <EvidenceBridge />
+      <EvidenceBridge action={action} />
 
       <Section id={HARD_CASES.id} surface="deep" accent title={HARD_CASES.title} lead={HARD_CASES.lead}>
         <HardCases />
