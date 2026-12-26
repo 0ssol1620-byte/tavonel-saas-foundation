@@ -65,7 +65,7 @@ export const ARTICLE: EvidenceArticle = {
   coverCaption: "A page is read from its text layer only when no signal fires.",
   blocks: BLOCKS,
   sources: [
-    { label: "Mistral OCR documentation", href: "https://docs.mistral.ai/capabilities/document_ai/basic_ocr", note: "The OCR reader used in the validation." },
+    { label: "Tavonel subprocessors", href: "https://tavonel.com/subprocessors", note: "The provider of the OCR reader named in the table." },
   ],
 };
 
