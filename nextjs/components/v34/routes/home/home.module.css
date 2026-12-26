@@ -379,7 +379,7 @@
   padding-top: 14px;
   border-top: 1px solid var(--v34-fg-rule);
   color: var(--v34-fg-muted);
-  font-size: var(--v34-eyebrow);
+  font-size: 0.8125rem;
   letter-spacing: 0.04em;
   line-height: 1.4;
 }
@@ -670,6 +670,10 @@
 }
 
 /* The answer reads first, full width, above the evidence row (Dots Proof Trace). */
+.answerFirst .windowKicker {
+  font-size: 0.8125rem;
+}
+
 .answerFirst {
   position: relative;
   z-index: 1;

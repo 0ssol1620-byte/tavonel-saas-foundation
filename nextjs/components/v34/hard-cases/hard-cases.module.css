@@ -69,7 +69,7 @@
 }
 
 .tabHint {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 400;
 }
 
@@ -121,7 +121,7 @@
 .meta,
 .turnMeta {
   color: var(--v34-fg-muted);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
@@ -148,7 +148,7 @@
   color: var(--v34-fg);
   border: 1px dashed var(--v34-fg-muted);
   border-radius: 6px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1.45;
 }
 
@@ -196,7 +196,7 @@
   border: 1px solid var(--v34-fg-rule);
   border-radius: 8px;
   font-family: var(--v34-mono);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1.7;
 }
 
@@ -305,7 +305,7 @@
   border: 1px solid var(--v34-mint-hair);
   border-top: 1px solid var(--v34-fg-rule);
   border-radius: 0 0 16px 16px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .link {

@@ -274,7 +274,7 @@ for (const route of PUBLIC_HEADER_ROUTES) {
   header or the headline, and the headline starts below the header.
 */
 async function revealConsent(page: Page) {
-  await page.evaluate(() => window.scrollTo(0, 300));
+  await page.evaluate(() => window.scrollTo(0, (document.querySelector("[data-proof-trace]")?.getBoundingClientRect().bottom ?? 300) + window.scrollY));
   const panel = page.locator("section[data-marketing-consent-panel]");
   await expect(panel).toBeVisible();
   return panel;
