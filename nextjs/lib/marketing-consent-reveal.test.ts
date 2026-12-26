@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
 
-const { default: MarketingConsent, CONSENT_REVEAL, MarketingConsentLink, homeSheetClear } = await import("../components/marketing-consent");
+const { default: MarketingConsent, CONSENT_REVEAL, MarketingConsentLink, homeSheetClear, proofTraceClear } = await import("../components/marketing-consent");
 
 /*
   Fix round 4 (M3). The Home phone sheet (a 104px zone at the foot of the screen) keeps clear of the
@@ -49,5 +49,21 @@ describe("MarketingConsent first paint", () => {
   it("puts the footer separator outside the link's pair, so a grid row can drop it", () => {
     const html = renderToStaticMarkup(createElement(MarketingConsentLink));
     expect(html).toMatch(/^<span class="site-footer-legal-sep" aria-hidden="true">·<\/span><span class="site-footer-legal-pair"><button/);
+  });
+});
+
+// S56 H7: the Proof trace window at 390x844 starts at 1010 in the document and ends at 2303.
+describe("proofTraceClear", () => {
+  const at = (scrollY: number) => proofTraceClear({ top: 1010 - scrollY, bottom: 2303 - scrollY }, 844, scrollY, 104);
+
+  it("changes nothing at scroll 0", () => {
+    expect(proofTraceClear({ top: 700, bottom: 1500 }, 844, 0, 104)).toBe(true);
+  });
+
+  it("holds the prompt while the window is in the card's zone, then lets it show", () => {
+    expect(at(100)).toBe(true);
+    expect(at(201)).toBe(false);
+    expect(at(1100)).toBe(false);
+    expect(at(1600)).toBe(true);
   });
 });

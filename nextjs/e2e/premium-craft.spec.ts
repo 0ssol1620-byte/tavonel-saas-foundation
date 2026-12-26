@@ -4,7 +4,7 @@ async function dismissConsent(page: import("@playwright/test").Page) {
   // Each test starts with fresh storage. The banner mounts after hydration;
   // an immediate visibility probe can miss it and measure controls underneath it.
   // Release 2: the consent card appears after a 200px scroll (or 8 s), not on the first paint.
-  await page.evaluate(() => window.scrollTo(0, 300));
+  await page.evaluate(() => window.scrollTo(0, (document.querySelector("[data-proof-trace]")?.getBoundingClientRect().bottom ?? 300) + window.scrollY));
   const panel = page.getByRole("region", { name: "Optional analytics", exact: true });
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "No thanks", exact: true }).click();

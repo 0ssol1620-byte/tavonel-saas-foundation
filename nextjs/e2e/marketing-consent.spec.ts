@@ -15,7 +15,7 @@ const PANEL = { name: /^(Optional analytics|선택 분석)$/ };
 const settle = (panel: import("@playwright/test").Locator) =>
   panel.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
 async function revealConsent(page: import("@playwright/test").Page) {
-  await page.evaluate(() => window.scrollTo(0, 300));
+  await page.evaluate(() => window.scrollTo(0, (document.querySelector("[data-proof-trace]")?.getBoundingClientRect().bottom ?? 300) + window.scrollY));
   const panel = page.getByRole("region", PANEL);
   await expect(panel).toBeVisible();
   await settle(panel);
@@ -135,7 +135,7 @@ test("the consent notice never covers homepage or pricing actions at 1440, 430, 
     expect(panelBox!.y + panelBox!.height, `${route} card sits at the bottom at ${testInfo.project.name}px`).toBeGreaterThan(page.viewportSize()!.height - 40);
     if (route === "/") await expectClearOf(page, panelBox!, HERO_TARGETS, "once revealed");
 
-    await page.evaluate(() => window.scrollTo(0, Math.min(1_000, document.documentElement.scrollHeight - innerHeight)));
+    await page.evaluate(() => window.scrollTo(0, Math.min(scrollY + 1_000, document.documentElement.scrollHeight - innerHeight)));
     const movedPanel = await panel.boundingBox();
     expect(movedPanel, "the fixed card keeps its box after a scroll").not.toBeNull();
     expect(movedPanel!.y + movedPanel!.height, "the card stays at the viewport bottom").toBeGreaterThan(page.viewportSize()!.height - 40);
@@ -178,9 +178,14 @@ test("on a Home phone the prompt never opens over the title, support or actions"
   const box = (await panel.boundingBox())!;
   await expectClearOf(page, box, HERO_TARGETS, "at 8 s");
   expect(box.y + box.height).toBeGreaterThan(height - 40);
-  await page.evaluate(() => window.scrollTo(0, 300));
+  // S56 H7: over the Proof trace the sheet steps aside, and it is back once the window has passed.
+  await page.evaluate(() => window.scrollTo(0, 500));
+  await expect(panel, "the sheet waits over the Proof trace").toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, (document.querySelector("[data-proof-trace]")?.getBoundingClientRect().bottom ?? 300) + window.scrollY));
+  await expect(panel).toBeVisible();
+  await settle(panel);
   const moved = (await panel.boundingBox())!;
-  await expectClearOf(page, moved, HERO_TARGETS, "after a 300px scroll");
+  await expectClearOf(page, moved, HERO_TARGETS, "past the Proof trace");
   expect(moved.y + moved.height).toBeGreaterThan(height - 40);
   await testInfo.attach("home-phone-sheet", { body: await page.screenshot(), contentType: "image/png" });
 });
@@ -282,7 +287,7 @@ test("consented measurement sanitizes URLs and excludes private events and route
     await route.fulfill({ contentType: "application/javascript", body: "/* vendor intentionally stubbed */" });
   });
   await page.goto("https://tavonel.com/?email=private@example.com");
-  await page.evaluate(() => window.scrollTo(0, 300));
+  await page.evaluate(() => window.scrollTo(0, (document.querySelector("[data-proof-trace]")?.getBoundingClientRect().bottom ?? 300) + window.scrollY));
   await expect(page.getByRole("button", { name: "Allow analytics" })).toBeVisible();
   expect(tagRequests).toBe(0);
   await page.getByRole("button", { name: "Allow analytics" }).click();
@@ -311,7 +316,7 @@ test("only successful commercial inquiries produce a lead event", async ({ page 
   let success = false;
   await page.route("**/api/contact", route => route.fulfill({ status: success ? 200 : 503, contentType: "application/json", body: success ? "{}" : '{"error":"Unavailable"}' }));
   await page.goto("/contact");
-  await page.evaluate(() => window.scrollTo(0, 300));
+  await page.evaluate(() => window.scrollTo(0, (document.querySelector("[data-proof-trace]")?.getBoundingClientRect().bottom ?? 300) + window.scrollY));
   await page.getByRole("button", { name: "No thanks" }).click();
   await page.getByRole("textbox", { name: /^Name\b/ }).fill("Test Visitor");
   await page.getByRole("textbox", { name: "Work email" }).fill("test@example.com");

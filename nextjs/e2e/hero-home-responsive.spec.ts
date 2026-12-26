@@ -12,7 +12,7 @@ async function expectFirstVisitActions(page: import("@playwright/test").Page, bo
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   // Release 2: the card appears after a 200px scroll (or 8 s); reveal it, then measure the first screen.
-  await page.evaluate(() => window.scrollTo(0, 300));
+  await page.evaluate(() => window.scrollTo(0, (document.querySelector("[data-proof-trace]")?.getBoundingClientRect().bottom ?? 300) + window.scrollY));
   const panel = page.locator("[data-marketing-consent-panel]");
   await expect(panel).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));

@@ -148,9 +148,6 @@ export function HomeBody() {
       <Section id={WALKTHROUGH_ANCHOR} surface="deep" accent title={WALKTHROUGH.title} lead={WALKTHROUGH.lead}>
         <Walkthrough />
         <div className={s.proof} data-corpus-index="">
-          <p className={s.footLinks}>
-            <Link className={s.textLink} href={ARCHITECTURE.link.href} prefetch={false}>{ARCHITECTURE.link.label}</Link>
-          </p>
           <details className={s.release} data-corpus-details="">
             <summary className={s.releaseSummary}>{ARCHITECTURE.summary}</summary>
             <div className={s.releaseBody}>

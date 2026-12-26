@@ -52,6 +52,11 @@
   letter-spacing: 0.02em;
 }
 
+/* After .line, so it wins at equal specificity (S56 H8, Home's Proof trace). */
+.readable {
+  font-size: 0.8125rem;
+}
+
 /* Verified green is for a surface backed by a verification artifact, and for nothing else: a digest, a claim or a sample never sets it. */
 .verified {
   border-color: #167451;
