@@ -66,6 +66,21 @@ function Numerals({ shown }: { shown: boolean }) {
   );
 }
 
+/** The recorded OCR lines. A markdown image line is named in words, so it cannot read as a failed image on this page. */
+function OcrOutput() {
+  return (
+    <pre className={s.output}>
+      {PATENT_CASE.ocrOutput.split("\n").map((line) =>
+        line.startsWith("![") ? (
+          <span key={line} className={s.placeholder}>Raw OCR placeholder: an image, with no text read from it</span>
+        ) : (
+          `${line}\n`
+        ),
+      )}
+    </pre>
+  );
+}
+
 function Patent({ ready }: { ready: boolean }) {
   return (
     <Switch
@@ -77,7 +92,7 @@ function Patent({ ready }: { ready: boolean }) {
           label: "What OCR returned",
           view: (
             <>
-              <pre className={s.output}>{PATENT_CASE.ocrOutput}</pre>
+              <OcrOutput />
               <Numerals shown={false} />
               <p className={s.note}>The drawing came back as one image placeholder. None of the callout numbers reached the text.</p>
             </>
