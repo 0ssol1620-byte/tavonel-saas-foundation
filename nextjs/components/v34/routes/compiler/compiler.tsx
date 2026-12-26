@@ -38,7 +38,7 @@ export function CompilerBody() {
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         }
-        art={<CompileBand />}
+        art={<CompileBand focus="compile" />}
       />
 
       <Section surface="deep" eyebrow={FORMATS.eyebrow} title={FORMATS.title} lead={FORMATS.lead}>

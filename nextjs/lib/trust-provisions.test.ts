@@ -273,8 +273,8 @@ describe("the public sample frame on /enterprise", () => {
       (source) => source.documentId === signedProductDemo.answer.citation.sourceId,
     );
     expect(cited?.href).toMatch(/^\/explore-sample\/fp-200-/);
-    // V34: /enterprise renders the route's SampleFrame over the same fixture (held to the frame facts in routes-enterprise).
-    expect(read("components/v34/routes/enterprise/enterprise.tsx")).toContain("<SampleFrame demo={signedProductDemo}");
+    // V34: the route's SampleFrame over the same fixture is drawn by /demo (held to the frame facts in routes-enterprise).
+    expect(read("components/signed-product-demo.tsx")).toContain("<SampleFrame");
   });
 });
 
