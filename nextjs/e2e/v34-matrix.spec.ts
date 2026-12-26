@@ -422,13 +422,19 @@ if (routes.some(r => r.path === "/")) {
         await expect(panel, "the consent panel did not appear").toBeVisible({ timeout: 20_000 });
         // Judge the panel where it rests, not mid-way through its entry animation.
         await panel.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)));
-        const text = await contrastPass(page);
-        const violations: Violation[] = [...text.violations, ...(await controlContrastPass(page))];
+        // Only the panel is measured here (the contrast passes own the page). Measuring the page scrolls it, and on Home
+        // the prompt steps aside over the Proof trace (S56 H7), so the panel would unmount under its own measurement.
+        const scope = "[data-marketing-consent-panel]";
+        const text = await contrastPass(page, { scope });
+        const violations: Violation[] = [...text.violations, ...(await controlContrastPass(page, 30, scope))];
         if (browserName === "chromium") violations.push(...(await forcedColorsPass(page)));
         await page.emulateMedia({ forcedColors: "none" });
         const walk = await keyboardWalk(page);
         violations.push(...walk.violations);
         // The panel's controls exist only in this state, so the default-state hover sample never sees them: hover every one here.
+        // The walk leaves the page scrolled; at the top the prompt is always drawn.
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await expect(panel).toBeVisible();
         violations.push(...(await statePass(page, "[data-marketing-consent-panel]")));
         record({ route: "/", width, engine: browserName, colorScheme: "light", pass: "consent", state: "pending", violations, reported: text.reported });
         expect(violations, report("/ (consent pending)", width, violations)).toEqual([]);
