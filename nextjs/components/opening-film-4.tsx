@@ -51,7 +51,7 @@ const INK_DARK = {
   faint: "#3a4248",
   green: "#7be0be",
   amber: "#e0c07a",
-  blue: "#8fb4c9",
+  blue: "#80bba5",
   violet: "#b48fd9",
 } as const;
 

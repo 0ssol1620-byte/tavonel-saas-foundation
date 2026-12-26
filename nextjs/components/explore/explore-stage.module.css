@@ -15,7 +15,7 @@
   --soft: #a3adb6;
   --line: #ffffff1c;
   --green: #6cf4c3;
-  --sky: #99cdff;
+  --sky: #e3bb7a;
   --panel: linear-gradient(135deg, #1b2225ee, #101316f5 65%);
   --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --ease-mock: cubic-bezier(0.22, 1, 0.36, 1);
@@ -339,7 +339,7 @@
   overflow: hidden;
   background:
     radial-gradient(ellipse at 30% 44%, #10272b99, transparent 56%),
-    radial-gradient(ellipse at 60% 84%, #20233b55, transparent 50%),
+    radial-gradient(ellipse at 60% 84%, #19282255, transparent 50%),
     #0a0e11;
   border: 1px solid #ffffff20;
   border-radius: 22px;
@@ -352,7 +352,7 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background-image: radial-gradient(#b8edff21 0.8px, transparent 1px);
+  background-image: radial-gradient(#d5e9e221 0.8px, transparent 1px);
   background-size: 18px 18px;
   mask-image: radial-gradient(ellipse, #000 40%, #0005);
   -webkit-mask-image: radial-gradient(ellipse, #000 40%, #0005);
@@ -555,7 +555,7 @@
   border-radius: 16px;
   background:
     radial-gradient(ellipse at 38% 46%, #10272b99, transparent 58%),
-    radial-gradient(ellipse at 62% 82%, #20233b40, transparent 52%),
+    radial-gradient(ellipse at 62% 82%, #19282240, transparent 52%),
     transparent;
   border: 0;
 }
@@ -617,7 +617,7 @@
 
 .globeAnchor {
   fill: none;
-  stroke: #86c7ff55;
+  stroke: #12dc9255;
   stroke-width: 1;
   opacity: 0.7;
 }
@@ -689,7 +689,7 @@
   border-radius: 50%;
 }
 
-.dotSky { background: var(--sky); box-shadow: 0 0 10px #90caff66; }
+.dotSky { background: var(--sky); box-shadow: 0 0 10px #12e09466; }
 .dotMint { background: var(--green); box-shadow: 0 0 10px #69efbc66; }
 
 .pauseButton {
@@ -1752,7 +1752,7 @@
   margin: 0;
   max-width: 680px;
   padding: 14px 16px;
-  color: #d6e1ed;
+  color: #cee5dc;
   background: #0a0f12;
   border: 1px solid var(--line);
   border-radius: 10px;

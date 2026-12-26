@@ -120,7 +120,7 @@ function drawScene(width: number, height: number) {
   const dots: SurfaceDot[] = [];
   for (let i = 0; i < 760; i += 1) {
     const [u, v, z] = project(Math.asin(rand() * 2 - 1), rand() * Math.PI * 2);
-    dots.push({ x: u, y: v, r: i % 43 ? 0.42 + rand() * 0.74 : 1.9, c: u + v * 0.45 > 0 ? "#86ffcd" : "#9cddff", o: 0.47 + 0.4 * z });
+    dots.push({ x: u, y: v, r: i % 43 ? 0.42 + rand() * 0.74 : 1.9, c: u + v * 0.45 > 0 ? "#86ffcd" : "#40efaf", o: 0.47 + 0.4 * z });
   }
 
   const arcs: string[] = [];
@@ -185,7 +185,7 @@ export default function WorldGlobeLayer({
         </radialGradient>
         <radialGradient id="tavonel-globe-core" cx="0.38" cy="0.28" r="0.74">
           <stop stopColor="#135561" />
-          <stop offset="0.68" stopColor="#08202c" />
+          <stop offset="0.68" stopColor="#14201c" />
           <stop offset="0.91" stopColor="#0b353d" />
           <stop offset="1" stopColor="#56dfbb" stopOpacity="0.58" />
         </radialGradient>
@@ -195,7 +195,7 @@ export default function WorldGlobeLayer({
           <stop offset="100%" stopColor="var(--ground)" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="tavonel-globe-flow">
-          <stop stopColor="#85bfff" />
+          <stop stopColor="#11d58d" />
           <stop offset="1" stopColor="#6fffd2" />
         </linearGradient>
         <filter id="tavonel-globe-blur" x="-200%" y="-200%" width="500%" height="500%">

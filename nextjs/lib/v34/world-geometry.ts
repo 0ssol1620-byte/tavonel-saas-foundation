@@ -33,7 +33,7 @@ export const KIND_PLURAL: Readonly<Record<WorldKind, string>> = {
   not read as a verification the data does not have.
 */
 export const KIND_COLORS: Readonly<Record<WorldKind, string>> = {
-  Source: "#66c2eb",
+  Source: "#1bd08e",
   Entity: "#b9a8ee",
   Concept: "#4dd6ba",
   Claim: "#e9c46a",

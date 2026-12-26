@@ -455,7 +455,7 @@ export default function OpeningFilm3({ tone = "dark", compiled = false, playing 
         { color: C("rgba(123,224,190,0.85)"), text: `diff  ${d.file}  ${d.clause}` },
         { color: C("#7d878d"), text: `--- a/${d.file}` },
         { color: C("#7d878d"), text: `+++ b/${d.file}` },
-        { color: C("#8fb4c9"), text: `@@ ${d.clause} @@` },
+        { color: C("#80bba5"), text: `@@ ${d.clause} @@` },
       ];
       d.mdKeep.slice(0, 4).forEach((line) => diffRows.push({ color: C("#9aa3a8"), text: `  ${line}` }));
       diffRows.push({ color: C("#e07a5f"), text: `- ${d.minus}` });
@@ -463,7 +463,7 @@ export default function OpeningFilm3({ tone = "dark", compiled = false, playing 
       d.mdKeep.slice(4).forEach((line) => diffRows.push({ color: C("#9aa3a8"), text: `  ${line}` }));
       if (local > 0.35) {
         d.sat.forEach((s) => {
-          diffRows.push({ color: C("#8fb4c9"), text: `@@ ${s.name} @@` });
+          diffRows.push({ color: C("#80bba5"), text: `@@ ${s.name} @@` });
           diffRows.push({ color: C("#e07a5f"), text: `- ${s.minus}` });
           diffRows.push({ color: C("#7be0be"), text: `+ ${s.plus}` });
         });
@@ -621,7 +621,7 @@ export default function OpeningFilm3({ tone = "dark", compiled = false, playing 
         context.fillStyle = C("#7d878d");
         context.font = "500 7px ui-monospace, Menlo, monospace";
         context.fillText("owl:Class", bx + 8, by + 22);
-        context.fillStyle = C("#8fb4c9");
+        context.fillStyle = C("#80bba5");
         attrs.slice(0, 2).forEach((attr, k) => {
           context.fillText(`${attr[0]}  ${attr[1]}`, bx + 8, by + 34 + k * 10);
         });

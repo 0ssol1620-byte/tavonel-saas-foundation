@@ -1,5 +1,5 @@
 .demo {
-  --demo-ink: var(--text-on-paper, #142034);
+  --demo-ink: var(--text-on-paper, #16221e);
   --demo-muted: var(--text-muted-paper, #4f5d70);
   --demo-paper: var(--paper, #f4f0e7);
   --demo-line: color-mix(in srgb, var(--demo-ink) 16%, transparent);
@@ -58,7 +58,7 @@
 :global(.public-page):has(.demo) :global(.chrome-v2-header) {
   --ground: var(--paper, #f4f1ea);
   --g1: var(--paper-50, #f4f5f7);
-  --text-hi: var(--text-on-paper, #142034);
+  --text-hi: var(--text-on-paper, #16221e);
   --text-mid: var(--text-muted-paper, #4f5d70);
   --text-lo: var(--text-muted-paper, #4f5d70);
   --hairline: var(--border-paper, rgba(10, 12, 14, 0.12));
