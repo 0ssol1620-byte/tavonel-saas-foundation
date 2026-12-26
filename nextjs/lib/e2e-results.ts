@@ -43,7 +43,7 @@ export type ResultBoard = {
 
 /** GDP.pdf run gdp100q_v1_clean: criteria pass rate over the 98 tasks graded in both arms. */
 export function gdpPacketSummary(): string {
-  return "Over 98 paired tasks of the 100, the criteria pass rate was 88.9% with the PDF alone and 88.7% with the packet added, so the packet gave no gain: the rate with it was 0.2 points lower. Tasks passing every criterion were 42 with the PDF alone and 38 with the packet. Reader and judge were claude-opus-5-6, one run on 2026-12-23.";
+  return "Over 98 paired tasks of the 100, the criteria pass rate was 88.9% with the PDF alone and 88.7% with the packet added: 0.2 points lower, so packet version 1 showed no measured gain. Tasks passing every criterion were 42 with the PDF alone and 38 with the packet. Reader and judge were claude-opus-5-6, one run on 2026-12-23.";
 }
 
 const NOT_HELD_OUT = "Not held-out";

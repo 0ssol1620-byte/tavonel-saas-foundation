@@ -4,6 +4,13 @@
   coloured, and every state is also written in words.
 */
 
+/* One wide, centred column; each card splits into two from 320px per side. */
+.page {
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
+}
+
 .cases {
   --case-mint: #6cf4c3;
   display: grid;
@@ -120,6 +127,11 @@
   line-height: 1.7;
   color: var(--text-hi);
   border: 1px solid var(--hairline-hi);
+}
+
+.placeholder {
+  display: block;
+  color: var(--text-mid);
 }
 
 .answer {

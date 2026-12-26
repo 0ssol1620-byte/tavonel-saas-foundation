@@ -4,6 +4,7 @@ import "@/app/product-polish.css";
 import Link from "next/link";
 import type { Route } from "next";
 import { HardestCases } from "@/components/benchmarks/hardest-cases";
+import styles from "@/components/benchmarks/hardest-cases.module.css";
 import { PublicSitePage } from "@/components/public-site-chrome";
 import { pageMetadata } from "@/lib/page-seo";
 import { routeViewport } from "@/lib/v34/route-metadata";
@@ -24,9 +25,12 @@ export default function HardestCasesPage() {
     <PublicSitePage template="T5" path="/benchmarks/cases">
       <section className="scene doc">
         <div className="shell">
-          <div className="body">
+          {/* The title sits alone in its stack, which is what makes `.body` one column instead of title rail + text. */}
+          <div className={`body ${styles.page}`}>
             <div className="stack">
               <h1 className="document-title">Three hard cases, opened up</h1>
+            </div>
+            <div className="stack">
               <p className="lede">
                 A head count that changes, a balance-sheet figure and a patent drawing. Each card shows where a shortcut
                 breaks and what was actually recorded, including what is still open.

@@ -63,6 +63,21 @@ function Case(props: CaseProps) {
   );
 }
 
+/** The recorded OCR lines. A markdown image line is named in words, so it cannot read as broken markup. */
+function OcrOutput() {
+  return (
+    <pre className={styles.output}>
+      {PATENT_CASE.ocrOutput.split("\n").map((line) =>
+        line.startsWith("![") ? (
+          <span key={line} className={styles.placeholder}>[image placeholder: no text read from it]</span>
+        ) : (
+          <span key={line}>{line}{"\n"}</span>
+        ),
+      )}
+    </pre>
+  );
+}
+
 function PatentCase() {
   const c = PATENT_CASE;
   return (
@@ -77,7 +92,7 @@ function PatentCase() {
       shortcut={
         <>
           <p className={styles.text}>Everything OCR returned for this page:</p>
-          <pre className={styles.output}>{c.ocrOutput}</pre>
+          <OcrOutput />
           <p className={styles.text}>
             The drawing came back as one image placeholder, so none of the callout numbers reached the text. Sending the
             page again turned upright did not change that.
