@@ -1,3 +1,4 @@
+import { CompileBand } from "@/components/v34/bands/compile-band";
 import Link from "next/link";
 import { TRUST_SEQUENCE } from "@/components/trust-next";
 import { signedProductDemo } from "@/lib/signed-product-demo";
@@ -10,7 +11,6 @@ import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
 import { Tag } from "@/components/v34/ui/tag";
-import { SampleFrame } from "../enterprise/sample-frame";
 import { Provisions, provisionSummary } from "./provisions";
 import { BoundaryMap, ProvisionBars, VerifyMap } from "./security-art";
 import {
@@ -70,7 +70,7 @@ export function SecurityBody() {
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         }
-        art={<SampleFrame demo={signedProductDemo} caption={HERO.figureCaption} />}
+        art={<CompileBand focus="review" />}
       />
 
       <Section id="boundary" surface="deep" title={BOUNDARY.title} lead={BOUNDARY.lead}>

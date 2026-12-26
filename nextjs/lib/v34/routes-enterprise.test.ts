@@ -179,7 +179,8 @@ describe("what the previous page said is still said", () => {
   });
 });
 
-describe("the public sample", () => {
+describe("the public sample frame", () => {
+  const html = renderToStaticMarkup(createElement(SampleFrame, { demo: signedProductDemo }));
   const start = html.indexOf(SAMPLE_FRAME_LABEL);
   const frame = html.slice(html.lastIndexOf("<figure", start), html.indexOf("</figure>", start));
 
@@ -211,16 +212,11 @@ describe("the public sample", () => {
     expect(renderViolations(synthetic)).toEqual([]);
   });
 
-  it("renders a route's own caption in place of the /enterprise sentence, and reads the change lens from the demo", () => {
+  it("renders a route's own caption in place of the default sentence", () => {
     const own = renderToStaticMarkup(createElement(SampleFrame, { demo: signedProductDemo, caption: "A route caption." }));
     expect(plain(own)).toContain("A route caption.");
     expect(own).toContain(">Sample<");
     expect(own).not.toContain("qualified review");
-    const change = renderToStaticMarkup(createElement(SampleFrame, { demo: signedProductDemo, lens: "change" }));
-    const notice = signedProductDemo.fixture.sources.find((s) => s.documentId === signedProductDemo.change.sourceDocumentId)!;
-    expect(plain(change)).toContain(notice.label);
-    expect(plain(change)).toContain(`${signedProductDemo.change.from} to ${signedProductDemo.change.to}`);
-    expect(change).not.toContain("Activated by");
     expect(plain(frame)).toContain("Activated by");
   });
 });

@@ -1,3 +1,4 @@
+import { CompileBand } from "@/components/v34/bands/compile-band";
 import Link from "next/link";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
@@ -10,8 +11,6 @@ import { Section } from "@/components/v34/ui/section";
 import { Tag } from "@/components/v34/ui/tag";
 import { exploreChangeTimeline } from "@/lib/explore-change";
 import { readPublicCorpus } from "@/lib/v34/public-corpus";
-import { signedProductDemo } from "@/lib/signed-product-demo";
-import { SampleFrame } from "../enterprise/sample-frame";
 import { v34Route } from "@/lib/v34/routes";
 import { ChangesContract } from "./changes-contract";
 import {
@@ -59,7 +58,7 @@ export function ChangesBody() {
             <ButtonLink href={CONTRACT.action.href} tone="secondary">{CONTRACT.action.label}</ButtonLink>
           </>
         }
-        art={<SampleFrame demo={signedProductDemo} lens="change" caption={HERO.caption} />}
+        art={<CompileBand focus="compile" />}
       />
 
       <Section surface="deep" title={REVISION.title} lead={REVISION.lead}>
