@@ -19,7 +19,8 @@ For agents connecting directly: the remote MCP endpoint is /api/mcp on tavonel.c
 - Local stdio server: npm package `tavonel-mcp@0.1.5` (run `npx -y tavonel-mcp@0.1.5`), with a read-only key in TAVONEL_API_KEY.
 - Official MCP Registry: `com.tavonel/tavonel`, version 0.1.5.
 - Remote read-only connector: /api/mcp on tavonel.com (OAuth 2.1).
-- Workflow Control MCP: /api/mcp-workflow on tavonel.com is a separate OAuth resource for setting up and starting a compile that a person has approved. It is limited to a small pilot group of workspaces; other workspaces are refused.
+- Workflow connector: /api/agent-mcp on tavonel.com is a separate OAuth connection for workspace owners and admins. It reads workflow state and prepares proposals for a person to confirm; it uploads, approves, activates and resolves nothing. It is served only where the operator has turned it on for the workspace.
+- Workflow Control MCP: /api/mcp-workflow on tavonel.com is a separate OAuth resource for setting up and starting a compile that a person has approved. It is limited to a small pilot group of workspaces; other workspaces are refused. It is a different server from the Workflow connector above.
 
 ## Measured results (our own runs)
 
@@ -31,7 +32,7 @@ Each figure holds only under the reader, judge and conditions written beside it.
 - FinanceBench, 150 questions | Tavonel, strict gpt-4o judge: 88.67% (133/150). Same answers; judge gpt-4o-2024-08-06; 8 of the 11 differences are rounding; 2026-12-24
 - LoCoMo, 1,540 questions | Tavonel, claude-opus-5-6 judge: 92.92% (1431/1540). Reader and judge claude-opus-5-6, 20 sessions retrieved; 2026-12-24
 - LoCoMo, 1,540 questions | Tavonel, gpt-4o-mini judge: 86.30% (1329/1540). Same answers; judge gpt-4o-mini; 2026-12-24
-- MultiHop-RAG, 200-question sample | Tavonel: 90.0% (180/200). BM25 and dense retrieval, bge-reranker-v2-m3, claude-opus-5-6 reader; rule-based strict match, no model judge; 2026-12-24
+- MultiHop-RAG, 200-question sample | Tavonel, gpt-4o judge: 90.5% (181/200). BM25 and dense retrieval, bge-reranker-v2-m3, claude-opus-5-6 reader, run 2026-12-24; judge gpt-4o-2024-08-06, cross-graded 2026-12-25
 
 ## Pages
 
@@ -42,18 +43,18 @@ Each figure holds only under the reader, judge and conditions written beside it.
 - [Evidence](https://tavonel.com/evidence): How claims, source regions, versions and signed packages are bound together.
 - [Changes](https://tavonel.com/changes): See which records changed when a source document is revised, compare two World versions side by side and roll back to an earlier one.
 - [Compiler](https://tavonel.com/compiler): See how a source file becomes records with evidence regions, which formats the compiler reads today and how each result is checked. A table's grid is not recovered: its figures arrive as the paragraphs they were printed as, each carrying the page and the box it sat in.
-- [Methods](https://tavonel.com/methods): Follow the method from source file to evidence region, record and relationship, plus how formats are read and each step is checked.
 - [Capabilities](https://tavonel.com/capabilities): Every capability listed with its current state, from the compiler contract clauses to supported formats.
 - [Compare](https://tavonel.com/compare): Compare file uploads, parser-RAG or unverified graphs, and Tavonel C-1 on evidence regions, version history, and MCP access.
-- [Reference walkthrough](https://tavonel.com/studio): Step through compiling a small sample into a World, from source file to evidence region to a cited answer.
+- [Mem0 vs Supermemory vs Zep](https://tavonel.com/compare/mem0-vs-supermemory-vs-zep): Published LongMemEval-S figures for each, with reader, judge and source. They are not a ranking.
+- [Reducto vs LlamaParse vs Tavonel](https://tavonel.com/compare/reducto-vs-llamaparse-vs-tavonel): RealDoc-Bench figures for Reducto and Tavonel with their conditions and sources. No sourced LlamaParse figure, so none is stated.
 - [Signed product path](https://tavonel.com/demo): See a compile end to end: a source changes, a person reviews it, and the answer that follows opens at the page it came from, with the evidence still attached.
 - [Product guide](https://tavonel.com/guide): The product screen by screen, with three recorded walkthroughs — explore, MCP and API — each filmed on desktop and on phone, and each ending where the open product stops.
+- [How to verify PDF citations in Claude](https://tavonel.com/guide/verify-pdf-citations-in-claude): Check a Claude citation against the PDF: ask for the exact quote and page, open it, or read source version, page and region over MCP.
 - [Connect](https://tavonel.com/connect): Read a World from an MCP client through the npm package `tavonel-mcp` (a local stdio server), the remote OAuth endpoint at /api/mcp on tavonel.com, or the HTTP API, with read-only tools; a separate workflow connector at /api/agent-mcp on tavonel.com lets an agent prepare proposals for a person to confirm.
 - [Developers](https://tavonel.com/developers): API, MCP, retrieval packages and signed exports.
 - [Solutions](https://tavonel.com/solutions): The five documented uses, each linking to its own page: who it is for, the path from source to World, what the workflow leaves behind, and where it stops. A described use, not a completed customer case.
 - [Personal](https://tavonel.com/personal): Compile your own PDFs into a World of your own, cite answers back to the page they came from and revoke any API key at any time.
 - [Research](https://tavonel.com/research): Keeping papers, datasets and notes as a World where every claim links to its source.
-- [Research notes](https://tavonel.com/research/notes): How benchmark results are qualified, what evidence each result must carry and how to verify the public reproducibility sample.
 - [Research program](https://tavonel.com/research/program): The open problems in compiling documents into evidence-bound, versioned knowledge.
 - [Markets](https://tavonel.com/markets): Explore a compiled sample of SEC filings, trace each figure to its filing and see how our 10-K benchmark run was graded.
 - [Engineering](https://tavonel.com/engineering): Keep standards as a World with cited requirements and revisions, and see a patent drawing where OCR missed the callout numbers.
@@ -67,7 +68,6 @@ Each figure holds only under the reader, judge and conditions written beside it.
 - [FinanceBench: 96.0% self vs 88.7% strict judge](https://tavonel.com/journal/financebench-self-vs-strict-judge): The same FinanceBench answers scored by the model that wrote them and by gpt-4o, and why the grader has to be named with a score.
 - [When a PDF page can skip OCR, and the limits](https://tavonel.com/journal/ocr-skip-router): A three-signal rule for reading a PDF page from its text layer, what a 73-page OCR validation found and why the rule is still off.
 - [Pricing](https://tavonel.com/pricing): Free, Personal, Developer, Team, Business and Enterprise, and for each plan whether it is bought online or requested. Personal and Developer each include 500 standard pages per month. Personal includes 1,000 knowledge query units (KQU) per month and Developer includes 5,000. Ask and search share the workspace query allowance.
-- [Billing](https://tavonel.com/billing): Credits pay for the pages a compile reads and the balance is checked before a run. Plans, prices and refund terms are on /pricing.
 - [Security](https://tavonel.com/security): Data path, tenant isolation, retention and security controls.
 - [Trust Center](https://tavonel.com/trust): The index of what this deployment publishes about itself, and what it does not.
 - [Company](https://tavonel.com/company): Who operates TAVONEL, the principles behind the product and where to find the legal documents.
@@ -88,6 +88,7 @@ Each figure holds only under the reader, judge and conditions written beside it.
 - [Knowledge graph](https://tavonel.com/solutions/knowledge-graph): For data and knowledge architects.
 - [Knowledge operations](https://tavonel.com/solutions/knowledge-operations): For knowledge owners and security reviewers.
 - [Document intelligence](https://tavonel.com/solutions/document-intelligence): For document and operations teams.
+- [Citation-backed RAG](https://tavonel.com/solutions/citation-backed-rag): Answers that point to a source version, page and region you can open, compiled from your documents and read over MCP or HTTP.
 
 ## Documentation
 
@@ -112,7 +113,6 @@ Each figure holds only under the reader, judge and conditions written beside it.
 - [Billing and limits](https://tavonel.com/docs/billing-and-limits): How pages are counted and quoted before a compile, how included pages and refunds work, and the ceilings that apply to each run.
 - [Errors](https://tavonel.com/docs/errors): The codes a client has to branch on, and what each one means.
 - [Security](https://tavonel.com/docs/security): Where bytes live, what the parsing models can reach, and what fails closed.
-- [Documentation changelog](https://tavonel.com/docs/changelog): What changed in the product and the public interfaces.
 
 ## Trust and legal
 
@@ -120,5 +120,4 @@ Each figure holds only under the reader, judge and conditions written beside it.
 - [Terms](https://tavonel.com/terms)
 - [Refunds](https://tavonel.com/refunds)
 - [Subprocessors](https://tavonel.com/subprocessors)
-- [Document evaluation](https://tavonel.com/evaluation): Agree on source permissions, scope, retention, costs and evidence checks before processing.
 - [Changelog feed (Atom)](https://tavonel.com/changelog/feed.xml)

@@ -23,6 +23,10 @@ const READ_CAPABILITY_SECONDS = 120;
  * separately authorized source route serves the exact sanitized PDF version when a preview is
  * needed. This server only decides which version the caller may observe.
  *
+ * `readUrl` is null until the progress object is in the listing, so nobody is handed a URL that
+ * answers NoSuchKey. `stage` comes from the same listing: awaiting_ocr, reading, read or
+ * operator_review.
+ *
  * The decision has three parts and all three are required: the caller is signed in, the pilot and
  * product gates admit them, and the key belongs to a document that is genuinely in their own
  * workspace listing. The signer then refuses anything that is not a progress object inside that
@@ -85,7 +89,12 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (!await admitsDerivedCustomerData(membership.workspaceId, [id])) {
     return NextResponse.json({ code: DERIVED_DATA_REFUSED }, { status: 403, headers: { "Cache-Control": "no-store" } });
   }
-  const progressKey = `${match.sanitizedKey.slice(0, -"/sanitized.pdf".length)}/ocr-progress.json`;
+  const directory = match.sanitizedKey.slice(0, -"/sanitized.pdf".length);
+  const progressKey = `${directory}/ocr-progress.json`;
+  const keys = new Set(listed.objects.map((object) => object.key));
+  const stage = keys.has(`${directory}/ocr.json`) ? "read"
+    : keys.has(`${directory}/ocr-review.json`) ? "operator_review"
+      : keys.has(progressKey) ? "reading" : "awaiting_ocr";
   const signed = presignWorkspaceProgressGet(signer, {
     workspaceId: membership.workspaceId,
     key: progressKey,
@@ -103,7 +112,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       // OCR's input digest is over the sanitized PDF. The immutable version key is the CDR
       // output digest, not the original upload digest. Only a full digest can be compared.
       sourceSha256: /^[a-f0-9]{64}$/i.test(match.versionKey) ? `sha256:${match.versionKey.toLowerCase()}` : null,
-      readUrl: signed.readUrl,
+      stage,
+      readUrl: keys.has(progressKey) ? signed.readUrl : null,
       expiresInSeconds: READ_CAPABILITY_SECONDS,
       // Said plainly, because the object is mutable and the rest of this workspace is not.
       note: "Progress is a live view, not evidence. ocr.json remains the immutable record.",

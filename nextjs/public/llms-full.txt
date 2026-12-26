@@ -2,7 +2,7 @@
 
 > Knowledge Compiler. Compile documents, scans and connected systems into source-grounded knowledge.
 
-This is the long form of https://tavonel.com/llms.txt: an onboarding and reading map for AI agents and language models. It is not a search-ranking hack and it does not request preferential indexing. The page-by-page map is in llms.txt and is not repeated here.
+This is the long form of https://tavonel.com/llms.txt: an onboarding and reading map for AI agents and language models. It is not a search-ranking hack and it does not request preferential indexing. The page-by-page map is in llms.txt; only the guides and comparisons below are repeated here.
 
 ## What you get
 
@@ -30,7 +30,13 @@ The server is listed in the official MCP Registry as `com.tavonel/tavonel`, vers
 
 https://tavonel.com/api/mcp speaks streamable HTTP with OAuth 2.1. Discovery is at /.well-known/oauth-authorization-server and /.well-known/oauth-protected-resource. It has read-only tools and grants no write or activation right.
 
+### Workflow connector
+
+https://tavonel.com/api/agent-mcp is a separate OAuth connection for workspace owners and admins, served only where the operator has turned it on for the workspace; elsewhere it answers 404. It reads workflow state and records proposals that change nothing until a person confirms them in a signed-in session. It uploads, approves, activates and resolves nothing. Details are on https://tavonel.com/docs/mcp.
+
 ### Workflow Control MCP
+
+This is a different server from the Workflow connector above.
 
 https://tavonel.com/api/mcp-workflow is a separate OAuth resource, with discovery at /.well-known/oauth-protected-resource/api/mcp-workflow. It is limited to a small pilot group of workspaces; other workspaces are refused. Its tools say what the server can do, draft a setup plan, start a compile that a person approved on the workspace approval screen, read the job's state and request a cancel. It cannot create or widen an approval and it cannot activate a World.
 
@@ -38,9 +44,16 @@ https://tavonel.com/api/mcp-workflow is a separate OAuth resource, with discover
 
 The specification is served at https://tavonel.com/openapi.json and rendered at https://tavonel.com/api. Start at https://tavonel.com/docs/quickstart. Ask answers cite evidence, and the system abstains when it has none.
 
+## Guides and comparisons
+
+- [How to verify PDF citations in Claude](https://tavonel.com/guide/verify-pdf-citations-in-claude): Check a Claude citation against the PDF: ask for the exact quote and page, open it, or read source version, page and region over MCP.
+- [Mem0 vs Supermemory vs Zep](https://tavonel.com/compare/mem0-vs-supermemory-vs-zep): Published LongMemEval-S figures for each, with reader, judge and source. They are not a ranking.
+- [Reducto vs LlamaParse vs Tavonel](https://tavonel.com/compare/reducto-vs-llamaparse-vs-tavonel): RealDoc-Bench figures for Reducto and Tavonel with their conditions and sources. No sourced LlamaParse figure, so none is stated.
+- [Citation-backed RAG](https://tavonel.com/solutions/citation-backed-rag): Answers that point to a source version, page and region you can open, compiled from your documents and read over MCP or HTTP.
+
 ## Measured results (our own runs)
 
-Each figure holds only under the reader, judge and conditions written beside it. Rows on one board do not all share them. These are not rankings and not benchmark-registry records. Figures other systems publish about themselves, with their sources, are on https://tavonel.com/benchmarks (checked 2026-12-24).
+Each figure holds only under the reader, judge and conditions written beside it. Rows on one board do not all share them. These are not rankings and not benchmark-registry records. None of these runs has a downloadable receipt with its complete result; the one published file holds only the 13 LongMemEval-S misses. Figures other systems publish about themselves, with their sources, are on https://tavonel.com/benchmarks (checked 2026-12-24).
 
 ### LongMemEval-S, 500 questions
 
@@ -98,11 +111,14 @@ Measure: Question answering across news articles.
 
 Tavonel, run 2026-12-24:
 
-- MultiHop-RAG, 200-question sample | Tavonel: 90.0% (180/200). BM25 and dense retrieval, bge-reranker-v2-m3, claude-opus-5-6 reader; rule-based strict match, no model judge; 2026-12-24
-- MultiHop-RAG, 200-question sample | Tavonel, BM25 top 20: 84.5% (169/200). Same reader and grader, keyword retrieval only
-- MultiHop-RAG, 200-question sample | Tavonel, baseline: 77.0% (154/200). BM25 top 10 with claude-sonnet-5-6; same grader
+- MultiHop-RAG, 200-question sample | Tavonel, gpt-4o judge: 90.5% (181/200). BM25 and dense retrieval, bge-reranker-v2-m3, claude-opus-5-6 reader, run 2026-12-24; judge gpt-4o-2024-08-06, cross-graded 2026-12-25
+- MultiHop-RAG, 200-question sample | Tavonel, rule-graded: 90.0% (180/200). Same answers; rule-based strict match, no model judge; 2026-12-24
+- MultiHop-RAG, 200-question sample | Tavonel, BM25 top 20: 84.5% (169/200). Same reader, keyword retrieval only; rule-graded
+- MultiHop-RAG, 200-question sample | Tavonel, baseline: 77.0% (154/200). BM25 top 10 with claude-sonnet-5-6; rule-graded
 
-The 90.0 configuration reserves retrieval slots for any news outlet the question names. That rule relies on how this dataset words its questions.
+The top two rows are the same answers under two graders. Their configuration reserves retrieval slots for any news outlet the question names. That rule relies on how this dataset words its questions.
+
+Errors on these 200 questions were reviewed after an earlier run, so no row here is a held-out measurement.
 
 Source: MultiHop-RAG (Tang and Yang), ODC-BY. Article text belongs to its publishers.
 
@@ -121,4 +137,4 @@ Source: LoCoMo (Maharana et al., Snap Research), CC BY-NC 4.0.
 
 ### GDP.pdf
 
-Over 98 paired tasks of the 100, the criteria pass rate was 88.9% with the PDF alone and 88.7% with the packet added. Reader and judge were claude-opus-5-6, one run on 2026-12-23.
+Over 98 paired tasks of the 100, the criteria pass rate was 88.9% with the PDF alone and 88.7% with the packet added, so the packet gave no gain: the rate with it was 0.2 points lower. Tasks passing every criterion were 42 with the PDF alone and 38 with the packet. Reader and judge were claude-opus-5-6, one run on 2026-12-23.

@@ -51,7 +51,7 @@ const TEMPLATES = {
     "/solutions/document-intelligence", "/solutions/knowledge-graph", "/solutions/source-grounded-assistants",
     "/solutions/knowledge-operations", "/integrations", "/demo",
   ],
-  T2: ["/pricing", "/evaluation", "/contact"],
+  T2: ["/pricing", "/contact"],
   T3: [
     "/docs", "/docs/quickstart", "/developers", "/api", "/cookbooks", "/cookbooks/documents-to-grounded-work", "/sources",
     "/changelog", "/resources", "/guide",
@@ -59,7 +59,7 @@ const TEMPLATES = {
   T4: ["/explore"],
   T5: [
     "/trust", "/security", "/enterprise", "/status", "/evidence", "/benchmarks", "/benchmarks/gdp-pdf", "/research",
-    "/research/notes", "/reproducibility", "/privacy", "/terms", "/refunds", "/subprocessors",
+    "/reproducibility", "/privacy", "/terms", "/refunds", "/subprocessors",
   ],
 } as const;
 type Template = keyof typeof TEMPLATES;
@@ -205,7 +205,7 @@ test.describe("page templates (UX-L7)", () => {
     breakage is written through the CSSOM and the DOM.
   */
   test("the detector reports a missing or doubled template, an instrument ground, an internal ↗, a bare summary and an overflow", async ({ page }) => {
-    await visit(page, "/evaluation", 1440);
+    await visit(page, "/contact", 1440);
     const clean = await page.evaluate(read);
     expect(clean.roots).toEqual([expect.objectContaining({ template: "T2", holdsMain: true })]);
     expect(clean.internalArrows).toEqual([]);
@@ -240,7 +240,7 @@ test.describe("page templates (UX-L7)", () => {
     expect(m.internalArrows).toEqual(['/explore?detector=1 "Open the sample ↗"']);
     expect(m.bareSummaries).toEqual(['"Read the bare disclosure" (display flex, list-style disclosure-closed)']);
     expect(m.ground?.luminance ?? 1).toBeLessThan(PAPER_FLOOR);
-    expect(groundFindings("T2", m, "/evaluation")).toHaveLength(1);
+    expect(groundFindings("T2", m, "/contact")).toHaveLength(1);
     const overflow = await page.evaluate(measureOverflow);
     expect(overflow.offenders.length).toBeGreaterThan(0);
 
@@ -264,7 +264,7 @@ test.describe("page templates (UX-L7)", () => {
     expect(declared).toBe(0);
     expect((await page.evaluate(read)).roots).toEqual([]);
     const doubled = await page.evaluate(() => {
-      document.querySelector(".page")!.setAttribute("data-template", "T2");
+      document.querySelector("main")!.parentElement!.setAttribute("data-template", "T2");
       document.querySelector("main")!.setAttribute("data-template", "T1");
       return document.querySelectorAll("[data-template]").length;
     });

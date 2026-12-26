@@ -1106,7 +1106,7 @@ export default function PricingPageClient({
                   approval needed" list; main's Team card keeps "Single-member workspace".
                 */}
                 <nav className="pricing-utility-links" aria-label="Pricing resources">
-                  <Link href="/evaluation">Discuss an evaluation</Link>
+                  <Link href="/enterprise#evaluation-scope">Discuss an evaluation</Link>
                   <Link href="/sources">Read processing limits</Link>
                   <Link href="/status">Check current availability</Link>
                 </nav>
@@ -1307,6 +1307,7 @@ export default function PricingPageClient({
               bought online and which are requested. The entitlement table, whose cells mostly agree,
               stays in the fold.
             */}
+            <span id="credits" />
             <h3 id="plan-differences-title" className="plan-differences-title">What changes from plan to plan</h3>
             <div className="table-scroll">
             <table className={`docs-table plan-differences ${tableStyles.rowHeader}`} aria-labelledby="plan-differences-title">

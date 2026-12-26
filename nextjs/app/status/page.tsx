@@ -16,6 +16,7 @@ import { PolicyDocument } from "@/components/policy-layout";
 import { PublicSitePage } from "@/components/public-site-chrome";
 import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { CHANGELOG } from "@/lib/changelog";
+import { readMcpCheck } from "@/lib/mcp-endpoint-check";
 import { readPublicOperations } from "@/lib/operations";
 import { readR2SignerEnv } from "@/lib/r2-synthetic-canary";
 import { NOT_RUN, buildProbeSection } from "@/lib/status-probe";
@@ -118,9 +119,11 @@ const COMPONENT_LABEL: Record<string, string> = {
 export default async function StatusPage() {
   const status = readPublicOperations();
   const signer = readR2SignerEnv();
+  const mcpCheck = readMcpCheck();
   const probe = buildProbeSection(
     signer ? await readProbeHistory(signer) : { ok: false as const, code: "PROBE_STORE_NOT_CONFIGURED" },
   );
+  const mcp = await mcpCheck;
     /*
     BQ-136. The action this page closes on is the one it spends three paragraphs asking for.
 
@@ -132,7 +135,7 @@ export default async function StatusPage() {
   */
   return <PublicSitePage template="T5" path="/status"><BreadcrumbJsonLd trail={[{ name: "Service status", path: "/status" }]} /><PolicyDocument closing={<Link className="btn" href={"/contact" as Route}>Report an outage</Link>} title="TAVONEL service status" intro={<>The first group below is TAVONEL&rsquo;s live configuration and activation state, read {CHECKED_AT.format(new Date(status.generatedAt))} KST when this page rendered. &ldquo;Configured&rdquo; means the component is configured and its gate is open. It does not mean a request recently succeeded. Scheduled checks report request outcomes separately further down. Report an outage you are seeing rather than waiting for it to appear here.</>}>
     {/*
-      The five sections in source order, laid out by status.module.css: the two status grids keep
+      The six sections in source order, laid out by status.module.css: the three status grids keep
       the full width, the incident record and the subscription path share a row on desktop, and a
       phone gets one stack in this order. Plain `div`s, so the headings, the "On this page" index
       read from them, and the accessibility tree are what they were.
@@ -167,13 +170,24 @@ export default async function StatusPage() {
       : <div className="status-list">{probe.rows.map((row) => <article key={row.name} data-state={row.state === "operational" ? "operational" : row.state === "failed" ? "failed" : row.state === "configured" ? "configured" : "not_configured"}><span>{row.state}</span><h3>{row.label}</h3><p>{row.detail}</p></article>)}</div>}
     <p>Full pipeline check: {probe.fixtureE2E}</p>
     {/*
-      The same not-covered pattern, for the two silences a reader could fill in wrongly: a
-      database row that says operational is not a statement about backups or restores, and
-      no row above says anything about the MCP surface at all. Neither line claims the thing
-      is broken or working; each says this page does not report it.
+      The same not-covered pattern, for a silence a reader could fill in wrongly: a database row
+      that says operational is not a statement about backups or restores. The line does not claim
+      the thing is broken or working; it says this page does not report it.
     */}
     <p>Database backup and restore: Not covered. Nothing on this page reports whether backups are being taken or a restore has been tested, and a database check passing does not answer either question.</p>
-    <p>MCP availability: Not covered. Nothing on this page reports whether the MCP server is reachable or its tools are answering.</p>
+    </div>
+
+    <div className={`${styles.section} ${styles.wide}`}>
+    <h2>MCP endpoint checks</h2>
+    <div className={styles.guidance}>
+    <p>
+      One anonymous MCP <code>initialize</code> request to each public endpoint, sent when this page renders
+      and reused for up to a minute. It carries no token and calls no tool, so it does not report whether
+      sign-in or any tool works.
+    </p>
+    {mcp.checkedAt ? <p>Checked: <strong>{stamp(mcp.checkedAt)}</strong>.</p> : null}
+    </div>
+    <div className="status-list">{mcp.rows.map((row) => <article key={row.path} data-state={row.state === "answered" ? "operational" : row.state === "sign-in required" ? "configured" : row.state === "failed" ? "failed" : "not_configured"}><span>{row.state}</span><h3>{row.label}</h3><p><code>{row.path}</code>: {row.detail}</p></article>)}</div>
     </div>
 
     {/*

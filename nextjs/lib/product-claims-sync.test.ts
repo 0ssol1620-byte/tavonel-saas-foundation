@@ -520,7 +520,8 @@ describe("product claims sync", () => {
 describe("llms.txt maps what the site actually publishes", () => {
   const llms = read("public/llms.txt");
 
-  it.each(DOCS_SECTIONS.map((section) => section.slug))("maps /docs/%s", (slug) => {
+  // /docs/changelog answers 301 to /changelog (s56 PR-G), so the map names the destination.
+  it.each(DOCS_SECTIONS.map((section) => section.slug).filter((slug) => slug !== "changelog"))("maps /docs/%s", (slug) => {
     expect(llms, `/docs/${slug} exists and llms.txt does not offer it`).toContain(`https://tavonel.com/docs/${slug})`);
   });
 

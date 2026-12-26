@@ -17,7 +17,6 @@ import {
   FILM_COPY, QUIET_PROOF, quietProofDuration, quietProofFile, quietProofHas, quietProofState,
 } from "@/lib/v34/film-quiet-proof";
 import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
-import { PIPELINE_CTA, PIPELINE_SECTION, PIPELINE_STEPS } from "@/lib/v34/pipeline";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
 import {
@@ -27,7 +26,6 @@ import { FilmSlot } from "./film-slot";
 import HomeAnalytics from "./home-analytics";
 import HomeDropGuard from "./home-drop-guard";
 import { MemoryChart } from "./memory-chart";
-import { Pipeline } from "./pipeline";
 import { ProofTraceVisual } from "./proof-trace-visual";
 import s from "./home.module.css";
 
@@ -147,6 +145,11 @@ export function HomeBody() {
 
       <Section id={WALKTHROUGH_ANCHOR} surface="deep" accent title={WALKTHROUGH.title} lead={WALKTHROUGH.lead}>
         <Walkthrough />
+        <div className={s.howActions} data-how-actions="">
+          <ButtonLink href={WALKTHROUGH.actions.primary.href} tone="onDark" analytics={WALKTHROUGH.actions.primary.analytics}>{WALKTHROUGH.actions.primary.label}</ButtonLink>
+          <ButtonLink href={WALKTHROUGH.actions.secondary.href} tone="secondary" analytics={WALKTHROUGH.actions.secondary.analytics}>{WALKTHROUGH.actions.secondary.label}</ButtonLink>
+          <Link className={s.textLink} href={WALKTHROUGH.actions.tertiary.href} prefetch={false} data-analytics={WALKTHROUGH.actions.tertiary.analytics}>{WALKTHROUGH.actions.tertiary.label}</Link>
+        </div>
         <div className={s.proof} data-corpus-index="">
           <details className={s.release} data-corpus-details="">
             <summary className={s.releaseSummary}>{ARCHITECTURE.summary}</summary>
@@ -184,6 +187,9 @@ export function HomeBody() {
             </ol>
           </div>
           <p className={s.corpusNote}>{ARCHITECTURE.explainer}</p>
+          <p className={s.footLinks}>
+            <Link className={s.textLink} href={ARCHITECTURE.link.href} prefetch={false}>{ARCHITECTURE.link.label}</Link>
+          </p>
           <details className={s.release} data-release-context="">
             <summary className={s.releaseSummary}>{ARCHITECTURE.releaseSummary}</summary>
             <div className={s.releaseBody}>
@@ -194,18 +200,6 @@ export function HomeBody() {
             </div>
           </details>
         </div>
-        <div className={s.demoFoot}>
-          <p className={s.footNote}>{WALKTHROUGH.foot}</p>
-          <p className={s.footLinks}>
-            {WALKTHROUGH.links.map((link) => (
-              <Link key={link.href} className={s.textLink} href={link.href} prefetch={false}>{link.label}</Link>
-            ))}
-          </p>
-        </div>
-      </Section>
-
-      <Section surface="deep" accent title={PIPELINE_SECTION.title} lead={PIPELINE_SECTION.lead}>
-        <Pipeline steps={PIPELINE_STEPS} label={PIPELINE_SECTION.tablistLabel} cta={PIPELINE_CTA} />
       </Section>
 
       <Section surface="deep" accent eyebrow={CASES.eyebrow} title={CASES.title} lead={CASES.lead}>

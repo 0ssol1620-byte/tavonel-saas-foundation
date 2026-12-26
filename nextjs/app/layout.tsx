@@ -3,6 +3,7 @@ import { IBM_Plex_Mono } from "next/font/google";
 import FontOutlineProbe from "@/components/font-outline-probe";
 import MarketingConsent from "@/components/marketing-consent";
 import SkipLink from "@/components/skip-link";
+import { readLegalOperator } from "@/lib/legal-operator";
 import { BRAND_LINE } from "@/lib/site-navigation";
 import { jsonLdHtml } from "@/lib/structured-data";
 import "./globals.css";
@@ -147,6 +148,7 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const legalOperator = readLegalOperator();
   return (
     // suppressHydrationWarning: /explore marks <html> before hydration (DEEP_LINK_GUARD_SCRIPT).
     <html lang="en" className={mono.variable} suppressHydrationWarning>
@@ -213,6 +215,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                   "@type": "Organization",
                   "@id": "https://tavonel.com/#organization",
                   name: "TAVONEL",
+                  /* The registered business name /company and the policy pages print; omitted where no operator record is configured. */
+                  ...(legalOperator ? { legalName: legalOperator.businessName } : {}),
+                  address: { "@type": "PostalAddress", addressCountry: "KR" },
                   url: "https://tavonel.com",
                   logo: {
                     "@type": "ImageObject",

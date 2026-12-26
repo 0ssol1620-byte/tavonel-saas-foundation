@@ -15,6 +15,7 @@ import { recordServerFunnel } from "@/lib/funnel-events";
 import { COLLECTION_PACKAGE_TOO_LARGE, collectionPackageSizeRefusal } from "@/lib/collection-download";
 import { gateStoredCandidate } from "@/lib/review-clearance-store";
 import { answerFromContextPacket, answerGroundedQuestion, parseChunks } from "@/lib/grounded-ask";
+import { OFF_TOPIC_REASON } from "@/lib/ask-relevance-gate";
 import { recordAnswerabilityShadow } from "@/lib/answerability-shadow";
 import { recordAskClaimShadow } from "@/lib/ask-claim-shadow";
 import { runAskVisionReader } from "@/lib/ask-vision-reader";
@@ -197,6 +198,7 @@ async function answerQuestion(
       collectionId: id,
       manifestDigest: active.world.manifestDigest,
       ...(facetExpansion ? { facetExpansion } : {}),
+      relevanceFloor: true,
     });
     // E2 shadow: off computes nothing; shadow logs the verdict against this receipt and changes nothing served.
     recordAnswerabilityShadow({
@@ -251,7 +253,10 @@ async function answerQuestion(
         freshness,
         ...answer,
         ...(reader ? { reader } : {}),
-        contextPacket: pipeline.packet,
+        // An off-topic abstention hands back no regions either: the packet would be the same irrelevant excerpts.
+        contextPacket: answer.reason === OFF_TOPIC_REASON
+          ? { ...pipeline.packet, items: [], abstentionReasons: [OFF_TOPIC_REASON] }
+          : pipeline.packet,
         retrieval: {
           compileRunId: pipeline.diagnostics.compileRunId,
           retrievalProfile: pipeline.diagnostics.retrievalProfileId,
@@ -307,7 +312,7 @@ async function answerQuestion(
   if (!artifact || artifact.manifestDigest !== active.world.manifestDigest) {
     return { status: 422, body: collectionPackageSizeRefusal(loaded.json) ?? { code: "ACTIVE_WORLD_ARTIFACT_INVALID" } };
   }
-  const answer = answerGroundedQuestion(loaded.json, question);
+  const answer = answerGroundedQuestion(loaded.json, question, { relevanceFloor: true });
   if (!answer || answer.receipt.manifestDigest !== active.world.manifestDigest) {
     return { status: 422, body: { code: "ACTIVE_WORLD_RETRIEVAL_INVALID" } };
   }

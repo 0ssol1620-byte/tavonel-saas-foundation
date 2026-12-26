@@ -8,8 +8,10 @@
  * period that ends the token ends the sentence, not the identifier, and so does a hyphen left
  * dangling before it ("800-."): both are trimmed in code rather than by a lookbehind, which Safari
  * before 16.4 cannot parse (the whole module would fail to load).
+ *
+ * A dollar amount ("$416,161") is one unit too: marking only its first digits would let a line break after "$".
  */
-const IDENTIFIER = /(?:\b[A-Z]{2,} )*(?:\b[A-Z][a-z]+\.? )?\b[A-Z]*-?\d[\w.]*(?:-[\w.]+)*/g;
+const IDENTIFIER = /\$\d+(?:[.,]\d+)*|(?:\b[A-Z]{2,} )*(?:\b[A-Z][a-z]+\.? )?\b[A-Z]*-?\d[\w.]*(?:-[\w.]+)*/g;
 
 export function identifierRuns(text: string): { text: string; id: boolean }[] {
   const runs: { text: string; id: boolean }[] = [];

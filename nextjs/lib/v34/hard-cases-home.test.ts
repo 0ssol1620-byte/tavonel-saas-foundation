@@ -36,8 +36,13 @@ describe("home hard cases", () => {
     expect(panel("patent")).toContain("answer key, not model output");
     expect(panel("patent")).not.toMatch(/verified/i);
     expect(PATENT_CASE.status).toMatch(/^Open:/);
-    expect(PATENT_CASE.vision).toContain("outside the product");
+    expect(PATENT_CASE.vision).toContain("not a Tavonel product run");
     expect(PATENT_CASE.routing).toContain("not shown");
+  });
+
+  it("names the OCR image line in words, not as markdown", () => {
+    expect(panel("patent")).toContain("Raw OCR placeholder");
+    expect(panel("patent")).not.toContain("![");
   });
 
   it("shows the grader split and both readings", () => {

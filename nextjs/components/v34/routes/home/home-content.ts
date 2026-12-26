@@ -1,4 +1,5 @@
 import type { Route } from "next";
+import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
 
 /*
@@ -29,14 +30,16 @@ export const HERO = {
 /** The anchor the secondary hero action scrolls to. */
 export const WALKTHROUGH_ANCHOR = "walkthrough";
 
+/* The one "How it works" band. The four steps' own words are in lib/v34/walkthrough.ts. */
 export const WALKTHROUGH = {
-  title: "See the difference knowledge makes.",
-  lead: "Follow one Apple figure through the knowledge lifecycle, from the annual report to an evidence-linked answer.",
-  foot: "Fixed records from Apple's public SEC filings.",
-  links: [
-    { href: to("compiler"), label: "Understand the compiler →" },
-    { href: to("studio"), label: "Open the reference walkthrough →" },
-  ],
+  title: "How it works",
+  /** The one-line definition of a World, at the top of the band. */
+  lead: "A World is your documents compiled into versioned records, each linked to its source.",
+  actions: {
+    primary: { href: EXPLORE_CTA.href as Route, label: "Walk the three-minute proof →", analytics: "how-explore" },
+    secondary: { href: to("pricing"), label: "See plans →", analytics: "how-pricing" },
+    tertiary: { href: to("compare"), label: "Compare with a plain file upload →", analytics: "how-compare" },
+  },
 } as const;
 
 /** The proof trace over the hero: the answer reads first, the evidence row sits under it. */
@@ -75,6 +78,7 @@ export const ARCHITECTURE = {
   },
   explainer: "A fixed, hash-verified snapshot of public sources. Open the World to inspect every record and the original it cites.",
   summary: "How the corpus is layered",
+  link: { href: to("compiler"), label: "How the compiler builds these layers →" },
   releaseSummary: "Filing context",
 } as const;
 
@@ -171,7 +175,9 @@ export const FINAL = {
 /** Every internal destination the page can render, for the release guard. */
 export const HOME_DESTINATIONS: readonly Route[] = [
   HERO.worldLink.href,
-  ...WALKTHROUGH.links.map((l) => l.href),
+  WALKTHROUGH.actions.secondary.href,
+  WALKTHROUGH.actions.tertiary.href,
+  ARCHITECTURE.link.href,
   CASES.all.href,
   ...CASES.items.map((c) => c.href),
   CONNECT.primary.href,

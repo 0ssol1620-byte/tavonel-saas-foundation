@@ -202,7 +202,9 @@ export default function BenchmarksPage() {
                 None of our runs here is yet a qualified result under the rules further down: none has a
                 downloadable receipt holding its complete result. The one file published is partial: the
                 13 LongMemEval-S questions the gpt-4o judge marked wrong, each with the expected answer and
-                ours. The other runs have no file to download.
+                ours. The other runs have no file to download. Each row of ours says so, and says whether
+                it is held-out. The published figures beside them are context, not a comparison under
+                those rules.
               </p>
               <p className={styles.para}>
                 <a href={LME_MISSES_HREF}>Open the 13 LongMemEval-S misses (JSON)</a>
@@ -246,7 +248,7 @@ export default function BenchmarksPage() {
                 ))}
               </div>
 
-              <h2 className={styles.sectionTitle}>What a result has to carry</h2>
+              <h2 id="methodology" className={styles.sectionTitle}>What a result has to carry</h2>
               {/*
                 BA-093. Twenty-one rows of our internal receipt schema, field by field, in
                 tracked uppercase mono, as the largest section of the page. A buyer arriving

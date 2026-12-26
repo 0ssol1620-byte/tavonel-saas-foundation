@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import { routePage } from "./jev-ocr-skip";
-import { dispatchOcrAfterSanitize, type OcrDispatchEnv } from "./ocr";
+import { dispatchOcrAfterSanitize, startOcrProgress, updateOcrProgress, type OcrDispatchEnv } from "./ocr";
 import { prefetchTextLayer, type TextLayerShadowEnv } from "./text-layer-shadow";
 import { buildFixturePdf } from "./test-pdf-fixture";
 
@@ -19,8 +19,8 @@ class Bucket {
     const bytes = this.objects.get(key);
     return bytes ? { size: bytes.byteLength, arrayBuffer: async () => bytes.slice().buffer } : null;
   }
-  async put(key: string, value: Uint8Array) {
-    if (this.objects.has(key)) return null;
+  async put(key: string, value: Uint8Array, options?: { onlyIf?: unknown }) {
+    if (options?.onlyIf && this.objects.has(key)) return null;
     this.objects.set(key, value.slice());
     return { etag: "new" };
   }
@@ -142,6 +142,27 @@ describe("OCR skip on the Mistral path", () => {
       assert.deepEqual(texts(run.ocr), ["ocr page 1", "ocr page 2"]);
     });
   }
+
+  it("says in the bucket why a flag that is on routed nothing", async () => {
+    const run = await dispatch(2, undefined, { FOUNDATION_OCR_PAGE_RANGE_SIZE: "8" });
+    assert.deepEqual([run.receipt.status, run.receipt.reason, run.receipt.servedPages, run.receipt.sourceSha256],
+      ["full_ocr", "text_layer_missing", 0, SOURCE]);
+  });
+});
+
+describe("OCR progress", () => {
+  const PDF_SHA = `sha256:${"c".repeat(64)}`;
+
+  it("is create-once, moves on, and is never invented for a document that has none", async () => {
+    const bucket = new Bucket();
+    await updateOcrProgress(bucket, PDF_KEY, { state: "read" });
+    assert.equal(bucket.json("ocr-progress.json"), null);
+    await startOcrProgress(bucket, PDF_KEY, PDF_SHA);
+    await updateOcrProgress(bucket, PDF_KEY, { pagesRead: 8, pageCount: 10, regionsFound: 4 });
+    await startOcrProgress(bucket, PDF_KEY, PDF_SHA);
+    const progress = bucket.json("ocr-progress.json");
+    assert.deepEqual([progress.state, progress.pagesRead, progress.pageCount, progress.inputSha256], ["reading", 8, 10, PDF_SHA]);
+  });
 });
 
 describe("text layer prefetch", () => {
@@ -154,13 +175,14 @@ describe("text layer prefetch", () => {
     const fetcher = (async () => new Response(body, { status, headers: {
       "x-tavonel-input-sha256": SOURCE, "x-tavonel-text-layer-sha256": `sha256:${createHash("sha256").update(body).digest("hex")}`,
     } })) as typeof fetch;
-    await prefetchTextLayer({
+    const failure = await prefetchTextLayer({
       env: env(bucket), immutablePdfKey: PDF_KEY, inputSha256: SOURCE, fetcher, now: () => new Date(),
       newRequestId: () => "request-id-000000000001",
       source: { bytes: new TextEncoder().encode("source").buffer, filename: "a.pdf", contentType: "application/pdf" },
     });
-    return bucket.json("text-layer.json");
+    return { failure, stored: bucket.json("text-layer.json") };
   };
-  it("stores a verified layer before OCR", async () => assert.equal((await run(200)).pages.length, 1));
-  it("stores nothing when the CDR does not answer with one", async () => assert.equal(await run(503), null));
+  it("stores a verified layer before OCR", async () => assert.equal((await run(200)).stored.pages.length, 1));
+  it("stores nothing and names the reason when the CDR does not answer with one", async () =>
+    assert.deepEqual(await run(503), { failure: "cdr_text_layer_disabled", stored: null }));
 });

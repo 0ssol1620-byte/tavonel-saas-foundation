@@ -22,6 +22,10 @@
 .questions { display:flex; flex-wrap:wrap; gap:8px; }
 .questions button { min-height:44px; padding:10px 12px; color:#c8d2da; background:#0a0f12; border:1px solid var(--v34-d-control-border, #6b7280); border-radius:9px; text-align:left; font:14px/1.4 var(--f-sans); cursor:pointer; transition:border-color .14s, color .14s, background .14s; }
 .questions button[aria-pressed=true] { color:#062219; background:#6cf4c3; border-color:#96ffdb; box-shadow:0 0 24px #59e7b921; }
+/* No match: one hint in place of the reading panes. It takes the whole row the question buttons wrap in. */
+.empty { flex:1 0 100%; display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:16px; border:1px dashed var(--v34-d-control-border, #6b7280); border-radius:10px; }
+.empty p { margin:0; font:14px/1.5 var(--f-sans); color:var(--text-lo); }
+.empty strong { display:block; font-weight:600; color:var(--text-hi); }
 .reading { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
 .result, .source { background:linear-gradient(135deg,#1b2225ee,#101316f5 65%); border:1px solid #ffffff21; border-radius:16px; min-width:0; overflow:hidden; box-shadow:inset 0 1px #ffffff0b, 0 18px 40px #0005; }
 @supports (backdrop-filter:blur(1px)) {
@@ -31,7 +35,7 @@
 .lifecycle { color:var(--text-mid); }
 .result h2 { font-size:22px; line-height:1.35; font-weight:600; margin:24px 24px 18px; }
 /* The retrieved passage is the source's own words: a paper inset inside the dark card ([data-evidence-inset]). */
-.result > blockquote { margin:0 24px 20px; border:1px solid color-mix(in srgb, var(--tv-action-hover) 45%, #ffffff1c); border-radius:10px; padding:14px 16px; background:color-mix(in srgb, var(--tv-action-hover) 7%, #0a0f12); color:#d6e1ed; font:15px/1.65 Georgia, "Times New Roman", serif; }
+.result > blockquote { margin:0 24px 20px; border:1px solid color-mix(in srgb, var(--tv-action-hover) 45%, #ffffff1c); border-radius:10px; padding:14px 16px; background:color-mix(in srgb, var(--tv-action-hover) 7%, #0a0f12); color:#d6e1ed; font:15px/1.65 Georgia, "Times New Roman", serif; border-left-color:#6cf4c3; }
 .answerNote { font-size:13px; color:var(--text-lo); margin:0 24px 20px; line-height:1.6; }
 .citations { margin:0 24px; display:grid; gap:8px; }
 .citations button { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px; background:#ffffff06; color:var(--text-hi); padding:12px; border:1px solid var(--v34-d-control-border, #6b7280); border-radius:9px; text-align:left; font-size:13px; cursor:pointer; }
@@ -47,9 +51,9 @@
 .version button { justify-self:start; border:0; padding:6px 0; min-height:44px; background:none; color:var(--source); text-align:left; }
 .sourceExcerpt { padding:16px 20px; border-top:1px solid var(--hairline); }
 .sourceExcerpt p { font-size:13px; color:var(--text-lo); }
-.sourceExcerpt blockquote { font-size:14px; line-height:1.65; margin:8px 0; padding:10px 12px; border:1px solid color-mix(in srgb, var(--tv-changed) 40%, #ffffff1c); border-radius:8px; background:color-mix(in srgb, var(--tv-changed) 6%, #0a0f12); color:#c8d2da; max-height:170px; overflow:auto; }
+.sourceExcerpt blockquote { font-size:14px; line-height:1.65; margin:8px 0; padding:10px 12px; border:1px solid color-mix(in srgb, var(--tv-changed) 40%, #ffffff1c); border-radius:8px; border-left-color:#6cf4c3; background:color-mix(in srgb, var(--tv-changed) 6%, #0a0f12); color:#c8d2da; max-height:170px; overflow:auto; }
 /* E9. The selected citation's words, in the answer and in the source passage: one style, drawn where the text is (no box, no motion, no handler). */
-.result [data-answer-segment][data-active="1"], .sourceExcerpt [data-quoted] { background:#6cf4c326; color:#acffde; text-decoration:underline 2px #6cf4c3; text-underline-offset:4px; }
+.result [data-answer-segment][data-active="1"], .sourceExcerpt [data-quoted] { background:#6cf4c326; color:#acffde; }
 .boundary { font-size:15px; color:#a3adb6; line-height:1.7; margin:24px 0; max-width:100ch; }
 .documents { background:linear-gradient(135deg,#1b2225ee,#101316f5 65%); padding:24px; border:1px solid #ffffff21; border-radius:16px; box-shadow:inset 0 1px #ffffff0b, 0 18px 40px #0005; margin-top:24px; }
 .documents h2 { font-size:24px; }
