@@ -41,6 +41,7 @@ function Card({ filing, side }: { filing: Filing; side: string }) {
       <div className={s.evidence}>
         <ProofSurface
           assetClass="source-evidence"
+          readableLines
           evidence={{ source: filing.file, page: filing.page, bbox1000: filing.bbox1000, coordinateSpace: "bbox1000" }}
           source={{ world: filing.documentId, digest: filing.sourceSha256.replace("sha256:", ""), origin: "public-source" }}
           caption={`${filing.name} · ${filing.representation}`}

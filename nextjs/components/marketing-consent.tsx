@@ -89,6 +89,17 @@ export const CONSENT_REVEAL = { scrollPx: 200, delayMs: 8000 } as const;
 */
 const PHONE_SHEET_ZONE_PX = 104;
 const PHONE = "(max-width: 899.98px)";
+/* The desktop card is up to 360px wide and about 123px tall, 16px off the bottom edge. */
+const CARD_ZONE_PX = 144;
+
+/*
+  S56 H7: on V34 Home the card opened on the first scroll, over the Proof trace's figures, "Enlarge the region" and
+  "Open the cited page". Once the reader has scrolled, the prompt waits while the Proof trace window is in the card's
+  zone and shows when it has left. At scroll 0 nothing changes (the 8 s path keeps its place).
+*/
+export function proofTraceClear(box: { top: number; bottom: number }, viewportHeight: number, scrollY: number, zonePx: number): boolean {
+  return scrollY <= 0 || box.bottom <= viewportHeight - zonePx || box.top >= viewportHeight;
+}
 
 /*
   Fix round 4 (M3). What the sheet keeps clear of is the frame AND the stage's reading line: at 430
@@ -213,6 +224,8 @@ export default function MarketingConsent() {
   const [revealed, setRevealed] = useState(false);
   // Fix round 3: whether a Home phone's bottom sheet is clear of the hero film (see PHONE_SHEET_ZONE_PX).
   const [filmClear, setFilmClear] = useState(true);
+  // S56 H7: whether the card's zone is clear of Home's Proof trace (see proofTraceClear).
+  const [proofClear, setProofClear] = useState(true);
 
   /*
     The server and the first client render draw nothing: the prompt is a fixed card that reserves
@@ -272,6 +285,19 @@ export default function MarketingConsent() {
     if (film) resize.observe(film);
     if (strip) resize.observe(strip);
     return () => { window.removeEventListener("scroll", check); window.removeEventListener("resize", check); resize.disconnect(); };
+  }, [pathname]);
+
+  useEffect(() => {
+    const trace = document.querySelector("[data-proof-trace] [data-hero-window]");
+    if (!trace) { setProofClear(true); return; }
+    const phone = window.matchMedia(PHONE);
+    const check = () => setProofClear(proofTraceClear(
+      trace.getBoundingClientRect(), window.innerHeight, window.scrollY, phone.matches ? PHONE_SHEET_ZONE_PX : CARD_ZONE_PX,
+    ));
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    return () => { window.removeEventListener("scroll", check); window.removeEventListener("resize", check); };
   }, [pathname]);
 
   // Per navigation: a route with the site footer and a route without it are different answers,
@@ -372,7 +398,7 @@ export default function MarketingConsent() {
   function consentPanel() {
     const surface = consentSurface({ measured: Boolean(location), ready, consent, editing, navOpen });
     if (surface === "nothing") return null;
-    if (surface === "prompt" && (!revealed || !filmClear)) return null;
+    if (surface === "prompt" && (!revealed || !filmClear || (!editing && !proofClear))) return null;
     /*
       G1-033. After a choice the reopen control is the footer's, so this draws nothing -- unless the
       page has no footer to carry it, in which case the old floating pill is the only withdrawal

@@ -122,7 +122,7 @@
   border: 1px solid var(--v34-fg-rule);
   border-radius: 999px;
   color: var(--v34-fg-muted);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 400;
 }
 
@@ -164,7 +164,7 @@
 .unit {
   color: var(--v34-fg-muted);
   font-family: var(--v34-mono);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .ratio {
@@ -251,6 +251,11 @@
   .mode,
   .source {
     min-height: 44px;
+  }
+
+  /* S56 H8: a short name ("Zep", 25px of text) is still a 44px target. */
+  .source {
+    min-width: 44px;
   }
 
   .ratio {
