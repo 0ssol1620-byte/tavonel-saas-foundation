@@ -116,6 +116,12 @@
 
     .contact-checks { grid-template-columns: 1fr; }
   }
+
+  /* The label is the 44px target; the box itself gets the 24px floor where it is tapped. */
+  @media (pointer: coarse), (max-width: 640px) {
+
+    .contact-checks input { width: 24px; height: 24px; flex: none; }
+  }
 }
 
 @layer components {

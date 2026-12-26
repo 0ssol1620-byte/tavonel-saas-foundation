@@ -69,6 +69,12 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* Short vendor names ("Zep", "SPA") are 24px wide without this. */
+@media (pointer: coarse), (max-width: 640px) {
+  .name a {
+    min-width: 44px;
+  }
+}
 .value {
   grid-area: value;
   display: flex;
