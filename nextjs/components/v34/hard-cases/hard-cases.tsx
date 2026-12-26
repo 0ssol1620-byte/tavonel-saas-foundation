@@ -310,8 +310,8 @@ export function HardCases() {
               {tab.id === "memory" ? null : <p className={s.note}>{data.question}</p>}
               <p className={s.status} data-tone={tab.id === "memory" ? "recorded" : "open"}>{status}</p>
               <p className={s.meta}><b>What was run.</b> {run}</p>
-              <details className={`${s.meta} ${s.record}`}>
-                <summary>Case ID</summary>
+              <details className={s.meta}>
+                <summary className={s.recordSummary}>Case ID</summary>
                 <code>{data.id}</code>
               </details>
             </div>

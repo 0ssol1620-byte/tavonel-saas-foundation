@@ -126,13 +126,13 @@
   overflow-wrap: anywhere;
 }
 
-.record summary {
+.recordSummary {
   min-height: 44px;
   padding: 13px 0;
   cursor: pointer;
 }
 
-.record summary:focus-visible {
+.recordSummary:focus-visible {
   outline: 3px solid var(--v34-fg-focus);
   outline-offset: -3px;
 }
