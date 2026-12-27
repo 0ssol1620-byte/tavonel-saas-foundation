@@ -77,7 +77,7 @@ export const ARCHITECTURE = {
     ],
   },
   explainer: "A fixed, hash-verified snapshot of public sources. Open the World to inspect every record and the original it cites.",
-  summary: "How the corpus is layered",
+  summary: "See how sample records trace back to sources",
   link: { href: to("compiler"), label: "How the compiler builds these layers →" },
   releaseSummary: "Filing context",
 } as const;

@@ -104,9 +104,9 @@ export function MemoryChartView({ chart, mode, onMode }: { chart: Chart; mode: C
               <Name row={row} />
               {row.tag ? <span className={s.tag}>{row.tag}</span> : null}
             </span>
-            <span className={s.number}>{row.value.toFixed(1)}%</span>
+            {/* A different metric, so it sits in the sentence, never in the column the misses are in. */}
             <span className={s.note}>
-              <strong className={s.flag}>{row.otherMetric}. </strong>
+              <strong className={s.flag}>{`${row.value.toFixed(1)}% · ${row.otherMetric}. `}</strong>
               {row.condition}
             </span>
           </li>

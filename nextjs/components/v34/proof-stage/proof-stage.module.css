@@ -452,6 +452,24 @@
   width: 100%;
 }
 
+.technical {
+  margin: 8px 0 0;
+  color: var(--v34-fg-muted);
+}
+
+.technicalSummary {
+  min-height: 44px;
+  padding: 12px 0;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+  cursor: pointer;
+}
+
+.technicalSummary:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: -3px;
+}
+
 .row,
 .line {
   display: grid;

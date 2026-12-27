@@ -56,7 +56,20 @@ function Sourced({ surface, children }: { surface: Surface; children: ReactNode 
   );
 }
 
-/** The raw file, region and hash rows, in a native popover. `children` is an optional larger view. */
+function Rows({ rows }: { rows: readonly InspectRow[] }) {
+  return (
+    <dl className={s.rows}>
+      {rows.map((row) => (
+        <div key={row.term} className={s.row}>
+          <dt>{row.term}</dt>
+          <dd className={s.detail}>{row.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Where a figure comes from, in a native popover; raw rows stay folded. `children` is an optional larger view. */
 function Inspect({ tab, rows, children }: { tab: TabId; rows: readonly InspectRow[]; children?: ReactNode }) {
   const id = `proof-inspect-${tab}`;
   const titleId = `${id}-title`;
@@ -68,14 +81,13 @@ function Inspect({ tab, rows, children }: { tab: TabId; rows: readonly InspectRo
           <p className={s.modalTitle} id={titleId}>Source details</p>
           <button type="button" className={s.inspect} popoverTarget={id} popoverTargetAction="hide">Close</button>
         </div>
-        <dl className={s.rows}>
-          {rows.map((row) => (
-            <div key={row.term} className={s.row}>
-              <dt>{row.term}</dt>
-              <dd className={s.detail}>{row.value}</dd>
-            </div>
-          ))}
-        </dl>
+        <Rows rows={rows.filter((row) => !row.technical)} />
+        {rows.some((row) => row.technical) ? (
+          <details className={s.technical} data-technical="">
+            <summary className={s.technicalSummary}>Technical details</summary>
+            <Rows rows={rows.filter((row) => row.technical)} />
+          </details>
+        ) : null}
         {children}
       </div>
     </>
