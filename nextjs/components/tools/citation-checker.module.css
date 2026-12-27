@@ -252,7 +252,7 @@
 .evidence {
   margin: 12px 0 0;
   padding-left: 12px;
-  border-left: 2px solid var(--v34-d-hair-16);
+  border-left: 1px solid var(--v34-d-hair-16);
   color: var(--v34-d-ink-3);
   font-size: var(--v34-small);
   white-space: pre-wrap;
