@@ -79,3 +79,26 @@ describe("the sign-in note names only what the page shows", () => {
     expect(source).not.toContain("Google sign-in.");
   });
 });
+
+describe("a new reader learns before using the email link that it starts no free evaluation", () => {
+  const read = (path: string) => readFileSync(resolve(import.meta.dirname, path), "utf8").replace(/\r\n/g, "\n");
+  const source = read("../app/login/login-client.tsx");
+
+  it("says so inside the email form, only while account creation is open, and ties it to the field", () => {
+    const form = source.slice(source.indexOf('className="auth-email"'), source.indexOf("</form>"));
+    expect(form).toMatch(/\{selfService \? \(\s*<p className="notice static" id="signin-email-trial-note">/);
+    expect(form).toContain("Starting a free evaluation? Use Continue with Google.");
+    expect(form).toContain("It is for invited members and workspaces that already exist.");
+    expect(form.indexOf("signin-email-trial-note")).toBeLessThan(form.indexOf("<input"));
+    expect(form).toContain('aria-describedby={[selfService ? "signin-email-trial-note" : null,');
+  });
+
+  it("does not call the two doors the same while the email control is showing", () => {
+    expect(source).toMatch(/\{selfService \? \(emailSignInVisible\s*\? "New here\? Use Continue with Google\./);
+  });
+
+  it("matches the server, which still refuses a free evaluation to any other provider", () => {
+    expect(read("./self-service-trial.ts"))
+      .toContain('if (provider !== "google") return { ok: false, code: "GOOGLE_SIGN_IN_REQUIRED", status: 403 };');
+  });
+});
