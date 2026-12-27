@@ -3288,6 +3288,11 @@ export const HOME_PROOF_STAGE_S56_AFFECTED_PATHS = Object.freeze([
 export const HOME_PROOF_STAGE_S56_AFFECTED_UNIT_FILES = Object.freeze([
   'lib/v34/css-containment.test.ts', 'lib/v34/home-page.test.ts', 'lib/v34/proof-stage.test.ts', 'lib/v34/proof-surface-crawl.test.ts', 'lib/v34/route-design.test.ts',
 ]);
+// s56 comparison pictures (U2 + U5): radar, cost scatter, dual bar cards and the stacking table, and their suite. No page imports them yet. Exact paths.
+export const COMPARE_VISUALS_S56_AFFECTED_PATHS = Object.freeze([
+  'components/v34/compare/compare-visuals.module.css', 'components/v34/compare/cost-scatter.tsx', 'components/v34/compare/dual-bar-card.tsx', 'components/v34/compare/measure.ts', 'components/v34/compare/radar-chart.tsx', 'components/v34/compare/source-note.tsx', 'components/v34/compare/stack-table.tsx', 'lib/compare-visuals.test.ts',
+]);
+export const COMPARE_VISUALS_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/compare-visuals.test.ts', 'lib/prohibited-phrases.test.ts', 'lib/v34/css-containment.test.ts']);
 // s56 home memory chart: the client chart of the LongMemEval-S band, its sheet and its suite. home.tsx, home-benchmarks.ts and
 // home-page.test.ts keep their owners. Public copy, so never nativeReuse; exact paths.
 export const HOME_MEMORY_CHART_S56_AFFECTED_PATHS = Object.freeze([
@@ -4780,6 +4785,8 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: HOME_LAUNCH_S56_AFFECTED_UNIT_FILES, browserFiles: HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES }),
   affectedGroup('v34-home-memory-chart-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(HOME_MEMORY_CHART_S56_AFFECTED_PATHS)})$`),
     { unitFiles: HOME_MEMORY_CHART_S56_AFFECTED_UNIT_FILES, browserFiles: HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES }),
+  affectedGroup('compare-visuals-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(COMPARE_VISUALS_S56_AFFECTED_PATHS)})$`),
+    { unitFiles: COMPARE_VISUALS_S56_AFFECTED_UNIT_FILES }),
   // library-organize-b2 (W2-B2): the 3 exact paths above select 2 direct suites and no browser suite.
   affectedGroup('library-organize-b2', new RegExp(`^nextjs/(?:${exactPathAlternation(LIBRARY_ORGANIZE_B2_AFFECTED_PATHS)})$`),
     { unitFiles: LIBRARY_ORGANIZE_B2_AFFECTED_UNIT_FILES }),
