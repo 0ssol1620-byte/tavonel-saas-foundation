@@ -158,7 +158,7 @@ export function readPublicOperations() {
           activationPolicy.ocrGpu.enabled
             ? "configured"
             : "closed",
-        detail: "Quarantine, CDR and GPU OCR candidate processing",
+        detail: "Quarantine, content disarm and OCR candidate processing. Production OCR is Mistral OCR.",
       },
       /*
         Intake gets its own row because the pipeline row above folds four switches into one
