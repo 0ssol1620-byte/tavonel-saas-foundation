@@ -11147,6 +11147,20 @@ test('affected v34-home-memory-chart-s56 owner: 3 exact paths select 5 direct su
   assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles], [[], ['v34-home-memory-chart-s56'], [], suites, ['e2e/home-v34.spec.ts']]);
 });
 
+import { PDF_ROTATION_TOOL_AFFECTED_PATHS, PDF_ROTATION_TOOL_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected pdf-rotation-tool-s56 owner: 6 exact paths select 4 direct suites and no browser suite', () => {
+  const suites = ['lib/page-metadata.test.ts', 'lib/pdf-rotation.test.ts', 'lib/seo-surface.test.ts', 'lib/seo-title-lengths.test.ts'];
+  assert.equal(PDF_ROTATION_TOOL_AFFECTED_PATHS.length, 6);
+  assert.deepEqual([...PDF_ROTATION_TOOL_AFFECTED_UNIT_FILES], suites);
+  for (const path of PDF_ROTATION_TOOL_AFFECTED_PATHS) {
+    const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
+    assert.deepEqual(map.failures, [], path);
+    assert.deepEqual(map.groups, ['pdf-rotation-tool-s56'], path);
+    assert.deepEqual(map.unitFiles, suites, path);
+    assert.deepEqual(map.browserFiles, [], path);
+  }
+});
+
 import { COMPARE_VISUALS_S56_AFFECTED_PATHS, COMPARE_VISUALS_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
 test('affected compare-visuals-s56 owner: 8 exact paths select 3 direct suites and no browser suite', () => {
   const suites = ['lib/compare-visuals.test.ts', 'lib/prohibited-phrases.test.ts', 'lib/v34/css-containment.test.ts'];

@@ -87,6 +87,7 @@ Each figure holds only under the reader, judge and conditions written beside it.
 - [Cookbooks](https://tavonel.com/cookbooks): Task guides that take one piece of work through the product, each published ahead of a recorded run. The guides themselves are drafts and are not listed here.
 - [Changelog](https://tavonel.com/changelog): What changed in the product and the public interfaces. The same entries are served as an Atom feed at /changelog/feed.xml.
 - [Sources](https://tavonel.com/sources): The capability manifest this deployment reads — every accepted format, its support tier, what survives into the Compiled World, and what does not.
+- [PDF rotation checker](https://tavonel.com/tools/pdf-rotation-checker): A free tool that lists rotated and landscape pages in a PDF, read from /Rotate and the page box. It runs in the browser and uploads nothing.
 - [Benchmarks](https://tavonel.com/benchmarks): Result boards for our runs and for figures other systems publish, each row with its own conditions.
 - [Reproducibility](https://tavonel.com/reproducibility): Frozen public fixtures and digest-bound sample artifacts.
 - [Status](https://tavonel.com/status): Current service status.

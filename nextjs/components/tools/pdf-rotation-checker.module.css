@@ -1,0 +1,135 @@
+/* /tools/pdf-rotation-checker, on the deep ground. Colours are --v34-* tokens only; no animation. */
+
+.tool {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 40px 20px;
+  border: 1px dashed var(--v34-mint-hair);
+  border-radius: var(--v34-radius-panel);
+  background: var(--v34-mint-wash);
+  text-align: center;
+  cursor: pointer;
+}
+
+.over {
+  border-color: var(--v34-d-signal);
+  background: var(--v34-glow-mint);
+}
+
+.dropTitle {
+  color: var(--v34-d-ink);
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.input {
+  max-width: 100%;
+  min-height: 44px;
+  color: var(--v34-d-ink-2);
+  font: inherit;
+}
+
+.input::file-selector-button,
+.button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--v34-d-signal);
+  border-radius: var(--v34-radius-button);
+  background: var(--v34-d-signal);
+  color: var(--v34-lime-ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.input::file-selector-button {
+  margin-right: 12px;
+}
+
+.status {
+  min-height: 1.6em;
+  margin: 0;
+  color: var(--v34-d-ink-2);
+}
+
+.error {
+  color: var(--v34-d-error);
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.stat {
+  padding: 16px;
+  border: 1px solid var(--v34-d-hair-16);
+  border-radius: var(--v34-radius-panel);
+  background: var(--v34-d-panel);
+}
+
+.stat dt {
+  color: var(--v34-d-ink-3);
+  font-size: 0.875rem;
+}
+
+.stat dd {
+  margin: 4px 0 0;
+  color: var(--v34-d-ink);
+  font-family: var(--v34-mono);
+  font-size: 2rem;
+}
+
+.stat dd[data-flag="true"],
+.table td[data-flag="true"] {
+  color: var(--v34-d-signal);
+}
+
+.scroll {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--v34-d-hair-16);
+  border-radius: var(--v34-radius-panel);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--v34-d-ink-2);
+  font-family: var(--v34-mono);
+  font-size: 0.875rem;
+}
+
+.table th,
+.table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--v34-d-hair-08);
+  text-align: left;
+}
+
+.button {
+  justify-self: start;
+}
+
+.note {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--v34-d-ink-3);
+  font-size: 0.875rem;
+}
+
+.text {
+  max-width: 72ch;
+  margin: 0 0 12px;
+  color: var(--v34-d-ink-2);
+}

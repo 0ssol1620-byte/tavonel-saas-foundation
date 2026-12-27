@@ -4079,12 +4079,19 @@ export const ANSWER_PAGES_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/answer-p
 // s56 red-team PR-E: the /status MCP handshake check and the layout spec that lists the page's sections. Exact paths.
 export const STATUS_MCP_CHECK_AFFECTED_PATHS = Object.freeze(['e2e/status-layout.spec.ts', 'lib/mcp-endpoint-check.test.ts', 'lib/mcp-endpoint-check.ts']);
 export const STATUS_MCP_CHECK_AFFECTED_UNIT_FILES = Object.freeze(['lib/mcp-endpoint-check.test.ts', 'lib/status-probe.test.ts', 'lib/trust-page-answers.test.ts']);
+// s56 /tools/pdf-rotation-checker: the free browser-only tool, its parser and suite. Exact paths.
+export const PDF_ROTATION_TOOL_AFFECTED_PATHS = Object.freeze([
+  'app/tools/pdf-rotation-checker/opengraph-image.tsx', 'app/tools/pdf-rotation-checker/page.tsx', 'components/tools/pdf-rotation-checker.module.css', 'components/tools/pdf-rotation-checker.tsx', 'lib/pdf-rotation.test.ts', 'lib/pdf-rotation.ts',
+]);
+export const PDF_ROTATION_TOOL_AFFECTED_UNIT_FILES = Object.freeze(['lib/page-metadata.test.ts', 'lib/pdf-rotation.test.ts', 'lib/seo-surface.test.ts', 'lib/seo-title-lengths.test.ts']);
 // s56: the browser-only /tools/citation-checker page, its matcher and the matcher suite. Exact paths.
 export const CITATION_CHECKER_S56_AFFECTED_PATHS = Object.freeze([
   'app/tools/citation-checker/opengraph-image.tsx', 'app/tools/citation-checker/page.tsx', 'components/tools/citation-checker.module.css', 'components/tools/citation-checker.tsx', 'lib/citation-match.test.ts', 'lib/citation-match.ts', 'lib/citation-sample.ts',
 ]);
 export const CITATION_CHECKER_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/citation-match.test.ts', 'lib/page-metadata.test.ts', 'lib/seo-surface.test.ts', 'lib/seo-title-lengths.test.ts']);
 export const AFFECTED_GROUPS = Object.freeze([
+  affectedGroup('pdf-rotation-tool-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(PDF_ROTATION_TOOL_AFFECTED_PATHS)})$`),
+    { unitFiles: PDF_ROTATION_TOOL_AFFECTED_UNIT_FILES }),
   // 2026-12-08, the `/` LCP lane after #299: `app/tavonel.css` was split into one sheet per surface.
   // The new paths are sheet-only (the base sheet keeps its existing owner), so this group runs the
   // guard that pins which routes import which sheet and reuses the unchanged native passes.
