@@ -1,0 +1,198 @@
+# ADR: native text and data sources with source anchors
+
+- Status: **Proposed**. PR1 (types, validators, tests) is implemented; nothing calls it.
+- Date: 2026-12-27
+- Product base: `85e48996`. Core read for this ADR: `0ssol1620-byte/ai-knowledge-compiler` `main`
+  (`5982afef` on the day of writing); the Product pins `CORE_ENGINE_REF` `bd0fb334`.
+
+## Problem
+
+Every source becomes a PDF before anything reads it: CDR emits `sanitized.pdf`, OCR reads it, and
+evidence is located by page and box. For `.md`, `.txt`, `.csv`, `.json` and `.jsonl` that renders
+text into pixels and reads the pixels back. It costs GPU time, can alter characters, and loses the
+line, row and key that a reader would cite.
+
+## What actually requires a page
+
+| Layer | Requirement today |
+| --- | --- |
+| Core `ProductCoreRegion` | `page_index0`, `page_number1` required; **`bbox1000` optional**; `extra="forbid"`; `str_strip_whitespace=True` |
+| Core `ProductCoreDocument` | `ocr_object_key` and `page_count >= 1` required; at least one region |
+| Core `PreviousUnit` | `page_number1` required (incremental recompile) |
+| Product `CollectionOcrRegion`, `GroundedAnswer` citations | `pageNumber1` and `bbox1000` required |
+| Retrieval units, `foundation_compiled_claims`, context packet | page and box already nullable |
+| `shared/documentProcessing.ts` `bindSanitizationProof` | output MIME must be `application/pdf` |
+| CDR worker `keys.ts` | OCR sibling keys are derived only from a key ending `/sanitized.pdf` |
+
+So the blocker is the required page fields, the required OCR object and the PDF-only CDR output. The
+box is not what blocks Core.
+
+## Decision
+
+Add a native route beside the PDF route. A source takes exactly one of them. Text is never rendered
+to PDF on the native route. The PDF route is not modified.
+
+### 1. Intake: `shared/qualifiedDocumentInputs.ts`
+
+The upload whitelist stays a projection of the capability manifest. PR1 adds a separate list in
+`shared/textSourceIntake.ts` that reuses the same filename rules and is not merged into the whitelist.
+
+| Format | Extension | Declared MIME |
+| --- | --- | --- |
+| Markdown | `.md` | `text/markdown`, `text/x-markdown` |
+| Text | `.txt` | `text/plain` |
+| CSV | `.csv` | `text/csv` |
+| JSON | `.json` | `application/json` |
+| JSON Lines | `.jsonl` | `application/jsonl`, `application/x-ndjson`, `application/x-jsonlines` |
+
+Browsers often report `.md` and `.jsonl` as empty, and Windows may report `.csv` as
+`application/vnd.ms-excel`; the client picks the MIME from the extension, as the workspace picker
+already does.
+
+Going live means manifest rows, gated by a new `NATIVE_TEXT_INPUTS_LIVE = false`. It is **not**
+`TEXT_INPUTS_LIVE`: that gate releases `text/plain`, `text/csv` and `text/html` through LibreOffice to
+PDF. When the native route ships, `txt` and `csv` move to it and `TEXT_INPUTS_LIVE` must not add
+second rows for the same MIME (`assertDistinctMimes` would refuse the manifest). `text/html` stays on
+the PDF route.
+
+`evidenceLocatorKinds` and `LocatorKind` are frozen USKC enums. `json_pointer` fits `json`;
+`text_lines` and `table_rows` have no value. **Contract proposal:** add `text` and `delimited` to the
+locator kinds in both repositories before any manifest row is written.
+
+### 2. CDR: one of two outputs
+
+| Source | Output |
+| --- | --- |
+| PDF, Office, image, HTML | `sanitized.pdf` (unchanged) |
+| md, txt, csv, json, jsonl | `sanitized.utf8` and `text-manifest.json` |
+
+Order, unchanged in its first three steps: signed request, input digest check, **ClamAV scan**, then
+parse. The canonical form is the one `parseTextSource` implements:
+
+- strict UTF-8; UTF-16 and legacy code pages (including CP949) are refused, not guessed;
+- a UTF-8 BOM is removed; CRLF and lone CR become LF; only LF ends a line (not U+2028, not VT/FF);
+- C0, DEL and C1 controls other than TAB and LF are refused (NUL also catches most binaries);
+- no Unicode normalization and no trimming, so quotes match the source;
+- JSON and every JSONL line must parse; CSV quoting must be closed;
+- size bound 5 MiB (`MAX_TEXT_SOURCE_BYTES`), below the PDF ceiling, until measured.
+
+`text-manifest.json` (`tavonel.sanitized_text.v1`): `format`, `sourceSha256`, `sourceByteLength`,
+`sha256`, `byteLength`, `lineCount`, `recordCount`, `bomRemoved`, `newlinesNormalized`.
+
+The CDR service is Python, so PR2 reimplements these rules there. A shared fixture file of
+input bytes and expected manifest or refusal is run by both test suites, the same coupling
+`capabilityInputs.generated.json` provides for MIME lists.
+
+Keys: `immutable/<ws>/<ws>/<doc>/<version>/sanitized.utf8`, `<version>` from the canonical digest, with
+`text-manifest.json` and the CDR receipt as siblings. PR2 has to visit every consumer of the
+`sanitized.pdf` name: CDR worker `keys.ts`, `sanitize.ts`, `ocr.ts`, `text-layer-shadow.ts`;
+`shared/completedReadReceipt.ts`; `nextjs/lib/{immutable-keys,r2-objects,r2-presign,ocr-progress,
+ask-vision-*}.ts`; `app/api/documents/[id]/progress/route.ts`; migration `0049`. `bindSanitizationProof`
+accepts `text/plain; charset=utf-8` only for a text proof. Segmentation, OCR dispatch, Jev page gates
+and vision reading do not apply to a text artifact and must skip it explicitly.
+
+### 3. `SourceAnchor` (`shared/sourceAnchor.ts`)
+
+```ts
+{ kind: "pdf_region",   pageIndex0, pageNumber1, bbox1000 | null }
+{ kind: "text_lines",   lineStart, lineEnd, charStart?, charEnd?, headingPath? }
+{ kind: "table_rows",   sheetOrFile, rowStart, rowEnd, headers? }
+{ kind: "json_pointer", pointer, lineStart?, lineEnd? }
+```
+
+- Lines and rows are 1-based and inclusive.
+- `charStart`/`charEnd` are code point offsets (Python `str` indexing, not JavaScript UTF-16 units):
+  start in `lineStart`, exclusive end in `lineEnd`. Both or neither.
+- Offsets refer to the artifact, never to `region.text`, which Core strips of surrounding whitespace.
+- A CSV row is a record, not a physical line; the header record is row 1.
+- A JSONL anchor carries the record's line in `lineStart`/`lineEnd`; its pointer is relative to it.
+- A JSON object with duplicate keys parses but makes a pointer ambiguous. PR2 refuses it; PR1 does not.
+- The PR1 validator checks shape. PR3 must also check the anchor against the manifest
+  (`lineEnd <= lineCount`, `rowEnd <= recordCount`) and that the pointer resolves.
+
+`pdf_region` is today's three fields. A record without `source_anchor` is read through
+`pdfRegionFromLegacy`; no stored row is rewritten.
+
+### 4. Core (in `ai-knowledge-compiler`)
+
+```python
+class ProductCoreRegion(ContractModel):
+    page_index0: int | None = None
+    page_number1: int | None = None
+    bbox1000: BBox1000 | None = None
+    anchor: SourceAnchor | None = None   # Field(discriminator="kind")
+```
+
+Validator: either both page fields (equal as today, `anchor` absent or `pdf_region` agreeing with
+them), or a non-`pdf_region` anchor with no page fields and no box. On `ProductCoreDocument`, exactly
+one of `ocr_object_key` (with `page_count`) or `text_manifest_object_key`. `PreviousUnit`, the evidence
+read and `canonicalDocuments` take the same union. Core's native Office parsers are not part of this.
+
+Unit identity: add `anchor` to hashed material only when it is not a `pdf_region`, so no existing
+World digest changes. PR3 proves that with a golden recompile of a PDF-only corpus.
+
+`extra="forbid"` fixes the order: **Core is released and deployed first**, then the Product sends
+`anchor`. A text document sent to an older Core is refused with a validation error.
+
+### 5. Database (additive only)
+
+```sql
+alter table public.foundation_retrieval_units add column source_anchor jsonb;
+alter table public.foundation_compiled_claims add column source_anchor jsonb;
+-- on both:
+--   check (source_anchor is null
+--          or (jsonb_typeof(source_anchor) = 'object'
+--              and source_anchor->>'kind' in ('text_lines','table_rows','json_pointer')
+--              and page_number1 is null and bbox1000 is null));
+```
+
+PDF evidence keeps its columns and leaves `source_anchor` null, so there is one source of truth per
+row and no backfill. No column is dropped or retyped. `record_foundation_compiled_claim` gets a new
+function name for the anchor argument (adding a defaulted parameter would create an ambiguous
+PostgREST overload). `contentDigest` includes the anchor only when present, as validity dates do.
+
+### 6. Next.js viewer, citations, MCP
+
+- Types: `CollectionOcrRegion`, `RetrievalUnit`, context packet and citations carry an optional
+  `anchor`; page and box become nullable **only** for native evidence. Each
+  `pageNumber1: number` consumer is a compile error to resolve, not to cast.
+- Viewer: a text evidence pane (line numbers, highlighted range, CSV table with header row, JSON
+  path) beside the page-image viewer. Source text is rendered as escaped text; Markdown is not
+  rendered to HTML. No page raster is requested.
+- Citation labels: `p. 3` (unchanged), `lines 12-18 · Setup > Install`, `ledger.csv rows 4-9`,
+  `/items/3/price (line 12)`.
+- MCP: `metadata.anchors[]` is added; `pages` and `bboxes` stay and are empty for native evidence.
+  The sealed result id gets `v: 3` carrying the anchor; `v1` and `v2` ids keep working. `trust` and
+  the untrusted-content notice apply unchanged. `packages/tavonel-mcp` pins published bytes, so a
+  bridge change is its own release. OpenAPI is updated in the same PR.
+- World Package and download formats that list page and box must state the anchor before native
+  Worlds can be exported.
+- CSV cells beginning `= + - @` are data here; any spreadsheet export has to escape them.
+
+## Rollout
+
+| PR | Repo | Content | Gate to merge or enable |
+| --- | --- | --- | --- |
+| 1 | Product | Anchor types, validators, text parser, tests, this ADR | Unreferenced code; no behaviour change |
+| 2 | Product | CDR text sanitizer, key and proof changes, shared fixtures | `TAVONEL_CDR_NATIVE_TEXT` off; image rebuilt and qualified by the founder |
+| 3 | Core | Union parser, unit identity, evidence responses | PDF golden recompile identical; deployed before PR4 sends anchors |
+| 4 | Product | Migration, compile wiring, viewer, citations, MCP | `NATIVE_TEXT_INPUTS_LIVE` off until a live fixture per format round-trips |
+
+Rollback at any stage is turning the gate off; the added columns stay, unused.
+
+## Open decisions (founder)
+
+1. Billing. Page metering (ADR 0005) has no unit for a text source, and `page_count` drives credit
+   estimates. Proposal to decide on: a fixed number of characters per standard page.
+2. The locator kind additions to the frozen USKC enums.
+3. Whether `.txt`/`.csv` should ship earlier through the existing PDF route (`TEXT_INPUTS_LIVE`) or
+   wait for the native route.
+4. Non-UTF-8 Korean files (CP949) are refused under this ADR. Accepting them needs an explicit,
+   recorded transcoding step.
+
+## Alternatives rejected
+
+- **Allowlist only:** intake fails at confirmation or CDR, or the file is paid for and refused.
+- **Text to PDF to OCR:** works for `txt`/`csv`, but cannot cite lines, rows or keys.
+- **Fake pages for text (page 1, full box):** passes every validator and cites nothing.
+- **Replacing page columns with JSON for PDF rows:** needs a backfill and changes digests.
