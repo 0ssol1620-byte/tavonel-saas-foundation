@@ -48,7 +48,7 @@ describe("pricing trial and privacy copy", () => {
   });
 
   it("states the training and ZDR facts, without the superseded provider-training caveat", () => {
-    expect(source).toContain("Your documents are not used to train shared models. Direct scan OCR uses provider ZDR where enabled.");
+    expect(source).toContain("A reader receives the sanitized document, never the upload. ${RETENTION_SCOPE_CLAIM}");
     expect(source).not.toContain("unless the account opts out");
   });
 
