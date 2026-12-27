@@ -275,7 +275,7 @@ export function HomeBody() {
 
       <Bridge tone="deep" accent eyebrow={JOURNAL.eyebrow} title={JOURNAL.title} href={JOURNAL.href} label={JOURNAL.label} />
 
-      <FinalCta title={FINAL.title} secondary={FINAL.secondary} tone="deep" large accent />
+      <FinalCta title={FINAL.title} cta={action} secondary={FINAL.secondary} tone="deep" large accent />
     </>
   );
 }
