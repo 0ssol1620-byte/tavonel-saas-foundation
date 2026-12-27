@@ -157,7 +157,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     title: "Free evaluations and low balances can upload PDF and Office files",
     surfaces: ["Workspace"],
     fixed: [
-      "A file whose pages are not counted before upload, such as a PDF or an Office document, was refused when the account could not cover the 200-page ceiling, which included every free evaluation. The upload now holds what the account has left instead, while no other upload is holding pages.",
+      "A file whose pages are not counted before upload, such as a PDF or an Office document, was refused when the account could not cover the per-file page ceiling, which included every free evaluation. The upload now holds what the account has left instead, while no other upload is holding pages.",
     ],
   },
   {

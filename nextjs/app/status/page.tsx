@@ -150,13 +150,13 @@ export default async function StatusPage() {
     <h2>Scheduled dependency checks</h2>
     <div className={styles.guidance}>
     <p>Request checks here run on a schedule without customer data and report what came back. Billing is a configuration-only check. It sends no request through a payment flow. A row marked &ldquo;not probed&rdquo; is neither a pass nor a failure: nothing was sent, and the reason is given.</p>
-    <p>Production OCR runs on Mistral OCR. No scheduled check sends it a request, so this page does not report whether it is answering. The legacy OCR reader row is the earlier RunPod GPU reader, which is not the production route. A Jev skip gate, which would read clean text pages from the PDF&rsquo;s own text layer instead of sending them to OCR, is built and off by default.</p>
     <p>
       Last check that passed: <strong>{stamp(probe.lastSuccessfulAt)}</strong>. Most recent check
       of any outcome: <strong>{stamp(probe.lastRunAt)}</strong>
       {probe.lastRunOk === null ? null : probe.lastRunOk ? " (passed)" : " (did not pass)"}.{" "}
       {probe.window.sentence}
     </p>
+    <p>Production OCR runs on Mistral&rsquo;s OCR API. No scheduled check sends it a request, so this page does not report whether it is answering. The legacy OCR reader row is the earlier RunPod GPU reader, which is not the production route. A Jev skip gate, which would read clean text pages from the PDF&rsquo;s own text layer instead of sending them to OCR, is built and off by default.</p>
     </div>
     {/*
       The word in the badge is the state; `data-state` only picks a colour, and it is picked from
