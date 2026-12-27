@@ -97,7 +97,7 @@ export const SITEMAP_SOURCE_DATES: Readonly<Record<string, string>> = {
   "app/research/program/page.tsx": "2026-12-19T12:28:33+09:00",
   "app/security/page.tsx": "2026-12-19T06:45:44+09:00",
   "app/skills/page.tsx": "2026-11-17T02:50:19+09:00",
-  "app/solutions/[slug]/page.tsx": "2026-12-26T10:35:09+09:00",
+  "app/solutions/[slug]/page.tsx": "2026-12-27T16:48:00+09:00",
   "app/solutions/citation-backed-rag/page.tsx": "2026-12-25T23:22:23+09:00",
   "app/solutions/page.tsx": "2026-12-26T10:35:09+09:00",
   "app/sources/page.tsx": "2026-12-19T12:28:33+09:00",
