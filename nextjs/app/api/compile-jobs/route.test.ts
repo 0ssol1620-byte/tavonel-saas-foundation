@@ -25,7 +25,7 @@ const {
   assertIntakeSet: vi.fn(),
 }));
 
-vi.mock("@/lib/compile-limits", () => ({ COMPILE_MAX_DOCUMENTS: 8 }));
+vi.mock("@/lib/compile-limits", () => ({ COMPILE_MAX_DOCUMENTS: 8, TRIAL_COMPILE_SET_REFUSAL: "trial-refusal" }));
 vi.mock("@/lib/compile-job-store", () => ({
   compileIdempotencyKey: () => "idempotency-test-key",
   enqueueCompileJob: enqueueSingle,
@@ -160,6 +160,29 @@ describe("WO-TRIAL-P0: the free evaluation's compile bound", () => {
     const response = await POST(request([documentIds[0]], "session"));
     expect(response.status).toBe(202);
     expect(checkTrialCapacity).not.toHaveBeenCalled();
+  });
+
+  // The mocked per-compile ceiling is 8, so the boundary is read from the route's own limit module.
+  const ids = (count: number) =>
+    Array.from({ length: count }, (_, i) => `${String(i + 1).padStart(8, "0")}-1111-4111-8111-111111111111`);
+
+  it("refuses a trial selection past one compile and queues no corpus or job", async () => {
+    authorize.mockResolvedValue({ ok: true, principal: { ...authPrincipal("session"), accessSource: "trial" } });
+    const response = await POST(request(ids(9), "session"));
+    expect(response.status).toBe(402);
+    expect(await response.json()).toEqual({ code: "TRIAL_COMPILE_SET_TOO_LARGE", message: "trial-refusal" });
+    expect(enqueueCorpus).not.toHaveBeenCalled();
+    expect(enqueueSingle).not.toHaveBeenCalled();
+    expect(assertIntakeSet).not.toHaveBeenCalled();
+    expect(checkTrialCapacity).not.toHaveBeenCalled();
+    expect(recordFunnel).not.toHaveBeenCalled();
+  });
+
+  it.each([["trial", 8], ["paid", 9]])("does not apply that refusal to a %s selection of %i", async (accessSource, count) => {
+    authorize.mockResolvedValue({ ok: true, principal: { ...authPrincipal("session"), accessSource } });
+    const response = await POST(request(ids(count as number), "session"));
+    expect((await response.json()).code).not.toBe("TRIAL_COMPILE_SET_TOO_LARGE");
+    expect(assertIntakeSet).toHaveBeenCalled();
   });
 
   it.each(["TRIAL_WORLD_LIMIT_REACHED", "TRIAL_COMPILE_ATTEMPTS_EXHAUSTED"])("answers %s with 402 and enqueues nothing", async (code) => {

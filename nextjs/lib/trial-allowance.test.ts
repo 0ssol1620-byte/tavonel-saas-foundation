@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { COMPILE_MAX_DOCUMENTS, TRIAL_COMPILE_SET_REFUSAL, TRIAL_WORLD_SENTENCE } from "./compile-limits";
 import { SELF_SERVE_CTA, START_FREE_LABEL, TRIAL_ALLOWANCE } from "./site-navigation";
 
 /*
@@ -30,6 +31,11 @@ describe("TRIAL_ALLOWANCE", () => {
       .filter((name) => /update\s+public\.foundation_trial_policy[\s\S]{0,200}?(trial_days|file_limit|page_limit)\s*=/i
         .test(readFileSync(resolve(MIGRATIONS, name), "utf8")));
     expect(later, "a migration moves the trial limits: update TRIAL_ALLOWANCE and the copy that prints it").toEqual([]);
+  });
+
+  it("says the file allowance is larger than one compile, wherever the sentence is shared", () => {
+    expect(TRIAL_ALLOWANCE.files).toBeGreaterThan(COMPILE_MAX_DOCUMENTS);
+    for (const sentence of [TRIAL_WORLD_SENTENCE, TRIAL_COMPILE_SET_REFUSAL]) expect(sentence).toContain(`up to ${COMPILE_MAX_DOCUMENTS} files`);
   });
 
   it("prints the allowance beside the start action, never a bigger one", () => {

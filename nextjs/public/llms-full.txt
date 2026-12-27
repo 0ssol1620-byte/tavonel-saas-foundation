@@ -10,7 +10,7 @@ A compile turns source files into a Compiled World: versioned records and relati
 
 ## Try it
 
-A completed public Compiled World can be read without an account: https://tavonel.com/explore. An account is created at https://tavonel.com/login. A workspace opens with a free 7-day evaluation of up to 50 files and 50 standard pages and one World, with no card. It includes one read-only API key and one remote MCP connection. The workspace owner must accept processing terms before uploading or compiling sources. One source file may hold at most 200 pages and 25 MB. Plans are on https://tavonel.com/pricing.
+A completed public Compiled World can be read without an account: https://tavonel.com/explore. An account is created at https://tavonel.com/login. A workspace opens with a free 7-day evaluation of up to 50 files and 50 standard pages and one World, with no card. One compile takes up to 12 files: the free evaluation refuses a larger selection, and a paid plan splits it into separate Worlds that are not merged. It includes one read-only API key and one remote MCP connection. The workspace owner must accept processing terms before uploading or compiling sources. One source file may hold at most 200 pages and 25 MB. Plans are on https://tavonel.com/pricing.
 
 ## Connect an agent
 

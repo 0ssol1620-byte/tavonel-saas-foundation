@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PER_FILE_LIMIT_SENTENCE } from "./compile-limits";
+import { PER_FILE_LIMIT_SENTENCE, TRIAL_COMPILE_SENTENCE } from "./compile-limits";
 import {
   aiLastRequestSentence,
   deriveAttentionItems,
@@ -418,12 +418,13 @@ describe("first five minutes, P1", () => {
 
   it("states the free evaluation's allowance instead of the corpus and archive line", () => {
     const line = trialAllowanceLine(limits);
-    expect(line).toContain("Your free evaluation covers 3 files and 50 pages in total, compiled into 1 World.");
+    expect(line).toContain(`Your free evaluation covers 3 files and 50 pages in total and activates 1 World. ${TRIAL_COMPILE_SENTENCE}`);
+    expect(line).not.toContain("compiled into");
     expect(line).toContain(PER_FILE_LIMIT_SENTENCE);
     expect(line).not.toMatch(/128|sources per run|Connect a source/);
     expect(line.startsWith("Your free evaluation covers 3 files and 50 pages")).toBe(true);
     expect(line).toContain("A ZIP archive is not part of the evaluation.");
-    expect(trialAllowanceLine({ files: 1, pages: 1, worlds: 2 })).toContain("1 file and 1 page in total, compiled into 2 Worlds.");
+    expect(trialAllowanceLine({ files: 1, pages: 1, worlds: 2 })).toContain("1 file and 1 page in total and activates 2 Worlds.");
   });
 
   it("refuses a selection past the files or the counted pages, and nothing inside them", () => {

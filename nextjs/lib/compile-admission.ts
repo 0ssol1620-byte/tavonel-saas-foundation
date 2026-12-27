@@ -1,4 +1,5 @@
 import { compileIdempotencyKey, compileRerunIdempotencyKey } from "./compile-job-store";
+import { COMPILE_MAX_DOCUMENTS, TRIAL_COMPILE_SET_REFUSAL } from "./compile-limits";
 import { assertFoundationIntakeCompileSet } from "./compute-reservation";
 import { checkConnectorSourceAccessForViewer } from "./connector-source-access";
 import { canAdmitCustomerSource } from "./customer-data-admission";
@@ -13,7 +14,7 @@ import { checkTrialCompileCapacity } from "./self-service-trial";
 */
 
 /** `documentIds` is set only for CUSTOMER_SOURCE_ORIGIN_UNPROVEN: the documents whose origin nothing proves. */
-export type CompileAdmission = { ok: true } | { ok: false; code: string; status: number; documentIds?: string[] };
+export type CompileAdmission = { ok: true } | { ok: false; code: string; status: number; documentIds?: string[]; message?: string };
 
 export async function admitCompile(input: {
   workspaceKey: string;
@@ -26,6 +27,12 @@ export async function admitCompile(input: {
 }): Promise<CompileAdmission> {
   const { workspaceKey, userId, trial } = input;
   const documentIds = [...input.documentIds];
+
+  // Past one compile the selection becomes a corpus of separate Worlds, and the evaluation activates
+  // only one. Refused before any read or queue write, so no part is compiled for nothing.
+  if (trial && documentIds.length > COMPILE_MAX_DOCUMENTS) {
+    return { ok: false, code: "TRIAL_COMPILE_SET_TOO_LARGE", status: 402, message: TRIAL_COMPILE_SET_REFUSAL };
+  }
 
   const intakeSet = await assertFoundationIntakeCompileSet({ workspaceKey, userId, documentIds });
   if (!intakeSet.ok) return { ok: false, code: intakeSet.code, status: intakeSet.status };
@@ -54,8 +61,8 @@ export async function admitCompile(input: {
 
   // The evaluation includes one Compiled World. A retry of the exact same document set must
   // remain idempotent rather than becoming "World #2", so the capacity check is given the same
-  // identity the enqueue function will use. The free file cap is three, therefore an evaluation
-  // never reaches the corpus path. A re-run has its own identity: under the first submission's,
+  // identity the enqueue function will use. The evaluation's file allowance is larger than one
+  // compile; the size check above is what keeps it off the corpus path. A re-run has its own identity: under the first submission's,
   // the failed job's own row would answer "already queued" and skip the limit.
   if (trial) {
     const key = input.rerunOfJobId === undefined

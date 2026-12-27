@@ -143,12 +143,19 @@ export function corpusPartsSentence(sources: number): string | null {
 
 /** The one wording of the per-run ceiling. Every surface that states it (intake, /compare, /pricing) reads this. */
 /*
-  s56 PR-TRUTH: the evaluation admits `TRIAL_ALLOWANCE.files` files but activates one World, and a
-  selection past one compile is split (`enqueueCorpusCompile`). Said together, or "50 files" reads as
-  "50 files in one World". `TAVONEL_GLOBAL_COLLECTION_COMPILE` is off; turning it on changes this.
+  s56 PR-TRUTH: the evaluation admits `TRIAL_ALLOWANCE.files` files but activates one World, and one
+  compile carries `COMPILE_MAX_DOCUMENTS` of them. Said without that, "50 files" reads as "50 files in
+  one World". `admitCompile` refuses a larger evaluation selection, so the corpus split is a paid-plan
+  behaviour. `TAVONEL_GLOBAL_COLLECTION_COMPILE` is off; turning it on changes this.
 */
-export const TRIAL_WORLD_SENTENCE =
-  `One compile takes up to ${COMPILE_MAX_DOCUMENTS} files. A larger selection compiles as separate Worlds that are not merged, and the free evaluation activates only one of them.`;
+export const TRIAL_COMPILE_SENTENCE =
+  `One compile takes up to ${COMPILE_MAX_DOCUMENTS} files: the free evaluation refuses a larger selection, and a paid plan splits it into separate Worlds that are not merged.`;
+
+export const TRIAL_WORLD_SENTENCE = `The free evaluation activates one World. ${TRIAL_COMPILE_SENTENCE}`;
+
+/** `admitCompile`'s refusal, and the sentence the workspace shows for its code. */
+export const TRIAL_COMPILE_SET_REFUSAL =
+  `Your free evaluation compiles up to ${COMPILE_MAX_DOCUMENTS} files at a time, so nothing was started. Select ${COMPILE_MAX_DOCUMENTS} or fewer and compile again.`;
 
 export const CORPUS_RUN_SENTENCE = `Up to ${CORPUS_MAX_DOCUMENTS} sources per run, compiled in parts of ${COMPILE_MAX_DOCUMENTS}.`;
 
