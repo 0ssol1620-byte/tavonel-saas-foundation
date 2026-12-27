@@ -32,6 +32,37 @@
   }
 }
 
+/* With an "On this page" list the right column is the list's, sticky beside the whole article, and the
+   sources close the text column. Below 1100px the list is a box above the text. */
+@media (min-width: 1100px) {
+  .reader.withToc {
+    row-gap: 0;
+  }
+
+  .withToc > .aside {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    position: sticky;
+    top: calc(var(--v34-header-h) + 24px);
+    max-height: calc(100vh - var(--v34-header-h) - 48px);
+    margin: 0;
+    overflow-y: auto;
+  }
+
+  .withToc > .body {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .withToc > .sources {
+    grid-column: 1;
+    grid-row: 2;
+    margin-top: 56px;
+    border-top: 1px solid var(--v34-fg-rule);
+    padding-top: 8px;
+  }
+}
+
 .crumbs {
   display: flex;
   flex-wrap: wrap;
@@ -122,6 +153,7 @@
 .h2 {
   color: var(--v34-fg);
   margin: 44px 0 12px;
+  scroll-margin-top: calc(var(--v34-header-h) + 16px);
   font-size: clamp(1.5rem, 3vw, 2.1rem);
   font-weight: 500;
   letter-spacing: var(--v34-track-h2);

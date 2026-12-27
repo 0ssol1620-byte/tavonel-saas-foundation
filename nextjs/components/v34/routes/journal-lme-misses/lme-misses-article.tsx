@@ -1,4 +1,6 @@
 import type { ArticleBlock } from "@/components/v34/ui/article-layout";
+import { AtAGlance, type GlanceCard } from "@/components/v34/ui/at-a-glance";
+import { LimitMatrix, type LimitRow } from "@/components/v34/ui/limit-matrix";
 import { ReadNext } from "@/components/v34/routes/journal/read-next";
 import { v34Route } from "@/lib/v34/routes";
 import misses from "@/public/benchmark-data/longmemeval-s-500q-misses.json";
@@ -46,8 +48,26 @@ const missBlocks: ArticleBlock[] = misses.misses.flatMap((miss, index) => {
   ];
 });
 
+const missTypes = [...new Set(misses.misses.map((miss) => miss.type))];
+
+export const GLANCE: readonly GlanceCard[] = [
+  { label: "Accepted answers", value: `${misses.correct}/${misses.questions}`, detail: `${passedPercent}% by the official judge.` },
+  { label: "Misses printed below", value: String(misses.misses.length), detail: "Each with its question, the expected answer and ours." },
+  { label: "Abstention misses", value: String(misses.misses.filter((miss) => miss.abstention).length), detail: "Rejected where the right move was to say the history has no answer." },
+  { label: "Question types missed", value: String(missTypes.length), detail: `${missTypes.map((type) => `${type}: ${misses.misses.filter((miss) => miss.type === type).length}`).join(", ")}.` },
+];
+
+export const LIMITS: readonly LimitRow[] = [
+  { level: "shown", status: "Shown", what: "Every rejected answer", detail: "The question, the expected answer and our answer." },
+  { level: "limit", status: "Not traced", what: "Cause of each miss", detail: "Retrieval and reading are not separated." },
+  { level: "limit", status: "Not published", what: "Accepted answers", detail: "The download holds the misses only." },
+  { level: "limit", status: "Seen before", what: "The question set", detail: "The session setting was chosen after an earlier run over these questions." },
+  { level: "limit", status: "Not tested", what: "The hosted product", detail: "This is an offline run of the reading method." },
+];
+
 export const BLOCKS: readonly ArticleBlock[] = [
   { kind: "p", text: `LongMemEval-S asks ${misses.questions} questions over long chat histories. In our run of December 24, 2026, the official judge model accepted ${misses.correct} answers, or ${passedPercent}%. This page prints the other ${misses.misses.length}, each with the question, the expected answer and what we answered.` },
+  { kind: "figure", node: <AtAGlance cards={GLANCE} /> },
   { kind: "h2", text: "How the run was set up" },
   { kind: "list", items: [
     `Reader: ${misses.reader}`,
@@ -60,6 +80,7 @@ export const BLOCKS: readonly ArticleBlock[] = [
   ...missBlocks,
   { kind: "h2", text: "What we take from them" },
   { kind: "p", text: "Several answers decline or undercount, several pick the wrong item or compute the wrong figure, and a few turn on how a grader reads a hedge. We have not traced each one back to retrieval or to reading, so this page makes no claim about which of the two failed." },
+  { kind: "figure", node: <LimitMatrix label="What this page shows and what it does not" rows={LIMITS} /> },
   { kind: "p", text: "The download below holds the same records as this page. It is a partial record of the run: it contains the misses, and the accepted answers are not published." },
   { kind: "figure", node: (
     <ReadNext label="Read next" links={[

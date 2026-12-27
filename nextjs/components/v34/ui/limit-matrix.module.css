@@ -1,0 +1,70 @@
+.matrix {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--v34-fg-rule);
+  border-radius: var(--v34-radius-panel);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px 16px;
+  min-width: 0;
+  padding: 10px 14px;
+  font-size: var(--v34-small);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.row:not(:first-child) {
+  border-top: 1px solid var(--v34-fg-rule);
+}
+
+@media (min-width: 640px) {
+  .row { grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 1.4fr); }
+}
+
+/* The standing is a boxed word: the box takes the level's colour and line style, the word says it. */
+.status {
+  justify-self: start;
+  align-self: start;
+  padding: 1px 8px;
+  border: 1px solid var(--v34-fg-border);
+  border-radius: var(--v34-radius-pill);
+  color: var(--v34-fg);
+  font-family: var(--v34-mono);
+  font-size: var(--v34-eyebrow);
+  font-weight: 650;
+  text-transform: uppercase;
+}
+
+.shown > .status {
+  border-color: var(--v34-fg-link);
+}
+
+.limit > .status {
+  border-color: var(--v34-d-info);
+  border-style: dashed;
+}
+
+.error > .status {
+  border-color: var(--v34-d-error);
+  border-style: double;
+  border-width: 3px;
+}
+
+.what {
+  color: var(--v34-fg);
+  font-weight: 650;
+}
+
+.detail {
+  color: var(--v34-fg-muted);
+}
+
+@media (forced-colors: active) {
+  .status { border-color: CanvasText; }
+}

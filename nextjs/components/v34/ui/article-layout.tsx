@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import type { Route } from "next";
+import { ArticleToc, headingIds, ReadProgress } from "./article-toc";
 import { surfaceClass, type V34Surface } from "./surface";
 import { Eyebrow } from "./text";
 import s from "./article-layout.module.css";
@@ -35,6 +36,7 @@ const formatDate = (iso: string) =>
  * body, and the numbered sources. The author is the organization, "TAVONEL", never a person. The
  * body is data (blocks) so prose has one stylesheet and the read time is counted from the words
  * that are actually printed. The article's JSON-LD is the page's job and uses the same strings.
+ * A body with three or more h2s also gets a numbered "On this page" list and a progress line.
  */
 export function ArticleLayout({ title, dek, published, modified, author = "TAVONEL", breadcrumb, cover, blocks, sources, surface = "paper" }: {
   title: string;
@@ -51,8 +53,12 @@ export function ArticleLayout({ title, dek, published, modified, author = "TAVON
   surface?: V34Surface;
 }) {
   const minutes = articleReadMinutes(blocks);
+  const h2s = blocks.flatMap((block, index) => (block.kind === "h2" ? [{ index, text: block.text }] : []));
+  const toc = h2s.length >= 3 ? headingIds(h2s.map((h2) => h2.text)) : [];
+  const anchor = new Map(toc.map((item, at) => [h2s[at]!.index, item.id]));
   return (
     <article className={`${surfaceClass(surface)} ${s.article}`} aria-labelledby="v34-title">
+      {toc.length > 0 ? <ReadProgress /> : null}
       <div className={s.column}>
         <nav aria-label="Breadcrumb">
           <ol className={s.crumbs}>
@@ -75,11 +81,12 @@ export function ArticleLayout({ title, dek, published, modified, author = "TAVON
           </p>
         </header>
         {cover ? <div className={s.cover}>{cover}</div> : null}
-        <div className={s.reader}>
+        <div className={toc.length > 0 ? `${s.reader} ${s.withToc}` : s.reader}>
+        {toc.length > 0 ? <ArticleToc items={toc} className={s.aside} /> : null}
         <div className={s.body}>
           {blocks.map((block, index) => {
             switch (block.kind) {
-              case "h2": return <h2 key={index} className={s.h2}>{block.text}</h2>;
+              case "h2": return <h2 key={index} id={anchor.get(index)} className={s.h2}>{block.text}</h2>;
               case "h3": return <h3 key={index} className={s.h3}>{block.text}</h3>;
               case "p": return <p key={index} className={s.p}>{block.text}</p>;
               case "quote": return <blockquote key={index} className={s.quote}>{block.text}</blockquote>;
