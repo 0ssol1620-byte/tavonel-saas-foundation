@@ -4093,6 +4093,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // same change edits app/tavonel.css, the same lane runs the guards, and the claim stays sheet-only.
   affectedGroup('status-mcp-check-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(STATUS_MCP_CHECK_AFFECTED_PATHS)})$`),
     { unitFiles: STATUS_MCP_CHECK_AFFECTED_UNIT_FILES, browserFiles: ['e2e/status-layout.spec.ts'] }),
+  // s56 native source anchors PR1: the ADR, the two unwired shared contracts and their suites. shared/ is outside nextjs/, so the
+  // suites live in nextjs/lib. No product path imports these yet; product code all the same, so never nativeReuse.
+  affectedGroup('native-source-anchor-s56', /^(?:docs\/adr\/ADR-native-text-source-anchors\.md|shared\/(?:sourceAnchor|textSourceIntake)\.ts|nextjs\/lib\/(?:source-anchor|text-source-intake)\.test\.ts)$/,
+    { unitFiles: ['lib/source-anchor.test.ts', 'lib/text-source-intake.test.ts'] }),
   // s56 PR-TRUTH: the capability grid module, its suite, and the other suites that read it. Product copy, so never nativeReuse.
   affectedGroup('capability-grid-s56', /^nextjs\/lib\/capabilities(?:\.test)?\.ts$/,
     { unitFiles: ['lib/brand-copy.test.ts', 'lib/capabilities.test.ts', 'lib/compiler-contract.test.ts', 'lib/v34/routes-capabilities.test.ts'] }),
