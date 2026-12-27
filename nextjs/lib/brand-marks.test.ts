@@ -125,8 +125,8 @@ describe("the logomark", () => {
     expect(shareCard).toContain("fill={sheet.fill}");
     expect(shareCard).toContain("fill={letter.fill}");
     expect(read("app/apple-icon.tsx")).toContain("OgLogomark");
-    // The root card is the same `ogCard` as the other twenty-nine, not a second drawing.
-    expect(read("app/opengraph-image.tsx")).toContain("ogCard(BRAND_LINE.headline");
+    // The root card is laid out by the shared renderer, not a second drawing.
+    expect(read("app/opengraph-image.tsx")).toContain("renderEntryCard(");
     expect(read("app/opengraph-image.tsx")).not.toContain("ImageResponse");
   });
 
