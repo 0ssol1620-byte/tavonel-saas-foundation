@@ -6,13 +6,13 @@ import { ProofSurface } from "@/components/v34/ui/proof-surface";
 import { SYNTHETIC_LABEL } from "@/lib/v34/route-provenance";
 import { ProofTraceVisual } from "@/components/v34/routes/home/proof-trace-visual";
 import {
-  APPLE, DOT_TIERS, FINANCE, MEMORY, PATENT, REDLINE, SOFT_CTA, SYSTEMS, TABS,
+  APPLE, FINANCE, MEMORY, MOST_MISSES, PATENT, REDLINE, SOFT_CTA, SYSTEMS, TABS,
   type Box, type InspectRow, type SourceImage, type TabId,
 } from "./content";
 import s from "./proof-stage.module.css";
 
 /*
-  Five worked examples, each leading back to what it rests on. Every control is a native radio, checkbox or
+  Five worked examples, each leading back to what it rests on. Every control is a native radio or
   popover, so the block ships no script, shifts nothing on hydration and works without JavaScript.
   Raw file, region and hash rows live behind "Inspect source".
 */
@@ -23,11 +23,11 @@ const PANEL_CLASS = [s.p1, s.p2, s.p3, s.p4, s.p5];
 
 const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
 
-function Marks({ image, boxes }: { image: SourceImage; boxes: readonly Box[] }) {
+function Marks({ image, boxes, tone = s.mark }: { image: SourceImage; boxes: readonly Box[]; tone?: string }) {
   return boxes.map(([x0, y0, x1, y1]) => (
     <span
       key={`${x0}-${y0}`}
-      className={s.mark}
+      className={tone}
       aria-hidden="true"
       data-proof-mark=""
       style={{ left: percent(x0, image.width), top: percent(y0, image.height), width: percent(x1 - x0, image.width), height: percent(y1 - y0, image.height) }}
@@ -95,29 +95,42 @@ function Apple() {
   );
 }
 
+/** The drawing turned upright (the scan is sideways), with each of the four numerals magnified under it. */
+export function PatentSheet() {
+  return (
+    <Sourced surface={PATENT.surface}>
+      <div className={s.sheet}>
+        <div className={s.uprightFrame}>
+          <span className={s.uprightPlate}>
+            <Picture image={PATENT.image} alt={PATENT.alt} />
+            <Marks image={PATENT.image} boxes={PATENT.marks} />
+          </span>
+        </div>
+        <ul className={s.callouts} aria-label="Reference numerals, magnified from the drawing">
+          {PATENT.callouts.map((callout) => (
+            <li key={callout.numeral}>
+              <span className={s.callout} role="img" aria-label={callout.numeral} style={callout.style} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Sourced>
+  );
+}
+
 function Patent() {
   return (
     <div className={s.split}>
       <div className={s.evidence} data-locator="">
-        <input type="checkbox" id="proof-upright" className={`${s.hiddenInput} ${s.upright}`} />
-        <label htmlFor="proof-upright" className={s.chip}>Turn the sheet upright</label>
-        <div className={`${s.turn} ${s.sheetTurn}`}>
-          <Sourced surface={PATENT.surface}>
-            <div className={s.sheet}>
-              <span className={s.plate}>
-                <Picture image={PATENT.image} alt={PATENT.alt} />
-                <Marks image={PATENT.image} boxes={PATENT.marks} />
-              </span>
-            </div>
-          </Sourced>
+        <div className={s.turn}>
+          <PatentSheet />
         </div>
+        <p className={s.note}>{PATENT.rotation}</p>
       </div>
       <div className={s.copy}>
         <p className={s.badge} data-routing="">{PATENT.badge}</p>
         <p className={s.title}>{PATENT.title}</p>
-        <ul className={s.numerals} aria-label="Reference numerals">
-          {PATENT.numerals.map((numeral) => <li key={numeral} className={s.numeral}>{numeral}</li>)}
-        </ul>
+        <p className={s.note}>{PATENT.ocr}</p>
         <p className={s.answer}>{PATENT.answer}</p>
         <p className={s.note}>{PATENT.answerNote}</p>
         <p className={s.note}><b>Vision.</b> {PATENT.vision}</p>
@@ -131,6 +144,7 @@ function Patent() {
 function Finance() {
   return (
     <div className={s.stack}>
+      <p className={s.question}><b>Q:</b> {FINANCE.question}</p>
       <p className={s.title}>{FINANCE.title}</p>
       <p className={s.equation}>{FINANCE.equation}</p>
       <div className={s.turn} data-locator="">
@@ -138,7 +152,7 @@ function Finance() {
           <div className={s.paper}>
             <span className={s.plate}>
               <Picture image={FINANCE.crop} alt={FINANCE.alt} />
-              <Marks image={FINANCE.crop} boxes={FINANCE.marks} />
+              <Marks image={FINANCE.crop} boxes={FINANCE.marks} tone={s.tint} />
             </span>
           </div>
         </Sourced>
@@ -161,35 +175,23 @@ function Finance() {
   );
 }
 
-const SYSTEM_CLASS = [s.y1, s.y2, s.y3, s.y4];
-const SYSTEM_LABEL_CLASS = [s.m1, s.m2, s.m3, s.m4];
-const SUMMARY_CLASS = [s.n1, s.n2, s.n3, s.n4];
-
 function Memory() {
   return (
     <div className={s.stack}>
       <p className={s.title}>{MEMORY.title}</p>
       <p className={s.equation}>{MEMORY.score}</p>
-      <div className={s.matrix}>
+      <p className={s.note}>{MEMORY.axis}</p>
+      <ol className={s.bars}>
         {SYSTEMS.map((system, i) => (
-          <input key={system.id} type="radio" name="proof-system" id={`proof-system-${system.id}`} className={`${s.hiddenInput} ${SYSTEM_CLASS[i]}`} defaultChecked={i === 0} />
+          <li key={system.id} className={i === 0 ? `${s.bar} ${s.ours}` : s.bar} data-system={system.id}>
+            <span className={s.barName}>{system.name}</span>
+            <span className={s.value}>{system.misses} misses · {system.value.toFixed(1)}%</span>
+            <span className={s.barTrack} aria-hidden="true">
+              <span className={s.barFill} style={{ width: percent(system.misses, MOST_MISSES) }} />
+            </span>
+          </li>
         ))}
-        <div className={s.systems}>
-          {SYSTEMS.map((system, i) => (
-            <label key={system.id} htmlFor={`proof-system-${system.id}`} className={`${s.chip} ${SYSTEM_LABEL_CLASS[i]}`}>
-              {system.name} · {system.misses}
-            </label>
-          ))}
-        </div>
-        {SYSTEMS.map((system, i) => (
-          <p key={system.id} className={`${s.summary} ${SUMMARY_CLASS[i]}`}>
-            <b>{system.name}: {system.misses} misses.</b> {system.condition}
-          </p>
-        ))}
-        <div className={s.dots} aria-hidden="true">
-          {DOT_TIERS.map((tier, i) => <span key={i} className={s.dot} data-tier={tier || undefined} />)}
-        </div>
-      </div>
+      </ol>
       <p className={s.note}>{MEMORY.note}</p>
       <p><a className={s.link} href={MEMORY.missesHref}>{MEMORY.missesLabel} →</a></p>
       <Inspect tab="memory" rows={MEMORY.inspect} />

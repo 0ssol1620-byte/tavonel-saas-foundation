@@ -5,13 +5,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { HardCases } from "@/components/v34/hard-cases/hard-cases";
+import { PatentSheet } from "@/components/v34/proof-stage/proof-stage";
 import { HomeBody } from "@/components/v34/routes/home/home";
 import { FINANCE_CASE, MEMORY_CASE, PATENT_CASE } from "@/lib/hardest-cases";
 
 /* The home page's three hard cases, as served (no JavaScript). */
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const html = renderToStaticMarkup(createElement(HardCases));
+const html = renderToStaticMarkup(createElement(HardCases, { patentSheet: createElement(PatentSheet) }));
 const panel = (id: string) => html.split("<section").find((part) => part.includes(`data-case-panel="${id}"`))!;
 
 describe("home hard cases", () => {
@@ -24,7 +25,7 @@ describe("home hard cases", () => {
 
   it("serves every case and both of its states, with nothing hidden and no dead control", () => {
     for (const id of ["patent", "finance", "memory"]) expect(panel(id), id).toBeDefined();
-    for (const view of ["ocr", "key", "one", "two", "asked", "absent"]) expect(html).toContain(`data-view="${view}"`);
+    for (const view of ["one", "two", "asked", "absent"]) expect(html).toContain(`data-view="${view}"`);
     expect(html).not.toMatch(/\shidden=|<button|role="tab/);
     expect(html).toContain(PATENT_CASE.question);
     expect(html).toContain(FINANCE_CASE.gold);
@@ -34,15 +35,19 @@ describe("home hard cases", () => {
   it("keeps the drawing case open and labels its answer as the key", () => {
     expect(panel("patent")).toContain(PATENT_CASE.status);
     expect(panel("patent")).toContain(PATENT_CASE.homeKeyNote);
-    expect(panel("patent")).not.toMatch(/verified/i);
+    expect(panel("patent").replace(/<[^>]*>/g, " ")).not.toMatch(/verified/i);
     expect(PATENT_CASE.status).toContain("not yet answered through search and routing");
     expect(PATENT_CASE.homeVision).toContain("outside Tavonel");
     expect(PATENT_CASE.homeRouting).toContain("still open");
   });
 
-  it("names the OCR image line in words, not as markdown", () => {
-    expect(panel("patent")).toContain("Raw OCR placeholder");
-    expect(panel("patent")).not.toContain("![");
+  it("shows the drawing and says why text OCR misses the numbers, with no placeholder boxes", () => {
+    const patent = panel("patent");
+    expect(patent).toContain("/proof-stage/us5456789-sheet1.webp");
+    expect(patent).toContain(PATENT_CASE.homeOcr);
+    expect(patent).toContain(PATENT_CASE.homeRotation);
+    for (const numeral of PATENT_CASE.numerals) expect(patent).toContain(`aria-label="${numeral}"`);
+    expect(patent).not.toMatch(/placeholder|!\[|>\?</);
   });
 
   it("shows the grader split and both readings", () => {

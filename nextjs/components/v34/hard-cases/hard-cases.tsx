@@ -7,7 +7,8 @@ import { FINANCE_CASE, MEMORY_CASE, PATENT_CASE, financeCheck, millions } from "
 import s from "./hard-cases.module.css";
 
 /**
- * The three recorded cases of /benchmarks/cases as one tabbed block, each with one thing to try.
+ * The three recorded cases of /benchmarks/cases as one tabbed block. The patent case shows its drawing
+ * (passed in from the server); the other two have one thing to try.
  * Every quote, figure and verdict comes from lib/hardest-cases.ts. The server renders every panel
  * and every state; tabs and switches hide the inactive ones only after hydration, so without
  * JavaScript all of it reads top to bottom. No autoplay and no timers.
@@ -54,65 +55,17 @@ function Switch({ label, options, ready }: { label: string; options: readonly [O
   );
 }
 
-function Numerals({ shown }: { shown: boolean }) {
+function Patent({ sheet }: { ready: boolean; sheet: ReactNode }) {
   return (
-    <ul className={s.numerals} data-shown={shown ? "" : undefined} aria-label={shown ? "Reference numerals" : "Reference numerals, all missing from the OCR text"}>
-      {PATENT_CASE.numerals.map((numeral) => (
-        <li key={numeral} className={s.numeral}>
-          {shown ? numeral : "?"}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** The recorded OCR lines. A markdown image line is named in words, so it cannot read as a failed image on this page. */
-function OcrOutput() {
-  return (
-    <pre className={s.output}>
-      {PATENT_CASE.ocrOutput.split("\n").map((line) =>
-        line.startsWith("![") ? (
-          <span key={line} className={s.placeholder}>Raw OCR placeholder: an image, with no text read from it</span>
-        ) : (
-          `${line}\n`
-        ),
-      )}
-    </pre>
-  );
-}
-
-function Patent({ ready }: { ready: boolean }) {
-  return (
-    <Switch
-      ready={ready}
-      label="Patent drawing: which side to read"
-      options={[
-        {
-          id: "ocr",
-          label: "What OCR returned",
-          view: (
-            <>
-              <OcrOutput />
-              <Numerals shown={false} />
-              <p className={s.note}>The drawing came back as one image placeholder. None of the callout numbers reached the text.</p>
-            </>
-          ),
-        },
-        {
-          id: "key",
-          label: "What the drawing prints",
-          view: (
-            <>
-              <Numerals shown />
-              <p className={s.answer}>{PATENT_CASE.answerKey}</p>
-              <p className={s.note}>{PATENT_CASE.homeKeyNote}</p>
-              <p className={s.note}><b>Vision.</b> {PATENT_CASE.homeVision}</p>
-              <p className={s.note}><b>Routing.</b> {PATENT_CASE.homeRouting}</p>
-            </>
-          ),
-        },
-      ]}
-    />
+    <>
+      {sheet}
+      <p className={s.note}>{PATENT_CASE.homeRotation}</p>
+      <p className={s.answer}>{PATENT_CASE.homeOcr}</p>
+      <p className={s.answer}>{PATENT_CASE.answerKey}</p>
+      <p className={s.note}>{PATENT_CASE.homeKeyNote}</p>
+      <p className={s.note}><b>Vision.</b> {PATENT_CASE.homeVision}</p>
+      <p className={s.note}><b>Routing.</b> {PATENT_CASE.homeRouting}</p>
+    </>
   );
 }
 
@@ -246,7 +199,7 @@ const CASES = {
   },
 } as const;
 
-export function HardCases() {
+export function HardCases({ patentSheet }: { patentSheet: ReactNode }) {
   const id = useId();
   const [active, setActive] = useState(0);
   const [ready, setReady] = useState(false);
@@ -316,7 +269,7 @@ export function HardCases() {
               </details>
             </div>
             <div className={s.stage}>
-              <Body ready={ready} />
+              <Body ready={ready} sheet={patentSheet} />
             </div>
           </section>
         );

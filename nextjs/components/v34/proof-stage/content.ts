@@ -58,6 +58,9 @@ const PATENT_IMAGE: SourceImage = {
   sha256: "f1e01762a515cac46f48948e158141ba01d6470c40cafa0235635567bebc196e",
 };
 
+/** Side of the square window around one numeral, in the committed sheet's own pixels. */
+const CALLOUT_SIDE = 60;
+
 /** Centres of the four reference numerals in the committed sheet, in PATENT_CASE.numerals order. */
 const NUMERAL_CENTRES = [[368, 326], [591, 326], [374, 1248], [589, 1253]] as const;
 
@@ -74,6 +77,17 @@ export const PATENT = {
   alt: "US patent 5,456,789, drawing sheet 1 of 6: FIG. 1, printed sideways, with numbered rolls",
   marks: NUMERAL_CENTRES.map(([x, y]): Box => [x - 22, y - 22, x + 22, y + 22]),
   numerals: PATENT_CASE.numerals,
+  /** Each numeral magnified: a window of the same committed sheet, placed as a CSS background. */
+  callouts: NUMERAL_CENTRES.map(([x, y], i) => ({
+    numeral: PATENT_CASE.numerals[i]!,
+    style: {
+      backgroundImage: `url(${PATENT_IMAGE.file})`,
+      backgroundSize: `${(PATENT_IMAGE.width / CALLOUT_SIDE) * 100}% auto`,
+      backgroundPosition: `${((x - CALLOUT_SIDE / 2) / (PATENT_IMAGE.width - CALLOUT_SIDE)) * 100}% ${((y - CALLOUT_SIDE / 2) / (PATENT_IMAGE.height - CALLOUT_SIDE)) * 100}%`,
+    },
+  })),
+  ocr: PATENT_CASE.homeOcr,
+  rotation: PATENT_CASE.homeRotation,
   badge: "Routing open",
   title: "The numbers are in the drawing.",
   answer: PATENT_CASE.answerKey,
@@ -113,7 +127,9 @@ export const FINANCE = {
   crop: FINANCE_CROP,
   page: FINANCE_PAGE,
   alt: "3M Form 10-K for FY2018, page 58: property, plant and equipment, accumulated depreciation and the net figure",
-  marks: [[1143, 2, 1216, 27], [1134, 28, 1217, 52], [1156, 54, 1216, 78]] as readonly Box[],
+  /* Tints, one per row, clear of each other and of the crop's two ruled lines. */
+  marks: [[1143, 3, 1215, 24], [1132, 28, 1217, 50], [1154, 55, 1215, 76]] as readonly Box[],
+  question: "What is 3M’s net property, plant and equipment for FY2018?",
   title: "Check the subtraction.",
   lines: [
     { label: "Property, plant and equipment", value: millions(FINANCE_CASE.gross) },
@@ -134,18 +150,15 @@ export const FINANCE = {
 
 const SYSTEM_IDS = ["tavonel", "mem0", "supermemory", "zep"] as const;
 
-/** Fewest misses first: a dot's tier is the first system whose miss count reaches it. */
+/** Fewest misses first. */
 export const SYSTEMS = SYSTEM_IDS.map((id) => {
   const row = MEMORY_CHART.rows.find((entry) => entry.id === id);
   if (!row || !("passed" in row) || row.passed === undefined) throw new Error(`proof-stage: no charted LongMemEval-S row for ${id}`);
   return { id, name: row.name, passed: row.passed, misses: MEMORY_CHART.questions - row.passed, value: row.value, condition: row.condition };
 });
 
-/** One entry per question: 0 when no listed system missed it in this picture, else the tier 1..4. */
-export const DOT_TIERS: readonly number[] = Array.from({ length: MEMORY_CHART.questions }, (_, index) => {
-  const fromEnd = MEMORY_CHART.questions - index;
-  return SYSTEMS.findIndex((system) => fromEnd <= system.misses) + 1;
-});
+/** The longest bar, so every bar is drawn from zero on one scale. */
+export const MOST_MISSES = Math.max(...SYSTEMS.map((system) => system.misses));
 
 const fewer = MEMORY_CHART.rows.flatMap((row) =>
   "passed" in row && row.passed !== undefined && row.passed > SYSTEMS[0]!.passed ? [`${row.name} reports ${MEMORY_CHART.questions - row.passed} misses`] : [],
@@ -154,7 +167,8 @@ const fewer = MEMORY_CHART.rows.flatMap((row) =>
 export const MEMORY = {
   title: `${SYSTEMS[0]!.passed} of ${MEMORY_CHART.questions} answered correctly.`,
   score: `LongMemEval-S ${SYSTEMS[0]!.passed}/${MEMORY_CHART.questions} = ${SYSTEMS[0]!.value}%`,
-  note: `One dot per question; lit dots are misses, placed last so they can be counted, not in question order. Ours was measured here; the others are each vendor’s own published figure, with different readers, judges and search depth.${fewer.length ? ` Not drawn: ${fewer.join(", ")} (self-reported).` : ""}`,
+  axis: `Misses out of ${MEMORY_CHART.questions} questions. Shorter is better.`,
+  note: `Ours was measured here, with a retrieval setting chosen after an earlier run on these questions; the others are each vendor’s own published figure, with different readers, judges and search depth.${fewer.length ? ` Not drawn: ${fewer.join(", ")} (self-reported).` : ""}`,
   missesHref: LME_MISSES_HREF,
   missesLabel: `Read the ${misses.misses.length} missed questions (data file)`,
   inspect: [

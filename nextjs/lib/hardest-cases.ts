@@ -27,6 +27,8 @@ export const PATENT_CASE = {
   routing:
     "Routing is not shown to send that page. In a keyword-search stand-in it ranked third, and the page-image reader, which is off by default, takes two.",
   /* The home page's wording of the same facts as `vision` and `routing` above; keep the four in step. */
+  homeOcr: "A text OCR reading returned only the page header and “FIG. 1”. The drawing stayed a picture, so 20, 22, 46 and 48 never became text.",
+  homeRotation: "Scanned sideways (90°): shown upright here, and read as scanned in our separate model test, with no manual turning.",
   homeKeyNote: "Worked benchmark example: this is the benchmark’s published answer for the sheet, so you can check it against the drawing.",
   homeVision: "In a separate test outside Tavonel, Claude Sonnet 5.6 read this page image directly and matched it in 3 of 3 runs on 2026-12-25.",
   homeRouting: "Finding this page automatically is still open. A keyword-search stand-in ranked it third, and the page-image reader, off by default, takes two.",

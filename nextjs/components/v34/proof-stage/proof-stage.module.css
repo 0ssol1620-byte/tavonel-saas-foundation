@@ -9,13 +9,15 @@
 }
 
 .title,
+.question,
+.bars,
+.callouts,
 .equation,
 .note,
 .answer,
 .badge,
 .synthetic,
 .command,
-.summary,
 .clause,
 .clauseHead,
 .cardTitle,
@@ -23,8 +25,7 @@
 .ctaLead,
 .rows,
 .detail,
-.value,
-.numerals {
+.value {
   margin: 0;
 }
 
@@ -34,7 +35,6 @@
 }
 
 .tabs,
-.matrix,
 .card {
   position: relative;
   min-width: 0;
@@ -162,25 +162,6 @@
   text-transform: uppercase;
 }
 
-.numerals {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 0;
-  list-style: none;
-}
-
-.numeral {
-  min-width: 56px;
-  padding: 8px 12px;
-  border: 1px solid var(--v34-mint-hair);
-  border-radius: 10px;
-  color: var(--v34-lime);
-  font-size: 1.25rem;
-  font-weight: 650;
-  text-align: center;
-}
-
 /* Source pages are paper: the picture keeps its own white ground. */
 .paper,
 .sheet {
@@ -213,36 +194,55 @@
   border-radius: 2px;
 }
 
-.sheetTurn {
-  max-width: 466px;
-}
-
 .sheet {
-  position: relative;
   padding: 8px;
 }
 
-.upright:checked ~ .sheetTurn {
-  max-width: none;
-}
-
-.upright:checked ~ .turn .sheet {
+/* The scan is printed sideways. A quarter turn: the plate is as wide as the frame is tall. */
+.uprightFrame {
+  position: relative;
   aspect-ratio: 1420 / 1000;
-  padding: 0;
 }
 
-/* A quarter turn: the plate is as wide as the frame is tall. */
-.upright:checked ~ .turn .sheet .plate {
+.uprightPlate {
   position: absolute;
   top: 50%;
   left: 50%;
+  display: block;
   width: 70.42%;
   transform: translate(-50%, -50%) rotate(90deg);
 }
 
-.upright:focus-visible + .chip {
-  outline: 2px solid var(--v34-focus-dark);
-  outline-offset: 2px;
+.callouts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px 0 0;
+  list-style: none;
+}
+
+.callout {
+  display: block;
+  aspect-ratio: 1;
+  border: 1px solid var(--v34-ok);
+  border-radius: 8px;
+  background-repeat: no-repeat;
+  transform: rotate(90deg);
+}
+
+/* A highlighter, not a frame: it darkens only the paper, so no digit is covered or crossed. */
+.tint {
+  position: absolute;
+  background: var(--v34-ok);
+  color: var(--v34-ink);
+  border-radius: 3px;
+  opacity: 0.28;
+  mix-blend-mode: multiply;
+}
+
+.question {
+  font-size: 1.0625rem;
+  line-height: 1.45;
 }
 
 .chip,
@@ -287,11 +287,6 @@
   }
 }
 
-.upright:checked + .chip,
-.y1:checked ~ .systems .m1,
-.y2:checked ~ .systems .m2,
-.y3:checked ~ .systems .m3,
-.y4:checked ~ .systems .m4,
 .v1:checked ~ .systems .w1,
 .v2:checked ~ .systems .w2,
 .v3:checked ~ .systems .w3 {
@@ -299,10 +294,6 @@
   color: var(--v34-lime-ink);
 }
 
-.y1:focus-visible ~ .systems .m1,
-.y2:focus-visible ~ .systems .m2,
-.y3:focus-visible ~ .systems .m3,
-.y4:focus-visible ~ .systems .m4,
 .v1:focus-visible ~ .systems .w1,
 .v2:focus-visible ~ .systems .w2,
 .v3:focus-visible ~ .systems .w3 {
@@ -316,51 +307,70 @@
   gap: 8px;
 }
 
-.matrix {
+.bars {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   width: 100%;
+  max-width: 640px;
+  padding: 0;
+  list-style: none;
 }
 
-.summary,
+.bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: baseline;
+  font-size: 0.9375rem;
+}
+
+.barName {
+  font-weight: 600;
+}
+
+.ours .barName,
+.ours .value {
+  color: var(--v34-lime);
+}
+
+.barTrack {
+  grid-column: 1 / -1;
+  display: block;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--v34-glass);
+  color: var(--v34-fg);
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--v34-fg-muted);
+  color: var(--v34-fg);
+}
+
+.ours .barFill {
+  background: var(--v34-lime);
+  color: var(--v34-lime-ink);
+}
+
 .clause {
   display: none;
 }
 
-.y1:checked ~ .n1,
-.y2:checked ~ .n2,
-.y3:checked ~ .n3,
-.y4:checked ~ .n4,
 .v1:checked ~ .b1,
 .v2:checked ~ .b2,
 .v3:checked ~ .b3 {
   display: block;
 }
 
-.dots {
-  display: grid;
-  grid-template-columns: repeat(25, minmax(0, 1fr));
-  gap: clamp(2px, 0.6vw, 6px);
-  max-width: 640px;
-}
-
-.dot {
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--v34-glass-edge);
-  color: var(--v34-fg);
-}
-
-.y1:checked ~ .dots [data-tier="1"],
-.y2:checked ~ .dots [data-tier="1"],
-.y2:checked ~ .dots [data-tier="2"],
-.y3:checked ~ .dots [data-tier="1"],
-.y3:checked ~ .dots [data-tier="2"],
-.y3:checked ~ .dots [data-tier="3"],
-.y4:checked ~ .dots [data-tier] {
-  background: var(--v34-lime);
-  color: var(--v34-lime-ink);
+@media (forced-colors: active) {
+  .barFill,
+  .ours .barFill {
+    background: CanvasText;
+    color: Canvas;
+  }
 }
 
 .card {
