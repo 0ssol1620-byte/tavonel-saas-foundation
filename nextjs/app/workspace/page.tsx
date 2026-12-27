@@ -113,7 +113,7 @@ import LibraryPanel from "@/components/library-panel";
 import { isDeletableUploadId, roleMayDelete } from "@/components/source-delete-control";
 import OperationsUltimate from "@/components/operations-ultimate";
 import type { WorldReadModel } from "@/lib/world-read-model";
-import { APPROVAL_FILE_COUNT_REFUSAL, PAGE_CEILING_ADJECTIVE, compileLimitsNotice, judgeCompileSet } from "@/lib/compile-limits";
+import { APPROVAL_FILE_COUNT_REFUSAL, PAGE_CEILING_ADJECTIVE, compileLimitsNotice, judgeCompileSet, TRIAL_COMPILE_SENTENCE } from "@/lib/compile-limits";
 import { buildIntakeInventory, inventoryHoldSentence as holdSentenceFor, resolveUploadMime, uploadHoldReason, type SkippedFile } from "@/lib/intake/inventory";
 import { countsInOrder, unmeasured } from "@/lib/intake/measured-counts";
 import { CORPUS_MAX_DOCUMENTS, describeCorpusStart, judgeCorpusSet, type CorpusProgress } from "@/lib/corpus-batching";
@@ -3807,7 +3807,8 @@ export default function WorkspacePage() {
                   <h3 ref={inventoryHeadingRef} tabIndex={-1}>Before anything is uploaded</h3>
                   <p className="fine" role="status" data-testid="intake-inventory-headline">{stagedInventory.summary.headline}</p>
                   <p className="sr-only" role="status" aria-live="polite" data-testid="intake-inventory-announcement">{inventoryAnnouncement}</p>
-                  {stagedInventory.summary.batchSentence ? <p className="fine" data-testid="intake-inventory-batches">{stagedInventory.summary.batchSentence}</p> : null}
+                  {/* The evaluation is refused rather than split, so it is told that instead of a batch count. */}
+                  {stagedInventory.summary.batchSentence ? <p className="fine" data-testid="intake-inventory-batches">{accessSource === "trial" ? TRIAL_COMPILE_SENTENCE : stagedInventory.summary.batchSentence}</p> : null}
                   {stagedInventory.rows.length > 0 ? (
                     <ul ref={inventoryListRef} className="workspace-inventory-files" aria-label="What will happen to each chosen file" data-testid="intake-inventory">
                       {stagedInventory.rows.map((row, index) => (

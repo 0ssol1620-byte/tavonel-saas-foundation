@@ -68,8 +68,11 @@ export async function POST(request: Request) {
     trial: auth.principal.accessSource === "trial",
   });
   if (!admission.ok) {
-    // JSON drops `documentIds` when the refusal has none.
-    return NextResponse.json({ code: admission.code, documentIds: admission.documentIds }, { status: admission.status, headers: HEADERS });
+    // JSON drops `documentIds` and `message` when the refusal has none.
+    return NextResponse.json(
+      { code: admission.code, documentIds: admission.documentIds, message: admission.message },
+      { status: admission.status, headers: HEADERS },
+    );
   }
   // The processing actor is the authenticated requester, and the membership epoch is durable.
   // The enqueue RPC also captures connector binding and ACL evidence transactionally; this

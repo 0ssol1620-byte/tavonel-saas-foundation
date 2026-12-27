@@ -341,8 +341,8 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
               {/* Review PR201-R2, ADR 0008: uploads open per workspace on the owner's terms acceptance, so the evaluation is conditioned on it. */}
               <strong>Signing in creates your workspace.</strong> Uploading your own sources opens once you
               accept the processing terms there, and your workspace shows whether it is open. Once it is
-              open, a free evaluation uses up to {TRIAL_ALLOWANCE.files} files and {TRIAL_ALLOWANCE.pages} standard pages to
-              compile 1 World for {TRIAL_ALLOWANCE.days} days. {TRIAL_WORLD_SENTENCE} No card is required. The free evaluation includes one read-only API key and one remote MCP connection.
+              open, a free {TRIAL_ALLOWANCE.days}-day evaluation covers up to {TRIAL_ALLOWANCE.files} files and {TRIAL_ALLOWANCE.pages} standard
+              pages. {TRIAL_WORLD_SENTENCE} No card is required. The free evaluation includes one read-only API key and one remote MCP connection.
             </p>
           ) : null}
 

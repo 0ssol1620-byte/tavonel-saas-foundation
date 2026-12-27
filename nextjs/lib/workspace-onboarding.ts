@@ -1,5 +1,5 @@
 import type { TrialLimits, WorkspaceSurface } from "@/components/workspace-ultimate-shell";
-import { PER_FILE_LIMIT_SENTENCE } from "./compile-limits";
+import { PER_FILE_LIMIT_SENTENCE, TRIAL_COMPILE_SENTENCE } from "./compile-limits";
 import type { CompileState } from "./compile-job-store";
 import type { DocumentListPartial } from "./pipeline";
 import { failureSentence } from "./workspace-failure-copy";
@@ -54,7 +54,7 @@ export function aiLastRequestSentence(read: AiLastRequest, format: (iso: string)
 export function trialAllowanceLine(limits: TrialLimits): string {
   // INTAKE-1: the allowance leads. The per-file ceiling used to come first, so an 80-page file read as welcome and was then
   // refused by the page total; and a ZIP, which the evaluation does not include, was only refused after it was chosen.
-  return `Your free evaluation covers ${plural(limits.files, "file")} and ${plural(limits.pages, "page")} in total, compiled into ${plural(limits.worlds, "World")}. ${PER_FILE_LIMIT_SENTENCE} A ZIP archive is not part of the evaluation.`;
+  return `Your free evaluation covers ${plural(limits.files, "file")} and ${plural(limits.pages, "page")} in total and activates ${plural(limits.worlds, "World")}. ${TRIAL_COMPILE_SENTENCE} ${PER_FILE_LIMIT_SENTENCE} A ZIP archive is not part of the evaluation.`;
 }
 
 /** Why a staged selection is past the free evaluation's allowance, or null when it is not. `countedPages` holds counted files only. */

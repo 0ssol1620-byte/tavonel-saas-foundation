@@ -6,6 +6,7 @@
   Our own counts are recounted from saved per-question grade files; vendor figures are each
   vendor's own, read on the date below. lib/v34/home-benchmarks.test.ts pins the arithmetic.
 */
+import { COMPILE_MAX_DOCUMENTS } from "@/lib/compile-limits";
 import { TRIAL_ALLOWANCE } from "@/lib/site-navigation";
 import { sourceRegionRaster } from "@/lib/source-page-rasters";
 
@@ -13,7 +14,7 @@ export const BENCH_DATE = "2026-12-24";
 
 /** The default trial policy row (0045) caps a free evaluation at one World (world_limit = 1). */
 export const TRIAL_NOTE =
-  `${TRIAL_ALLOWANCE.days} days free · No card · ${TRIAL_ALLOWANCE.files} files · ${TRIAL_ALLOWANCE.pages} pages · 1 World`;
+  `${TRIAL_ALLOWANCE.days} days free · No card · ${TRIAL_ALLOWANCE.files} files · ${TRIAL_ALLOWANCE.pages} pages · 1 World · ${COMPILE_MAX_DOCUMENTS} files per compile`;
 
 /** The 13 LongMemEval-S questions graded wrong, with the gold answer and ours. */
 export const LME_MISSES_HREF = "/benchmark-data/longmemeval-s-500q-misses.json";
