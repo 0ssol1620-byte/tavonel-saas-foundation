@@ -15,7 +15,6 @@
 .headline,
 .answer,
 .verdict,
-.output,
 .turns,
 .judges,
 .lines,
@@ -25,8 +24,7 @@
 }
 
 .turns,
-.judges,
-.numerals {
+.judges {
   padding: 0;
   list-style: none;
 }
@@ -199,48 +197,6 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-}
-
-.output {
-  padding: 12px;
-  overflow-x: auto;
-  border: 1px solid var(--v34-fg-rule);
-  border-radius: 8px;
-  font-family: var(--v34-mono);
-  font-size: 0.8125rem;
-  line-height: 1.7;
-}
-
-.placeholder {
-  display: block;
-  margin: 4px 0;
-  padding: 6px 8px;
-  color: var(--v34-fg-muted);
-  border: 1px dashed var(--v34-fg-muted);
-  border-radius: 6px;
-  white-space: normal;
-}
-
-.numerals {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.numeral {
-  padding: 10px 4px;
-  color: var(--v34-fg-muted);
-  border: 1px dashed var(--v34-fg-muted);
-  border-radius: 8px;
-  font-size: 1.5rem;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-.numerals[data-shown] > .numeral {
-  color: var(--v34-lime);
-  border-color: var(--v34-lime);
 }
 
 .answer {

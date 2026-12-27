@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ProofStage } from "@/components/v34/proof-stage/proof-stage";
 import { HomeBody } from "@/components/v34/routes/home/home";
-import { DOT_TIERS, FINANCE, MEMORY, PATENT, REDLINE, SYSTEMS, TABS } from "@/components/v34/proof-stage/content";
+import { FINANCE, MEMORY, MOST_MISSES, PATENT, REDLINE, SYSTEMS, TABS } from "@/components/v34/proof-stage/content";
 import { FINANCE_CASE } from "@/lib/hardest-cases";
 
 const root = join(import.meta.dirname, "..", "..");
@@ -32,6 +32,19 @@ describe("proof stage", () => {
       const bytes = readFileSync(join(root, "public", image.file));
       expect(createHash("sha256").update(bytes).digest("hex"), image.file).toBe(image.sha256);
     }
+  });
+
+  it("shows the drawing upright with no control to turn it", () => {
+    expect(panel("patent")).not.toMatch(/type="checkbox"|Turn the sheet/);
+    expect(panel("patent")).toContain("shown upright here");
+    expect(PATENT.callouts.map((callout) => callout.numeral)).toEqual([...PATENT.numerals]);
+  });
+
+  it("asks the balance-sheet question before the check, and keeps its three highlights apart", () => {
+    const finance = panel("finance");
+    expect(finance.indexOf(FINANCE.question)).toBeGreaterThan(-1);
+    expect(finance.indexOf(FINANCE.question)).toBeLessThan(finance.indexOf(FINANCE.title));
+    FINANCE.marks.slice(1).forEach((box, i) => expect(box[1]).toBeGreaterThan(FINANCE.marks[i]![3]));
   });
 
   it("keeps every mark inside its image", () => {
@@ -62,12 +75,18 @@ describe("proof stage", () => {
     expect(panel("finance")).toContain("$24,873M − $16,135M = $8,738M");
   });
 
-  it("draws one dot per question and lights exactly each system's misses", () => {
+  it("charts the four systems side by side on one scale from zero", () => {
     expect(SYSTEMS.map((system) => [system.id, system.misses])).toEqual([["tavonel", 13], ["mem0", 26], ["supermemory", 30], ["zep", 49]]);
-    expect(DOT_TIERS).toHaveLength(500);
-    SYSTEMS.forEach((system, i) => expect(DOT_TIERS.filter((tier) => tier > 0 && tier <= i + 1)).toHaveLength(system.misses));
-    expect(panel("memory")).toContain("LongMemEval-S 487/500 = 97.4%");
-    // A vendor that reports fewer misses than ours is named, not dropped.
+    expect(MOST_MISSES).toBe(49);
+    const memory = panel("memory");
+    expect([...memory.matchAll(/data-system="(\w+)"/g)].map((m) => m[1])).toEqual(["tavonel", "mem0", "supermemory", "zep"]);
+    expect(memory.match(/width:[\d.]+%/g)).toHaveLength(4);
+    expect(memory).toContain("width:100%");
+    expect(memory).toContain("LongMemEval-S 487/500 = 97.4%");
+    expect(memory).not.toContain('type="radio"');
+    // The honest footnote: different setups, and a vendor that reports fewer misses than ours is named.
+    expect(MEMORY.note).toContain("different readers, judges");
+    expect(MEMORY.note).toContain("chosen after an earlier run");
     expect(MEMORY.note).toContain("Augmem reports 10 misses");
   });
 

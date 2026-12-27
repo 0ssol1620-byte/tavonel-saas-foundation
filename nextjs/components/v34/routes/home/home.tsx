@@ -12,7 +12,7 @@ import { Section } from "@/components/v34/ui/section";
 import { surfaceClass } from "@/components/v34/ui/surface";
 import { Tag } from "@/components/v34/ui/tag";
 import { HardCases } from "@/components/v34/hard-cases/hard-cases";
-import { ProofStage } from "@/components/v34/proof-stage/proof-stage";
+import { PatentSheet, ProofStage } from "@/components/v34/proof-stage/proof-stage";
 import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
 import {
   FILM_COPY, QUIET_PROOF, quietProofDuration, quietProofFile, quietProofFilm, quietProofHas, quietProofState,
@@ -130,7 +130,7 @@ export function HomeBody() {
       <EvidenceBridge action={action} />
 
       <Section id={HARD_CASES.id} surface="deep" accent title={HARD_CASES.title} lead={HARD_CASES.lead}>
-        <HardCases />
+        <HardCases patentSheet={<PatentSheet />} />
       </Section>
 
       <ProofNumbers />
