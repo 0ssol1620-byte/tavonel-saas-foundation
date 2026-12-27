@@ -65,6 +65,7 @@ export const SITEMAP_SOURCE_DATES: Readonly<Record<string, string>> = {
   "app/guide/multi-hop-rag-accuracy/page.tsx": "2026-12-27T14:35:09+09:00",
   "app/guide/page.tsx": "2026-12-25T21:05:35+09:00",
   "app/guide/verify-pdf-citations-in-claude/page.tsx": "2026-12-25T23:22:23+09:00",
+  "app/guide/what-is-an-ai-ontology/page.tsx": "2026-12-27T19:15:44+09:00",
   "app/guide/why-rag-fails-on-10-k-tables/page.tsx": "2026-12-27T14:35:09+09:00",
   "app/journal/compiler/page.tsx": "2026-12-19T06:45:44+09:00",
   "app/journal/financebench-self-vs-strict-judge/page.tsx": "2026-12-26T10:35:25+09:00",
@@ -166,6 +167,6 @@ export const SITEMAP_SOURCE_DATES: Readonly<Record<string, string>> = {
   "components/v34/routes/teams/": "2026-12-19T06:45:44+09:00",
   "components/v34/routes/trading/": "2026-12-14T21:08:35+09:00",
   "components/v34/routes/world/": "2026-12-27T04:05:48+09:00",
-  "lib/answer-pages.ts": "2026-12-27T16:34:59+09:00",
+  "lib/answer-pages.ts": "2026-12-27T19:15:44+09:00",
   "lib/docs-content.ts": "2026-12-27T16:34:53+09:00",
 };

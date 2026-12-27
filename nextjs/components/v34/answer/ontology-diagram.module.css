@@ -1,0 +1,66 @@
+/* The ontology diagram, on the deep ground. Colours are --v34-* tokens only; no animation. */
+
+.svg {
+  display: block;
+  width: 100%;
+  max-width: 460px;
+  height: auto;
+  margin: 0 auto;
+}
+
+.box,
+.page,
+.conflict,
+.abstain {
+  fill: var(--v34-d-panel);
+  stroke: var(--v34-d-hair-16);
+}
+
+.page {
+  stroke: var(--v34-d-signal);
+}
+
+.conflict {
+  stroke: var(--v34-d-info);
+}
+
+.abstain {
+  stroke: var(--v34-d-ink-3);
+  stroke-dasharray: 5 4;
+}
+
+.line,
+.dashed {
+  fill: none;
+  stroke: var(--v34-d-ink-3);
+}
+
+.dashed {
+  stroke-dasharray: 5 4;
+}
+
+.head {
+  fill: var(--v34-d-ink-3);
+}
+
+.name {
+  fill: var(--v34-d-ink);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.sub {
+  fill: var(--v34-d-ink-2);
+  font-size: 13px;
+}
+
+.rel {
+  fill: var(--v34-d-signal);
+  font-size: 13px;
+}
+
+.tier {
+  fill: var(--v34-d-ink-3);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}

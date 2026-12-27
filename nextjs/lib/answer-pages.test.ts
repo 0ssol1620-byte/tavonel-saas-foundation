@@ -9,6 +9,9 @@ import { CompareBody } from "@/components/v34/routes/compare/compare";
 import { ANSWER_PAGES, PARSER_COMPARISON } from "./answer-pages";
 import { ANSWER_PATHS } from "./answer-paths";
 import { BENCHMARKS, BENCHMARK_SOURCES, ourScore } from "./compare-benchmarks";
+import { AGENT_MCP_TOOLS } from "./agent-mcp-tools";
+import { WORKFLOW_V36_AGENT_TOOLS } from "./agent-mcp-tools-workflow-v36";
+import { WORKFLOW_ONTOLOGY_TOOLS } from "./workflow-mcp";
 
 const root = join(import.meta.dirname, "..");
 const render = (index: number) => renderToStaticMarkup(createElement(AnswerPage, { content: ANSWER_PAGES[index]! }));
@@ -73,6 +76,14 @@ describe("answer pages", () => {
     const prices = Object.fromEntries(PARSER_COMPARISON.moreTables![0]!.rows.map((row) => [row[0], row[1]]));
     expect(prices).toMatchObject({ LlamaParse: "$3.75", "LlamaParse (Agentic)": "$12.50", Reducto: "$30.00", "Reducto (Agentic)": "$60.00" });
     expect(render(3)).not.toContain("No figure");
+  });
+
+  it("names only ontology tools a server in this repository registers", () => {
+    const registered = new Set([...WORKFLOW_ONTOLOGY_TOOLS, ...AGENT_MCP_TOOLS, ...WORKFLOW_V36_AGENT_TOOLS].map((tool) => tool.name));
+    const page = render(ANSWER_PAGES.findIndex((entry) => entry.path === ANSWER_PATHS.aiOntology));
+    const named = [...page.matchAll(/\b(?:get|validate|propose|ask|list)_[a-z_]+\b/g)].map((m) => m[0]);
+    expect(named.length).toBeGreaterThan(0);
+    for (const name of named) expect(registered, name).toContain(name);
   });
 
   it("is in the sitemap and linked from /compare or /guide", () => {
