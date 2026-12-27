@@ -1825,14 +1825,14 @@ console.log("compile job:", accepted.jobId);` },
         that nobody had chosen one.
 
         `countSpreadsheetPages()` returns `{ pages: null, reason:
-        "SPREADSHEET_COUNTED_AFTER_CONVERSION" }` for xlsx, ods and csv alike, and
+        "SPREADSHEET_COUNTED_AFTER_CONVERSION" }` for xlsx and ods alike, and
         `estimateBillablePages` returns null for the same file rather than falling through to
         `ceil(bytes / 65,536)`. The byte bound is gone from the module, not relabelled: a
         spreadsheet is billed on the pages of the sanitized PDF it is converted to, counted after
         the conversion, and before that there is no number to show.
       */
       { kind: "heading", text: "Spreadsheets" },
-      { kind: "prose", text: "A spreadsheet is billed on the page count of the sanitized PDF it is converted to, counted after that conversion. Before it, there is no page count: preflight names xlsx, ods and csv files and shows no number for them rather than quoting one from file size. What is charged is settled against the pages the read actually produced, and never above the maximum shown before the run." },
+      { kind: "prose", text: "A spreadsheet is billed on the page count of the sanitized PDF it is converted to, counted after that conversion. Before it, there is no page count: preflight names xlsx and ods files and shows no number for them rather than quoting one from file size. What is charged is settled against the pages the read actually produced, and never above the maximum shown before the run." },
       /*
         Stage-B integration, 2026-09-11. The entitlements lane held FD-03's page-expiry term back
         here because nothing on that branch reduced a `credit_balance`. LEDGER-EXPIRY's

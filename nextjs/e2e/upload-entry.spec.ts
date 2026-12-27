@@ -95,7 +95,7 @@ const ACCESS = primaryCallToAction();
 const HERO_ENTRY = "main a[data-analytics='hero-primary']";
 const HERO_ACTIONS = "main a[data-analytics^='hero-']";
 const SELF_SERVE = ACCESS.href !== "/contact";
-for (const [path, label, href] of [["/", ACCESS.href === SELF_SERVE_CTA.href ? SELF_SERVE_CTA.label : CREATE_WORLD_LABEL, ACCESS.href]] as const) {
+for (const [path, label, href] of [["/", ACCESS.href === SELF_SERVE_CTA.href ? SELF_SERVE_CTA.label : CREATE_WORLD_LABEL, ACCESS.href === SELF_SERVE_CTA.href ? `${SELF_SERVE_CTA.href}?start=free` : ACCESS.href]] as const) {
   test(`Home's first screen names where your documents go, and the screen it opens keeps that promise (${path})`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "1440" && testInfo.project.name !== "390", "1440 and 390");
     // A first visit: no session, no fixture user.
@@ -116,7 +116,7 @@ for (const [path, label, href] of [["/", ACCESS.href === SELF_SERVE_CTA.href ? S
     await expect(sample).toHaveAttribute("href", `#${HERO.secondaryAnchor}`);
     await expect(sample).toHaveAttribute("data-analytics", "hero-secondary");
     await entry.click();
-    await page.waitForURL(`**${href}`);
+    await page.waitForURL((url) => `${url.pathname}${url.search}` === href);
     await expect(page.locator("main")).toBeVisible();
     await expect(page.locator("body"), "the entry does not lead to a closed door").not.toContainText(/not open yet|열려 있지 않/);
   });

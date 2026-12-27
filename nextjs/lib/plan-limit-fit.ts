@@ -38,8 +38,10 @@ export type LimitFitRow = {
 export type CorpusFit = {
   sources: number;
   pagesPerSource: number;
-  /** Sources times pages, which is what the money estimate is quoted over. */
+  /** What the money estimate is quoted over: the reader's own total, else sources times the longest file. */
   pages: number;
+  /** True where the reader typed a total, so `pages` is theirs and not the sources-times-longest ceiling. */
+  totalGiven: boolean;
   /** How many compile runs the corpus contract splits this selection into. */
   parts: number;
   rows: LimitFitRow[];
@@ -62,11 +64,17 @@ const MAX_INPUT = 1_000_000;
  * validated, because the surface is a calculator and a refusal there teaches nobody anything.
  * Neither the inputs nor their product is cut to a ceiling: the rows state what was asked for and
  * say when it is refused. `MAX_INPUT` only keeps the arithmetic inside safe integers.
+ *
+ * `totalPages` is optional and wins over the product when given. 26 files with a 20-page longest one
+ * is at most 520 pages, not 520: quoting that ceiling as the volume sent a 45-page corpus to Team.
+ * The longest file is then held between the average the total implies and the total itself.
  */
-export function corpusFit(sources: number, pagesPerSource: number): CorpusFit {
+export function corpusFit(sources: number, pagesPerSource: number, totalPages?: number): CorpusFit {
   const safeSources = clampInteger(sources, 1, MAX_INPUT);
-  const safePages = clampInteger(pagesPerSource, 1, MAX_INPUT);
-  const pages = safeSources * safePages;
+  const longest = clampInteger(pagesPerSource, 1, MAX_INPUT);
+  const totalGiven = totalPages !== undefined && Number.isFinite(totalPages) && totalPages >= 1;
+  const pages = totalGiven ? clampInteger(totalPages, 1, MAX_INPUT * MAX_INPUT) : safeSources * longest;
+  const safePages = totalGiven ? Math.min(pages, Math.max(longest, Math.ceil(pages / safeSources))) : longest;
   const parts = Math.ceil(safeSources / COMPILE_MAX_DOCUMENTS);
 
   const rows: LimitFitRow[] = [
@@ -101,7 +109,7 @@ export function corpusFit(sources: number, pagesPerSource: number): CorpusFit {
     },
   ];
 
-  return { sources: safeSources, pagesPerSource: safePages, pages, parts, rows };
+  return { sources: safeSources, pagesPerSource: safePages, pages, totalGiven, parts, rows };
 }
 
 /** The glyph a state earns. Only `within` gets the checkmark; the others are not near-ticks. */

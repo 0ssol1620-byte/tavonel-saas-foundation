@@ -112,6 +112,9 @@
 
   .usage-estimator input { flex: 1; min-width: 0; border: 0; border-inline: 1px solid var(--hairline-hi); border-radius: 0; background: transparent; color: var(--text-hi); font: 500 24px/1 var(--f-sans); padding: 10px 8px; text-align: center; font-variant-numeric: tabular-nums; }
 
+  /* The optional total has no -/+ buttons, so its field carries no divider of its own. */
+  .usage-estimator input:only-child { border-inline: 0; min-height: 48px; }
+
   .usage-estimator-recommend { margin: 0; padding: 16px 18px; border: 1px solid var(--verified); border-radius: 8px; color: var(--text-hi); font: 500 18px/1.45 var(--f-sans); }
 
   .usage-estimator dl { margin: 0; display: grid; gap: 1px; background: var(--seam); border: 1px solid var(--hairline); }

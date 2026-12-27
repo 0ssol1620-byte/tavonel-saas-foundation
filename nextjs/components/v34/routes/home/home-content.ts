@@ -24,7 +24,7 @@ export const HERO = {
   secondary: "See the proof ↓",
   /** The id the secondary action scrolls to: the evidence bridge. */
   secondaryAnchor: "proof-trace",
-  worldLink: { href: to("world"), label: "See a live World →" },
+  worldLink: { href: to("world"), label: "Explore sample World →" },
 } as const;
 
 /** The anchor the secondary hero action scrolls to. */

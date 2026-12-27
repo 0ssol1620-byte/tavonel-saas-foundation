@@ -444,7 +444,12 @@ export function recommendationText(fit: CorpusFit): string {
   const pages = grouped(fit.pages);
   if (!code || fit.pages > MAX_QUOTED_PAGES) return `${pages} pages is more than any plan includes. Additional volume is arranged with us.`;
   const offer = BILLING_OFFERS[code];
-  return `Your files fit ${offer.label} — $${offer.priceUsd}/month (${pages} of ${grouped(offer.includedPages)} included pages).`;
+  const plan = `${offer.label} — $${offer.priceUsd}/month`;
+  const included = grouped(offer.includedPages);
+  if (fit.totalGiven) return `Your files fit ${plan} (${pages} of ${included} included pages).`;
+  const assumed = `${grouped(fit.sources)} ${fit.sources === 1 ? "file" : "files"} × ${grouped(fit.pagesPerSource)} pages`;
+  if (code === CURRENT_CODES[0]) return `Your files fit ${plan} (at most ${pages} of ${included} included pages: ${assumed}).`;
+  return `At most ${pages} pages (${assumed}, as if every file were your longest) would need ${plan}. Enter your total pages: a smaller total may fit a cheaper plan.`;
 }
 
 const SCENARIOS = SCENARIO_PAGES.map((pages) => ({
@@ -863,7 +868,9 @@ export default function PricingPageClient({
   */
   const [sources, setSources] = useState<number>(25);
   const [pagesPerSource, setPagesPerSource] = useState<number>(20);
-  const fit = corpusFit(sources, pagesPerSource);
+  /* Empty until the reader types it; once given it replaces the files-times-longest ceiling. */
+  const [totalPages, setTotalPages] = useState<string>("");
+  const fit = corpusFit(sources, pagesPerSource, totalPages === "" ? undefined : Number(totalPages));
   const settlePurchase = useCallback((wait: EntitlementWaitResult) => {
     setPurchase((current) => current && { ...current, outcome: wait.outcome === "active" ? "active" : "unconfirmed" });
   }, []);
@@ -1532,6 +1539,12 @@ export default function PricingPageClient({
                 <div className="usage-estimator-inputs">
                   <Stepper id="pricing-sources" label="Number of files" max={CORPUS_MAX_DOCUMENTS * 2} value={sources} onChange={setSources} />
                   <Stepper id="pricing-pages" label="Pages in the longest file" max={PROCESSING_CEILING.maxSourcePages * 2} value={pagesPerSource} onChange={setPagesPerSource} />
+                  <p>
+                    <label htmlFor="pricing-total-pages">Total pages, if you know it</label>
+                    <span className="usage-stepper">
+                      <input id="pricing-total-pages" type="number" inputMode="numeric" min="1" step="1" placeholder="Optional" value={totalPages} onChange={(event) => setTotalPages(event.target.value)} />
+                    </span>
+                  </p>
                 </div>
               </div>
               <p className="usage-estimator-recommend" role="status">{recommendationText(fit)}</p>
