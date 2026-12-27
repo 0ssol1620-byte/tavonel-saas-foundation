@@ -1,0 +1,351 @@
+/*
+  Static pictures for the comparison pages, on the deep ground. Colours are --v34-* tokens only; no
+  animation. Mint and a solid line are our research run; grey, a dashed line and a hollow point are
+  figures others publish, so the two are told apart without colour.
+*/
+
+.figure,
+.card {
+  min-width: 0;
+  margin: 0;
+  padding: 20px;
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink);
+  border: 1px solid var(--v34-d-hair-16);
+  border-radius: var(--v34-radius-panel);
+  overflow-wrap: anywhere;
+}
+
+.title,
+.cardTitle {
+  margin: 0 0 8px;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.chartNote,
+.cardHint,
+.note,
+.unplaced,
+.detail,
+.missing,
+.chip {
+  color: var(--v34-d-ink-3);
+}
+
+.chartNote,
+.cardHint,
+.note,
+.unplaced {
+  margin: 8px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.unplaced {
+  padding: 0;
+  list-style: none;
+}
+
+.empty {
+  margin: 12px 0;
+  padding: 16px;
+  color: var(--v34-d-ink-2);
+  border: 1px dashed var(--v34-d-control-border);
+  border-radius: var(--v34-radius-panel);
+  font-size: 0.9375rem;
+}
+
+.link {
+  color: var(--v34-d-link);
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 3px solid var(--v34-focus-dark);
+  outline-offset: 2px;
+}
+
+/* ---- charts ---- */
+
+.legend {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.key {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.swatch {
+  width: 16px;
+  height: 0;
+  border-top: 2px dashed var(--v34-d-ink-3);
+  align-self: center;
+}
+
+.key[data-origin="ours"] > .swatch {
+  border-top: 3px solid var(--v34-d-signal);
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  height: auto;
+  margin: 8px auto 16px;
+}
+
+.grid {
+  fill: none;
+  stroke: var(--v34-d-hair-16);
+  stroke-width: 1;
+}
+
+.axisLabel,
+.pointLabel {
+  fill: var(--v34-d-ink);
+  font-size: 13px;
+}
+
+.tick,
+.naLabel {
+  fill: var(--v34-d-ink-3);
+  font-size: 12px;
+}
+
+.shape {
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.edge {
+  stroke-width: 2;
+}
+
+.drop {
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+
+.dot {
+  stroke-width: 2;
+}
+
+.ours {
+  stroke: var(--v34-d-signal);
+  fill: var(--v34-d-signal);
+}
+
+.other {
+  stroke: var(--v34-d-ink-3);
+  fill: var(--v34-d-panel);
+}
+
+.ours > .shape {
+  fill-opacity: 0.16;
+}
+
+.other > .shape {
+  fill: none;
+  stroke-dasharray: 5 4;
+}
+
+.other > .edge {
+  stroke-dasharray: 5 4;
+}
+
+.pointLabel,
+.ours > .pointLabel,
+.other > .pointLabel {
+  fill: var(--v34-d-ink);
+  stroke: none;
+}
+
+/* ---- dual bar cards ---- */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 16px;
+}
+
+.cardHint {
+  margin: 0 0 12px;
+}
+
+.bars {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.barRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  align-items: baseline;
+}
+
+.barName {
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.barValue {
+  font-size: 1.25rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.track {
+  grid-column: 1 / -1;
+  display: block;
+  height: 8px;
+  background: var(--v34-d-hair-08);
+  border-radius: var(--v34-radius-pill);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--v34-d-control-border);
+  border-radius: var(--v34-radius-pill);
+}
+
+.barOurs > .track > .fill {
+  background: var(--v34-d-signal);
+}
+
+.chip {
+  grid-column: 1 / -1;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.ahead {
+  margin: 12px 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* ---- comparison table that stacks on a phone ---- */
+
+.stackTable {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  color: var(--v34-d-ink-2);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.stackCaption {
+  padding: 8px 0;
+  color: var(--v34-d-ink-3);
+  font-size: 0.8125rem;
+  text-align: left;
+}
+
+.stackCell {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--v34-d-hair-16);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.stackOurs {
+  background: var(--v34-d-hair-08);
+}
+
+.figureValue {
+  color: var(--v34-d-ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+@media (max-width: 760px) {
+  .figure,
+  .card {
+    padding: 14px;
+  }
+
+  .stackTable,
+  .stackBody,
+  .stackRow,
+  .stackCell,
+  .stackCaption {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .stackHead {
+    display: none;
+  }
+
+  .stackRow {
+    margin-bottom: 12px;
+    border: 1px solid var(--v34-d-hair-16);
+    border-radius: var(--v34-radius-panel);
+  }
+
+  .stackCell {
+    border-bottom: 0;
+  }
+
+  .stackValue {
+    border-top: 1px solid var(--v34-d-hair-08);
+  }
+
+  .stackValue::before {
+    content: attr(data-col);
+    display: block;
+    margin-bottom: 4px;
+    color: var(--v34-d-ink-3);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .stackOurs {
+    border-left: 3px solid var(--v34-d-signal);
+  }
+}
+
+@media (forced-colors: active) {
+  .ours,
+  .other,
+  .grid {
+    stroke: CanvasText;
+  }
+
+  .ours {
+    fill: CanvasText;
+  }
+
+  .axisLabel,
+  .tick,
+  .naLabel,
+  .pointLabel {
+    fill: CanvasText;
+    stroke: none;
+  }
+
+  .fill,
+  .barOurs > .track > .fill {
+    background: CanvasText;
+  }
+}
