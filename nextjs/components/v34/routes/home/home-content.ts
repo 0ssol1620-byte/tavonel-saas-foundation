@@ -42,10 +42,10 @@ export const WALKTHROUGH = {
   },
 } as const;
 
-/** The window under the hero: worked examples prepared in advance, not a run of the product. */
+/** The window under the hero: a worked example prepared in advance, not a run of the product. */
 export const PROOF_TRACE = {
-  title: "Worked examples",
-  regionLabel: "Worked examples",
+  title: "Worked example",
+  regionLabel: "Worked example",
   scope: "Prepared in advance · open the sources",
   openLabel: "Open the cited page",
 } as const;
@@ -90,18 +90,33 @@ export interface HomeCase {
   readonly href: Route;
 }
 
-/* The mid-page start, between the numbers and the walkthrough. Its action and trial terms are the hero's. */
-export const MID_CTA = {
-  title: "Try it on your own documents.",
-  lead: "Bring a file you know well, ask a question, and open the source behind the answer.",
-  secondary: { href: to("pricing"), label: "Compare plans →" },
-} as const;
-
 /* The band over the three recorded cases; their own words live with the component and lib/hardest-cases.ts. */
 export const HARD_CASES = {
   id: "hardest-cases",
   title: "The hardest cases, opened up.",
   lead: "Questions where a shortcut breaks. Pick one, try it, and see what was recorded and what is still open.",
+} as const;
+
+/*
+  The typed ontology, as one claim drawn in four steps. Kinds and relation names are the built-in vocabulary
+  (lib/workflow-mcp-ontology.ts) and lib/v34/home-page.test.ts holds them to it. The document name and page
+  come from the proof trace's own source at render time.
+*/
+export const ONTOLOGY = {
+  id: "ontology",
+  eyebrow: "Typed ontology",
+  title: "Every claim has a type, a relation and a page.",
+  lead: "A compiled World keeps kinds of things, the named links between them and the evidence behind each claim.",
+  entity: "Apple · net sales",
+  relation: "supported_by",
+  steps: [
+    { label: "Source document", text: "A filing, spec or PDF, read as one exact version.", chips: ["Document"] },
+    { label: "Typed node", text: "The company is an Entity; the figure it states is a Claim.", chips: ["Entity", "Claim"] },
+    { label: "Typed relation", text: "The claim links to its Evidence. Other named links join claims and companies.", chips: ["mentions", "contradicts", "supplies"] },
+    { label: "Cited page and status", text: "The answer opens the exact page. A disagreement is flagged for a person, and missing evidence ends in an abstention.", chips: ["Cited", "Conflict", "Abstain"] },
+  ],
+  note: "Illustration built on a public filing. Which relations appear depends on what the compiler reads in your documents. In a pilot, MCP tools read the schema and save ontology drafts for a person to review.",
+  linkLabel: "How the ontology output works →",
 } as const;
 
 /*

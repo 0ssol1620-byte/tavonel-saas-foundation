@@ -5,7 +5,7 @@ import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { createWorldAction } from "@/components/v34/ui/create-world";
 import { SELF_SERVE_CTA } from "@/lib/site-navigation";
-import { MEMORY_CHART, PROOF_STRIP, TRIAL_NOTE, type ProofTile } from "@/lib/v34/home-benchmarks";
+import { appleBridge, MEMORY_CHART, ONTOLOGY_GUIDE_HREF, PROOF_STRIP, TRIAL_NOTE, type ProofTile } from "@/lib/v34/home-benchmarks";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
@@ -21,7 +21,7 @@ import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
 import {
-  ARCHITECTURE, CASES, CONNECT, FINAL, HARD_CASES, HERO, JOURNAL, MID_CTA, PROOF_TRACE, TRUST, WALKTHROUGH, WALKTHROUGH_ANCHOR,
+  ARCHITECTURE, CASES, CONNECT, FINAL, HARD_CASES, HERO, JOURNAL, ONTOLOGY, PROOF_TRACE, TRUST, WALKTHROUGH, WALKTHROUGH_ANCHOR,
 } from "./home-content";
 import { FilmSlot } from "./film-slot";
 import HomeAnalytics from "./home-analytics";
@@ -64,10 +64,10 @@ const WINDOW_SOURCE = recordOf("Connect");
 const WINDOW_RELATION = recordOf("Keep current");
 
 /**
- * The evidence bridge: the window that crosses the edge under the hero, holding the five worked
- * examples (components/v34/proof-stage). Server component, no script.
+ * The evidence bridge: the window that crosses the edge under the hero, holding one worked
+ * example (components/v34/proof-stage). Server component, no script.
  */
-function EvidenceBridge({ action }: { action: { href: string } }) {
+function EvidenceBridge() {
   return (
     <section id={HERO.secondaryAnchor} className={`${surfaceClass("deep")} ${s.bridgeBand}`} aria-label={PROOF_TRACE.regionLabel} data-proof-trace="">
       <div className={s.window} data-hero-window="">
@@ -75,7 +75,7 @@ function EvidenceBridge({ action }: { action: { href: string } }) {
           <span className={s.windowBarTitle}>{PROOF_TRACE.title}</span>
           <span className={s.windowBarCount}>{PROOF_TRACE.scope}</span>
         </div>
-        <ProofStage action={action} />
+        <ProofStage />
       </div>
     </section>
   );
@@ -97,6 +97,34 @@ function ProofNumbers() {
         ))}
       </ul>
       <MemoryChart chart={MEMORY_CHART} />
+    </Section>
+  );
+}
+
+/** Source document, typed node, typed relation, cited page: the four steps of one claim, as an ordered list. */
+function OntologyDiagram() {
+  const source = appleBridge().filings[0]!;
+  const titles = [source.name, ONTOLOGY.entity, ONTOLOGY.relation, `Page ${source.page}`];
+  return (
+    <Section id={ONTOLOGY.id} surface="deep" accent eyebrow={ONTOLOGY.eyebrow} title={ONTOLOGY.title} lead={ONTOLOGY.lead}>
+      <ol className={s.onto} data-ontology="">
+        {ONTOLOGY.steps.map((step, i) => (
+          <li key={step.label} className={s.ontoNode}>
+            <p className={s.ontoLabel}><span className={s.stepNo}>{ordinal(i)}</span>{step.label}</p>
+            <h3 className={s.ontoTitle}>{titles[i]}</h3>
+            <p className={s.ontoText}>{step.text}</p>
+            {"chips" in step ? (
+              <ul className={s.ontoChips}>
+                {step.chips.map((chip) => <li key={chip} className={s.ontoChip}>{chip}</li>)}
+              </ul>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+      <p className={s.corpusNote}>{ONTOLOGY.note}</p>
+      <p className={s.footLinks}>
+        <Link className={s.textLink} href={ONTOLOGY_GUIDE_HREF as Route} prefetch={false}>{ONTOLOGY.linkLabel}</Link>
+      </p>
     </Section>
   );
 }
@@ -129,21 +157,13 @@ export function HomeBody() {
         art={<HeroArt />}
       />
 
-      <EvidenceBridge action={action} />
+      <EvidenceBridge />
 
       <Section id={HARD_CASES.id} surface="deep" accent title={HARD_CASES.title} lead={HARD_CASES.lead}>
         <HardCases patentSheet={<PatentSheet />} />
       </Section>
 
       <ProofNumbers />
-
-      <Section surface="deep" accent title={MID_CTA.title} lead={MID_CTA.lead}>
-        <div className={s.connectActions} data-mid-cta="">
-          <ButtonLink href={action.href} tone="onDark">{selfServe ? SELF_SERVE_CTA.label : action.label}</ButtonLink>
-          <ButtonLink href={MID_CTA.secondary.href} tone="secondary">{MID_CTA.secondary.label}</ButtonLink>
-        </div>
-        {selfServe ? <p className={s.corpusNote}>{TRIAL_NOTE}</p> : null}
-      </Section>
 
       <Section id={WALKTHROUGH_ANCHOR} surface="deep" accent title={WALKTHROUGH.title} lead={WALKTHROUGH.lead}>
         <Walkthrough />
@@ -203,6 +223,8 @@ export function HomeBody() {
           </details>
         </div>
       </Section>
+
+      <OntologyDiagram />
 
       <Section surface="deep" accent eyebrow={CASES.eyebrow} title={CASES.title} lead={CASES.lead}>
         <ol className={s.cases}>

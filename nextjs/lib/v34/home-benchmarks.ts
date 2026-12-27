@@ -16,6 +16,9 @@ export const BENCH_DATE = "2026-12-24";
 export const TRIAL_NOTE =
   `${TRIAL_ALLOWANCE.days} days free · No card · ${TRIAL_ALLOWANCE.files} files · ${TRIAL_ALLOWANCE.pages} pages · 1 World · ${COMPILE_MAX_DOCUMENTS} files per compile`;
 
+/** The ontology diagram's "read more": the docs page on the exported ontology. */
+export const ONTOLOGY_GUIDE_HREF = "/docs/ontology-output";
+
 /** The 13 LongMemEval-S questions graded wrong, with the gold answer and ours. */
 export const LME_MISSES_HREF = "/benchmark-data/longmemeval-s-500q-misses.json";
 

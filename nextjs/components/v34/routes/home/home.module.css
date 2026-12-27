@@ -1213,3 +1213,93 @@
     }
   }
 }
+
+/* ---- typed ontology: four glass steps joined by arrows; one column, arrows turned down, when narrow ----- */
+
+.onto {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.ontoNode {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: var(--v34-radius-button);
+  background: var(--v34-glass);
+  color: var(--v34-fg);
+  overflow-wrap: anywhere;
+}
+
+.ontoNode:not(:last-child)::after {
+  content: "→";
+  position: absolute;
+  top: 50%;
+  right: -22px;
+  color: var(--v34-lime);
+}
+
+.ontoLabel,
+.ontoTitle,
+.ontoText {
+  margin: 0;
+}
+
+.ontoLabel {
+  display: flex;
+  gap: 10px;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-eyebrow);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ontoTitle {
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+.ontoText {
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+  line-height: 1.5;
+}
+
+.ontoChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: auto 0 0;
+  padding: 4px 0 0;
+  list-style: none;
+}
+
+.ontoChip {
+  padding: 3px 10px;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: var(--v34-radius-pill);
+  color: var(--v34-lime);
+  font-size: var(--v34-eyebrow);
+}
+
+@media (max-width: 900px) {
+  .onto {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ontoNode:not(:last-child)::after {
+    content: "↓";
+    top: auto;
+    right: auto;
+    bottom: -24px;
+    left: 24px;
+  }
+}
