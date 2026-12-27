@@ -5000,6 +5000,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('v34-domain-proofs',
     /^nextjs\/(?:components\/v34\/bands\/(?:claim-trace\.tsx|control-revision-diff\.tsx|domain-proof\.module\.css)|lib\/v34\/domain-proofs(?:\.test)?\.ts)$/,
     { unitFiles: ['lib/v34/domain-proofs.test.ts', 'lib/v34/routes-engineering.test.ts', 'lib/v34/routes-research.test.ts', 'lib/v34/evidence-band.test.ts', 'lib/v34/link-rows.test.ts', 'lib/v34/css-containment.test.ts', 'lib/no-left-accent-bars.test.ts'] }),
+  // /benchmarks first screen (s56 U1): the four figures and the sortable table, their model and sheet. Product UI, so never
+  // nativeReuse; the page suite, the result-board suite and the route's browser spec read them.
+  affectedGroup('benchmarks-overview',
+    /^nextjs\/app\/benchmarks\/(?:overview\.tsx|overview\.module\.css|leaderboard\.tsx|leaderboard-model\.ts)$/,
+    { unitFiles: ['lib/benchmarks-page.test.ts', 'lib/e2e-results.test.ts', 'lib/no-left-accent-bars.test.ts'], browserFiles: ['e2e/benchmarks.spec.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];

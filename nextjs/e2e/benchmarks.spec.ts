@@ -70,21 +70,25 @@ test("publishes the compilation protocol and GDP.pdf design", async ({ page }) =
   await expect(page.locator("figure[data-result-board]")).toHaveCount(6);
   await expect(stated).toContainText("none is yet a qualified result");
   await expect(stated).toContainText("Complete downloadable receipts are not yet available");
-  await expect(page.locator('main a[href="/benchmark-data/longmemeval-s-500q-misses.json"]')).toHaveCount(1);
+  // 2026-12-27 (U1): two links, the honesty note and the "Published misses" card.
+  await expect(page.locator('main a[href="/benchmark-data/longmemeval-s-500q-misses.json"]')).toHaveCount(2);
   const archived = page.locator("figure[data-lme-retrieval]");
   await expect(archived).toHaveCount(1);
   await expect(archived).toContainText("This is not a benchmark registry record and has no downloadable receipt");
   expect(await archived.locator("table").count()).toBe(1);
+  // 2026-12-27 (U1): intended re-pin. The sortable table at the top restates the board rows, with their conditions.
+  await expect(page.locator("[data-leaderboard] table")).toHaveCount(1);
+  await expect(page.locator("[data-kpis] > li")).toHaveCount(4);
   expect(
     await page.locator("table").count(),
-    "no table renders without a qualified record, apart from the archived retrieval figure",
-  ).toBe(1);
+    "no table renders without a qualified record, apart from the leaderboard and the archived retrieval figure",
+  ).toBe(2);
 
   const body = (
     await page.locator("main").evaluate((main) => {
       const clone = main.cloneNode(true) as HTMLElement;
       clone
-        .querySelectorAll("figure[data-result-board], figure[data-lme-retrieval], [data-gdp-result]")
+        .querySelectorAll("figure[data-result-board], figure[data-lme-retrieval], [data-gdp-result], [data-kpis], [data-leaderboard]")
         .forEach((node) => node.remove());
       return clone.innerText;
     })

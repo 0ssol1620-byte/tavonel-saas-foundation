@@ -23,10 +23,12 @@ import {
   qualifiedBenchmarkRecords,
 } from "@/lib/benchmark-registry";
 import { E2eResults } from "./e2e-results";
+import { BenchmarksOverview } from "./overview";
 import { LmeCompetitorChart } from "./lme-chart";
 import { gdpPacketSummary } from "@/lib/e2e-results";
 import { LME_MISSES_HREF } from "@/lib/v34/home-benchmarks";
 import styles from "./benchmarks.module.css";
+import overview from "./overview.module.css";
 
 export const viewport = routeViewport("/benchmarks");
 
@@ -192,25 +194,40 @@ export default function BenchmarksPage() {
                 exact wording. What is gone is the count.
               */}
 
-              <h2 className={styles.sectionTitle}>Results from our runs</h2>
-              <p className={styles.para}>
-                Mint bars are our runs. Grey bars are figures other systems publish, under their
-                own readers, judges and evidence settings, so a longer bar is not by itself a
-                better system.
-              </p>
-              <p className={styles.para}>
-                These are internal runs, and none is yet a qualified result under the rules further down.
-                Each row of ours names how it was scored: by a judge model other than the reader, by the
-                reader&rsquo;s own model, by rules, or on retrieval alone. It also says whether it is
-                held-out. One partial file is published so far: the 13 LongMemEval-S questions the gpt-4o
-                judge marked wrong, each with the expected answer and ours. Complete downloadable receipts
-                are not yet available. The published figures beside our rows are context, not a comparison
-                under those rules.
-              </p>
-              <p className={styles.para}>
-                <a href={LME_MISSES_HREF}>Open the 13 LongMemEval-S misses (JSON)</a>
-              </p>
-              <E2eResults />
+              <nav className={overview.subnav} aria-label="On this page">
+                <a href="#overview">Overview</a>
+                <a href="#honesty-notes">Honesty notes</a>
+                <a href="#results">Benchmarks</a>
+                <a href="#methodology">Methodology</a>
+              </nav>
+
+              <div id="overview" className={overview.anchor}>
+                <BenchmarksOverview />
+              </div>
+
+              <div id="honesty-notes" className={overview.anchor}>
+                <h2 className={styles.sectionTitle}>Results from our runs</h2>
+                <p className={styles.para}>
+                  Mint bars are our runs. Grey bars are figures other systems publish, under their
+                  own readers, judges and evidence settings, so a longer bar is not by itself a
+                  better system.
+                </p>
+                <p className={styles.para}>
+                  These are internal runs, and none is yet a qualified result under the rules further down.
+                  Each row of ours names how it was scored: by a judge model other than the reader, by the
+                  reader&rsquo;s own model, by rules, or on retrieval alone. It also says whether it is
+                  held-out. One partial file is published so far: the 13 LongMemEval-S questions the gpt-4o
+                  judge marked wrong, each with the expected answer and ours. Complete downloadable receipts
+                  are not yet available. The published figures beside our rows are context, not a comparison
+                  under those rules.
+                </p>
+                <p className={styles.para}>
+                  <a href={LME_MISSES_HREF}>Open the 13 LongMemEval-S misses (JSON)</a>
+                </p>
+              </div>
+              <div id="results" className={overview.anchor}>
+                <E2eResults />
+              </div>
 
               <h2 className={styles.sectionTitle}>The eight metric families</h2>
               <div className="tiles">
@@ -249,7 +266,7 @@ export default function BenchmarksPage() {
                 ))}
               </div>
 
-              <h2 id="methodology" className={styles.sectionTitle}>What a result has to carry</h2>
+              <h2 id="methodology" className={`${styles.sectionTitle} ${overview.target}`}>What a result has to carry</h2>
               {/*
                 BA-093. Twenty-one rows of our internal receipt schema, field by field, in
                 tracked uppercase mono, as the largest section of the page. A buyer arriving
