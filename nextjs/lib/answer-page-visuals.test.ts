@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { FIT, NOT_SHOWN, scoreBars, scoreShare, showsFlow } from "@/components/v34/answer/answer-page-visuals";
+import { FIT, isNotShownTable, NOT_SHOWN, scoreBars, scoreShare, showsFlow } from "@/components/v34/answer/answer-page-visuals";
 import AnswerPage from "@/components/v34/answer/answer-page";
 import { ANSWER_PAGES, MEMORY_COMPARISON, type AnswerPageContent } from "./answer-pages";
 
@@ -42,7 +42,8 @@ describe("answer page visuals", () => {
       expect(count(html, "flow"), page.path).toBe(showsFlow(page.path) ? 1 : 0);
       expect(count(html, "not-shown"), page.path).toBe(1);
       expect(count(html, "fit-cards"), page.path).toBe(FIT[page.path] ? 1 : 0);
-      expect(NOT_SHOWN[page.path], page.path).toBeDefined();
+      // Exactly one source of limits: the page's own table, or a NOT_SHOWN entry (which its own table would hide).
+      expect(Boolean(NOT_SHOWN[page.path]), page.path).toBe(!page.moreTables?.some(isNotShownTable));
     }
   });
 
