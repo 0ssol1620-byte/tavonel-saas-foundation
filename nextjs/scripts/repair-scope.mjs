@@ -4898,6 +4898,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   // session-search / session-hop RPC migration and its pgTAP fixture. SQL only, no application code
   // calls the RPCs yet, so there is no route, browser or worker lane. The migration, rollback draft and
   // fixture SQL keep their database-contract owner, whose rehearsal executes the fixture. Never nativeReuse.
+  // P0 (2026-12-28): the trial workspace's billing account placeholder (migration 20261228000000). It replaces the trial
+  // bootstrap and both plan meters, so the rehearsal runs its own fixture and the meter fixture it must not change.
+  affectedGroup('trial-billing-account-s56',
+    /^(?:nextjs\/lib\/trial-billing-account-migration\.test\.ts|supabase\/(?:migrations\/20261228000000_trial_billing_account_placeholder|tests\/trial_billing_account_placeholder|drafts\/rollback-20261228000000-trial-billing-account-placeholder)\.sql)$/,
+    { unitFiles: ['lib/trial-billing-account-migration.test.ts'], database: true,
+      databaseTests: ['supabase/tests/trial_billing_account_placeholder.sql', 'supabase/tests/meter_unplanned_billing_row.sql'] }),
   affectedGroup('retrieval-session-channels',
     /^nextjs\/lib\/retrieval-session-channels-(?:migration|fixture)\.test\.ts$/,
     { unitFiles: ['lib/retrieval-session-channels-fixture.test.ts', 'lib/retrieval-session-channels-migration.test.ts'] }),
