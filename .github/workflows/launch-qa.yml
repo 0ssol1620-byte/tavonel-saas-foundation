@@ -449,8 +449,9 @@ jobs:
           pattern: v34-matrix-count-*
           merge-multiple: true
           path: shard-counts
+      # 2026-12-27: 445, the NASA R30 journal route adds 11 tests to the V34 matrix (434 before).
       - name: Require the pinned V34 test count across all three shards
-        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 3 434
+        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 3 445
 
   v34-matrix-shard:
     name: V34 matrix shard ${{ matrix.shard }}/3

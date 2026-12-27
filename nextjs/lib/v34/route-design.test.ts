@@ -29,6 +29,7 @@ import { MarketsBody as JournalMarketsBody } from "@/components/v34/routes/journ
 import { McpBody } from "@/components/v34/routes/journal-mcp/mcp-article";
 import { PropertyBody } from "@/components/v34/routes/journal-property/property-article";
 import { Body as JournalFinancebenchBody } from "@/components/v34/routes/journal-financebench/financebench-article";
+import { Body as JournalNasaR30Body } from "@/components/v34/routes/journal-resistor/resistor-article";
 import { Body as JournalLmeMissesBody } from "@/components/v34/routes/journal-lme-misses/lme-misses-article";
 import { Body as JournalOcrSkipBody } from "@/components/v34/routes/journal-ocr-skip/ocr-skip-article";
 import { ResearchBody as JournalResearchBody } from "@/components/v34/routes/journal-research/research-article";
@@ -383,6 +384,7 @@ const BODIES: Record<Exclude<V34RouteKey, "pricing">, () => ReactElement> = {
   "journal-property": () => createElement(PropertyBody, DATES),
   "journal-research": () => createElement(JournalResearchBody, DATES),
   "journal-lme-misses": () => createElement(JournalLmeMissesBody, DATES),
+  "journal-resistor": () => createElement(JournalNasaR30Body, DATES),
   "journal-financebench": () => createElement(JournalFinancebenchBody, DATES),
   "journal-ocr-skip": () => createElement(JournalOcrSkipBody, DATES),
 };
@@ -433,6 +435,7 @@ const DARK_BAND_BASELINE: Record<Exclude<V34RouteKey, "pricing">, number> = {
   "journal-property": 0,
   "journal-research": 0,
   "journal-lme-misses": 0,
+  "journal-resistor": 0,
   "journal-financebench": 0,
   "journal-ocr-skip": 0,
 };
