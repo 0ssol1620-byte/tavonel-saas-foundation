@@ -27,7 +27,7 @@ export const NOT_RUN = "Not yet reported" as const;
 
 const DEPENDENCY_LABEL: Record<ProbeDependency, string> = {
   cdr: "Document sanitizer",
-  ocr: "GPU OCR",
+  ocr: "Legacy OCR reader (RunPod GPU)",
   coreV2: "Compiler core",
   r2: "Object storage",
   db: "Database",

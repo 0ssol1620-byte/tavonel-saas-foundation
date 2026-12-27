@@ -105,7 +105,7 @@ function stamp(iso: string | null) {
   naming what will report, and the page opens on configuration rows whose color does not imply
   a successful request.
 */
-const DEPENDENCIES_SENTENCE = "the document sanitizer, OCR, the compiler core, object storage, the database and billing.";
+const DEPENDENCIES_SENTENCE = "the document sanitizer, the legacy OCR reader, the compiler core, object storage, the database and billing.";
 
 const COMPONENT_LABEL: Record<string, string> = {
   website: "Website",
@@ -156,6 +156,7 @@ export default async function StatusPage() {
       {probe.lastRunOk === null ? null : probe.lastRunOk ? " (passed)" : " (did not pass)"}.{" "}
       {probe.window.sentence}
     </p>
+    <p>Production OCR runs on Mistral&rsquo;s OCR API. No scheduled check sends it a request, so this page does not report whether it is answering. The legacy OCR reader row is the earlier RunPod GPU reader, which is not the production route. A Jev skip gate, which would read clean text pages from the PDF&rsquo;s own text layer instead of sending them to OCR, is built and off by default.</p>
     </div>
     {/*
       The word in the badge is the state; `data-state` only picks a colour, and it is picked from

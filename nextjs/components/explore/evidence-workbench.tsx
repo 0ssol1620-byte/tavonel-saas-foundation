@@ -121,6 +121,6 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
         </aside>
       </div></>}
     </>}
-    <p className={styles.boundary}>{technical.documents.length} public filings · Apple SEC documents · <Link href="/reproducibility">How to reproduce this sample</Link>.<br />This sample is compiled from Apple’s public SEC filings only: one issuer’s clean, English-language filings. <Link href="/sources">Supported scope</Link> · <Link href={access.href as Route} onClick={onAccess}>{access.href === SELF_SERVE_CTA.href ? "Start free with your documents" : "Contact us about your documents"}</Link></p>
+    <p className={styles.boundary}>{technical.documents.length} public filings · Apple SEC documents · <Link href="/reproducibility">Reproducibility sample: three Korean DART pages</Link>.<br />This sample is compiled from Apple’s public SEC filings only: one issuer’s clean, English-language filings. <Link href="/sources">Supported scope</Link> · <Link href={access.href as Route} onClick={onAccess}>{access.href === SELF_SERVE_CTA.href ? "Start free with your documents" : "Contact us about your documents"}</Link></p>
   </div>;
 }

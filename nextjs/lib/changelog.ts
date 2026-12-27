@@ -81,6 +81,96 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    date: "2026-12-27",
+    releasedAt: "2026-12-27T00:07:25Z",
+    id: "2026-12-27-explore-docs-connect-plain-language",
+    title: "Plainer wording on Explore, the MCP documentation and Connect",
+    surfaces: ["Website", "Developer tools"],
+    improved: [
+      "/explore labels its guided tour, demo limits, evidence and MCP reply in plain words.",
+      "/docs/mcp opens with a “Start here” section, and /connect has plainer setup steps, labels and a plainer account of what happens to connected files on deletion.",
+    ],
+  },
+  {
+    date: "2026-12-27",
+    releasedAt: "2026-12-26T23:51:00Z",
+    id: "2026-12-27-pricing-trust-security-copy",
+    title: "Clearer Pricing, Trust and Security pages",
+    surfaces: ["Website"],
+    improved: [
+      "/pricing opens with a shorter statement of what you get and states the access conditions once, under the plans.",
+      "The sample on /security shows plain words and a proof link in place of an evidence id and digests, and the status counts on /security, /trust and /enterprise read as sentences.",
+    ],
+  },
+  /*
+    Backfill after 13 December, written 2026-12-27. Selected shipped milestones, not every deployment since.
+    Each is dated by the Asia/Seoul day of its production deployment and timed by that deployment's READY time, read
+    with Vercel get_deployment: #722 dpl_AFEUz5UZvcXnhUiZKzBXJ3TR8xna, #721 dpl_7LxWmkj2x8DQmV7wxTGWFycCaUp7, #720 dpl_qATjADFZxXK77AxhcUvqxbtS2M5r, #719 dpl_CLa7UyjtvgjbhmeM9G4jFyHVjyjX,
+    #711 dpl_3nvN3LbUaGiJXFxeCush7AZABMSX, #635 dpl_GDzAb8TzVmXUxwShos9QssDaoh4Y, #562 dpl_3S4uzdBjCbZPAjapXP7mKQ4PCt74.
+    #656 (the 0.1.5 wording) had its own deployment cancelled and shipped with #655, dpl_2ig25dM85pqdTHRheoMeN2Eq2HgK.
+    npm: tavonel-mcp 0.1.5 published 2026-12-24T06:57:59Z. channel.json did not move, so no entry here has a `version`.
+  */
+  {
+    date: "2026-12-27",
+    releasedAt: "2026-12-26T23:21:09Z",
+    id: "2026-12-27-benchmark-cases-layout",
+    title: "A wider benchmark cases page, a labelled OCR placeholder and tighter run-status wording",
+    surfaces: ["Website"],
+    improved: [
+      "/benchmarks/cases is set in a wider single column, the OCR image placeholder carries a label, and the wording about run status is shorter.",
+    ],
+  },
+  {
+    date: "2026-12-27",
+    releasedAt: "2026-12-26T22:19:48Z",
+    id: "2026-12-27-home-first-impression-copy",
+    title: "A new headline and calmer first-screen wording on the home page",
+    surfaces: ["Website"],
+    improved: [
+      "The home page has a new headline and subheading, and its worked examples state their limits in plainer words.",
+    ],
+  },
+  {
+    date: "2026-12-26",
+    releasedAt: "2026-12-26T10:31:18Z",
+    id: "2026-12-26-home-brand-film",
+    title: "A new film on the home page, with the full version one click away",
+    surfaces: ["Website"],
+    improved: [
+      "/ plays a 28-second silent loop of the Tavonel C1 film, and “Watch the full film” opens the 89-second version with sound. The film is in English, with subtitles in the picture. With reduced motion set, the loop does not play and the still frame stays.",
+    ],
+  },
+  {
+    date: "2026-12-25",
+    releasedAt: "2026-12-24T17:36:44Z",
+    id: "2026-12-25-mcp-0-1-5",
+    title: "tavonel-mcp 0.1.5 is on npm and fixes missing letters in search_world text",
+    surfaces: ["Developer tools"],
+    fixed: [
+      "tavonel-mcp 0.1.4 on npm dropped every capital E and ^ from the text search_world returned over stdio. Version 0.1.5 returns the text whole; if you run 0.1.4, update to 0.1.5. The public developer pages name 0.1.5.",
+    ],
+  },
+  {
+    date: "2026-12-24",
+    releasedAt: "2026-12-23T21:50:16Z",
+    id: "2026-12-24-evaluation-uploads",
+    title: "Free evaluations and low balances can upload PDF and Office files",
+    surfaces: ["Workspace"],
+    fixed: [
+      "A file whose pages are not counted before upload, such as a PDF or an Office document, was refused when the account could not cover the per-file page ceiling, which included every free evaluation. The upload now holds what the account has left instead, while no other upload is holding pages.",
+    ],
+  },
+  {
+    date: "2026-12-22",
+    releasedAt: "2026-12-21T17:03:08Z",
+    id: "2026-12-22-mistral-ocr-handling",
+    title: "The privacy and subprocessor pages state how production OCR handles your file",
+    surfaces: ["Website"],
+    improved: [
+      "/privacy and /subprocessors say that the sanitized PDF goes to Mistral's OCR API inside the request itself, with no separate file upload or delete call, and that Zero Data Retention is active on TAVONEL's Mistral account.",
+    ],
+  },
+  {
     date: "2026-12-13",
     id: "2026-12-13-remote-mcp-stage3",
     releasedAt: "2026-12-13T10:47:47Z",
