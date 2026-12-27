@@ -1,6 +1,6 @@
 import type { Route } from "next";
 import { ANSWER_PATHS } from "@/lib/answer-paths";
-import { ASK_DECLINE_CLAIM } from "@/lib/ask-decline-claim";
+import { ASK_DECLINE_CLAIM } from "@/lib/security-claims";
 import { CORPUS_RUN_SENTENCE, PER_FILE_LIMIT_SENTENCE } from "@/lib/compile-limits";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { v34Route, type V34RouteKey } from "@/lib/v34/routes";

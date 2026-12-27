@@ -25,9 +25,8 @@ import {
   type BillingOfferCode,
   type PlanAvailability,
 } from "@/lib/billing-catalog";
-import { ASK_DECLINE_CLAIM } from "@/lib/ask-decline-claim";
 import { COMPILE_MAX_DOCUMENTS, CORPUS_MAX_DOCUMENTS } from "@/lib/compile-limits";
-import { RETENTION_SCOPE_CLAIM } from "@/lib/security-claims";
+import { ASK_DECLINE_CLAIM, RETENTION_SCOPE_CLAIM } from "@/lib/security-claims";
 import { trackFunnel } from "@/lib/funnel-events";
 import { ACCESS_CTA, EXPLORE_CTA, SELF_SERVE_CTA, TRIAL_ALLOWANCE } from "@/lib/site-navigation";
 import { MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";

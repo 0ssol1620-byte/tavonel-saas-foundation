@@ -38,3 +38,11 @@ export const TRAINING_DATA_CLAIM = {
  */
 export const RETENTION_SCOPE_CLAIM =
   "TAVONEL does not use your documents to train shared models. That covers TAVONEL's own use: model-training terms are not confirmed for every provider on the Subprocessors page. Direct scan OCR requests use provider ZDR where enabled; workspace storage, backups, and user-connected AI tools follow their own retention policies.";
+
+/**
+ * What Ask does when it cannot answer, spelled once for /pricing and /compare.
+ * A region stops matching on two paths: retrieval finds none that can be cited, or the lexical floor in
+ * ask-relevance-gate.ts refuses it. Neither judges meaning, so this never claims that Ask does.
+ */
+export const ASK_DECLINE_CLAIM =
+  "Ask declines when no source region matches the question. Otherwise it cites the matched regions and does not judge whether they answer it.";
