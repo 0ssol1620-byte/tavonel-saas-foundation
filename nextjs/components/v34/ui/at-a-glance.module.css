@@ -1,0 +1,69 @@
+.glance {
+  min-width: 0;
+}
+
+.title {
+  margin: 0 0 10px;
+  color: var(--v34-fg-muted);
+  font-family: var(--v34-mono);
+  font-size: var(--v34-eyebrow);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* One column on a phone, two from 560px. minmax(0, …) keeps a long value inside the track. */
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+}
+
+@media (min-width: 560px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 14px 18px 16px;
+  border: 1px solid var(--v34-fg-rule);
+  border-top: 3px solid var(--v34-fg-link);
+  border-radius: var(--v34-radius-panel);
+  overflow-wrap: anywhere;
+}
+
+.label {
+  color: var(--v34-fg);
+  font-size: var(--v34-small);
+  font-weight: 650;
+}
+
+.value {
+  margin: 10px 0 0;
+  color: var(--v34-fg);
+  font-size: 2.25rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+
+.detail {
+  margin: 8px 0 0;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+  line-height: 1.5;
+}
+
+.foot {
+  margin: auto 0 0;
+  padding-top: 10px;
+  color: var(--v34-fg-muted);
+  font-family: var(--v34-mono);
+  font-size: var(--v34-eyebrow);
+}
+
+@media (forced-colors: active) {
+  .card { border-top-color: Highlight; }
+}

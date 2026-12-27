@@ -1,0 +1,162 @@
+.figure {
+  min-width: 0;
+  margin: 0;
+}
+
+/* The page is printed black on white, so the plate stays white on either surface. */
+.plate {
+  position: relative;
+  display: block;
+  scroll-margin-top: calc(var(--v34-header-h) + 16px);
+  border: 1px solid var(--v34-fg-border);
+  border-radius: var(--v34-radius-art);
+  background: #fff;
+  cursor: zoom-in;
+}
+
+.plate:focus-visible,
+.close:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 3px;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: inherit;
+}
+
+.mark {
+  position: absolute;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.mark.answer {
+  border: 3px solid #137a4b;
+  background: rgb(19 122 75 / 12%);
+}
+
+.mark.trap {
+  border: 2px dashed #a14a00;
+  background: rgb(161 74 0 / 10%);
+}
+
+/* The pin sits on the mark's top left corner. */
+.pin,
+.number {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.answer .pin,
+.number.answer {
+  background: #137a4b;
+}
+
+.trap .pin,
+.number.trap {
+  background: #a14a00;
+}
+
+.number {
+  flex: none;
+}
+
+.notes {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+  line-height: 1.5;
+}
+
+.note {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.zoom {
+  display: none;
+}
+
+.zoom:target {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  overflow: auto;
+  background: rgb(5 10 12 / 92%);
+}
+
+.close {
+  display: grid;
+  flex: none;
+  align-self: flex-end;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  text-decoration: none;
+}
+
+/* The frame is exactly as wide as the picture, so the percent marks land where they do on the plate. Its
+   max width (inline, from the picture's ratio) also keeps the whole page within the screen height. */
+.frame {
+  position: relative;
+  width: 100%;
+  margin-block: auto;
+  background: #fff;
+}
+
+.large {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .plate:hover {
+    border-color: var(--v34-fg);
+  }
+
+  .close:hover {
+    background: rgb(255 255 255 / 16%);
+  }
+}
+
+@media (forced-colors: active) {
+  .mark.answer { border-color: Highlight; }
+  .mark.trap { border-color: CanvasText; }
+  .plate:focus-visible,
+  .close:focus-visible { outline-color: Highlight; }
+  .zoom:target { background: Canvas; }
+  .close { border-color: CanvasText; color: CanvasText; }
+}

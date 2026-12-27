@@ -141,7 +141,7 @@ export const SITEMAP_SOURCE_DATES: Readonly<Record<string, string>> = {
   "components/v34/routes/home/": "2026-12-27T16:34:53+09:00",
   "components/v34/routes/journal-compiler/": "2026-12-14T20:16:13+09:00",
   "components/v34/routes/journal-financebench/": "2026-12-26T10:35:25+09:00",
-  "components/v34/routes/journal-lme-misses/": "2026-12-26T10:35:25+09:00",
+  "components/v34/routes/journal-lme-misses/": "2026-12-27T19:21:36+09:00",
   "components/v34/routes/journal-markets/": "2026-12-14T20:16:13+09:00",
   "components/v34/routes/journal-mcp/": "2026-12-14T20:16:13+09:00",
   "components/v34/routes/journal-ocr-skip/": "2026-12-26T10:35:25+09:00",

@@ -9248,7 +9248,7 @@ const v34MatrixJob = project => ({ kind: 'playwright', workflow: '.github/workfl
 const v34RepairRunsPart = file => { const runs = planBrowserRuns([file], false); return runs.length > 0 && runs.every(run => run.grep || run.grepInvert); };
 const V34_OWNER_PINS = Object.freeze([
   // [group, path count, path digest, unit count, unit digest, browser suites, external checks with their claims]
-  ['v34-shell', 53, 'fb75f8f1b4f23a97', 23, '21eb9fb399a9a589', ['e2e/contrast-zoom-audit.spec.ts', 'e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
+  ['v34-shell', 62, 'c2c7079006beb032', 24, 'e45b1bc011f02019', ['e2e/contrast-zoom-audit.spec.ts', 'e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
   ['v34-route-registry', 6, '65af104d1ff748b6', 55, '669eeeff28aeda73', ['e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
   ['v34-world', 30, '8d3b99b7906bb04e', 23, 'd50a1bcfb6ae00e4', ['e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
   ['v34-route-bodies', 303, '9fcb260e13c706f6', 64, '46c8650644570d2c', ['e2e/contrast-zoom-audit.spec.ts', 'e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
