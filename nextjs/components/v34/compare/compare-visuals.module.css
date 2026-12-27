@@ -321,7 +321,7 @@
   }
 
   .stackOurs {
-    border-left: 3px solid var(--v34-d-signal);
+    border: 1px solid var(--v34-d-signal);
   }
 }
 
