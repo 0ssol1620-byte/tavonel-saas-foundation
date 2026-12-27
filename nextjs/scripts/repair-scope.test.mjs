@@ -11159,9 +11159,9 @@ test('affected compare-visuals-s56 owner: 8 exact paths select 3 direct suites a
 });
 
 import { ANSWER_PAGES_S56_AFFECTED_PATHS, ANSWER_PAGES_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
-test('affected answer-pages-s56 owner: 29 exact paths select 4 direct suites and no browser suite', () => {
+test('affected answer-pages-s56 owner: 31 exact paths select 4 direct suites and no browser suite', () => {
   const suites = ['lib/answer-pages.test.ts', 'lib/page-metadata.test.ts', 'lib/seo-surface.test.ts', 'lib/seo-title-lengths.test.ts'];
-  assert.equal(ANSWER_PAGES_S56_AFFECTED_PATHS.length, 29);
+  assert.equal(ANSWER_PAGES_S56_AFFECTED_PATHS.length, 31);
   assert.deepEqual([...ANSWER_PAGES_S56_AFFECTED_UNIT_FILES], suites);
   for (const path of ANSWER_PAGES_S56_AFFECTED_PATHS) {
     const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);

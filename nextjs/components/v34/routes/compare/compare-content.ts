@@ -180,6 +180,7 @@ export const RELATED: readonly { readonly label: string; readonly href: Route }[
   { label: "Mem0 vs Supermemory vs Zep: published LongMemEval-S figures →", href: ANSWER_PATHS.memory as Route },
   { label: "Tavonel vs Mem0: document evidence or conversation memory →", href: ANSWER_PATHS.tavonelVsMem0 as Route },
   { label: "Tavonel vs Zep and Graphiti: document revisions or conversation timeline →", href: ANSWER_PATHS.tavonelVsZep as Route },
+  { label: "Tavonel vs Supermemory: document evidence or agent memory →", href: ANSWER_PATHS.tavonelVsSupermemory as Route },
   { label: "Document reading: published RealDoc-Bench figures →", href: ANSWER_PATHS.parsers as Route },
   { label: "Citation-backed RAG →", href: ANSWER_PATHS.rag as Route },
   { label: "Why RAG gets financial filing tables wrong →", href: ANSWER_PATHS.tenKTables as Route },
