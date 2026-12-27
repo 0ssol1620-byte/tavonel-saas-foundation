@@ -86,6 +86,9 @@ const DOCS_ROUTES = DOCS_SECTIONS.map((section) => `/docs/${section.slug}`).filt
 */
 const PROOF_ROUTES = ["/reproducibility"];
 
+/* Free browser-only tools (s56). Left out of the analytics set, so no tag runs beside what is typed there. */
+const TOOL_ROUTES = ["/tools/citation-checker"];
+
 /*
   G2-046 -- `lastmod`, from the commit that last changed the page rather than from the clock.
 
@@ -213,7 +216,7 @@ function routeDate(path: string): Date | undefined {
 }
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const paths = [...ROUTES, ...PROOF_ROUTES, ...ANSWER_ROUTES, ...DOCS_ROUTES];
+  const paths = [...ROUTES, ...PROOF_ROUTES, ...TOOL_ROUTES, ...ANSWER_ROUTES, ...DOCS_ROUTES];
   const dates = paths.map((path) => routeDate(path));
   // A newly added or untracked route has no Git date yet. Publishing dates for only the older
   // subset makes the sitemap look authoritative while silently omitting the newest pages, so the

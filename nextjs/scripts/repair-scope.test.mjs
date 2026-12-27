@@ -11167,3 +11167,14 @@ test('affected jev-j07-pair-s56 owner: 2 exact paths select 1 direct suite and n
     assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['jev-j07-pair-s56'], [], suites, [], []], path);
   }
 });
+
+import { CITATION_CHECKER_S56_AFFECTED_PATHS, CITATION_CHECKER_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected citation-checker-s56 owner: 7 exact paths select 4 direct suites and no browser suite', () => {
+  const suites = ['lib/citation-match.test.ts', 'lib/page-metadata.test.ts', 'lib/seo-surface.test.ts', 'lib/seo-title-lengths.test.ts'];
+  assert.equal(CITATION_CHECKER_S56_AFFECTED_PATHS.length, 7);
+  assert.deepEqual([...CITATION_CHECKER_S56_AFFECTED_UNIT_FILES], suites);
+  for (const path of CITATION_CHECKER_S56_AFFECTED_PATHS) {
+    const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['citation-checker-s56'], [], suites, [], []], path);
+  }
+});

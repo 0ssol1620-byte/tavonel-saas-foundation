@@ -554,9 +554,16 @@ describe("public surface: the Korean subtree is retired (GX-02, founder, 2026-11
   without being advertised. The reverse is the defect.
 */
 describe("public surface: what is advertised is what is measured", () => {
+  /*
+    The one deliberate exception (s56): the browser-only tools. Each prints "your text never leaves your
+    device", and the way to keep that without leaning on a vendor's masking is to run no analytics there.
+    Named one by one, so a forgotten page still fails.
+  */
+  const UNMEASURED_BY_DESIGN = ["/tools/citation-checker"];
+
   it("has every sitemap path on the consented analytics set", () => {
     const unmeasured = sitemapPagePaths.filter((path) => publicPageLocation(path) === null);
-    expect(unmeasured, "advertised in the sitemap and measured nowhere").toEqual([]);
+    expect(unmeasured, "advertised in the sitemap and measured nowhere").toEqual(UNMEASURED_BY_DESIGN);
   });
 
   it("still refuses the private paths, so this is not a blanket allow", () => {

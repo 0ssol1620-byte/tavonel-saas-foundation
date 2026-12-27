@@ -4074,6 +4074,11 @@ export const ANSWER_PAGES_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/answer-p
 // s56 red-team PR-E: the /status MCP handshake check and the layout spec that lists the page's sections. Exact paths.
 export const STATUS_MCP_CHECK_AFFECTED_PATHS = Object.freeze(['e2e/status-layout.spec.ts', 'lib/mcp-endpoint-check.test.ts', 'lib/mcp-endpoint-check.ts']);
 export const STATUS_MCP_CHECK_AFFECTED_UNIT_FILES = Object.freeze(['lib/mcp-endpoint-check.test.ts', 'lib/status-probe.test.ts', 'lib/trust-page-answers.test.ts']);
+// s56: the browser-only /tools/citation-checker page, its matcher and the matcher suite. Exact paths.
+export const CITATION_CHECKER_S56_AFFECTED_PATHS = Object.freeze([
+  'app/tools/citation-checker/opengraph-image.tsx', 'app/tools/citation-checker/page.tsx', 'components/tools/citation-checker.module.css', 'components/tools/citation-checker.tsx', 'lib/citation-match.test.ts', 'lib/citation-match.ts', 'lib/citation-sample.ts',
+]);
+export const CITATION_CHECKER_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/citation-match.test.ts', 'lib/page-metadata.test.ts', 'lib/seo-surface.test.ts', 'lib/seo-title-lengths.test.ts']);
 export const AFFECTED_GROUPS = Object.freeze([
   // 2026-12-08, the `/` LCP lane after #299: `app/tavonel.css` was split into one sheet per surface.
   // The new paths are sheet-only (the base sheet keeps its existing owner), so this group runs the
@@ -4088,6 +4093,8 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ['lib/brand-copy.test.ts', 'lib/capabilities.test.ts', 'lib/compiler-contract.test.ts', 'lib/v34/routes-capabilities.test.ts'] }),
   affectedGroup('answer-pages-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(ANSWER_PAGES_S56_AFFECTED_PATHS)})$`),
     { unitFiles: ANSWER_PAGES_S56_AFFECTED_UNIT_FILES }),
+  affectedGroup('citation-checker-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(CITATION_CHECKER_S56_AFFECTED_PATHS)})$`),
+    { unitFiles: CITATION_CHECKER_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('tavonel-css-scope', /^nextjs\/(?:app\/tavonel-(?:public|docs|workspace|connect|pricing|trust|solutions|product|stories)\.css|lib\/(?:tavonel-css-scope|tavonel-sheets|ui-sweep-2026-09-22|taste-phase1)\.test?\.ts|lib\/tavonel-sheets\.ts|scripts\/launch-qa\/css-scope-coverage\.mjs)$/,
     { unitFiles: ['lib/tavonel-css-scope.test.ts', 'lib/taste-phase1.test.ts'], nativeReuse: true }),
   affectedGroup('public-marketing-surface', new RegExp(`^(?:${exactPathAlternation(PUBLIC_MARKETING_AFFECTED_PATHS)})$`),
