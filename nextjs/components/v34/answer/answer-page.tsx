@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Route } from "next";
+import type { ReactNode } from "react";
 import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { FinalCta } from "@/components/v34/ui/final-cta";
@@ -52,7 +53,7 @@ function Table({ table }: { table: AnswerTable }) {
  * The body of an answer page, inside the V34 frame its page file draws: the question as the h1, the direct answer under it, then a table, any steps, the
  * follow-up questions in plain sight and the two ways in. The words are `lib/answer-pages.ts`.
  */
-export default function AnswerPage({ content }: { content: AnswerPageContent }) {
+export default function AnswerPage({ content, figure }: { content: AnswerPageContent; figure?: ReactNode }) {
   return (
     <>
       <BreadcrumbJsonLd trail={content.trail} />
@@ -70,6 +71,8 @@ export default function AnswerPage({ content }: { content: AnswerPageContent }) 
           </>
         }
       />
+
+      {figure}
 
       <Table table={content.table} />
 
@@ -93,6 +96,14 @@ export default function AnswerPage({ content }: { content: AnswerPageContent }) 
       ) : null}
 
       {content.moreTables?.map((table) => <Table key={table.title} table={table} />)}
+
+      {content.notShown ? (
+        <Section surface="deep" title={content.notShown.title}>
+          <ul className={s.notShown}>
+            {content.notShown.items.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </Section>
+      ) : null}
 
       <Section surface="deep" title="Questions and answers">
         <div className={s.qa}>

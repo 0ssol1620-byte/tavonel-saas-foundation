@@ -20,6 +20,8 @@ import { FINANCE_CASE, financeCheck, millions } from "./hardest-cases";
 import { QUICKSTART_FLOW, QUICKSTART_LOCAL, QUICKSTART_PROMPTS } from "./guide-content";
 import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "./mcp-tools";
 import { TRIAL_ALLOWANCE } from "./site-navigation";
+import { WORKFLOW_ONTOLOGY_TOOLS } from "./workflow-mcp";
+import { BUILT_IN_WORLD_SCHEMA } from "./workflow-mcp-ontology";
 
 export type AnswerCell = string | { readonly text: string; readonly href: string };
 
@@ -48,6 +50,8 @@ export type AnswerPageContent = {
   readonly related: readonly { readonly label: string; readonly href: string }[];
   /** The vendor pages behind what the page says about other products. */
   readonly sources?: readonly { readonly label: string; readonly href: string }[];
+  /** What the page does not claim, printed as its own callout before the questions. */
+  readonly notShown?: { readonly title: string; readonly items: readonly string[] };
   /** Emit FAQPage JSON-LD for `qa`. The same questions and answers are printed on the page. */
   readonly faqSchema?: boolean;
 };
@@ -921,4 +925,94 @@ export const TAVONEL_VS_ZEP: AnswerPageContent = {
   faqSchema: true,
 };
 
-export const ANSWER_PAGES: readonly AnswerPageContent[] = [CLAUDE_CITATIONS, MEMORY_COMPARISON, CITATION_RAG, PARSER_COMPARISON, BUILT_IN_UPLOADS, NOTEBOOKLM_COMPARISON, TEN_K_TABLES, MULTIHOP_ACCURACY, TAVONEL_VS_MEM0, TAVONEL_VS_ZEP];
+/* Who writes each built-in link today. The names and their ends come from the schema the MCP tool returns; /docs/ontology-output states the engines. */
+const LINK_WRITERS: Record<string, string> = {
+  supported_by: "Live engine and fallback engine",
+  mentions: "Live engine",
+  contradicts: "Live engine, as a pair for a person to review",
+  supplies: "Live engine, only from the publisher's own sentence",
+  purchases_from: "Live engine, only from the publisher's own sentence",
+  discusses_topic: "Fallback engine only",
+  mentions_entity: "Fallback engine only",
+};
+
+export const AI_ONTOLOGY: AnswerPageContent = {
+  path: ANSWER_PATHS.aiOntology,
+  eyebrow: "Guide · AI ontology",
+  title: "What is an AI ontology?",
+  answer:
+    "An AI ontology is an agreed list of the kinds of things in your documents and the ways they may connect, such as a claim that is supported by a piece of evidence. It gives an AI system named links to follow, instead of only passages that look similar to the question.",
+  trail: [HOW_TO, { name: "What is an AI ontology", path: ANSWER_PATHS.aiOntology }],
+  table: {
+    title: "Vector RAG, knowledge graph and typed ontology compared",
+    lead: "Retrieval-augmented generation (RAG) means fetching material for a model before it answers. The middle two columns describe categories, not products.",
+    columns: ["Question", "Vector RAG", "LLM-built knowledge graph", "Typed ontology World (Tavonel C-1)"],
+    rows: [
+      ["What is stored", "Text chunks and their embeddings", "Things and links a model pulled out of text", "Records of fixed kinds with named links, compiled into a versioned World"],
+      ["What a connection means", "Closeness to the question, not a stated link", "Often whatever label the model wrote; depends on the tool", "A named relation from a fixed list, carrying evidence ids"],
+      ["Where an answer points", "A chunk; page and region only if the pipeline kept them", "A node or an edge; source links depend on the tool", "An evidence region with source version, page and bounding box"],
+      ["Two sources disagree", "Both chunks may come back, unmarked", "Depends on the tool", "Some disagreements on a number or a yes or no are flagged for a person, not decided"],
+      ["Nothing relevant is there", "Usually still returns the nearest chunks", "Depends on the tool", "Declines when nothing matched at all"],
+      ["What it costs you", "The least setup", "A model pass to extract the graph", "A compile step, and a person approves a World before it is used"],
+    ],
+    notes: ["A particular vector or graph tool may do more than its column says. None of these rows is a measurement, and none says one approach answers more accurately."],
+  },
+  steps: {
+    title: "How Tavonel's ontology layer works",
+    items: [
+      {
+        title: "A compile writes typed records and links",
+        text: `The built-in vocabulary has these kinds: ${BUILT_IN_WORLD_SCHEMA.classes.join(", ")}. It is a fixed list, not one invented per file. Each engine writes only some of the links, listed below.`,
+      },
+      {
+        title: "An assistant can read the vocabulary and propose a change",
+        text: "Four tools on the Workflow Control MCP, a separate connector, read the built-in vocabulary, check a list of changes, save it as a draft and read drafts back. Document, Claim, Evidence and supported_by cannot be changed, so claims stay traceable. That connector is limited to a small pilot group, and these tools sit behind their own switch, off by default.",
+        code: { label: "Ontology tools on the Workflow Control MCP", body: WORKFLOW_ONTOLOGY_TOOLS.map((tool) => tool.name).join("\n") },
+      },
+      {
+        title: "A draft changes nothing",
+        text: "A saved draft waits for a person. No compile reads it, and no tool, route or screen approves or applies it today.",
+      },
+      {
+        title: "Questions and label fixes go to a person",
+        text: "On the Workflow connector, another separate connector, an assistant can record a question about a World's ontology for you to answer in the app, list earlier questions, or suggest correcting one label. A confirmed correction makes a new candidate; the Active World is untouched. These tools are served only where the operator has turned them on.",
+        code: { label: "Related tools on the Workflow connector", body: "ask_ontology_question\nlist_ontology_questions\npropose_label_correction" },
+      },
+    ],
+  },
+  moreTables: [
+    {
+      title: "The built-in links, and what writes each one",
+      lead: "A link in the vocabulary is not a promise that your documents will produce it.",
+      columns: ["Link", "Connects", "Written by"],
+      rows: BUILT_IN_WORLD_SCHEMA.relations.map((relation) => [relation.name, `${relation.from} to ${relation.to}`, LINK_WRITERS[relation.name]!]),
+      notes: ["The live engine has no Topic kind. The public sample at /explore is built by the fallback engine."],
+    },
+  ],
+  notShown: {
+    title: "What we have not shown",
+    items: [
+      "That typed links make answers more accurate than vector retrieval. We have published no measurement of the ontology layer on its own.",
+      "How often a link is wrong or missing. We publish no precision or recall figure for relations.",
+      "That every conflict is found. The contradiction check is narrow: it does not understand jurisdiction, units or exception clauses.",
+      "A custom schema in use. Drafts can be saved, but no compile reads one.",
+      "A hand-authored OWL ontology. The Turtle and JSON-LD export is a projection of what was compiled.",
+    ],
+  },
+  qa: [
+    { question: "Knowledge graph vs ontology for LLMs: what is the difference?", answer: "The ontology is the rulebook: which kinds of things exist and which links are allowed between them. The knowledge graph is the content: the actual things and links found in your data. A graph can exist without a written ontology, but then its link names may drift from one document to the next." },
+    { question: "What is ontology RAG?", answer: "It is retrieval-augmented generation where the material handed to the model is organised by an ontology, so retrieval can follow named links as well as text similarity. The term is used loosely, so ask any vendor which links are stored and what evidence each one carries." },
+    { question: "Does an ontology replace vector search?", answer: "No. Similarity search still finds passages that word things differently. Typed links add a second route: from a claim to its evidence, or from a claim to the things it mentions." },
+    { question: "Does an ontology stop a model from making things up?", answer: "No. It can show where a claim came from, so you can open the page and check it. The model can still read it wrongly." },
+    { question: "What is a typed ontology over MCP?", answer: "The Model Context Protocol (MCP) lets an assistant call tools. A typed ontology over MCP means those tools expose named kinds and links, not only text search. Which Tavonel tools exist, and the switches they sit behind, are listed above." },
+  ],
+  related: [
+    { label: "Use the ontology output", href: "/docs/ontology-output" },
+    { label: "Connect over MCP", href: "/docs/mcp" },
+    { label: "Citation-backed RAG", href: ANSWER_PATHS.rag },
+    { label: "Multi-hop RAG accuracy", href: ANSWER_PATHS.multiHopRag },
+  ],
+  faqSchema: true,
+};
+
+export const ANSWER_PAGES: readonly AnswerPageContent[] = [CLAUDE_CITATIONS, MEMORY_COMPARISON, CITATION_RAG, PARSER_COMPARISON, BUILT_IN_UPLOADS, NOTEBOOKLM_COMPARISON, TEN_K_TABLES, MULTIHOP_ACCURACY, TAVONEL_VS_MEM0, TAVONEL_VS_ZEP, AI_ONTOLOGY];

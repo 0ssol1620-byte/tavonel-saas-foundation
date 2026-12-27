@@ -10,4 +10,5 @@ export const ANSWER_PATHS = {
   multiHopRag: "/guide/multi-hop-rag-accuracy",
   tavonelVsMem0: "/compare/tavonel-vs-mem0",
   tavonelVsZep: "/compare/tavonel-vs-zep",
+  aiOntology: "/guide/what-is-an-ai-ontology",
 } as const;
