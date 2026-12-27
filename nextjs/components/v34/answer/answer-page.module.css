@@ -58,19 +58,6 @@
   line-height: 1.6;
 }
 
-.notShown {
-  display: grid;
-  gap: 12px;
-  max-width: 72ch;
-  margin: 0;
-  padding: 20px 20px 20px 40px;
-  background: var(--v34-d-panel);
-  color: var(--v34-d-ink-2);
-  border: 1px solid var(--v34-d-info);
-  border-radius: var(--v34-radius-panel);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
 
 .qa {
   display: grid;

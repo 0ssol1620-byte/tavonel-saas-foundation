@@ -42,8 +42,8 @@ describe("answer page visuals", () => {
       expect(count(html, "flow"), page.path).toBe(showsFlow(page.path) ? 1 : 0);
       expect(count(html, "not-shown"), page.path).toBe(1);
       expect(count(html, "fit-cards"), page.path).toBe(FIT[page.path] ? 1 : 0);
-      // Exactly one source of limits: the page's own table, or a NOT_SHOWN entry (which its own table would hide).
-      expect(Boolean(NOT_SHOWN[page.path]), page.path).toBe(!page.moreTables?.some(isNotShownTable));
+      // Exactly one source of limits: the page's own table, its notShown list, or a NOT_SHOWN entry (which either of those would hide).
+      expect(Boolean(NOT_SHOWN[page.path]), page.path).toBe(!page.notShown && !page.moreTables?.some(isNotShownTable));
     }
   });
 
