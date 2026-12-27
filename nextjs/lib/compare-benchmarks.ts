@@ -50,6 +50,15 @@ export interface PublishedRow {
   readonly source: string;
 }
 
+/** One line of what two vendors publish about each other, in the words and figures their own pages print. We ran neither. */
+export interface VendorClaim {
+  readonly page: string;
+  readonly itself: string;
+  readonly other: string;
+  readonly dated: string;
+  readonly source: string;
+}
+
 export interface Benchmark {
   readonly id: string;
   readonly title: string;
@@ -57,6 +66,12 @@ export interface Benchmark {
   readonly note: string;
   readonly footnote?: string;
   readonly attribution?: string;
+  /** Vendor-run comparison posts, kept apart from `published`: they are claims about each other, not rows of the board. */
+  readonly vendorClaims?: {
+    readonly rows: readonly VendorClaim[];
+    readonly differ: string;
+    readonly whyDiffer: string;
+  };
   /** The question count of the whole benchmark. A miss count is shown only for rows run on all of it. */
   readonly questions?: number;
   readonly ours: readonly OurRow[];
@@ -169,6 +184,18 @@ export const BENCHMARKS: readonly Benchmark[] = [
     note: "Readers, judges, retrieval depth and even the metric differ between rows. Our reranker and session count were chosen after inspecting retrieval results on these same questions.",
     attribution: "Dataset: LongMemEval, MIT license.",
     footnote: "Mem0 figures differ by source. The README of Mem0's benchmark repository prints 94.8% (474 of 500) at top 50 and 94.4% at top 200. The longmemeval result files committed in the same repository hold an April 2026 run, answered and judged by gpt-5, that counts 467 of 500 (93.4%) at top 200 and 452 of 500 (90.4%) at top 50. Supermemory's page cites the 93.4%. The row shows the README's current figure, which those files do not reproduce.",
+    vendorClaims: {
+      rows: [
+        { page: "Mem0's page: LongMemEval", itself: "Mem0 94.4", other: "Zep 71.2, labelled GPT-4o", dated: "published 8 July 2026, read 2026-12-27", source: "https://mem0.ai/compare/mem0-vs-zep" },
+        { page: "Zep's page: LongMemEval", itself: "Zep 90.2%", other: "Mem0 90.4% at top 50", dated: "no date printed, read 2026-12-27", source: "https://www.getzep.com/mem0-alternative/" },
+        { page: "Mem0's page: LoCoMo", itself: "Mem0 92.5", other: "Zep 80.32 in its summary list and 83 in its benchmark panel", dated: "published 8 July 2026, read 2026-12-27", source: "https://mem0.ai/compare/mem0-vs-zep" },
+        { page: "Zep's page: LoCoMo", itself: "Zep 94.7%", other: "Mem0 91.6%", dated: "no date printed, read 2026-12-27", source: "https://www.getzep.com/mem0-alternative/" },
+        { page: "Mem0's page: BEAM 1M / 10M", itself: "Mem0 64.1 / 48.6", other: "Zep: not published", dated: "published 8 July 2026, read 2026-12-27", source: "https://mem0.ai/compare/mem0-vs-zep" },
+        { page: "Zep's page: LongMemEval retrieval time at p50", itself: "Zep 104 ms", other: "Mem0 2,470 ms", dated: "no date printed, read 2026-12-27", source: "https://www.getzep.com/mem0-alternative/" },
+      ],
+      differ: "Where the numbers differ: Mem0's benchmark repository prints 94.8% at top 50, while Zep's comparison page puts Mem0 at 90.4% at top 50 and itself at 90.2%.",
+      whyDiffer: "Zep's page prints 90.2% for Zep and 90.4% for Mem0 at top 50, and says both used the same reader prompts and judge. Mem0's page prints 94.4 for itself and 71.2 for Zep, with Zep's figure labelled GPT-4o. The pages are vendor-run, and the runs differ in ways they do not fully state, including date and retrieval depth.",
+    },
     questions: 500,
     ours: [
       {

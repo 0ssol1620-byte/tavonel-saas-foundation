@@ -716,6 +716,54 @@ const OUR_ACCESS = `HTTP API, and read-only MCP: ${REMOTE_TOOL_COUNT} tools on t
 const NOT_A_RANKING = "Published figures are each system's own run under its own reader, judge and retrieval setting. Not a ranking.";
 const PERSONAL = BILLING_OFFERS.personal;
 
+const MEM0_VS_ZEP_POST = "https://mem0.ai/compare/mem0-vs-zep";
+const ZEP_VS_MEM0_POST = "https://www.getzep.com/mem0-alternative/";
+
+const vendorClaims = longmemeval.vendorClaims!;
+
+const VENDOR_CLAIMS_TABLE: AnswerTable = {
+  title: "What Mem0 and Zep say about each other",
+  lead: `Claims from each vendor's own comparison page, checked on ${MEMORY_DOCS_CHECKED_ON}. We ran neither Mem0 nor Zep.`,
+  columns: ["Whose page and measure", "About itself", "About the other", "Source and date"],
+  rows: vendorClaims.rows.map((claim) => [claim.page, claim.itself, claim.other, { text: `Source, ${claim.dated}`, href: claim.source }]),
+  notes: [
+    "Both sides are vendor-run posts and they conflict. Neither page prints passed-of-total counts. Zep's page gives the question counts (500 and 1,540), not how many each system passed.",
+    "Read the reader, judge, retrieval depth and date before any of these numbers. Neither comparison page says whether its settings were held out.",
+  ],
+};
+
+const CHECKLIST_TABLE: AnswerTable = {
+  title: "How to read a memory-benchmark number",
+  lead: "Five checks, each answered for our own run.",
+  columns: ["Check", "Our LongMemEval-S run"],
+  rows: [
+    ["Which reader answered?", "claude-opus-5-6"],
+    ["Which judge graded?", "gpt-4o-2024-08-06, the benchmark's own"],
+    ["How much was retrieved?", "Ten sessions per question, reranked with bge-reranker-v2-m3"],
+    ["Was the setting held out?", "No. The reranker and session count were chosen after inspecting retrieval results on these questions."],
+    ["Is there a denominator and a receipt?", `${memoryOwn.passed} of ${memoryOwn.total}. The misses are published; a complete run receipt is not.`],
+  ],
+  notes: [],
+};
+
+const notShown = (other: string): AnswerTable => ({
+  title: "What we have not shown",
+  columns: ["Not shown", "What that means for you"],
+  rows: [
+    ["A held-out score", "Our reranker and session count were chosen on the same questions we report."],
+    ["A head-to-head run", `We ran neither Mem0 nor Zep, so nothing here shows which answers your questions better, ours or ${other}.`],
+    ["A complete receipt", `One partial file is published: the ${memoryOwn.total - memoryOwn.passed} LongMemEval-S questions the gpt-4o judge marked wrong.`],
+    ["The shipped product", "The figure comes from a research harness, not from the product you would sign up for."],
+    ["Conversation memory", "The product compiles uploaded files. It does not record chat turns."],
+  ],
+  notes: [],
+});
+
+const WHY_DIFFER = {
+  question: "Why do Mem0 and Zep publish different scores for the same benchmark?",
+  answer: `${vendorClaims.whyDiffer} Our ${percent(ourScore(memoryOwn))} (${memoryOwn.passed} of ${memoryOwn.total}) uses the official gpt-4o-2024-08-06 judge and is not held-out. We ran neither system.`,
+};
+
 export const TAVONEL_VS_MEM0: AnswerPageContent = {
   path: ANSWER_PATHS.tavonelVsMem0,
   eyebrow: "Compare · Mem0",
@@ -727,7 +775,7 @@ export const TAVONEL_VS_MEM0: AnswerPageContent = {
     lead: `Published figures as read on ${CHECKED_ON}. Alphabetical, then our run.`,
     columns: FIGURE_COLUMNS,
     rows: [publishedCells(augmem), publishedCells(published(longmemeval, "Hindsight")), publishedCells(mem0), publishedCells(supermemory), publishedCells(zep), ownCells(memoryOwn)],
-    notes: [NOT_A_RANKING, longmemeval.note, "Our run was not held-out.", `Mem0: ${longmemeval.footnote}`, longmemeval.attribution!],
+    notes: [NOT_A_RANKING, longmemeval.note, "Our run was not held-out.", `Mem0: ${longmemeval.footnote}`, vendorClaims.differ, longmemeval.attribution!],
   },
   moreTables: [
     {
@@ -740,6 +788,7 @@ export const TAVONEL_VS_MEM0: AnswerPageContent = {
         ["Provenance", "Memories carry metadata. A page number or bounding box is not stated.", "Each evidence region names its source version, page and bounding box."],
         ["When something changes", "New memories are added without overwriting old ones. Update and delete are separate operations.", "A new source version goes into a candidate World, which is compared with the active one and waits for a person to approve it."],
         ["Access", "API and SDKs, and a hosted MCP server whose tools can add, update and delete memories.", OUR_ACCESS],
+        ["Tokens per retrieval call", "Mem0's research page prints about 6,900, against 25,000+ for full context.", "Not compared. Our run reports no token figure here."],
         ["Free use", "A free plan with monthly request limits, and custom plans.", `${TRIAL_ALLOWANCE.days} days, up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages, one World, no card.`],
       ],
       notes: [
@@ -748,10 +797,25 @@ export const TAVONEL_VS_MEM0: AnswerPageContent = {
         AVAILABILITY,
       ],
     },
+    VENDOR_CLAIMS_TABLE,
+    {
+      title: "Which one fits",
+      columns: ["Choose TAVONEL when", "Stay with Mem0 when"],
+      rows: [
+        ["Your knowledge is in PDFs, scans and Office files.", "Your knowledge is what users say in conversation."],
+        ["An answer has to open to a page and region.", "You need preferences, corrections and user profiles that carry across sessions."],
+        ["A revised document needs a person's approval before it answers.", "Memory should be added and updated as the agent runs, with no review step."],
+      ],
+      notes: ["The two can be used together: Mem0 for conversation state, Tavonel for documents."],
+    },
+    CHECKLIST_TABLE,
+    notShown("Mem0"),
   ],
   qa: [
     { question: "Is Tavonel a drop-in Mem0 alternative?", answer: "Only if your knowledge lives in documents. Mem0 remembers conversations and facts extracted from them. Tavonel compiles PDFs and Office files into a World you query over MCP or HTTP, with evidence regions tied to a page. It does not record chat turns on its own." },
     { question: `Is ${percent(ourScore(memoryOwn))} on LongMemEval-S better than Mem0's ${percent(mem0.score)}?`, answer: "Not as a controlled comparison. Mem0's figure is its own run at top-50 retrieval, with reader and judge not stated in the table we took it from. Ours is a research run, not the shipped product, with a claude-opus-5-6 reader and the benchmark's gpt-4o judge on ten retrieved sessions, and it was not held-out." },
+    WHY_DIFFER,
+    { question: "Does Mem0 cite the PDF page an answer came from?", answer: `The Mem0 pages we read on ${MEMORY_DOCS_CHECKED_ON} do not state a page number or bounding box for a memory, which is not proof it cannot be done. Its platform accepts PDFs as part of a message. In TAVONEL, each evidence region names its source version, page and bounding box.` },
     { question: "Where does Mem0 fit better?", answer: "Live conversation memory, such as preferences, corrections and user profiles across sessions, where there is no source PDF to cite. If you need both, you can use Mem0 for conversation state and Tavonel for documents." },
     { question: "Does Tavonel remember conversations between Claude Code sessions?", answer: `No. Tavonel compiles the files you upload. One compile takes up to ${COMPILE_MAX_DOCUMENTS} files. ${CORPUS_RUN_SENTENCE} The parts become separate Worlds that are not merged.` },
     { question: "What does Tavonel cost?", answer: `The evaluation is free for ${TRIAL_ALLOWANCE.days} days with up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages, one World, one read-only API key and one remote MCP connection, with no card. ${TRIAL_WORLD_SENTENCE} ${PERSONAL.label} is $${PERSONAL.priceUsd} per month for ${PERSONAL.includedPages} standard pages.` },
@@ -764,6 +828,8 @@ export const TAVONEL_VS_MEM0: AnswerPageContent = {
     { label: "Supported formats and limits", href: "/sources" },
   ],
   sources: [
+    { label: "Mem0: Mem0 vs Zep (vendor comparison)", href: MEM0_VS_ZEP_POST },
+    { label: "Zep: the Mem0 alternative (vendor comparison)", href: ZEP_VS_MEM0_POST },
     { label: "Mem0: how it works", href: MEM0_HOW },
     { label: "Mem0: adding memories", href: MEM0_ADD },
     { label: "Mem0: multimodal support", href: MEM0_MULTIMODAL },
@@ -787,7 +853,7 @@ export const TAVONEL_VS_ZEP: AnswerPageContent = {
     lead: `Zep's figure as read on ${CHECKED_ON}, then our run.`,
     columns: FIGURE_COLUMNS,
     rows: [publishedCells(zep), ownCells(memoryOwn)],
-    notes: [NOT_A_RANKING, longmemeval.note, "Our run was not held-out.", longmemeval.attribution!],
+    notes: [NOT_A_RANKING, longmemeval.note, "Our run was not held-out.", vendorClaims.differ, longmemeval.attribution!],
   },
   moreTables: [
     {
@@ -797,7 +863,7 @@ export const TAVONEL_VS_ZEP: AnswerPageContent = {
       rows: [
         ["Unit", "Entities and facts with validity windows, built from text, chat messages and JSON data. Each fact traces back to the episodes it came from.", "Compiled records from documents: entities, claims and relations, bound to evidence regions."],
         ["Where an answer points", "To source episodes. A page number or bounding box is not stated.", "Source version, page and bounding box of each evidence region."],
-        ["Time model", "Bi-temporal edges: when a fact was true in the world, and when the system recorded or expired it. Past states can be queried.", "Source versions and World revisions. Two revisions can be compared."],
+        ["Time model", "Bi-temporal edges: when a fact was true in the world, and when the system recorded or expired it (valid_at and invalid_at, created_at and expired_at). Past states can be queried.", "Source versions and World revisions: a new source version goes to a candidate, then review, then activation. Two revisions can be compared."],
         ["Updates", "A new episode can invalidate an existing fact. The old fact is kept, not deleted.", "A new file revision goes into a candidate World. The previous active World keeps answering until a person approves the new one."],
         ["Storage and hosting", "Graphiti is open source and runs on Neo4j, FalkorDB or Amazon Neptune. Zep is the managed service.", "Hosted World, with a signed export: Turtle and JSON-LD ontology, graph CSVs, retrieval chunks, evidence and a manifest."],
         ["Access", "SDKs and APIs. Graphiti has an MCP server, described as experimental, that can add and manage graph data.", OUR_ACCESS],
@@ -809,12 +875,27 @@ export const TAVONEL_VS_ZEP: AnswerPageContent = {
         AVAILABILITY,
       ],
     },
+    VENDOR_CLAIMS_TABLE,
+    {
+      title: "Which one fits",
+      columns: ["Choose TAVONEL when", "Stay with Zep or Graphiti when"],
+      rows: [
+        ["Answers must stand on an approved document revision.", "Facts about a person or account change across conversations, as in CRM or support history."],
+        ["A reader has to open the page and region behind an answer.", "You need to ask what was true at an earlier time."],
+        ["A person should approve a change before it answers.", "Old facts should be invalidated automatically as new episodes arrive."],
+      ],
+      notes: ["Zep's temporal invalidation is automatic. Ours needs a person to activate a revision."],
+    },
+    CHECKLIST_TABLE,
+    notShown("Zep"),
   ],
   qa: [
     { question: "Is Tavonel a Zep alternative?", answer: "For document knowledge with page-level evidence, it can be. Zep and Graphiti build a temporal graph of changing facts from conversations and business data. Tavonel compiles document revisions into versioned Worlds whose evidence regions name a page and box." },
     { question: "Does Tavonel invalidate old facts automatically like Graphiti?", answer: "No. A revised document creates a new source version and a candidate World, and a person reviews and activates it. The previous active World keeps answering until then." },
     { question: `Why is our LongMemEval-S score higher than Zep's ${percent(zep.score)}?`, answer: `These figures cannot say, because the runs differ. Zep's ${percent(zep.score)} is its own run under its own reader and judge, named in the table. Ours is a research run, not the shipped product, with a claude-opus-5-6 reader and the official gpt-4o judge on ten retrieved sessions, and it was not held-out. Do not read it as a head-to-head win.` },
     { question: "Which should I use for a CRM or customer-support history?", answer: "Zep or Graphiti, where facts about a person change across conversations and must be reconciled. For answers that must stand on an approved document revision and open to a page, consider Tavonel." },
+    WHY_DIFFER,
+    { question: "Does Zep cite the page of a source document?", answer: `The Zep and Graphiti pages we read on ${MEMORY_DOCS_CHECKED_ON} say each fact traces back to its source episodes, and do not state a page number or bounding box. In TAVONEL, each evidence region names its source version, page and bounding box.` },
     { question: "Can I run Tavonel on my own infrastructure?", answer: "No. Tavonel is hosted, with no self-hosted, private-cloud or air-gapped installation. A compiled World can be exported as a signed package and verified without us." },
   ],
   related: [
@@ -823,8 +904,11 @@ export const TAVONEL_VS_ZEP: AnswerPageContent = {
     { label: "Result boards and run conditions", href: "/benchmarks#longmemeval-s" },
     { label: "What changed in a NIST control catalog revision", href: "/journal/revision" },
     { label: "How revisions are compared", href: "/changes" },
+    { label: "All 13 misses from our LongMemEval-S run", href: "/journal/longmemeval-13-misses" },
   ],
   sources: [
+    { label: "Zep: the Mem0 alternative (vendor comparison)", href: ZEP_VS_MEM0_POST },
+    { label: "Mem0: Mem0 vs Zep (vendor comparison)", href: MEM0_VS_ZEP_POST },
     { label: "Zep: Graphiti, knowledge graphs for agents", href: GRAPHITI_BLOG },
     { label: "Zep: beyond static knowledge graphs", href: GRAPHITI_TEMPORAL },
     { label: "Zep: stop using RAG for agent memory", href: ZEP_AGENT_MEMORY },
