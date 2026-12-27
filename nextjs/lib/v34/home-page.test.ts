@@ -88,7 +88,7 @@ describe("one h1", () => {
   it("renders exactly one h1 and it reads as the page title", () => {
     const html = renderToStaticMarkup(createElement(HomeBody));
     expect(html.match(/<h1\b/g)).toHaveLength(1);
-    expect(html).toMatch(/<h1[^>]*>Ask your documents anything — <span[^>]*>every answer cites the exact page\.<\/span><\/h1>/);
+    expect(html).toMatch(/<h1[^>]*>Sources your AI can cite, <span[^>]*>page by page\.<\/span><\/h1>/);
   });
 });
 
@@ -287,7 +287,7 @@ describe("copy", () => {
   it("states what things are, with no defensive disclaimer", () => {
     const content = stripped(code).find((f) => f.file.endsWith("home-content.ts"))!;
     // One plain statement about customer data is the exception; it is pinned word for word.
-    const statement = "Your documents are not used to train shared models.";
+    const statement = "TAVONEL does not use your documents to train shared models. That covers TAVONEL's own use: model-training terms are not confirmed for every provider on the Subprocessors page.";
     expect(content.text).toContain(statement);
     expect(content.text.replace(statement, "")).not.toMatch(/\b(?:not|never|no longer)\b|n't\b/i);
   });

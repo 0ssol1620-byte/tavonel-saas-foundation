@@ -1,6 +1,6 @@
 /*
-  Data of the home page's four-trace Proof stage. Figures come from the files that already record
-  them (lib/hardest-cases.ts, MEMORY_CHART, the published misses file, MCP_PACKAGE_SPEC); what is
+  Data of the home page's five-tab Proof stage. Figures come from the files that already record
+  them (appleBridge, lib/hardest-cases.ts, MEMORY_CHART, the published misses file, MCP_PACKAGE_SPEC); what is
   typed here is the location of each committed image inside its source, checked by
   lib/v34/proof-stage.test.ts.
 
@@ -10,7 +10,7 @@
 import misses from "@/public/benchmark-data/longmemeval-s-500q-misses.json";
 import { MCP_PACKAGE_SPEC } from "@/lib/developer-snippets";
 import { FINANCE_CASE, PATENT_CASE, millions } from "@/lib/hardest-cases";
-import { LME_MISSES_HREF, MEMORY_CHART } from "@/lib/v34/home-benchmarks";
+import { appleBridge, LME_MISSES_HREF, MEMORY_CHART } from "@/lib/v34/home-benchmarks";
 
 export type Box = readonly [number, number, number, number];
 
@@ -27,6 +27,7 @@ export interface InspectRow {
 }
 
 export const TABS = [
+  { id: "apple", label: "Apple filings", hint: "One figure, two real filings" },
   { id: "patent", label: "Patent drawing", hint: "Numbers inside a picture" },
   { id: "finance", label: "Balance sheet", hint: "Three lines, one subtraction" },
   { id: "memory", label: "500 questions", hint: "Every miss counted" },
@@ -34,6 +35,21 @@ export const TABS = [
 ] as const;
 
 export type TabId = (typeof TABS)[number]["id"];
+
+const APPLE_BRIDGE = appleBridge();
+
+/** Two public Apple filings, the committed crops of the regions that state one figure. Not a recorded run. */
+export const APPLE = {
+  title: "One figure, stated in two filings.",
+  check: APPLE_BRIDGE.check,
+  link: APPLE_BRIDGE.link,
+  filings: APPLE_BRIDGE.filings,
+  inspect: APPLE_BRIDGE.filings.flatMap((filing) => [
+    { term: filing.name, value: `${filing.file}, PDF page ${filing.page} (${filing.representation})` },
+    { term: `${filing.name} SHA-256`, value: filing.sourceSha256.replace("sha256:", "") },
+    { term: `${filing.name} region (bbox1000)`, value: filing.bbox1000.join(", ") },
+  ]) satisfies readonly InspectRow[],
+} as const;
 
 const PATENT_IMAGE: SourceImage = {
   file: "/proof-stage/us5456789-sheet1.webp",

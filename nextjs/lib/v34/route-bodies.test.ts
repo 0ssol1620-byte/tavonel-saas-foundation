@@ -142,7 +142,7 @@ describe("every V34 route body", () => {
 
   it("the home is an exception: its h1 is the hero line reviewed in the home QA, not the registry heading", () => {
     const h1 = h1Text(rendered.find((r) => r.key === "home")!.html);
-    expect(h1).toBe("Ask your documents anything — every answer cites the exact page.");
+    expect(h1).toBe("Sources your AI can cite, page by page.");
     expect(h1).not.toBe(v34Route("home").heading);
   });
 

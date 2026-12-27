@@ -519,8 +519,8 @@ describe("the V34 navigation", () => {
   const more = resolveGroups(V34_MORE_GROUPS);
   const footer = resolveGroups(V34_FOOTER_GROUPS);
 
-  it("carries six bar items: Product, Try it, Use cases, Benchmarks, Developers, Pricing", () => {
-    expect(primary.map((link) => link.label)).toEqual(["Product", "Try it", "Use cases", "Benchmarks", "Developers", "Pricing"]);
+  it("carries six bar items: Product, Live sample, Use cases, Benchmarks, Developers, Pricing", () => {
+    expect(primary.map((link) => link.label)).toEqual(["Product", "Live sample", "Use cases", "Benchmarks", "Developers", "Pricing"]);
     expect(primary.map((link) => link.href)).toEqual(["/platform", "/explore", "/solutions", "/benchmarks", "/developers", "/pricing"]);
   });
 

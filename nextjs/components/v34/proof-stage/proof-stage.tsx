@@ -4,21 +4,22 @@ import type { Route } from "next";
 import type { ReactNode } from "react";
 import { ProofSurface } from "@/components/v34/ui/proof-surface";
 import { SYNTHETIC_LABEL } from "@/lib/v34/route-provenance";
+import { ProofTraceVisual } from "@/components/v34/routes/home/proof-trace-visual";
 import {
-  DOT_TIERS, FINANCE, MEMORY, PATENT, REDLINE, SOFT_CTA, SYSTEMS, TABS,
+  APPLE, DOT_TIERS, FINANCE, MEMORY, PATENT, REDLINE, SOFT_CTA, SYSTEMS, TABS,
   type Box, type InspectRow, type SourceImage, type TabId,
 } from "./content";
 import s from "./proof-stage.module.css";
 
 /*
-  Four traces from an answer back to what it rests on. Every control is a native radio, checkbox or
+  Five worked examples, each leading back to what it rests on. Every control is a native radio, checkbox or
   popover, so the block ships no script, shifts nothing on hydration and works without JavaScript.
   Raw file, region and hash rows live behind "Inspect source".
 */
 
-const TAB_CLASS = [s.t1, s.t2, s.t3, s.t4];
-const LABEL_CLASS = [s.l1, s.l2, s.l3, s.l4];
-const PANEL_CLASS = [s.p1, s.p2, s.p3, s.p4];
+const TAB_CLASS = [s.t1, s.t2, s.t3, s.t4, s.t5];
+const LABEL_CLASS = [s.l1, s.l2, s.l3, s.l4, s.l5];
+const PANEL_CLASS = [s.p1, s.p2, s.p3, s.p4, s.p5];
 
 const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
 
@@ -78,6 +79,19 @@ function Inspect({ tab, rows, children }: { tab: TabId; rows: readonly InspectRo
         {children}
       </div>
     </>
+  );
+}
+
+function Apple() {
+  return (
+    <div className={s.stack}>
+      <p className={s.title}>{APPLE.title}</p>
+      <p className={s.note}>{APPLE.check}</p>
+      <div className={s.turn}>
+        <ProofTraceVisual filings={APPLE.filings} link={APPLE.link} />
+      </div>
+      <Inspect tab="apple" rows={APPLE.inspect} />
+    </div>
   );
 }
 
@@ -232,7 +246,7 @@ function Redline() {
   );
 }
 
-const PANELS: Record<TabId, () => ReactNode> = { patent: Patent, finance: Finance, memory: Memory, redline: Redline };
+const PANELS: Record<TabId, () => ReactNode> = { apple: Apple, patent: Patent, finance: Finance, memory: Memory, redline: Redline };
 
 export function ProofStage({ action }: { action: { href: string } }) {
   return (

@@ -7,13 +7,15 @@ import OriginalSourcePage from "@/components/world-visual/original-source-page";
 import { sourcePageQualifier } from "@/lib/source-page-rasters";
 import { EXPLORE_COPY, answerSegments, citedRegionIds, quotedWindow, tableRows, type ExploreAnswerView, type ExploreTechnicalRecord } from "@/lib/explore-story";
 import type { VisualWorldModel } from "@/lib/visual-world-model";
+import { ACCESS_CTA, SELF_SERVE_CTA, type SiteLink } from "@/lib/site-navigation";
 import { STATE_WORD } from "./parallel-view";
 import styles from "./evidence-workbench.module.css";
 
 /** A bounded artifact browser: filtering sample questions never pretends to run a live AI. */
-export default function EvidenceWorkbench({ model, answers, technical, capturedOn, onOpenRegion, onRelations, onChanges }: {
+export default function EvidenceWorkbench({ model, answers, technical, capturedOn, onOpenRegion, onRelations, onChanges, access = ACCESS_CTA, onAccess }: {
   model: VisualWorldModel; answers: ExploreAnswerView[]; technical: ExploreTechnicalRecord;
   capturedOn: string; onOpenRegion: (id: string, cited?: string[]) => void; onRelations: () => void; onChanges: () => void;
+  access?: SiteLink; onAccess?: () => void;
 }) {
   const [question, setQuestion] = useState(0);
   const [query, setQuery] = useState("");
@@ -119,6 +121,6 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
         </aside>
       </div></>}
     </>}
-    <p className={styles.boundary}>{technical.documents.length} public filings · Apple SEC documents · <Link href="/reproducibility">How to reproduce this sample</Link>.<br />This sample is compiled from Apple’s public SEC filings only: one issuer’s clean, English-language filings. <Link href="/sources">Supported scope</Link> · <Link href="/evaluation">Evaluate your documents</Link></p>
+    <p className={styles.boundary}>{technical.documents.length} public filings · Apple SEC documents · <Link href="/reproducibility">How to reproduce this sample</Link>.<br />This sample is compiled from Apple’s public SEC filings only: one issuer’s clean, English-language filings. <Link href="/sources">Supported scope</Link> · <Link href={access.href as Route} onClick={onAccess}>{access.href === SELF_SERVE_CTA.href ? "Start free with your documents" : "Contact us about your documents"}</Link></p>
   </div>;
 }

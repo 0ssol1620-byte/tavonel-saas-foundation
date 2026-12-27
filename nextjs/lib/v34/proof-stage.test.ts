@@ -20,10 +20,10 @@ const panel = (id: (typeof TABS)[number]["id"]) => {
 };
 
 describe("proof stage", () => {
-  it("has four tabs as native radios with the first one chosen, and ships every panel", () => {
-    expect([...html.matchAll(/data-proof-tab="(\w+)"/g)].map((m) => m[1])).toEqual(["patent", "finance", "memory", "redline"]);
-    expect(html.match(/name="proof-tab"/g)).toHaveLength(4);
-    expect(html).toMatch(/id="proof-tab-patent"[^>]*checked/);
+  it("has five tabs as native radios with the first one chosen, and ships every panel", () => {
+    expect([...html.matchAll(/data-proof-tab="(\w+)"/g)].map((m) => m[1])).toEqual(["apple", "patent", "finance", "memory", "redline"]);
+    expect(html.match(/name="proof-tab"/g)).toHaveLength(5);
+    expect(html).toMatch(/id="proof-tab-apple"[^>]*checked/);
     for (const tab of TABS) expect(html).toContain(`data-proof-panel="${tab.id}"`);
   });
 
@@ -40,6 +40,13 @@ describe("proof stage", () => {
         expect(x0 >= 0 && y0 >= 0 && x1 <= image.width && y1 <= image.height && x0 < x1 && y0 < y1).toBe(true);
       }
     }
+  });
+
+  it("opens on the two Apple filings, as sources rather than a run", () => {
+    expect(panel("apple")).toContain("$416,161M");
+    expect(panel("apple")).toContain("$416.2B");
+    expect(panel("apple")).toContain("One figure, stated in two filings.");
+    expect(panel("apple").replace(/<[^>]*>/g, " ")).not.toMatch(/\b(?:live|answered|run)\b/i);
   });
 
   it("shows the four numerals and keeps the routing question marked open", () => {
@@ -74,8 +81,9 @@ describe("proof stage", () => {
   it("keeps raw file, region and hash rows inside the Inspect source popovers", () => {
     const outside = html.replace(/<div id="proof-inspect-\w+" popover="auto"[\s\S]*?<\/dl>/g, "").replace(/<[^>]*>/g, " ");
     expect(outside).not.toMatch(/SHA-256|bbox1000|\b[0-9a-f]{64}\b|\.pdf\b/);
-    expect(html.match(/popover="auto"/g)).toHaveLength(4);
-    expect(visible.match(/Inspect source/g)).toHaveLength(4);
+    // One "Inspect source" per tab, and the two Apple crops each open an enlarged view.
+    expect(html.match(/popover="auto"/g)).toHaveLength(7);
+    expect(visible.match(/Inspect source/g)).toHaveLength(5);
   });
 
   it("adds no heading of its own, and the page skips no level after the h1", () => {
