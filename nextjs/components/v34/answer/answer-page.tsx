@@ -11,6 +11,7 @@ import type { AnswerCell, AnswerPageContent, AnswerTable } from "@/lib/answer-pa
 import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { jsonLdHtml } from "@/lib/structured-data";
 import s from "./answer-page.module.css";
+import { FIT, FitCards, FlowDiagram, isNotShownTable, NOT_SHOWN, NotShown, ScoreChart, showsFlow } from "./answer-page-visuals";
 
 const SIGN_IN = { href: "/login", label: "Sign in" } as const;
 
@@ -27,6 +28,8 @@ function faqPage(items: readonly { readonly question: string; readonly answer: s
   };
 }
 
+const cellText = (cell: AnswerCell | undefined) => (cell === undefined ? "" : typeof cell === "string" ? cell : cell.text);
+
 function Cell({ cell, system }: { cell: AnswerCell; system: AnswerCell }) {
   if (typeof cell === "string") return <>{cell}</>;
   return (
@@ -39,6 +42,7 @@ function Cell({ cell, system }: { cell: AnswerCell; system: AnswerCell }) {
 function Table({ table }: { table: AnswerTable }) {
   return (
     <Section surface="deep" title={table.title} lead={table.lead}>
+      <ScoreChart table={table} />
       <ScrollTable
         label={table.title}
         columns={table.columns}
@@ -54,6 +58,11 @@ function Table({ table }: { table: AnswerTable }) {
  * follow-up questions in plain sight and the two ways in. The words are `lib/answer-pages.ts`.
  */
 export default function AnswerPage({ content, figure }: { content: AnswerPageContent; figure?: ReactNode }) {
+  // A page's own "What we have not shown" table is drawn as the callout, in place of a table.
+  const ownLimits = content.moreTables?.find(isNotShownTable);
+  const limits = ownLimits
+    ? ownLimits.rows.map(([title, detail]) => ({ title: cellText(title), detail: cellText(detail) }))
+    : (content.notShown?.items ?? NOT_SHOWN[content.path])?.map((title) => ({ title, detail: undefined }));
   return (
     <>
       <BreadcrumbJsonLd trail={content.trail} />
@@ -74,7 +83,19 @@ export default function AnswerPage({ content, figure }: { content: AnswerPageCon
 
       {figure}
 
+      {FIT[content.path] ? (
+        <Section surface="deep" title="Which one fits">
+          <FitCards path={content.path} />
+        </Section>
+      ) : null}
+
       <Table table={content.table} />
+
+      {showsFlow(content.path) ? (
+        <Section surface="deep" title="How a Tavonel citation is made">
+          <FlowDiagram />
+        </Section>
+      ) : null}
 
       {content.steps ? (
         <Section surface="deep" title={content.steps.title}>
@@ -95,20 +116,19 @@ export default function AnswerPage({ content, figure }: { content: AnswerPageCon
         </Section>
       ) : null}
 
-      {content.moreTables?.map((table) => <Table key={table.title} table={table} />)}
+      {content.moreTables?.filter((table) => !isNotShownTable(table)).map((table) => <Table key={table.title} table={table} />)}
 
-      {content.notShown ? (
-        <Section surface="deep" title={content.notShown.title}>
-          <ul className={s.notShown}>
-            {content.notShown.items.map((item) => <li key={item}>{item}</li>)}
-          </ul>
+      {limits ? (
+        <Section surface="deep" title={content.notShown?.title ?? "What we have not shown"} lead={ownLimits?.lead}>
+          <NotShown items={limits} />
+          {ownLimits?.notes.map((note) => <p key={note} className={s.note}>{note}</p>)}
         </Section>
       ) : null}
 
       <Section surface="deep" title="Questions and answers">
         <div className={s.qa}>
           {content.qa.map((item) => (
-            <div key={item.question}>
+            <div key={item.question} className={s.qaItem}>
               <h3 className={s.itemTitle}>{item.question}</h3>
               <p className={s.text}>{item.answer}</p>
             </div>

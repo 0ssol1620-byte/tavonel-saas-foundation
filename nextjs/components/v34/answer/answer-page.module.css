@@ -74,7 +74,23 @@
 
 .qa {
   display: grid;
-  gap: 28px;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 16px;
+}
+
+.qaItem {
+  min-width: 0;
+  padding: 20px;
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink);
+  border: 1px solid var(--v34-d-hair-16);
+  border-radius: var(--v34-radius-panel);
+}
+
+@media (max-width: 760px) {
+  .qa {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .related {

@@ -11169,6 +11169,17 @@ test('affected answer-pages-s56 owner: 31 exact paths select 4 direct suites and
   }
 });
 
+import { ANSWER_VISUALS_S56_AFFECTED_PATHS, ANSWER_VISUALS_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected answer-visuals-s56 owner: 3 exact paths select 3 direct suites and no browser suite', () => {
+  const suites = ['lib/answer-page-visuals.test.ts', 'lib/answer-pages.test.ts', 'lib/v34/css-containment.test.ts'];
+  assert.equal(ANSWER_VISUALS_S56_AFFECTED_PATHS.length, 3);
+  assert.deepEqual([...ANSWER_VISUALS_S56_AFFECTED_UNIT_FILES], suites);
+  for (const path of ANSWER_VISUALS_S56_AFFECTED_PATHS) {
+    const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['answer-visuals-s56'], [], suites, [], []], path);
+  }
+});
+
 import { JEV_J07_PAIR_S56_AFFECTED_PATHS } from './repair-scope.mjs';
 test('affected jev-j07-pair-s56 owner: 2 exact paths select 1 direct suite and no browser suite', () => {
   const suites = ['lib/jev-j07-pair-classify.test.ts'];
