@@ -202,6 +202,12 @@ async function status() {
 }
 
 /* ------------------------------------------------------------------- the expectations */
+/** `/`: the V34 home hero's primary action. `home()` below reads the Landing V2 page kept for rollback. */
+async function v34Home(): Promise<Action> {
+  const { HomeBody } = await import("../components/v34/routes/home/home");
+  const html = render(HomeBody as FunctionComponent<Record<string, unknown>>);
+  return anchors(/<a\b[^>]*data-analytics="hero-primary"[^>]*>[\s\S]*?<\/a>/.exec(html)![0])[0]!;
+}
 
 const SAMPLE = { href: "/explore", label: "Open the compiled sample" };
 const SAMPLE_KO = { href: "/explore", label: "컴파일된 샘플 열기" };
@@ -213,6 +219,7 @@ const SAMPLE_KO = { href: "/explore", label: "컴파일된 샘플 열기" };
 */
 const CLOSED = {
   header: { href: "/contact", label: "Request access" },
+  v34Home: { href: "/contact", label: "Create your World" },
   home: {
     primary: { href: "/evaluation", label: "Evaluate your documents" },
     secondary: SAMPLE,
@@ -264,6 +271,8 @@ const TABLE = {
   S2: {
     ...CLOSED,
     v34Header: { href: "/login", label: "Start free" },
+    // The same destination as the Evaluation card on /pricing.
+    v34Home: { href: "/login?start=free", label: "Start free" },
     header: { href: "/login", label: "Start free" },
     home: { ...CLOSED.home, primary: { href: "/login", label: "Start free" } },
     homeKo: { ...CLOSED.homeKo, primary: { href: "/login", label: "사용 신청하기" } },
@@ -317,6 +326,7 @@ async function surfaces(state: State) {
   const seen = {
     header: await header(),
     v34Header: await v34Header(),
+    v34Home: await v34Home(),
     home: await home(false),
     homeKo: await home(true),
     pricing: await pricing(),
@@ -360,6 +370,10 @@ describe.each(STATES)("CTA truth in %s", (state) => {
       }
     }
   }, RENDER_TIMEOUT);
+
+  it("V34 Home hero primary", () => {
+    expect(seen.v34Home).toEqual(expected.v34Home);
+  });
 
   it("Home hero primary, hero secondary and close", () => {
     expect(seen.home).toEqual(expected.home);

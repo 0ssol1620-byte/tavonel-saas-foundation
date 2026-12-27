@@ -34,7 +34,9 @@ test("the entry page keeps its public product routes actionable, with no console
   */
   const hero = page.locator('[aria-labelledby="v34-title"]');
   const primary = hero.locator('[data-analytics="hero-primary"]');
-  await expect(primary).toHaveAttribute("href", createWorldAction().href);
+  /* Self-serve Home carries the free-start marker, the same destination as the Evaluation card on /pricing. */
+  const startHref = createWorldAction().href === SELF_SERVE_CTA.href ? `${SELF_SERVE_CTA.href}?start=free` : createWorldAction().href;
+  await expect(primary).toHaveAttribute("href", startHref);
   await expect(primary).toHaveText(createWorldAction().href === SELF_SERVE_CTA.href ? SELF_SERVE_CTA.label : createWorldAction().label);
   const secondary = hero.locator('[data-analytics="hero-secondary"]');
   await expect(secondary).toHaveAttribute("href", "#proof-trace");
@@ -47,7 +49,7 @@ test("the entry page keeps its public product routes actionable, with no console
   await expect(close.locator('a[href="/world"], a[href="/explore"]')).toHaveCount(0);
   // The English close keeps its start action on an English destination, and it is the same action as the hero's.
   const start = close.locator("a").first();
-  await expect(start).toHaveAttribute("href", createWorldAction().href);
+  await expect(start).toHaveAttribute("href", startHref);
   expect(await start.getAttribute("href")).not.toMatch(/^\/ko(\/|$)/);
   const connect = page.locator('main a[href="/connect"]');
   expect(await connect.count()).toBeGreaterThan(0);

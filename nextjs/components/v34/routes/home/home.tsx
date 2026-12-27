@@ -104,8 +104,10 @@ function ProofNumbers() {
 /** The page body, without the V34 frame, so it can be rendered on its own. */
 export function HomeBody() {
   const stats = PUBLIC_CORPUS_STATS(readPublicCorpus());
-  const action = createWorldAction();
-  const selfServe = action.href === SELF_SERVE_CTA.href;
+  const start = createWorldAction();
+  const selfServe = start.href === SELF_SERVE_CTA.href;
+  /* The same free-start destination as /pricing, so /login heads the page with the evaluation. */
+  const action = selfServe ? { ...start, href: `${SELF_SERVE_CTA.href}?start=free` as const } : start;
   return (
     <>
       <HomeAnalytics />
@@ -273,7 +275,7 @@ export function HomeBody() {
 
       <Bridge tone="deep" accent eyebrow={JOURNAL.eyebrow} title={JOURNAL.title} href={JOURNAL.href} label={JOURNAL.label} />
 
-      <FinalCta title={FINAL.title} secondary={FINAL.secondary} tone="deep" large accent />
+      <FinalCta title={FINAL.title} cta={action} secondary={FINAL.secondary} tone="deep" large accent />
     </>
   );
 }

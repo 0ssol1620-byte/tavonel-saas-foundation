@@ -123,8 +123,18 @@ describe("what the comparator may not say", () => {
 describe("the estimator's one recommendation", () => {
   it("names the cheapest plan that covers the pages, and none where nothing does", () => {
     expect(recommendationText(corpusFit(25, 20))).toContain("Your files fit Personal — $29");
-    expect(recommendationText(corpusFit(25, 40))).toContain("Your files fit Team");
+    expect(recommendationText(corpusFit(25, 40))).toContain("would need Team");
     expect(recommendationText(corpusFit(CORPUS_MAX_DOCUMENTS + 1, 1))).toContain("over a compile limit");
     expect(recommendationText(corpusFit(100, 200))).toContain("arranged with us");
+  });
+
+  it("prices a stated total over files times the longest file", () => {
+    expect(recommendationText(corpusFit(26, 20))).toContain("26 files × 20 pages, as if every file were your longest");
+    expect(recommendationText(corpusFit(26, 20, 45))).toBe("Your files fit Personal — $29/month (45 of 500 included pages).");
+    expect(corpusFit(26, 20, 45)).toMatchObject({ pages: 45, pagesPerSource: 20, totalGiven: true });
+    /* A total the longest file cannot account for still reaches the per-source ceiling. */
+    expect(row(corpusFit(1, 1, PROCESSING_CEILING.maxSourcePages + 1), "pages-per-source").state).toBe("refused");
+    /* An emptied or zero field falls back to the estimate. */
+    expect(corpusFit(26, 20, 0)).toMatchObject({ pages: 520, totalGiven: false });
   });
 });
