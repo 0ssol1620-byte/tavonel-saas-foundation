@@ -4196,6 +4196,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Public copy, so never nativeReuse. The served-200 spec runs in the product-qa job's 1440 project.
   affectedGroup('llms-full', /^nextjs\/(?:public\/llms-full\.txt|lib\/llms-txt\.test\.ts|e2e\/llms-txt\.spec\.ts)$/,
     { unitFiles: ['lib/llms-txt.test.ts', 'lib/public-plan-names.test.ts'], externalChecks: { 'e2e/llms-txt.spec.ts': productQaClaim('1440') } }),
+  // s56 (PR #733): the source-page copy record, with the suites that read it for claims, Korean terms and the proof sample.
+  // Public copy, so never nativeReuse.
+  affectedGroup('proof-copy', /^nextjs\/lib\/proof-copy\.ts$/,
+    { unitFiles: ['lib/copy-trust-guard.test.ts', 'lib/ko-terms.test.ts', 'lib/solution-proof-sample.test.ts'] }),
   // W01 (PR #582): the /login?next= destination allow-list and its suite. Auth redirect behavior, so never nativeReuse.
   affectedGroup('login-next', /^nextjs\/lib\/login-next(?:\.test)?\.ts$/,
     { unitFiles: ['lib/login-next.test.ts', 'lib/recipe-intent.test.ts'] }),

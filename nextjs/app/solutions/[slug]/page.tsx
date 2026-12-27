@@ -152,7 +152,7 @@ export const SOLUTIONS = {
         `lib/evidence-record.ts`), which is where a reader who wants it looks.
       */
       "Exports are Turtle, JSON-LD and CSV — load them into any store you already run.",
-      "Different names for one thing are not merged automatically, and matching the same name does not prove it is the same thing. Identity resolution across sources is a planned direction, not shipped today.",
+      "Different names for one thing are not merged automatically, and two entries that share a name may still be different things. Identity resolution across sources is a planned direction, not shipped today.",
     ],
   },
   "source-grounded-assistants": {
