@@ -1,31 +1,10 @@
--- A free evaluation's workspace gets its billing account row, so compute can be reserved for it.
+-- Rollback for migration 20261227210000_trial_billing_account_placeholder.
 --
--- The failure: foundation_compute_reservations.workspace_key references foundation_billing_accounts (0009), and
--- only the Paddle projection ever inserted that row. bootstrap_foundation_self_service_trial did not, so
--- reserve_foundation_compute_v3 raised 23503 on every new trial's first upload (503 COMPUTE_LEDGER_FAILED).
---
--- The row is a placeholder and grants nothing: inactive, access_plan and plan_code null, credit_balance 0, no
--- Paddle identity. The FK is unchanged.
---
---   1. bootstrap inserts it with a new trial, and on every later bootstrap of a live one (idempotent).
---   2. Backfill: every workspace with an active owner, and every trial row, that has no account.
---   3. The query and storage meters read "an account with no plan" as a half-built purchase and apply Free's
---      allowance (20261127070000). A trial's placeholder (no Paddle customer, a trial row) is excluded, so an
---      evaluation is metered as before. A purchase always records paddle_customer_id, so it is still held.
---      The seat limit needs no change: no plan and no account both answer one seat.
---
--- A backfilled workspace that never had a trial is read by those two meters as Free (100 KQU, 1 GB); it has
--- no product access without a plan, a grant or a trial.
---
--- Expand-type and idempotent: create or replace on existing signatures (owner and grants kept), no table,
--- constraint or grant change.
--- Rollback: supabase/drafts/rollback-20261228000000-trial-billing-account-placeholder.sql.
--- predecessor-hash: public.bootstrap_foundation_self_service_trial 3d634476c15a6cd70e850d0f0abbe12a42f207b9e09a2a6bfd1eae1fdbf62ff6
--- predecessor: public.bootstrap_foundation_self_service_trial 0045
--- predecessor-hash: public.admit_foundation_knowledge_query f8ae10390f9fa693233fe67911f554f64c201bdff90260c265fae796c031c5a3
--- predecessor: public.admit_foundation_knowledge_query 20261127070000
--- predecessor-hash: public.reserve_foundation_intake_admission 431a6b9375862a6d8787344053c43002de3d5ece6472f926681b96e73996002a
--- predecessor: public.reserve_foundation_intake_admission 20261127070000
+-- Not a migration: run by hand, as one transaction. Restores the three function bodies of 0045 (bootstrap)
+-- and 20261127070000 (query and storage meters). It brings the 23503 back for NEW trials.
+-- Backfilled and bootstrapped account rows are kept: compute reservations reference them. With the older
+-- meters those trial rows are held to Free's allowance (100 KQU a month, 1 GB).
+\set ON_ERROR_STOP on
 begin;
 
 create or replace function public.bootstrap_foundation_self_service_trial(
@@ -107,15 +86,6 @@ begin
       case when v_trial.status = 'trialing' then 'EXISTING_TRIAL' else 'TRIAL_NOT_ACTIVE' end
     );
     if v_trial.status = 'trialing' then
-      -- The FK parent of this trial's compute holds (20261228000000).
-      insert into public.foundation_billing_accounts (workspace_key, user_id)
-      select p_workspace_key, p_user_id
-       where not exists (
-         select 1 from public.foundation_workspace_members m
-          where m.workspace_key = p_workspace_key and m.role = 'owner' and m.state = 'active'
-            and m.user_id <> p_user_id
-       )
-      on conflict do nothing;
       return jsonb_build_object(
         'status', 'trial', 'accessPlan', 'observer_access', 'expiresAt', v_trial.expires_at,
         'fileLimit', v_policy.file_limit, 'pageLimit', v_policy.page_limit,
@@ -161,17 +131,6 @@ begin
     p_user_id, p_workspace_key, 'trialing', v_now,
     v_now + make_interval(days => v_policy.trial_days)
   ) returning * into v_trial;
-
-  -- The FK parent of this trial's compute holds (0009). Every column keeps its default: inactive, no plan,
-  -- no credits, no Paddle identity. Never for a workspace another user actively owns.
-  insert into public.foundation_billing_accounts (workspace_key, user_id)
-  select p_workspace_key, p_user_id
-   where not exists (
-     select 1 from public.foundation_workspace_members m
-      where m.workspace_key = p_workspace_key and m.role = 'owner' and m.state = 'active'
-        and m.user_id <> p_user_id
-   )
-  on conflict do nothing;
 
   insert into public.foundation_trial_risk_events (
     user_id, workspace_key, device_hash, ip_prefix_hash, provider, decision, reason_code
@@ -228,9 +187,6 @@ begin
     -- Free's allowance (20261127070000).
     select 1 from public.foundation_billing_accounts a
      where a.workspace_key = p_workspace_key and a.access_plan is null
-       -- A free evaluation's placeholder row is not a half-built purchase (20261228000000).
-       and not (a.paddle_customer_id is null and exists (
-         select 1 from public.foundation_self_service_trials t where t.workspace_key = a.workspace_key))
        and not exists (select 1 from public.foundation_account_access_grants g where g.user_id = a.user_id and g.active)
   ) and not exists (
     select 1 from public.foundation_workspace_members m
@@ -294,9 +250,6 @@ begin
     -- Free's allowance (20261127070000).
     select 1 from public.foundation_billing_accounts a
      where a.workspace_key = p_workspace_key and a.access_plan is null
-       -- A free evaluation's placeholder row is not a half-built purchase (20261228000000).
-       and not (a.paddle_customer_id is null and exists (
-         select 1 from public.foundation_self_service_trials t where t.workspace_key = a.workspace_key))
        and not exists (select 1 from public.foundation_account_access_grants g where g.user_id = a.user_id and g.active)
   ) and not exists (
     select 1 from public.foundation_workspace_members m
@@ -331,23 +284,5 @@ begin
   return v_result;
 end;
 $$;
-
--- user_id is unique on the account table too, so the conflict target is left open: a user who already holds
--- an account is skipped rather than failing the migration.
-insert into public.foundation_billing_accounts (workspace_key, user_id)
-select w.workspace_key, m.user_id
-  from public.foundation_workspaces w
-  join public.foundation_workspace_members m
-    on m.workspace_key = w.workspace_key and m.role = 'owner' and m.state = 'active'
-on conflict do nothing;
-
-insert into public.foundation_billing_accounts (workspace_key, user_id)
-select t.workspace_key, t.user_id
-  from public.foundation_self_service_trials t
- where not exists (
-   select 1 from public.foundation_workspace_members m
-    where m.workspace_key = t.workspace_key and m.role = 'owner' and m.state = 'active' and m.user_id <> t.user_id
- )
-on conflict do nothing;
 
 commit;

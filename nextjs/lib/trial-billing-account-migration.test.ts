@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// Text-level contract for 20261228000000. It does not execute SQL:
+// Text-level contract for 20261227210000. It does not execute SQL:
 // supabase/tests/trial_billing_account_placeholder.sql does, in the db-rehearsal job.
 const root = resolve(import.meta.dirname, "../..");
 const migration = readFileSync(
-  resolve(root, "supabase/migrations/20261228000000_trial_billing_account_placeholder.sql"),
+  resolve(root, "supabase/migrations/20261227210000_trial_billing_account_placeholder.sql"),
   "utf8",
 ).replace(/\r\n/g, "\n");
 const code = migration.split("\n").filter((line) => !line.trim().startsWith("--")).join("\n");

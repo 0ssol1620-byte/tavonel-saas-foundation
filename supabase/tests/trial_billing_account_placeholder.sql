@@ -1,4 +1,4 @@
--- A free evaluation's billing account placeholder (migration 20261228000000).
+-- A free evaluation's billing account placeholder (migration 20261227210000).
 --
 -- The failure it closes: reserve_foundation_compute_v3 raised 23503 for every new trial, because the
 -- reservation's workspace_key references foundation_billing_accounts and only Paddle ever wrote that row.
