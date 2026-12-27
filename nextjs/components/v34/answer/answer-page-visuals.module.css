@@ -271,8 +271,7 @@
   padding: 20px 24px;
   background: var(--v34-d-panel);
   color: var(--v34-d-ink-2);
-  border: 1px solid var(--v34-d-hair-16);
-  border-left: 4px solid var(--v34-d-info);
+  border: 1px solid var(--v34-d-info);
   border-radius: var(--v34-radius-panel);
   list-style: none;
 }
