@@ -111,7 +111,7 @@ const ROWS: readonly Row[] = [
     description: "A preview of Worlds shared across a group, with roles and review so several people can read, check and approve the same compiled knowledge.",
     release: "held", nav: { group: "for-you", label: "Teams" }, schema: "WebPage", ogLabel: "Teams" },
   { key: "enterprise", path: "/enterprise", title: "Knowledge compiled for large organizations",
-    description: "Scope a TAVONEL deployment for your organization: residency, sign-in and deployment terms are agreed with you before work starts.",
+    description: "TAVONEL is one hosted deployment today, without single sign-on or contractual data residency. Scope your needs with us first.",
     release: "live", nav: { group: "for-you", label: "Enterprise" }, schema: "WebPage", ogLabel: "Enterprise" },
   { key: "developers", path: "/developers", title: "Build on the TAVONEL MCP server and HTTP API",
     description: "Read a World from code with read-only MCP tools on a local server, manage API keys and call the HTTP API, with scripts to verify.",

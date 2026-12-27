@@ -1,5 +1,6 @@
 import type { Route } from "next";
 import { ANSWER_PATHS } from "@/lib/answer-paths";
+import { ASK_DECLINE_CLAIM } from "@/lib/security-claims";
 import { CORPUS_RUN_SENTENCE, PER_FILE_LIMIT_SENTENCE } from "@/lib/compile-limits";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
@@ -14,7 +15,7 @@ import { sharedAcceptedLimitationLabels } from "../../../../../shared/capability
     the product", name no competitor and carry no number, price or result.
   - The TAVONEL column says only what the product ships, in the words the pages it points to use:
     evidence regions and source versions (/evidence), a candidate compared before it changes
-    anything (/changes, /platform), the approval step (/security), read-only MCP and API tools
+    anything (/changes, /platform), the approval step (/security), read-only MCP connectors and the HTTP API
     (/connect), abstention when no region matches (the docs).
   - The limits are the compile-limits module's own sentence and the capability manifest's own list,
     so a limit is never typed twice.
@@ -69,7 +70,7 @@ export const TABLE = {
       cells: {
         upload: "Typically a written answer in the conversation, with raw document text occupying the context window.",
         rag: "Typically raw text chunks or graph nodes closest to the question, which a model then writes from without a verification gate.",
-        tavonel: "A compiled World of typed records, claims and relationships, each bound to its evidence regions, served as compact compiled context over read-only MCP and HTTP API.",
+        tavonel: "A compiled World of typed records, claims and relationships, each bound to its evidence regions, served as compact compiled context over read-only MCP connectors and the HTTP API.",
       },
     },
     {
@@ -101,7 +102,7 @@ export const TABLE = {
       cells: {
         upload: "Depends on the product. Many chat interfaces still generate a plausible reply when the file does not cover the question.",
         rag: "Depends on how it is built. A retriever typically returns the closest passages even when none of them back the question.",
-        tavonel: "It declines only when nothing matched at all, and does not judge whether matched regions answer the question. Its MCP and API tools only read and cannot write or activate a World.",
+        tavonel: `${ASK_DECLINE_CLAIM} The public MCP read connectors only read and cannot write or activate a World. The HTTP API also has operations that change state, including a separate compile endpoint, and activating a World requires a signed-in person.`,
       },
     },
   ] satisfies readonly CompareRow[],
@@ -142,7 +143,7 @@ export const LANES: { readonly label: string; readonly paths: readonly CompareLa
         { label: "Candidate, inactive", kind: "candidate" },
         { label: "A person approves", kind: "gate" },
         { label: "Active World", kind: "active" },
-        { label: "Read-only MCP / HTTP API", kind: "active" },
+        { label: "MCP read tools / HTTP API", kind: "active" },
         { label: "Snippet · page · bounding box (bbox)", kind: "active" },
       ],
     },
