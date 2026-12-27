@@ -101,7 +101,7 @@ export const TRUST_PROVISIONS: readonly TrustProvision[] = [
     id: "roles_sso_seats",
     subject: "Single sign-on, SCIM and custom roles",
     state: "not_provided",
-    line: "There is no single sign-on, SCIM or custom role. A workspace has owner, admin and member roles checked server-side, and invitations count against the plan's seats. Per-member source permissions are not sold.",
+    line: "There is no single sign-on, SCIM or custom role. A workspace has owner, admin and member roles checked server-side, and invitations count against the plan's seats. Per-member source permissions are not available today; they are planned and not sold yet.",
     source: PRICING,
   },
   {

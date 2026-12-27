@@ -117,7 +117,7 @@ export const PROOF_COPY: Record<ProofLocale, ProofStrings> = {
     committedFallback: " The page above is our stored copy of the same source.",
     checkAgain: "Check again",
     bytesVerified: "Source bytes verified in this browser",
-    committedVerifying: "Showing our stored copy of this page while we re-check the source bytes",
+    committedVerifying: "Stored copy shown while the source file is checked",
     verifying: "Verifying the source bytes",
     rotated: "This rotated page is shown without a region overlay.",
   },

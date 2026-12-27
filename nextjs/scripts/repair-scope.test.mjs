@@ -11178,3 +11178,11 @@ test('affected citation-checker-s56 owner: 7 exact paths select 4 direct suites 
     assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['citation-checker-s56'], [], suites, [], []], path);
   }
 });
+
+test('affected proof-copy owner: the one path selects its 3 direct suites and no browser suite', () => {
+  const map = affectedMap([affectedRecord('M', ['nextjs/lib/proof-copy.ts'])]);
+  assert.deepEqual(map.unmappedPaths, []);
+  assert.deepEqual(map.groups, ['proof-copy']);
+  assert.deepEqual([...map.unitFiles].sort(), ['lib/copy-trust-guard.test.ts', 'lib/ko-terms.test.ts', 'lib/solution-proof-sample.test.ts']);
+  assert.deepEqual([...map.browserFiles], []);
+});
