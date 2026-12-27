@@ -3,9 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CHANGELOG } from "./changelog";
 import { planCorpusBatches, summariseCorpus } from "./corpus-batching";
-import { CORPUS_MAX_DOCUMENTS, COMPILE_MAX_DOCUMENTS, TRIAL_COMPILE_SENTENCE } from "./compile-limits";
-import { TRIAL_ALLOWANCE } from "./site-navigation";
-import { trialAllowanceLine } from "./workspace-onboarding";
+import { CORPUS_MAX_DOCUMENTS, COMPILE_MAX_DOCUMENTS } from "./compile-limits";
 
 /*
   Two things a customer can be left believing that are not true, and the copy that stops them.
@@ -33,13 +31,6 @@ describe("a corpus is never described as one World", () => {
     );
     expect(batches.length).toBe(Math.ceil(CORPUS_MAX_DOCUMENTS / COMPILE_MAX_DOCUMENTS));
     expect(batches.length).toBeGreaterThan(1);
-  });
-
-  it("does not tell a free evaluation its files compile into one World", () => {
-    const line = trialAllowanceLine({ files: TRIAL_ALLOWANCE.files, pages: TRIAL_ALLOWANCE.pages, worlds: 1 });
-    expect(TRIAL_ALLOWANCE.files).toBeGreaterThan(COMPILE_MAX_DOCUMENTS);
-    expect(line).toContain(TRIAL_COMPILE_SENTENCE);
-    expect(line).not.toContain("compiled into");
   });
 
   it("tells the customer how many Worlds a run produced, in the panel that follows it", () => {

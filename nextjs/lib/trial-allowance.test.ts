@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { COMPILE_MAX_DOCUMENTS, TRIAL_COMPILE_SET_REFUSAL, TRIAL_WORLD_SENTENCE } from "./compile-limits";
+import { COMPILE_MAX_DOCUMENTS, TRIAL_COMPILE_SENTENCE, TRIAL_COMPILE_SET_REFUSAL, TRIAL_WORLD_SENTENCE } from "./compile-limits";
 import { SELF_SERVE_CTA, START_FREE_LABEL, TRIAL_ALLOWANCE } from "./site-navigation";
+import { trialAllowanceLine } from "./workspace-onboarding";
 
 /*
   The free-evaluation numbers the public copy prints ("Start free — 50 pages, no card") are a copy of
@@ -36,6 +37,12 @@ describe("TRIAL_ALLOWANCE", () => {
   it("says the file allowance is larger than one compile, wherever the sentence is shared", () => {
     expect(TRIAL_ALLOWANCE.files).toBeGreaterThan(COMPILE_MAX_DOCUMENTS);
     for (const sentence of [TRIAL_WORLD_SENTENCE, TRIAL_COMPILE_SET_REFUSAL]) expect(sentence).toContain(`up to ${COMPILE_MAX_DOCUMENTS} files`);
+  });
+
+  it("does not tell a free evaluation its files compile into one World", () => {
+    const line = trialAllowanceLine({ files: TRIAL_ALLOWANCE.files, pages: TRIAL_ALLOWANCE.pages, worlds: 1 });
+    expect(line).toContain(TRIAL_COMPILE_SENTENCE);
+    expect(line).not.toContain("compiled into");
   });
 
   it("prints the allowance beside the start action, never a bigger one", () => {

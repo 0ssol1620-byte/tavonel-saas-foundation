@@ -47,7 +47,7 @@ test("sign-in presents evaluation only when the customer processing gate is enab
   // Review PR201-R2: the evaluation is offered on the workspace being open, never as an upload behind sign-in.
   const evaluation = page.locator("p.notice", { hasText: "Signing in creates your workspace." });
   await expect(evaluation).toBeVisible();
-  await expect(evaluation).toContainText("your workspace shows whether it is open. Once it is open, a free evaluation");
+  await expect(evaluation).toContainText("your workspace shows whether it is open. Once it is open, a free 7-day evaluation");
   await expect(page.getByText("Start with a free evaluation.")).toHaveCount(0);
   await expect(page.getByText("Customer file processing is not open yet.")).toHaveCount(0);
   /*
