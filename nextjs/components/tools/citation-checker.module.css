@@ -1,0 +1,312 @@
+/*
+  /tools/citation-checker, on the deep ground. Colours are --v34-* tokens only; no animation.
+  Mint (--v34-d-signal) is an exact match, amber (--v34-d-info) a partial one, red (--v34-d-error) none.
+  Each result also says its name and has its own underline, so none rests on colour.
+*/
+
+.wrap {
+  width: var(--v34-shell);
+  margin: 0 auto;
+  padding: 48px 0 72px;
+}
+
+.title {
+  max-width: 22ch;
+  margin: 0;
+  font-size: var(--v34-h1-split);
+  line-height: 1.05;
+  letter-spacing: var(--v34-track-display);
+}
+
+.lead {
+  max-width: 64ch;
+  margin: 16px 0 24px;
+  color: var(--v34-d-ink-2);
+  font-size: var(--v34-lead);
+}
+
+.tool {
+  min-width: 0;
+}
+
+.privacy {
+  margin: 0 0 16px;
+  color: var(--v34-d-signal);
+  font-size: var(--v34-small);
+}
+
+.panes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.pane {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.label {
+  margin-bottom: 8px;
+  font-weight: 650;
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 320px;
+  padding: 16px;
+  resize: vertical;
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink);
+  border: 1px solid var(--v34-d-control-border);
+  border-radius: var(--v34-radius-panel);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.input:focus-visible,
+.primary:focus-visible,
+.secondary:focus-visible {
+  outline: 2px solid var(--v34-d-signal);
+  outline-offset: 2px;
+}
+
+.length {
+  margin: 6px 0 0;
+  color: var(--v34-d-ink-3);
+  font-size: 0.8125rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.primary,
+.secondary {
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: var(--v34-radius-button);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--v34-lime);
+  color: var(--v34-lime-ink);
+  border: 1px solid var(--v34-lime);
+}
+
+.secondary {
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink);
+  border: 1px solid var(--v34-d-control-border);
+}
+
+.primary:disabled,
+.secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .primary:enabled:hover {
+    background: var(--v34-lime-hover);
+    color: var(--v34-lime-ink);
+  }
+
+  .secondary:enabled:hover {
+    border-color: var(--v34-d-signal);
+  }
+}
+
+.sampleNote,
+.empty {
+  margin: 12px 0 0;
+  color: var(--v34-d-ink-3);
+  font-size: var(--v34-small);
+}
+
+.results {
+  margin-top: 32px;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 24px;
+}
+
+.ratio {
+  margin: 0;
+  font-size: var(--v34-h3);
+  font-weight: 650;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.answer {
+  margin: 16px 0 0;
+  padding: 20px;
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink);
+  border: 1px solid var(--v34-d-hair-16);
+  border-radius: var(--v34-radius-panel);
+  line-height: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* One class per status, shared by the marks, the badges and the dots. */
+.exact,
+.partial,
+.missing {
+  border-bottom: 2px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  color: var(--v34-d-ink);
+}
+
+.exact {
+  --tone: var(--v34-d-signal);
+}
+
+.partial {
+  --tone: var(--v34-d-info);
+
+  border-bottom-style: dashed;
+}
+
+.missing {
+  --tone: var(--v34-d-error);
+
+  border-bottom-style: double;
+  border-bottom-width: 4px;
+}
+
+.dot {
+  width: 12px;
+  height: 12px;
+}
+
+.index {
+  margin-left: 2px;
+  color: var(--v34-d-ink-2);
+  font-size: 0.75rem;
+}
+
+.claims {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style-position: inside;
+}
+
+.claim {
+  min-width: 0;
+  padding: 16px 20px;
+  border: 1px solid var(--v34-d-hair-16);
+  border-radius: var(--v34-radius-panel);
+  overflow-wrap: anywhere;
+}
+
+.claimHead {
+  display: inline;
+  margin: 0;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0 8px;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.reasons {
+  margin: 8px 0 0;
+  padding-left: 1.25em;
+  color: var(--v34-d-ink-2);
+  font-size: var(--v34-small);
+}
+
+.evidence {
+  margin: 12px 0 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--v34-d-hair-16);
+  color: var(--v34-d-ink-3);
+  font-size: var(--v34-small);
+  white-space: pre-wrap;
+}
+
+.evidenceLabel {
+  display: block;
+  color: var(--v34-d-ink-2);
+  font-weight: 650;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.about {
+  margin-top: 56px;
+  padding-top: 32px;
+  border-top: 1px solid var(--v34-d-hair-16);
+}
+
+.heading {
+  margin: 0 0 12px;
+  font-size: var(--v34-h3);
+}
+
+.text {
+  max-width: 72ch;
+  margin: 0 0 12px;
+  color: var(--v34-d-ink-2);
+}
+
+.cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+@media (max-width: 899.98px) {
+  .wrap {
+    padding: 32px 0 48px;
+  }
+
+  .panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .input {
+    min-height: 220px;
+  }
+}
