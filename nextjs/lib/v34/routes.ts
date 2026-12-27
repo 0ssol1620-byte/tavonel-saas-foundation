@@ -22,6 +22,7 @@ export const V34_ROUTE_KEYS = [
   "trading", "realestate", "community", "journal", "journal-compiler", "journal-mcp",
   "journal-revision", "journal-markets", "journal-property", "journal-research",
   "journal-lme-misses", "journal-financebench", "journal-ocr-skip",
+  "journal-resistor",
 ] as const;
 export type V34RouteKey = (typeof V34_ROUTE_KEYS)[number];
 
@@ -229,6 +230,9 @@ const ROWS: readonly Row[] = [
   { key: "journal-ocr-skip", path: "/journal/ocr-skip-router", title: "When a PDF page can skip OCR, and the limits",
     description: "A three-signal rule for reading a PDF page from its text layer, what a 73-page OCR validation found and why the rule is still off.",
     release: "live", nav: null, schema: "Article", article: { published: "2026-12-26", modified: "2026-12-26" }, ogLabel: "Journal" },
+  { key: "journal-resistor", path: "/journal/nasa-sp5079-resistor-r30", title: "NASA SP-5079: one resistor, 35 pages apart",
+    description: "A hand check of one public NASA manual: R30 on the page 39 schematic, the R29 value beside it, and the page 74 parts list row.",
+    release: "live", nav: null, schema: "Article", article: { published: "2026-12-27", modified: "2026-12-27" }, ogLabel: "Journal" },
 ];
 
 export const V34_ROUTES: readonly V34RouteRecord[] = ROWS.map(({ titleBrand = "TAVONEL", ...row }) => {

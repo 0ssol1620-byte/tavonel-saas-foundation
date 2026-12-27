@@ -136,6 +136,22 @@ export function RouterCover() {
   );
 }
 
+/** One part label on two pages. */
+export function TwoPagesCover() {
+  return (
+    <svg className={s.art} viewBox="0 0 640 320" role="img" aria-label="One part label joins a schematic page to a parts list page" xmlns="http://www.w3.org/2000/svg">
+      <rect className={s.sheet} x={60} y={50} width={180} height={220} rx={8} />
+      <rect className={s.sheet} x={400} y={50} width={180} height={220} rx={8} />
+      <path className={s.line} d="M240 160H400" />
+      <circle className={s.node} cx={320} cy={160} r={10} />
+      <text className={s.label} x={150} y={168} textAnchor="middle">R30</text>
+      <text className={s.label} x={490} y={168} textAnchor="middle">R30</text>
+      <text className={s.small} x={150} y={300} textAnchor="middle">Schematic</text>
+      <text className={s.small} x={490} y={300} textAnchor="middle">Parts list</text>
+    </svg>
+  );
+}
+
 /** The cover of each live journal article; a live article without one fails the index test. */
 export const COVERS: Partial<Record<V34RouteKey, ComponentType>> = {
   "journal-compiler": CompilerCover,
@@ -145,4 +161,5 @@ export const COVERS: Partial<Record<V34RouteKey, ComponentType>> = {
   "journal-lme-misses": MissesCover,
   "journal-financebench": JudgesCover,
   "journal-ocr-skip": RouterCover,
+  "journal-resistor": TwoPagesCover,
 };
