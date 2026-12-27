@@ -58,6 +58,7 @@ The specification is served at https://tavonel.com/openapi.json and rendered at 
 - [Tavonel vs Zep and Graphiti](https://tavonel.com/compare/tavonel-vs-zep): Document revisions or a conversation timeline, from Zep and Graphiti pages, with LongMemEval-S figures and their conditions. Not a like-for-like comparison.
 - [Tavonel vs Supermemory](https://tavonel.com/compare/tavonel-vs-supermemory): Document evidence or agent memory, from Supermemory's own pages, with LongMemEval-S figures and their conditions. Not a like-for-like comparison.
 - [Citation-backed RAG](https://tavonel.com/solutions/citation-backed-rag): Answers that point to a source version, page and region you can open, compiled from your documents and read over MCP or HTTP.
+- [PDF rotation checker](https://tavonel.com/tools/pdf-rotation-checker): A free tool that lists rotated and landscape pages in a PDF, read from /Rotate and the page box. It runs in the browser and uploads nothing.
 
 ## Measured results (our own runs)
 

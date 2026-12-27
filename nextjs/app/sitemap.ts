@@ -59,7 +59,7 @@ import { V34_LIVE_PATHS, v34RouteByPath } from "@/lib/v34/routes";
   the typed registry: a route is here exactly when its `release` is "live", so flipping one value
   moves it in the sitemap, llms.txt, the nav and the analytics set together.
 */
-const RETAINED_ROUTES = ["", "/api", "/benchmarks", "/changelog", "/contact", "/cookbooks", "/demo", "/developers", "/docs", "/enterprise", "/evidence", "/explore", "/guide", "/pricing", "/privacy", "/refunds", "/research", "/research/program", "/security", "/solutions", "/solutions/ai-ready-knowledge", "/solutions/document-intelligence", "/solutions/knowledge-graph", "/solutions/source-grounded-assistants", "/solutions/knowledge-operations", "/sources", "/status", "/subprocessors", "/terms", "/trust"];
+const RETAINED_ROUTES = ["", "/api", "/benchmarks", "/changelog", "/contact", "/cookbooks", "/demo", "/developers", "/docs", "/enterprise", "/evidence", "/explore", "/guide", "/pricing", "/privacy", "/refunds", "/research", "/research/program", "/security", "/solutions", "/solutions/ai-ready-knowledge", "/solutions/document-intelligence", "/solutions/knowledge-graph", "/solutions/source-grounded-assistants", "/solutions/knowledge-operations", "/sources", "/status", "/subprocessors", "/terms", "/tools/pdf-rotation-checker", "/trust"];
 /* Answer pages (s56): static pages of their own, listed apart from the retained routes. */
 const ANSWER_ROUTES: readonly string[] = Object.values(ANSWER_PATHS);
 /* Sources next.config.mjs answers with a 301 (s56 PR-G): a sitemap entry that redirects is a wasted visit. */
