@@ -115,9 +115,9 @@ describe(PATH, () => {
     }
   });
 
-  it("is listed for crawlers, readers and consented analytics", () => {
+  it("is listed for crawlers, readers and runs no analytics", () => {
     expect(sitemap().map((entry) => new URL(entry.url).pathname)).toContain(PATH);
     for (const file of ["public/llms.txt", "public/llms-full.txt"]) expect(read(file)).toContain(`](https://tavonel.com${PATH})`);
-    expect(PUBLIC_MARKETING_PATHS).toContain(PATH);
+    expect(PUBLIC_MARKETING_PATHS).not.toContain(PATH);
   });
 });
