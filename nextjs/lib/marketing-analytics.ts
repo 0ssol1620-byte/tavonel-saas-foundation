@@ -60,6 +60,7 @@ export const PUBLIC_MARKETING_PATHS = new Set([
   "/guide/why-rag-fails-on-10-k-tables", "/guide/multi-hop-rag-accuracy",
   "/compare/tavonel-vs-mem0", "/compare/tavonel-vs-zep",
   "/guide/what-is-an-ai-ontology",
+  "/compare/tavonel-vs-supermemory",
   /*
     V34 (D33 §3.6): the live routes of `lib/v34/routes.ts`, written out. This module reaches the
     client through the consent component, and importing the registry would put every route's

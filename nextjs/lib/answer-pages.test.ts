@@ -86,6 +86,15 @@ describe("answer pages", () => {
     for (const name of named) expect(registered, name).toContain(name);
   });
 
+  it("says of Supermemory only what was read, and keeps the honesty block", () => {
+    const content = ANSWER_PAGES.find((page) => page.path === ANSWER_PATHS.tavonelVsSupermemory)!;
+    const tables = [content.table, ...content.moreTables!];
+    expect(tables.map((table) => table.title)).toEqual(expect.arrayContaining(["Side by side", "Where Supermemory wins", "Where Tavonel wins", "What we have not shown"]));
+    const price = content.moreTables![0]!.rows.find(([question]) => question === "Price")!;
+    expect(price[1]).toContain("Verify on vendor site");
+    expect(content.table.rows.map((row) => row[0])).toEqual(["Supermemory", "Tavonel C-1, gpt-4o judge"]);
+  });
+
   it("is in the sitemap and linked from /compare or /guide", () => {
     const urls = sitemap().map((entry) => new URL(entry.url).pathname);
     const linked = renderToStaticMarkup(createElement(CompareBody)) + readFileSync(join(root, "components/guide/guide-page.tsx"), "utf8");

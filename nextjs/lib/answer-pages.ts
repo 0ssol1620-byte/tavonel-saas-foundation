@@ -1015,4 +1015,113 @@ export const AI_ONTOLOGY: AnswerPageContent = {
   faqSchema: true,
 };
 
-export const ANSWER_PAGES: readonly AnswerPageContent[] = [CLAUDE_CITATIONS, MEMORY_COMPARISON, CITATION_RAG, PARSER_COMPARISON, BUILT_IN_UPLOADS, NOTEBOOKLM_COMPARISON, TEN_K_TABLES, MULTIHOP_ACCURACY, TAVONEL_VS_MEM0, TAVONEL_VS_ZEP, AI_ONTOLOGY];
+/** When the Supermemory pages were read. Apart from the date above, which covers other pages. */
+export const SUPERMEMORY_DOCS_CHECKED_ON = "2026-12-27";
+
+const SM_DOCS_INDEX = "https://supermemory.ai/docs/llms.txt";
+const SM_CONTENT = "https://supermemory.ai/docs/concepts/content-types.md";
+const SM_GRAPH = "https://supermemory.ai/docs/concepts/graph-memory.md";
+const SM_SECURITY = "https://supermemory.ai/docs/overview/security.md";
+const SM_PRICING = "https://supermemory.ai/pricing";
+const SM_REPOSITORY = "https://github.com/supermemoryai/supermemory";
+
+export const TAVONEL_VS_SUPERMEMORY: AnswerPageContent = {
+  path: ANSWER_PATHS.tavonelVsSupermemory,
+  eyebrow: "Compare · Supermemory",
+  title: "Tavonel vs Supermemory: document evidence or agent memory",
+  answer: `Supermemory is a memory API for AI agents. Tavonel compiles documents into a versioned World whose records cite a page and region. On LongMemEval-S, Supermemory publishes ${percent(supermemory.score)} and our research run, not the shipped product, scored ${percent(ourScore(memoryOwn))}; the setups differ, so this is not a ranking.`,
+  trail: [COMPARE, { name: "Tavonel vs Supermemory", path: ANSWER_PATHS.tavonelVsSupermemory }],
+  table: {
+    title: "LongMemEval-S figures, with their conditions",
+    lead: `Supermemory's figure as read on ${CHECKED_ON}, then our run.`,
+    columns: FIGURE_COLUMNS,
+    rows: [publishedCells(supermemory), ownCells(memoryOwn)],
+    notes: ["Each figure is that system's own run under its own reader and retrieval setting. Not a ranking.", longmemeval.note, longmemeval.attribution!],
+  },
+  moreTables: [
+    {
+      title: "Side by side",
+      lead: `Supermemory pages as read on ${SUPERMEMORY_DOCS_CHECKED_ON}. "Not stated" means the pages we read do not say.`,
+      columns: ["Question", "Supermemory", "TAVONEL (C-1)"],
+      rows: [
+        ["Made for", "Memory, search and user profiles for AI apps and agents.", "Compiled records with evidence, read by agents and applications."],
+        ["Input", "Text, conversations, URLs, PDFs, Office and Google Workspace files, code, images, audio, video, JSON and CSV, with 50 MB stated per text, file or URL.", `Files from uploads or source connections. ${PER_FILE_LIMIT_SENTENCE}`],
+        ["What is stored", "Your documents, plus memories extracted from them, a graph linking them and user profiles.", "Entities, claims and relations bound to evidence regions."],
+        ["Where an answer points", "A memory can return its source document, and a document its chunks. A page number or bounding box is not stated.", "Source version, page and bounding box of each evidence region."],
+        ["When something changes", "A new fact replaces the old one for search and history can remain. Temporary facts expire.", "A new source version goes into a candidate World, compared with the active one."],
+        ["Approval before an AI reads it", "Not stated. A review queue for low-confidence inferred memories is listed for older API routes.", "A person approves a candidate before it becomes active."],
+        ["Access", "REST API, TypeScript and Python SDKs, a hosted MCP server that can save, forget and recall, and plugins for Claude Code, Cursor, Codex and others.", `HTTP API and read-only MCP with ${MCP_TOOLS.length} tools in the local server.`],
+        ["Price", "A free plan, then monthly plans at $19, $100 and $399, and custom enterprise pricing, with usage metered in credits. Verify on vendor site.", `${TRIAL_ALLOWANCE.days}-day evaluation with no card; ${BILLING_OFFERS.personal.label} is $${BILLING_OFFERS.personal.priceUsd} per month. Details on /pricing.`],
+      ],
+      notes: [
+        "A blank in another product's documentation is not proof the product cannot do it. Features, limits and prices change: verify on the vendor site.",
+        "The two price lines buy different units, so they do not compare cost per page or per query.",
+        AVAILABILITY,
+      ],
+    },
+    {
+      title: "Where Supermemory wins",
+      columns: ["Area", "What its pages state"],
+      rows: [
+        ["Conversation memory", "It learns from conversations and keeps a profile per user. Tavonel compiles files and does not record chat turns."],
+        ["Kinds of input", "Audio, video and web pages are listed beside documents and images."],
+        ["Keeping memory current", "Updates, contradictions and expiry are handled without a review step."],
+        ["Agent integrations", "Plugins for several coding agents, and MCP tools that can write memory. Our MCP tools only read."],
+        ["Running it yourself", "A free local binary for up to 10,000 stored documents, not open source; own-cloud deployment on Scale and Enterprise. Tavonel is hosted only."],
+        ["Compliance paperwork", "Its security page lists third-party audit and health-data terms that we do not offer. Read it and verify on vendor site."],
+      ],
+      notes: [],
+    },
+    {
+      title: "Where Tavonel wins",
+      lead: "Differences in what each product documents, not a measured result.",
+      columns: ["Area", "What you get with TAVONEL"],
+      rows: [
+        ["Opening the source", "Each evidence region names its source version, page and bounding box, so a reader can open that spot and check."],
+        ["Approval", "A revised document does not answer until a person activates the candidate World."],
+        ["Comparing revisions", "A candidate is compared with the active World, and earlier versions are kept."],
+        ["Read-only access for agents", "No MCP tool or API key can activate a World."],
+        ["Taking it with you", "A compiled World exports as a signed package that can be verified without us."],
+      ],
+      notes: [sourceIsNotProof],
+    },
+    {
+      title: "What we have not shown",
+      columns: ["Not shown", "What that means for you"],
+      rows: [
+        ["A held-out score", "Our reranker and session count were chosen on the same questions we report."],
+        ["A head-to-head run", "We did not run Supermemory, so nothing here shows which answers your questions better."],
+        ["A complete receipt", `A complete run receipt is not published for our ${memoryOwn.passed} of ${memoryOwn.total}.`],
+        ["The shipped product", "Our figure comes from a research harness, not from the product you would sign up for."],
+        ["Speed and token use", "Supermemory publishes latency and token figures for its run. We publish none to set beside them."],
+        ["Citation-region accuracy", "We publish no score for how well a box matches the passage."],
+      ],
+      notes: [],
+    },
+  ],
+  qa: [
+    { question: "Is Tavonel a Supermemory alternative?", answer: "For knowledge that lives in documents and must open to a page, it can be. For memory of what users say in conversation, Supermemory is built for that and Tavonel is not." },
+    { question: `Is ${percent(ourScore(memoryOwn))} better than Supermemory's ${percent(supermemory.score)}?`, answer: "These figures cannot say. Both used the gpt-4o judge, but the readers, retrieval settings and tuning differ. Supermemory states its prompts were tuned on 31 of the questions; our reranker and session count were also chosen on the questions we report." },
+    { question: "Does Supermemory cite the PDF page an answer came from?", answer: `The pages we read on ${SUPERMEMORY_DOCS_CHECKED_ON} say a memory can return its source document and a document its chunks. They do not state a page number or bounding box, which is not proof it cannot be done. Verify on vendor site.` },
+    { question: "Can I self-host either one?", answer: "Supermemory states a free local binary for up to 10,000 stored documents and own-cloud options on higher tiers. Tavonel is hosted, with no self-hosted, private-cloud or air-gapped installation." },
+    { question: "Can I use both?", answer: "Yes. An agent can keep conversation memory in Supermemory and read an approved document World from Tavonel over MCP. We have not built or tested a combined setup." },
+    { question: "What should I do before choosing?", answer: "Run your own questions over your own data with the same reader and judge for both, and open the sources behind the answers." },
+  ],
+  related: [
+    { label: "Mem0 vs Supermemory vs Zep", href: ANSWER_PATHS.memory },
+    { label: "All published figures and limits", href: "/compare" },
+    { label: "Result boards and run conditions", href: "/benchmarks" },
+    { label: "Supported formats and limits", href: "/sources" },
+  ],
+  sources: [
+    { label: "Supermemory: documentation index", href: SM_DOCS_INDEX },
+    { label: "Supermemory: content types and limits", href: SM_CONTENT },
+    { label: "Supermemory: graph memory", href: SM_GRAPH },
+    { label: "Supermemory: security and compliance", href: SM_SECURITY },
+    { label: "Supermemory: pricing", href: SM_PRICING },
+    { label: "Supermemory: repository", href: SM_REPOSITORY },
+  ],
+  faqSchema: true,
+};
+
+export const ANSWER_PAGES: readonly AnswerPageContent[] = [CLAUDE_CITATIONS, MEMORY_COMPARISON, CITATION_RAG, PARSER_COMPARISON, BUILT_IN_UPLOADS, NOTEBOOKLM_COMPARISON, TEN_K_TABLES, MULTIHOP_ACCURACY, TAVONEL_VS_MEM0, TAVONEL_VS_ZEP, AI_ONTOLOGY, TAVONEL_VS_SUPERMEMORY];

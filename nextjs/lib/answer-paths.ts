@@ -11,4 +11,5 @@ export const ANSWER_PATHS = {
   tavonelVsMem0: "/compare/tavonel-vs-mem0",
   tavonelVsZep: "/compare/tavonel-vs-zep",
   aiOntology: "/guide/what-is-an-ai-ontology",
+  tavonelVsSupermemory: "/compare/tavonel-vs-supermemory",
 } as const;
