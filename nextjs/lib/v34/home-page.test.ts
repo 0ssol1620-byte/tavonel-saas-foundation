@@ -13,8 +13,10 @@ import { CREATE_WORLD_LABEL, createWorldAction } from "@/components/v34/ui/creat
 import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
 import { HomeBody } from "@/components/v34/routes/home/home";
 import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
-import { ARCHITECTURE, HOME_DESTINATIONS } from "@/components/v34/routes/home/home-content";
-import { TRIAL_NOTE } from "./home-benchmarks";
+import { ARCHITECTURE, HOME_DESTINATIONS, ONTOLOGY } from "@/components/v34/routes/home/home-content";
+import { ONTOLOGY_GUIDE_HREF, TRIAL_NOTE } from "./home-benchmarks";
+import { BUILT_IN_WORLD_SCHEMA } from "@/lib/workflow-mcp-ontology";
+import { DOCS_SECTIONS } from "@/lib/docs-content";
 import { PUBLIC_CORPUS_STATS } from "./public-corpus";
 import { routeMetadata } from "./route-metadata";
 import { v34Route, v34RouteByPath } from "./routes";
@@ -377,6 +379,19 @@ describe("the landing rebuild: dark ground, mint light, glass cards", () => {
     const stats = PUBLIC_CORPUS_STATS();
     expect([stats.sources.total, stats.records, stats.relations]).toEqual([31, 567, 1513]);
     expect(stats.layers.map((l) => l.count)).toEqual([92, 17, 453, 2, 3]);
+  });
+});
+
+describe("the typed ontology diagram", () => {
+  it("names only kinds and relations the built-in vocabulary has, in four steps, and links to a docs page that exists", () => {
+    const html = renderToStaticMarkup(createElement(HomeBody));
+    const relations = BUILT_IN_WORLD_SCHEMA.relations.map((r) => r.name);
+    const [source, node, relation] = ONTOLOGY.steps;
+    for (const kind of [...source!.chips, ...node!.chips]) expect(BUILT_IN_WORLD_SCHEMA.classes).toContain(kind);
+    for (const name of [ONTOLOGY.relation, ...relation!.chips]) expect(relations).toContain(name);
+    expect(html.slice(html.indexOf('data-ontology=""')).split("</ol>")[0]!.match(/<h3\b/g)).toHaveLength(4);
+    expect(html).toContain(`href="${ONTOLOGY_GUIDE_HREF}"`);
+    expect(DOCS_SECTIONS.map((page) => `/docs/${page.slug}`)).toContain(ONTOLOGY_GUIDE_HREF);
   });
 });
 
