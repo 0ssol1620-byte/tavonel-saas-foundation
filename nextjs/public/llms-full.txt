@@ -53,6 +53,8 @@ The specification is served at https://tavonel.com/openapi.json and rendered at 
 - [Reducto vs LlamaParse vs Tavonel](https://tavonel.com/compare/reducto-vs-llamaparse-vs-tavonel): RealDoc-Bench figures for LlamaParse, Reducto and Tavonel with their conditions and sources. LlamaParse: 89.2% (Agentic: 92.2%), per-field, from Extend's paper (arXiv 2606.07401v1), read 2026-12-26. Tavonel's runs cover a smaller subset, so this is not a like-for-like comparison.
 - [Tavonel vs Claude Projects and OpenAI file search](https://tavonel.com/compare/tavonel-vs-claude-projects-openai-file-search): When built-in uploads stop working. Vendor documentation side by side, including where the built-in tools are ahead.
 - [Tavonel vs NotebookLM](https://tavonel.com/compare/tavonel-vs-notebooklm): A personal notebook for a person and a compiled World for software, from Google documentation.
+- [Tavonel vs Mem0](https://tavonel.com/compare/tavonel-vs-mem0): Document evidence or conversation memory, from Mem0's documentation, with LongMemEval-S figures and their conditions. Not a like-for-like comparison.
+- [Tavonel vs Zep and Graphiti](https://tavonel.com/compare/tavonel-vs-zep): Document revisions or a conversation timeline, from Zep and Graphiti pages, with LongMemEval-S figures and their conditions. Not a like-for-like comparison.
 - [Citation-backed RAG](https://tavonel.com/solutions/citation-backed-rag): Answers that point to a source version, page and region you can open, compiled from your documents and read over MCP or HTTP.
 
 ## Measured results (our own runs)

@@ -8,4 +8,6 @@ export const ANSWER_PATHS = {
   notebooklm: "/compare/tavonel-vs-notebooklm",
   tenKTables: "/guide/why-rag-fails-on-10-k-tables",
   multiHopRag: "/guide/multi-hop-rag-accuracy",
+  tavonelVsMem0: "/compare/tavonel-vs-mem0",
+  tavonelVsZep: "/compare/tavonel-vs-zep",
 } as const;

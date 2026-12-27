@@ -178,6 +178,8 @@ export const RELATED: readonly { readonly label: string; readonly href: Route }[
   { label: "Claude Projects and OpenAI file search: when built-in uploads stop working →", href: ANSWER_PATHS.builtInUploads as Route },
   { label: "NotebookLM: personal notebook or compiled World →", href: ANSWER_PATHS.notebooklm as Route },
   { label: "Mem0 vs Supermemory vs Zep: published LongMemEval-S figures →", href: ANSWER_PATHS.memory as Route },
+  { label: "Tavonel vs Mem0: document evidence or conversation memory →", href: ANSWER_PATHS.tavonelVsMem0 as Route },
+  { label: "Tavonel vs Zep and Graphiti: document revisions or conversation timeline →", href: ANSWER_PATHS.tavonelVsZep as Route },
   { label: "Document reading: published RealDoc-Bench figures →", href: ANSWER_PATHS.parsers as Route },
   { label: "Citation-backed RAG →", href: ANSWER_PATHS.rag as Route },
   { label: "Why RAG gets financial filing tables wrong →", href: ANSWER_PATHS.tenKTables as Route },
