@@ -11148,9 +11148,9 @@ test('affected v34-home-memory-chart-s56 owner: 3 exact paths select 5 direct su
 });
 
 import { ANSWER_PAGES_S56_AFFECTED_PATHS, ANSWER_PAGES_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
-test('affected answer-pages-s56 owner: 21 exact paths select 4 direct suites and no browser suite', () => {
+test('affected answer-pages-s56 owner: 25 exact paths select 4 direct suites and no browser suite', () => {
   const suites = ['lib/answer-pages.test.ts', 'lib/page-metadata.test.ts', 'lib/seo-surface.test.ts', 'lib/seo-title-lengths.test.ts'];
-  assert.equal(ANSWER_PAGES_S56_AFFECTED_PATHS.length, 21);
+  assert.equal(ANSWER_PAGES_S56_AFFECTED_PATHS.length, 25);
   assert.deepEqual([...ANSWER_PAGES_S56_AFFECTED_UNIT_FILES], suites);
   for (const path of ANSWER_PAGES_S56_AFFECTED_PATHS) {
     const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
