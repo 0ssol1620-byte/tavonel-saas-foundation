@@ -808,7 +808,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
         */}
         {act === "entry" ? (
           <div>
-            <EvidenceWorkbench model={model} answers={answers} technical={technical} capturedOn={capturedOn} onOpenRegion={openRegion} onRelations={() => enter("world")} onChanges={() => enter("change_compare")} />
+            <EvidenceWorkbench model={model} answers={answers} technical={technical} capturedOn={capturedOn} onOpenRegion={openRegion} onRelations={() => enter("world")} onChanges={() => enter("change_compare")} access={access} onAccess={() => trackAccess("act")} />
             <ProofJourney
               model={model}
               answers={answers}

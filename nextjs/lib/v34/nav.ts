@@ -44,7 +44,7 @@ const retained = (path: string, label: string): NavEntry => ({ path, label });
 export const V34_PRIMARY_NAV: readonly NavEntry[] = [
   route("platform", "Product"),
   /* The keyless public sample: the one thing a visitor can try before signing up. Retained, not a registry route. */
-  retained("/explore", "Try it"),
+  retained("/explore", "Live sample"),
   route("solutions", "Use cases"),
   retained("/benchmarks", "Benchmarks"),
   route("developers", "Developers"),

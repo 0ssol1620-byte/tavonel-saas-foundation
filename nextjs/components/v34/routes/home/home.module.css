@@ -653,17 +653,6 @@
   text-transform: uppercase;
 }
 
-/* The mint dot of a live instrument; a static one, it does not pulse. */
-.liveDot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--v34-lime);
-  color: var(--v34-lime);
-  box-shadow: 0 0 12px var(--v34-glow-mint-strong), 0 0 0 3px var(--v34-mint-wash);
-}
-
 .windowBarCount {
   font-size: 0.8125rem;
   letter-spacing: 0.01em;

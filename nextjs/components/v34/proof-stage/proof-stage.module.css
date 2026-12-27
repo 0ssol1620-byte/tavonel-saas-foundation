@@ -51,7 +51,7 @@
 
 .tabList {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   border-bottom: 1px solid var(--v34-fg-rule);
 }
 
@@ -78,7 +78,8 @@
 .t1:checked ~ .tabList .l1,
 .t2:checked ~ .tabList .l2,
 .t3:checked ~ .tabList .l3,
-.t4:checked ~ .tabList .l4 {
+.t4:checked ~ .tabList .l4,
+.t5:checked ~ .tabList .l5 {
   border-bottom-color: var(--v34-lime);
   background: var(--v34-mint-wash);
   color: var(--v34-fg);
@@ -87,7 +88,8 @@
 .t1:focus-visible ~ .tabList .l1,
 .t2:focus-visible ~ .tabList .l2,
 .t3:focus-visible ~ .tabList .l3,
-.t4:focus-visible ~ .tabList .l4 {
+.t4:focus-visible ~ .tabList .l4,
+.t5:focus-visible ~ .tabList .l5 {
   outline: 2px solid var(--v34-focus-dark);
   outline-offset: -4px;
 }
@@ -101,7 +103,8 @@
 .t1:checked ~ .p1,
 .t2:checked ~ .p2,
 .t3:checked ~ .p3,
-.t4:checked ~ .p4 {
+.t4:checked ~ .p4,
+.t5:checked ~ .p5 {
   display: block;
 }
 
@@ -490,6 +493,11 @@
 
   .tab {
     padding: 8px 12px;
+  }
+
+  /* Five tabs in two columns: the first takes the whole first row. */
+  .l1 {
+    grid-column: 1 / -1;
   }
 
   .split,

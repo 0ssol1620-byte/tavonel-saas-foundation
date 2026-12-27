@@ -18,9 +18,9 @@ const to = (key: V34RouteKey): Route => v34Route(key).path;
 
 export const HERO = {
   eyebrow: "Tavonel C1 · Evidence for your AI",
-  titleLead: "Ask your documents anything — ",
-  titleAccent: "every answer cites the exact page.",
-  lead: "Tavonel turns PDFs, filings, specs and chats into verified, AI-ready memory, with the source and version behind every answer.",
+  titleLead: "Sources your AI can cite, ",
+  titleAccent: "page by page.",
+  lead: "Tavonel turns PDFs, scans and Office files into versioned, citable context for your AI.",
   secondary: "See the proof ↓",
   /** The id the secondary action scrolls to: the evidence bridge. */
   secondaryAnchor: "proof-trace",
@@ -42,11 +42,11 @@ export const WALKTHROUGH = {
   },
 } as const;
 
-/** The proof trace over the hero: the answer reads first, the evidence row sits under it. */
+/** The window under the hero: worked examples prepared in advance, not a run of the product. */
 export const PROOF_TRACE = {
-  title: "Proof trace",
-  regionLabel: "Proof trace",
-  scope: "Answers you can open",
+  title: "Worked examples",
+  regionLabel: "Worked examples",
+  scope: "Prepared in advance · open the sources",
   openLabel: "Open the cited page",
 } as const;
 
@@ -159,7 +159,7 @@ export const CONNECT = {
 
 export const TRUST = {
   title: "Trust is something you can inspect.",
-  lead: "Your documents are not used to train shared models. You control which version becomes active.",
+  lead: "TAVONEL does not use your documents to train shared models. That covers TAVONEL's own use: model-training terms are not confirmed for every provider on the Subprocessors page. You control which version becomes active.",
   items: [
     { kicker: "Provenance", title: "Follow the source.", text: "Inspect the evidence behind a claim and what remains unresolved.", label: "Explore evidence →", href: to("evidence") },
     { kicker: "Time", title: "Keep the history.", text: "Compare two versions of a World and see what changed between them.", label: "Explore changes →", href: to("changes") },

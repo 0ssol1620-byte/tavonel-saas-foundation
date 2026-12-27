@@ -608,7 +608,7 @@ const EN: GuideChapter[] = [
     ],
     links: [
       { href: "/sources", label: "Sources" },
-      { href: "/evaluation", label: "Evaluate your documents" },
+      { href: "/enterprise", label: "Enterprise evaluation scope" },
       { href: "/contact", label: "Contact" },
     ],
   },

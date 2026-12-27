@@ -64,15 +64,15 @@ const WINDOW_SOURCE = recordOf("Connect");
 const WINDOW_RELATION = recordOf("Keep current");
 
 /**
- * The evidence bridge: the window that crosses the edge under the hero, holding the four worked
- * traces (components/v34/proof-stage). Server component, no script.
+ * The evidence bridge: the window that crosses the edge under the hero, holding the five worked
+ * examples (components/v34/proof-stage). Server component, no script.
  */
 function EvidenceBridge({ action }: { action: { href: string } }) {
   return (
     <section id={HERO.secondaryAnchor} className={`${surfaceClass("deep")} ${s.bridgeBand}`} aria-label={PROOF_TRACE.regionLabel} data-proof-trace="">
       <div className={s.window} data-hero-window="">
         <div className={s.windowBar}>
-          <span className={s.windowBarTitle}><span className={s.liveDot} aria-hidden="true" />{PROOF_TRACE.title}</span>
+          <span className={s.windowBarTitle}>{PROOF_TRACE.title}</span>
           <span className={s.windowBarCount}>{PROOF_TRACE.scope}</span>
         </div>
         <ProofStage action={action} />
