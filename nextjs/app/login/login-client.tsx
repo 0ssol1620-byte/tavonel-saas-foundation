@@ -408,6 +408,17 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
                     className="auth-email"
                     onSubmit={(event) => { event.preventDefault(); void sendEmailLink(); }}
                   >
+                    {/*
+                      Said before the address is typed, not after the link is used: the server starts a free
+                      evaluation for a Google account only (`lib/self-service-trial.ts`,
+                      GOOGLE_SIGN_IN_REQUIRED). Only while account creation is open.
+                    */}
+                    {selfService ? (
+                      <p className="notice static" id="signin-email-trial-note">
+                        <strong>Starting a free evaluation? Use Continue with Google.</strong> The email link
+                        does not start a new one. It is for invited members and workspaces that already exist.
+                      </p>
+                    ) : null}
                     <label htmlFor="signin-email">Email address</label>
                     <input
                       id="signin-email"
@@ -419,7 +430,7 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
                       required
                       value={email}
                       disabled={emailPhase === "sending"}
-                      aria-describedby={emailError ? "signin-email-error" : undefined}
+                      aria-describedby={[selfService ? "signin-email-trial-note" : null, emailError ? "signin-email-error" : null].filter(Boolean).join(" ") || undefined}
                       onChange={(event) => setEmail(event.target.value)}
                     />
                     <button
@@ -448,7 +459,9 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
           */}
           {authState === "ready" ? (
             <p className="fine">
-              {selfService ? "New here or returning, sign in the same way. There is no separate sign-up form. " : null}
+              {selfService ? (emailSignInVisible
+                ? "New here? Use Continue with Google. There is no separate sign-up form. "
+                : "New here or returning, sign in the same way. There is no separate sign-up form. ") : null}
               {emailSignInVisible ? null : <>Cannot use a Google account here? Write to <a href="mailto:support@tavonel.com">support@tavonel.com</a>.</>}
             </p>
           ) : null}
