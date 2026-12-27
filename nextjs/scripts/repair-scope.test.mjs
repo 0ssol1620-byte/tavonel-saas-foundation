@@ -11177,7 +11177,6 @@ test('affected citation-checker-s56 owner: 7 exact paths select 4 direct suites 
     const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
     assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['citation-checker-s56'], [], suites, [], []], path);
   }
-  }
 });
 
 test('affected proof-copy owner: the one path selects its 3 direct suites and no browser suite', () => {
