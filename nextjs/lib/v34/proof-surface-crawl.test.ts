@@ -31,6 +31,7 @@ import { MarketsBody as JournalMarketsBody } from "@/components/v34/routes/journ
 import { McpBody } from "@/components/v34/routes/journal-mcp/mcp-article";
 import { PropertyBody } from "@/components/v34/routes/journal-property/property-article";
 import { Body as JournalFinancebenchBody } from "@/components/v34/routes/journal-financebench/financebench-article";
+import { Body as JournalNasaR30Body } from "@/components/v34/routes/journal-resistor/resistor-article";
 import { Body as JournalLmeMissesBody } from "@/components/v34/routes/journal-lme-misses/lme-misses-article";
 import { Body as JournalOcrSkipBody } from "@/components/v34/routes/journal-ocr-skip/ocr-skip-article";
 import { ResearchBody as JournalResearchBody } from "@/components/v34/routes/journal-research/research-article";
@@ -85,8 +86,10 @@ import { scan, totalVisuals } from "../../scripts/check-proof-surface.mjs";
  * other journal covers: each appears on its card at /journal and at the head of its article.
  * 57 -> 58 for the home hero's v13.9.2 full-film dialog (s56 H0): the 89-second film is a second <video>
  * beside the 28-second loop, closed on arrival and opened by the visitor.
+ * 58 -> 61 for the NASA R30 journal route: its two scanned-page crops and its cover drawing on /journal.
+ * ProofSurface takes its provenance from the public corpus, which these two NASA pages are not part of.
  */
-const ROUTE_CRAWL_BASELINE = 58;
+const ROUTE_CRAWL_BASELINE = 61;
 
 const DATES = { published: "2026-11-16", modified: "2026-11-17" };
 const STATUS = { activationPolicy: { ...activationPolicy } };
@@ -135,6 +138,7 @@ const BODIES: Record<Exclude<V34RouteKey, "pricing">, () => ReactElement> = {
   "journal-property": () => createElement(PropertyBody, DATES),
   "journal-research": () => createElement(JournalResearchBody, DATES),
   "journal-lme-misses": () => createElement(JournalLmeMissesBody, DATES),
+  "journal-resistor": () => createElement(JournalNasaR30Body, DATES),
   "journal-financebench": () => createElement(JournalFinancebenchBody, DATES),
   "journal-ocr-skip": () => createElement(JournalOcrSkipBody, DATES),
 };

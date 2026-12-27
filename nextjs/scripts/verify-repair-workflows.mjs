@@ -180,8 +180,9 @@ for (const full of [
   // 2026-12-26: the Product QA pin is 4564; PR #711's v13.9.2 home hero film adds 2 tests in e2e/home-bands.spec.ts across the four projects of the Product QA set (1440, 390, 360, reduced-motion) = 8 (4556 on main after s56 PR-G).
   // 2026-12-24: the V34 matrix pin is 445; the header's More menu is gone, and with it its 31 per-route tests (476 before).
   // 2026-12-26: 478, the three s56 journal article routes add 11 tests each to the V34 matrix (445 before).
+  // 2026-12-27: 445, the NASA R30 journal route adds 11 tests to the V34 matrix (434 before).
   // Product QA project set and the two V34 projects; they move only with a reviewed change to the spec set, here and in the workflow together.
-  for (const [aggregate, shard, total, display, tests] of [['product-qa', 'product-qa-shard', 6, 'Product QA (widths + reduced motion + audit)', 4564], ['v34-matrix', 'v34-matrix-shard', 3, 'V34 matrix (chromium, drawer pass)', 434]]) {
+  for (const [aggregate, shard, total, display, tests] of [['product-qa', 'product-qa-shard', 6, 'Product QA (widths + reduced motion + audit)', 4564], ['v34-matrix', 'v34-matrix-shard', 3, 'V34 matrix (chromium, drawer pass)', 445]]) {
     const gateText = jobText(aggregate), legText = jobText(shard), legs = Array.from({ length: total }, (_, index) => index + 1).join(', ');
     assert(gateText.includes('\n    name: ' + display + '\n') && gateText.includes('\n    if: always()\n') && gateText.includes('\n    needs: [' + shard + ']\n')
       && gateText.includes('\n        run: test "\${{ needs.' + shard + '.result }}" = "success"\n') && (gateText.match(/\n\s+run:/g) ?? []).length === 2 && !/continue-on-error/.test(gateText),
@@ -1364,7 +1365,7 @@ assert(collectorVerifier.includes("Symbol('native race final-gate generated plan
 // Round 8: one was pending, WO-CI-16's (its two new paths); it left pendingPins when that lane merged. Train 2026-11-24: one is pending,
 // codex/v34-an-8's two routes, whose suites both exist here, so its merge needs no edit of this file.
 {
-  const pins = [['v34-shell', 53, 23, 3, 0], ['v34-route-registry', 6, 55, 2, 0], ['v34-world', 30, 23, 2, 0], ['v34-route-bodies', 294, 63, 3, 0],
+  const pins = [['v34-shell', 53, 23, 3, 0], ['v34-route-registry', 6, 55, 2, 0], ['v34-world', 30, 23, 2, 0], ['v34-route-bodies', 303, 64, 3, 0],
     ['v34-guard-suites', 16, 17, 1, 0], ['korean-surface-removal', 7, 7, 1, 0], ['proposals-library', 18, 11, 0, 1],
     ['workspace-journey', 8, 3, 0, 1], ['compile-pipeline', 15, 12, 0, 2], ['world-temporal-lens', 13, 6, 0, 2], ['control-plane', 5, 3, 0, 0],
     ['developer-surface', 40, 24, 0, 0], ['tenant-isolation', 6, 5, 0, 0], ['billing-reconciliation', 12, 7, 0, 1],

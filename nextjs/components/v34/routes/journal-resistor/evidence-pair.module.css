@@ -1,0 +1,169 @@
+.wrap {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--v34-fg-rule);
+  border-bottom: 1px solid var(--v34-fg-rule);
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+  line-height: 1.5;
+}
+
+.badge {
+  color: var(--v34-fg);
+  font-weight: 650;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+/* The parts list is the wider crop, so it takes the wider column and its rows stay readable. */
+@media (min-width: 760px) {
+  .pair { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
+
+.panel {
+  min-width: 0;
+  margin: 0;
+}
+
+.heading {
+  margin: 0 0 8px;
+  color: var(--v34-fg);
+  font-size: var(--v34-small);
+  font-weight: 650;
+}
+
+/* The page is printed black on white, so the plate stays white on either surface. */
+.plate {
+  position: relative;
+  display: block;
+  border: 1px solid var(--v34-fg-border);
+  border-radius: var(--v34-radius-art);
+  background: #fff;
+}
+
+.plate:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 3px;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: inherit;
+}
+
+/* Solid and dashed, so the two marks differ without colour. */
+.answer,
+.trap {
+  position: absolute;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.answer {
+  border: 3px solid #137a4b;
+  background: rgb(19 122 75 / 12%);
+}
+
+.trap {
+  border: 2px dashed #a14a00;
+  background: rgb(161 74 0 / 10%);
+}
+
+.caption {
+  margin-top: 8px;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+  line-height: 1.5;
+}
+
+.status {
+  display: grid;
+  margin: 0;
+  border: 1px solid var(--v34-fg-border);
+  border-radius: var(--v34-radius-art);
+}
+
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px 16px;
+  padding: 12px 16px;
+}
+
+.line:not(:first-child) {
+  border-top: 1px solid var(--v34-fg-rule);
+}
+
+@media (min-width: 640px) {
+  .line { grid-template-columns: 7.5rem minmax(0, 1fr); }
+}
+
+.term {
+  color: var(--v34-fg);
+  font-weight: 650;
+}
+
+.value {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--v34-fg-link);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.link:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .link:hover {
+    color: var(--v34-fg);
+    text-decoration-thickness: 2px;
+  }
+
+  .plate:hover {
+    border-color: var(--v34-fg);
+  }
+}
+
+@media (forced-colors: active) {
+  .answer { border-color: Highlight; }
+  .trap { border-color: CanvasText; }
+  .link:focus-visible,
+  .plate:focus-visible { outline-color: Highlight; }
+}
