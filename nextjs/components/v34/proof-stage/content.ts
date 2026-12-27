@@ -24,6 +24,8 @@ export interface SourceImage {
 export interface InspectRow {
   readonly term: string;
   readonly value: string;
+  /** Raw file names, paths, digests and model ids: folded under "Technical details". */
+  readonly technical?: true;
 }
 
 export const TABS = [
@@ -44,11 +46,12 @@ export const APPLE = {
   check: APPLE_BRIDGE.check,
   link: APPLE_BRIDGE.link,
   filings: APPLE_BRIDGE.filings,
-  inspect: APPLE_BRIDGE.filings.flatMap((filing) => [
-    { term: filing.name, value: `${filing.file}, PDF page ${filing.page} (${filing.representation})` },
-    { term: `${filing.name} SHA-256`, value: filing.sourceSha256.replace("sha256:", "") },
-    { term: `${filing.name} region (bbox1000)`, value: filing.bbox1000.join(", ") },
-  ]) satisfies readonly InspectRow[],
+  inspect: APPLE_BRIDGE.filings.flatMap((filing): InspectRow[] => [
+    { term: filing.name, value: `PDF page ${filing.page}, ${filing.representation}` },
+    { term: `${filing.name} file`, value: filing.file, technical: true },
+    { term: `${filing.name} SHA-256`, value: filing.sourceSha256.replace("sha256:", ""), technical: true },
+    { term: `${filing.name} region (bbox1000)`, value: filing.bbox1000.join(", "), technical: true },
+  ]),
 } as const;
 
 const PATENT_IMAGE: SourceImage = {
@@ -95,13 +98,14 @@ export const PATENT = {
   vision: PATENT_CASE.homeVision,
   routing: PATENT_CASE.homeRouting,
   inspect: [
-    { term: "Source file", value: "US5456789.pdf (public US patent, Google Patents copy), PDF page 2 of 13" },
-    { term: "Source file SHA-256", value: "030c9879791a1dd0232a4c5ab1ee80b5c9058a9146dcaeb7ecf0fb0f6ffa6e2a" },
-    { term: "Benchmark location", value: PATENT_CASE.source },
-    { term: "Region shown (bbox1000)", value: "54, 49, 952, 917" },
-    { term: "Image", value: PATENT_IMAGE.file },
-    { term: "Image SHA-256", value: PATENT_IMAGE.sha256 },
-    { term: "What was run", value: PATENT_CASE.run },
+    { term: "Source", value: "US patent 5,456,789 (public copy from Google Patents), page 2 of 13" },
+    { term: "How it was tested", value: "One OCR reading of the scanned page and a separate model test on the page image, both outside the Tavonel product and its document search." },
+    { term: "Source file", value: "US5456789.pdf", technical: true },
+    { term: "Source file SHA-256", value: "030c9879791a1dd0232a4c5ab1ee80b5c9058a9146dcaeb7ecf0fb0f6ffa6e2a", technical: true },
+    { term: "Benchmark location", value: PATENT_CASE.source, technical: true },
+    { term: "Region shown (bbox1000)", value: "54, 49, 952, 917", technical: true },
+    { term: "Image", value: PATENT_IMAGE.file, technical: true },
+    { term: "Image SHA-256", value: PATENT_IMAGE.sha256, technical: true },
   ] satisfies readonly InspectRow[],
 } as const;
 
@@ -139,12 +143,13 @@ export const FINANCE = {
   equation: `${millions(FINANCE_CASE.gross)} − ${millions(FINANCE_CASE.depreciation)} = ${millions(FINANCE_CASE.net)}`,
   note: `Claude Opus 5.6 was handed this page directly, with no document search and outside the hosted product. It answered ${millions(FINANCE_CASE.net)}. The benchmark’s key says ${FINANCE_CASE.gold} billion, and graders disagree about whether that passes.`,
   inspect: [
-    { term: "Source file", value: "3M_2018_10K.pdf (FinanceBench copy of the SEC filing), PDF page 58 of 160" },
-    { term: "Source file SHA-256", value: "faf10c53fc6f1a8aa346ec3db79145e3ae6fbb3753c8064924e174d0a973934d" },
-    { term: "Region shown (bbox1000)", value: "90, 273, 753, 306" },
-    { term: "Image", value: FINANCE_CROP.file },
-    { term: "Image SHA-256", value: FINANCE_CROP.sha256 },
-    { term: "Benchmark question", value: FINANCE_CASE.id },
+    { term: "Source", value: "3M Form 10-K for FY2018 (FinanceBench copy of the SEC filing), page 58 of 160" },
+    { term: "Source file", value: "3M_2018_10K.pdf", technical: true },
+    { term: "Source file SHA-256", value: "faf10c53fc6f1a8aa346ec3db79145e3ae6fbb3753c8064924e174d0a973934d", technical: true },
+    { term: "Region shown (bbox1000)", value: "90, 273, 753, 306", technical: true },
+    { term: "Image", value: FINANCE_CROP.file, technical: true },
+    { term: "Image SHA-256", value: FINANCE_CROP.sha256, technical: true },
+    { term: "Benchmark question", value: FINANCE_CASE.id, technical: true },
   ] satisfies readonly InspectRow[],
 } as const;
 
@@ -172,11 +177,16 @@ export const MEMORY = {
   missesHref: LME_MISSES_HREF,
   missesLabel: `Read the ${misses.misses.length} missed questions (data file)`,
   inspect: [
-    { term: "Results file", value: LME_MISSES_HREF },
-    { term: "Reader", value: misses.reader },
-    { term: "Retrieval", value: misses.retrieval },
-    { term: "Judge", value: misses.judge },
-    ...SYSTEMS.map((system) => ({ term: system.name, value: system.condition })),
+    { term: "Answers written by", value: "Claude Opus 5.6" },
+    { term: "Passages searched", value: "Top 10 after reranking" },
+    { term: "Answers graded by", value: "OpenAI GPT-4o, as a judge model" },
+    /* Our own row's condition is the three rows above; its raw ids are under Technical details. */
+    ...SYSTEMS.slice(1).map((system) => ({ term: system.name, value: system.condition })),
+    { term: "Results file", value: LME_MISSES_HREF, technical: true },
+    { term: "Reader", value: misses.reader, technical: true },
+    { term: "Retrieval", value: misses.retrieval, technical: true },
+    { term: "Judge", value: misses.judge, technical: true },
+    { term: SYSTEMS[0]!.name, value: SYSTEMS[0]!.condition, technical: true },
   ] satisfies readonly InspectRow[],
 } as const;
 
@@ -197,7 +207,7 @@ export const REDLINE = {
   command: `npx -y ${MCP_PACKAGE_SPEC}`,
   commandNote: "The local connector returns text. Cards are drawn by hosts that support MCP Apps, over the remote connector, where the operator has enabled them.",
   inspect: [
-    { term: "Source", value: "None. This clause was written for this page; it is not a customer document or a recorded product run." },
+    { term: "Source", value: "An illustrative clause written for this page. Synthetic data." },
   ] satisfies readonly InspectRow[],
 } as const;
 

@@ -233,15 +233,18 @@
     text-align: left;
   }
 
+  /* One segmented row, not three stacked buttons; a long label wraps inside its segment. */
   .modes {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     justify-self: stretch;
     border-radius: 16px;
   }
 
   .mode {
+    padding: 4px 6px;
     border-radius: 12px;
+    line-height: 1.25;
   }
 
   .scale {

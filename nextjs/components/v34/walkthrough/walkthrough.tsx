@@ -83,7 +83,7 @@ export function Walkthrough({ onStepChange }: { onStepChange?: (index: number) =
             <p className={styles.eyebrow}>{pad(i)} / {step.label}</p>
             <h3 className={styles.heading}>{step.heading}</h3>
             <p className={styles.body}>{step.body}</p>
-            {step.check ? <p className={styles.check}><span className={styles.checkLabel}>Check it</span>{step.check}</p> : null}
+            {step.check ? <p className={styles.check}><span className={styles.checkLabel}>Verify it yourself</span>{step.check}</p> : null}
             <button type="button" className={styles.next} data-step={(i + 1) % COUNT} onClick={() => go(i + 1, true)}>
               {step.nextLabel} →
             </button>

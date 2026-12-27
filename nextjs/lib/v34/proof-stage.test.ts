@@ -98,7 +98,11 @@ describe("proof stage", () => {
   });
 
   it("keeps raw file, region and hash rows inside the Inspect source popovers", () => {
-    const outside = html.replace(/<div id="proof-inspect-\w+" popover="auto"[\s\S]*?<\/dl>/g, "").replace(/<[^>]*>/g, " ");
+    const outside = html.replace(/<div id="proof-inspect-\w+" popover="auto"[\s\S]*?<\/dl>(<details[\s\S]*?<\/details>)?/g, "").replace(/<[^>]*>/g, " ");
+    // Inside a popover, raw rows are folded under a closed "Technical details".
+    const unfolded = [...html.matchAll(/<div id="proof-inspect-\w+" popover="auto"[\s\S]*?<\/dl>/g)].map((m) => m[0]).join(" ").replace(/<[^>]*>/g, " ");
+    expect(unfolded).not.toMatch(/SHA-256|bbox1000|\b[0-9a-f]{64}\b|\.webp|openai\//);
+    expect(html).not.toMatch(/<details[^>]*\sopen/);
     expect(outside).not.toMatch(/SHA-256|bbox1000|\b[0-9a-f]{64}\b|\.pdf\b/);
     // One "Inspect source" per tab, and the two Apple crops each open an enlarged view.
     expect(html.match(/popover="auto"/g)).toHaveLength(7);
