@@ -20,7 +20,7 @@ export const SITEMAP_SOURCE_DATES: Readonly<Record<string, string>> = {
   "app/autopilot/page.tsx": "2026-11-17T02:50:19+09:00",
   "app/benchmarks/cases/page.tsx": "2026-12-27T08:05:09+09:00",
   "app/benchmarks/gdp-pdf/page.tsx": "2026-12-22T22:29:54+09:00",
-  "app/benchmarks/page.tsx": "2026-12-27T08:05:09+09:00",
+  "app/benchmarks/page.tsx": "2026-12-27T06:15:17+09:00",
   "app/billing/page.tsx": "2026-12-22T22:29:41+09:00",
   "app/capabilities/page.tsx": "2026-12-19T06:45:44+09:00",
   "app/catalog/page.tsx": "2026-11-16T21:46:55+09:00",

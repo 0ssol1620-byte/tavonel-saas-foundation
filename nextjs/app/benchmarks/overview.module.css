@@ -1,0 +1,349 @@
+/*
+  The sticky subnav, the four figures and the sortable table at the top of /benchmarks. Neutrals come
+  from the legacy names app/product-polish.css maps to the dark tokens; the one hue is the mint the
+  result boards already use for our runs.
+*/
+.subnav {
+  --ours-bar: #6cf4c3;
+  position: sticky;
+  top: var(--tv-header-h, 64px);
+  z-index: 20;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 10px 0;
+  background: var(--ground);
+  border-bottom: 1px solid var(--hairline);
+}
+.subnav a {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--hairline-hi);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text-mid);
+  text-decoration: none;
+}
+
+/* Jump targets clear the sticky subnav; html's scroll-padding already clears the header. */
+.anchor {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  scroll-margin-top: 66px;
+}
+
+.target {
+  scroll-margin-top: 66px;
+}
+
+.heading {
+  margin-top: var(--space-heading);
+  font-family: var(--f-sans);
+  text-transform: none;
+  text-wrap: initial;
+  color: var(--text-hi);
+}
+
+.kpis {
+  --ours-bar: #6cf4c3;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--hairline-hi);
+  border-top: 3px solid var(--text-lo);
+  border-radius: var(--r-paper-lg);
+  background: var(--g1);
+}
+.kpi.mint {
+  border-top-color: var(--ours-bar);
+}
+.label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-mid);
+}
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-hi);
+}
+.figure small {
+  font-size: 13px;
+  color: var(--text-lo);
+}
+.how {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-lo);
+  overflow-wrap: anywhere;
+}
+.how a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -12px;
+  color: var(--text-hi);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.board {
+  --ours-bar: #6cf4c3;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--hairline-hi);
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-mid);
+  cursor: pointer;
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--ours-bar);
+  background: color-mix(in srgb, var(--ours-bar) 12%, transparent);
+  color: var(--ours-bar);
+}
+.table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  border: 1px solid var(--hairline-hi);
+  background: var(--g1);
+  font-size: 13px;
+  text-align: left;
+}
+.table th,
+.table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--hairline);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.table thead th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-lo);
+}
+.table thead th:nth-child(1) {
+  width: 30%;
+}
+.table thead th:nth-child(2) {
+  width: 24%;
+}
+.table thead th.plain {
+  vertical-align: middle;
+}
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.group th {
+  font-weight: 500;
+  color: var(--text-hi);
+}
+.group a,
+.system a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  min-width: 24px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.group span,
+.badge,
+.setup span {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text-lo);
+}
+.system {
+  font-weight: 500;
+  color: var(--text-hi);
+}
+.score b {
+  display: block;
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-hi);
+}
+.score small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-lo);
+}
+.mini {
+  display: block;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--hairline);
+}
+.mini i {
+  display: block;
+  height: 100%;
+  background: var(--text-lo);
+}
+.ours .score b {
+  color: var(--ours-bar);
+}
+.ours .mini i {
+  background: var(--ours-bar);
+}
+.top {
+  background: color-mix(in srgb, var(--ours-bar) 7%, transparent);
+}
+.setup b {
+  display: block;
+  font-weight: 500;
+  color: var(--text-mid);
+}
+.fine {
+  margin: 0;
+  max-width: 82ch;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-mid);
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .subnav a:hover,
+  .chip:hover {
+    border-color: var(--text-mid);
+    color: var(--text-hi);
+  }
+  .sort:hover {
+    color: var(--text-hi);
+  }
+}
+
+/* Phone: each row is a card, so nothing scrolls sideways. The header row keeps only the two sort buttons. */
+@media (max-width: 639px) {
+  .table,
+  .table thead,
+  .table tbody,
+  .table tr,
+  .table th,
+  .table td {
+    display: block;
+    width: auto;
+  }
+  .table {
+    border: 0;
+    background: transparent;
+  }
+  .table thead tr {
+    display: flex;
+    gap: 20px;
+  }
+  .table thead th {
+    padding: 0;
+    border: 0;
+  }
+  .table thead th:nth-child(1),
+  .table thead th:nth-child(2) {
+    width: auto;
+  }
+  .table thead th.plain {
+    display: none;
+  }
+  .table .group th {
+    padding: 16px 0 8px;
+    border: 0;
+  }
+  .table .row {
+    margin-bottom: 10px;
+    padding: 6px 0;
+    border: 1px solid var(--hairline-hi);
+    border-radius: var(--r-paper-lg);
+    background: var(--g1);
+  }
+  .table .row.top {
+    background: color-mix(in srgb, var(--ours-bar) 7%, var(--g1));
+  }
+  .table .row > th,
+  .table .row > td {
+    padding: 6px 14px;
+    border: 0;
+  }
+}
+
+/* The 44px touch floor for the two kinds of link inside the table (e2e/mobile-landing.spec.ts). */
+@media (pointer: coarse), (max-width: 1079px) {
+  .group a,
+  .system a {
+    min-height: 44px;
+    min-width: 44px;
+    margin-block: -6px;
+  }
+}
+
+/* All four jump links fit a 390px screen; narrower ones scroll the strip. */
+@media (max-width: 639px) {
+  .subnav {
+    gap: 4px;
+  }
+  .subnav a {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  .figure small {
+    font-weight: 400;
+  }
+}

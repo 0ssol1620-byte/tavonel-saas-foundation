@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { sortRows } from "../app/benchmarks/leaderboard-model";
+import { RESULT_BOARDS } from "./e2e-results";
 
 /*
   The site chrome reads the router. There is no router in a node test, and `usePathname()`
@@ -111,5 +113,35 @@ describe("retired pre-C1 benchmarks", () => {
     "R-03-olmocr-bench-evaluation-2026-08-04.json",
   ])("does not ship %s as a public download", (file) => {
     expect(existsSync(path.join(import.meta.dirname, "../public/research/receipts", file))).toBe(false);
+  });
+});
+
+describe("the top of /benchmarks", () => {
+  it("links the four sections in page order", () => {
+    const at = ["overview", "honesty-notes", "results", "methodology"].map((id) => {
+      expect(html).toContain(`href="#${id}"`);
+      return html.indexOf(`id="${id}"`);
+    });
+    expect(at.every((index, i) => index > (at[i - 1] ?? -1))).toBe(true);
+  });
+
+  it("prints four figures read from the result rows, each saying how it was scored", () => {
+    const cards = html.slice(html.indexOf("data-kpis"), html.indexOf("</ul>", html.indexOf("data-kpis")));
+    for (const value of ["97.40%", "487/500", "96.0%", "144/150", "133/150", "90.0%", "180/200", ">13<"]) expect(cards).toContain(value);
+    for (const label of ["Independent judge", "Self-judged", "Rule-graded"]) expect(cards).toContain(label);
+  });
+
+  it("marks only the highest listed score and labels rows we did not run", () => {
+    const rows = sortRows(RESULT_BOARDS[0]!.groups.flatMap((group) => group.rows).filter((row) => !row.secondary), { key: "score", descending: true });
+    expect(rows[0]!.value).toBeGreaterThanOrEqual(rows.at(-1)!.value);
+    const board = html.slice(html.indexOf("data-leaderboard"), html.indexOf("</table>", html.indexOf("data-leaderboard")));
+    expect(board).toContain("Not run on our side");
+    expect(board.match(/Highest score listed/g)).toHaveLength(rows.filter((row) => row.value === rows[0]!.value).length);
+  });
+
+  it("says who scored every row of ours", () => {
+    for (const row of RESULT_BOARDS.flatMap((board) => board.groups.flatMap((group) => group.rows))) {
+      expect(row.judging !== undefined, row.name).toBe(row.ours === true);
+    }
   });
 });
