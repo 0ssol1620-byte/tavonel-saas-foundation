@@ -76,6 +76,7 @@ describe("citation matcher", () => {
 
   it("grades the one-click sample with all three results", () => {
     expect(status(SAMPLE_SOURCE, SAMPLE_ANSWER)).toEqual(["exact", "exact", "partial", "partial", "missing", "missing", "exact"]);
+    expect(checkCitations(SAMPLE_SOURCE, SAMPLE_ANSWER).claims[2]!.evidence).toMatch(/^Subscription revenue/);
   });
 });
 

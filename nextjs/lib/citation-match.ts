@@ -68,7 +68,8 @@ function normalize(input: string): Norm {
   return { text, at };
 }
 
-const WORD = /[\p{L}\p{N}]+/gu;
+// A decimal is one word, so "31.2" does not share a "2" with "41.2".
+const WORD = /\p{N}+(?:\.\p{N}+)+|[\p{L}\p{N}]+/gu;
 const STOP = new Set("a an and are as at be been but by for from had has have he her his i in is it its of on or our she so than that the their them they this to was we were will with you your also into over about which while who whom".split(" "));
 
 const words = (normalized: string): string[] => normalized.replace(/(\p{N}),(?=\p{N}{3})/gu, "$1").match(WORD) ?? [];
@@ -79,13 +80,16 @@ const content = (list: readonly string[]) => list.filter((word) => !STOP.has(wor
 type Figure = { raw: string; value: number; kind: "percent" | "money" | "plain"; scale: number; decimals: number; negative: boolean };
 
 const SCALES: Record<string, number> = { thousand: 1e3, k: 1e3, million: 1e6, mn: 1e6, m: 1e6, billion: 1e9, bn: 1e9, b: 1e9, trillion: 1e12, tn: 1e12 };
-const FIGURE = /(?<![\p{L}\p{N}.,])([-(]?)\s?((?:us)?[$€£¥₩]\s?)?(-?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s?(%|percent\b|per cent\b)|\s?(thousand|million|billion|trillion|mn|bn|tn)\b|([kmb])\b)?/gu;
+// No lookbehind: older Safari cannot parse one. What stands before a match is checked in `figures`.
+const FIGURE = /([-(]?)\s?((?:us)?[$€£¥₩]\s?)?(-?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s?(%|percent\b|per cent\b)|\s?(thousand|million|billion|trillion|mn|bn|tn)\b|([kmb])\b)?/gu;
 const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 
 function figures(normalized: string): Figure[] {
   const found: Figure[] = [];
   for (const match of normalized.matchAll(FIGURE)) {
     const [raw, lead, currency, sign, whole, fraction = "", percent, longScale, shortScale] = match;
+    // The digits of "q3" or the tail of a longer number are not a figure of their own.
+    if (/^\d/.test(raw) && /[\p{L}\p{N}.,]/u.test(normalized[match.index - 1] ?? "")) continue;
     // "5 m" is five metres; a one-letter scale counts only when it follows money.
     const scaleWord = longScale ?? (currency ? shortScale : undefined);
     const scale = scaleWord ? SCALES[scaleWord]! : 1;
@@ -209,7 +213,7 @@ export function sentences(text: string): { start: number; end: number; text: str
 const CITATION_MARK = /\[\^?\d+(?:\s*[,-]\s*\d+)*\]|【[^】]*】|\((?:source|page|p\.)\s*[^)]*\)/gi;
 const QUOTED = /"([^"]+)"/g;
 
-type Passage = { start: number; end: number; words: string[]; set: Set<string> };
+type Passage = { start: number; end: number; words: string[]; set: Set<string>; handicap: number };
 
 export function checkCitations(sourceInput: string, answerInput: string): CheckResult {
   const source = sourceInput.slice(0, SOURCE_LIMIT);
@@ -226,23 +230,37 @@ export function checkCitations(sourceInput: string, answerInput: string): CheckR
   const single = sentences(source).map((sentence) => ({ ...sentence, words: words(normalize(sentence.text).text) }));
   const passages: Passage[] = single.flatMap((sentence, index) => {
     const next = single[index + 1];
-    const alone = { start: sentence.start, end: sentence.end, words: sentence.words };
-    const pair = next ? [{ start: sentence.start, end: next.end, words: [...sentence.words, ...next.words] }] : [];
+    const alone = { start: sentence.start, end: sentence.end, words: sentence.words, handicap: 0 };
+    const pair = next ? [{ start: sentence.start, end: next.end, words: [...sentence.words, ...next.words], handicap: 0.26 }] : [];
     return [alone, ...pair].map((passage) => ({ ...passage, set: new Set(passage.words) }));
   });
 
-  /** The passage sharing the most content words; ties go to the shorter one. */
+  /** The passage sharing the most content words. Two sentences must beat one clearly, not by a stray word; a tie goes to the rarer words, then the shorter passage. */
+  const uses = new Map<string, number>();
+  for (const sentence of single) for (const word of new Set(sentence.words)) uses.set(word, (uses.get(word) ?? 0) + 1);
+
   const nearest = (needles: readonly string[]) => {
     let best: Passage | undefined;
     let score = 0;
+    let rank = 0;
+    let rarity = 0;
     const wanted = [...new Set(needles)];
     for (const passage of passages) {
       let hit = 0;
-      for (const word of wanted) if (passage.set.has(word)) hit++;
+      let rare = 0;
+      for (const word of wanted) {
+        if (!passage.set.has(word)) continue;
+        hit++;
+        rare += 1 / (uses.get(word) ?? 1);
+      }
       const share = wanted.length ? hit / wanted.length : 0;
-      if (share > score || (share === score && share > 0 && best && passage.words.length < best.words.length)) {
+      const ranked = share - passage.handicap;
+      const closer = rare > rarity || (rare === rarity && best !== undefined && passage.words.length < best.words.length);
+      if (ranked > rank || (ranked === rank && ranked > 0 && closer)) {
         best = passage;
         score = share;
+        rank = ranked;
+        rarity = rare;
       }
     }
     return { passage: best, share: score };
@@ -294,7 +312,7 @@ export function checkCitations(sourceInput: string, answerInput: string): CheckR
     if (figuresExact > 0) reasons.push(figuresExact === claimFigures.length ? "Every figure is in the source" : `${figuresExact} of ${claimFigures.length} figures are in the source`);
 
     // "Q4" is not a figure, but a label the source never uses is worth a second look.
-    for (const code of new Set(bare.match(/(?<![\p{L}\p{N}])[a-z]{1,3}\d+(?![\p{L}\p{N}])/gu) ?? [])) {
+    for (const code of new Set(words(bare).filter((word) => /^[a-z]{1,3}\d+$/.test(word)))) {
       if (containsPhrase(flat, code)) continue;
       partial = true;
       reasons.push(`The label "${code.toUpperCase()}" is not in the source`);
