@@ -1,26 +1,42 @@
 /**
  * The link preview for `/`.
  *
- * BQ-008 / BQ-061. This file drew its own card: a nine-cell dot grid for a mark, and a three-line
- * headline ("Your AI needs more than searchable files. It needs a current, traceable world.")
- * that appears on no page of this site and matches neither the H1 nor the `og:title` the same
- * route declares. A share card is where most readers meet the brand first, so the site was
- * introducing itself with a logo it had retired and a sentence it had stopped saying.
+ * BQ-008 / BQ-061. This file once drew its own card with a retired mark and a sentence that
+ * appeared on no page. The card is now laid out by the shared renderer (`lib/og-card.tsx`), and
+ * every figure on it is read from the record `/` prints it from, so the two cannot drift apart.
  *
- * The card uses the shared renderer and the homepage brand headline. Its description names
- * Tavonel C-1 and the versioned Worlds it compiles.
+ * S56. The abstract brand line gave way to a hook, two benchmark counts, the published misses and
+ * the trial line, beside the frame of the running evidence view (TRUST-09 / VIS-51). The H1 and
+ * `og:title` are unchanged. Counts are printed as counts, the multi-hop one as the sample it is,
+ * and the condition line says the runs are not held-out.
  *
- * TRUST-09 / VIS-51. The third argument is the one thing this card does that the other twenty-nine
- * do not. `/` and `/ko` are where a reader who has never seen the product meets it, so the card
- * carries a frame of the running evidence view beside the two lines. Every other page keeps the
- * text-only card: a crop of `/explore` on the pricing card would be a picture of a different page.
+ * No chip about rotated drawings: `lib/hardest-cases.ts` publishes that the sideways patent sheet
+ * is not yet answered through search and routing.
  */
 
-import { ogAlt, ogCard } from "@/lib/og-card";
-import { BRAND_LINE } from "@/lib/site-navigation";
+import { ogAlt, renderEntryCard } from "@/lib/og-card";
+import { TRIAL_ALLOWANCE } from "@/lib/site-navigation";
+import { PROOF_STRIP } from "@/lib/v34/home-benchmarks";
 
 export { contentType, size } from "@/lib/og-card";
 
-export const alt = ogAlt(`Tavonel C-1 — ${BRAND_LINE.headline}`);
+const HEADLINE = ["Sources your AI", "can cite,", "page by page."] as const;
 
-export default ogCard(BRAND_LINE.headline, "Tavonel C-1 compiles documents into versioned Worlds your AI can cite.", true);
+const tile = (id: (typeof PROOF_STRIP.tiles)[number]["id"]) => PROOF_STRIP.tiles.find((entry) => entry.id === id)!;
+const memory = tile("memory");
+const multihop = tile("multihop");
+
+export const alt = ogAlt(`Tavonel C-1 — ${HEADLINE.join(" ")} ${memory.passed}/${memory.questions} LongMemEval-S`);
+
+export default function OpengraphImage() {
+  return renderEntryCard({
+    headline: HEADLINE,
+    proofs: [
+      { figure: `${memory.passed}/${memory.questions}`, label: "LongMemEval-S" },
+      { figure: `${multihop.passed}/${multihop.questions}`, label: "MultiHop-RAG sample" },
+      { figure: `${memory.questions - memory.passed}`, label: "LongMemEval misses published" },
+    ],
+    condition: "gpt-4o judge · not held-out · tavonel.com/benchmarks",
+    footer: `Free trial · ${TRIAL_ALLOWANCE.pages} pages · Works via Claude & Cursor MCP`,
+  });
+}

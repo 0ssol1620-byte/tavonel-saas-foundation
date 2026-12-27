@@ -4,8 +4,9 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import McpOgImage, { generateImageMetadata } from "../app/docs/[section]/opengraph-image";
 
-import { ogAlt, renderOgCard } from "./og-card";
+import { ogAlt, renderEntryCard, renderOgCard } from "./og-card";
 import { BRAND_LINE } from "./site-navigation";
+import { PROOF_STRIP } from "./v34/home-benchmarks";
 
 /*
   TRUST-09 / VIS-51. The entry card renders with a real product frame on it.
@@ -67,10 +68,11 @@ function pngHeader(bytes: Buffer) {
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
-async function render(frame: boolean) {
-  const response = renderOgCard(BRAND_LINE.headline, BRAND_LINE.descriptor, frame);
+async function bytesOf(response: Response) {
   return Buffer.from(await response.arrayBuffer());
 }
+
+const textCard = () => bytesOf(renderOgCard(BRAND_LINE.headline, BRAND_LINE.descriptor));
 
 describe("the entry share card", () => {
   it("ships the evidence crop where the renderer reads it from", () => {
@@ -85,18 +87,27 @@ describe("the entry share card", () => {
   });
 
   it("renders a 1200x630 PNG with the frame embedded", async () => {
-    const bytes = await render(true);
+    const card = await import("../app/opengraph-image");
+    const bytes = await bytesOf(card.default());
     if (process.env.OG_PREVIEW) writeFileSync(process.env.OG_PREVIEW, bytes);
     expect(pngHeader(bytes)).toEqual({ width: 1200, height: 630 });
 
     // The frame is a third of a megapixel of screenshot. If Satori had dropped the <img> -- the
-    // way it silently does for a source it cannot decode -- the card would still be a valid PNG,
-    // and this is the only assertion that would notice.
-    const textOnly = await render(false);
-    expect(bytes.byteLength).toBeGreaterThan(textOnly.byteLength * 2);
+    // way it silently does for a source it cannot decode -- the card would still be a valid PNG.
+    // Measured on the same layout carrying no words, so the added copy cannot make up the bytes.
+    const bare = await bytesOf(renderEntryCard({ headline: [], proofs: [], condition: "", footer: "" }));
+    expect(bare.byteLength).toBeGreaterThan((await textCard()).byteLength * 2);
+  });
+
+  it("prints the home page's own counts and names one in the alt", async () => {
+    const card = await import("../app/opengraph-image");
+    const memory = PROOF_STRIP.tiles.find((entry) => entry.id === "memory")!;
+    expect(card.alt).toContain("Sources your AI can cite, page by page.");
+    expect(card.alt).toContain(`${memory.passed}/${memory.questions} LongMemEval-S`);
+    expect(card.alt.length).toBeLessThanOrEqual(125);
   });
 
   it("still renders the text-only card for every other page", async () => {
-    expect(pngHeader(await render(false))).toEqual({ width: 1200, height: 630 });
+    expect(pngHeader(await textCard())).toEqual({ width: 1200, height: 630 });
   });
 });
