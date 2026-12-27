@@ -273,6 +273,8 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
   ...["hindsight.ai", "honcho.dev", "supermemory.ai", "getzep.com"].map((suffix) => [suffix, NOT_A_PROCESSOR] as const),
   // Vendor documentation the NotebookLM comparison cites (s56): a visitor opens it, no customer data is sent to it.
   ...["support.google.com", "docs.cloud.google.com"].map((host) => [host, NOT_A_PROCESSOR] as const),
+  // Vendor articles the failure guides cite (s56): a visitor opens them, no customer data is sent to them.
+  ...["extend.ai", "reducto.ai", "llamaindex.ai"].map((suffix) => [suffix, NOT_A_PROCESSOR] as const),
 ];
 // Rows kept while a deployed build can still reach a provider the code no longer names. Delete with the row.
 const WITHDRAWING: ReadonlySet<string> = new Set(["OpenGateway"]);

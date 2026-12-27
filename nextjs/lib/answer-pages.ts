@@ -1,5 +1,5 @@
 /**
- * The answer pages: a how-to, comparisons and a solution, as plain data.
+ * The answer pages: how-tos, failure guides, comparisons and a solution, as plain data.
  *
  * No score is typed here. Every benchmark figure, its condition and its source are read from
  * `lib/compare-benchmarks.ts`; product behaviour is quoted from the modules that already state it
@@ -12,8 +12,10 @@
  */
 import { LIMITS, TABLE } from "@/components/v34/routes/compare/compare-content";
 import { ANSWER_PATHS } from "./answer-paths";
-import { CORPUS_RUN_SENTENCE, PER_FILE_LIMIT_SENTENCE } from "./compile-limits";
+import { CORPUS_RUN_SENTENCE, PER_FILE_LIMIT_SENTENCE, TRIAL_WORLD_SENTENCE } from "./compile-limits";
 import { BENCHMARKS, CHECKED_ON, ourScore, PARSER_PRICES, type Benchmark, type OurRow, type PublishedRow } from "./compare-benchmarks";
+import { RESULT_BOARDS, type ResultBoard, type ResultRow } from "./e2e-results";
+import { FINANCE_CASE, financeCheck, millions } from "./hardest-cases";
 import { QUICKSTART_FLOW, QUICKSTART_LOCAL, QUICKSTART_PROMPTS } from "./guide-content";
 import { MCP_TOOLS } from "./mcp-tools";
 
@@ -415,4 +417,277 @@ export const NOTEBOOKLM_COMPARISON: AnswerPageContent = {
   faqSchema: true,
 };
 
-export const ANSWER_PAGES: readonly AnswerPageContent[] = [CLAUDE_CITATIONS, MEMORY_COMPARISON, CITATION_RAG, PARSER_COMPARISON, BUILT_IN_UPLOADS, NOTEBOOKLM_COMPARISON];
+const GUIDE_CHECKED_ON = "2026-12-27";
+
+const EXTEND_MEASURE = "https://www.extend.ai/resources/how-to-measure-document-processing-accuracy-beyond-benchmarks";
+const EXTEND_REALDOC = "https://www.extend.ai/resources/realdocbench";
+const EXTEND_VS_REDUCTO = "https://www.extend.ai/compare/extend-vs-reducto";
+const REDUCTO_VS_EXTEND = "https://reducto.ai/compare/reducto-vs-extend";
+const REDUCTO_10K = "https://reducto.ai/blog/10k-document";
+const REDUCTO_ROUTING = "https://reducto.ai/engineering/posts/pdf-routing/";
+const PARSEBENCH_2 = "https://www.llamaindex.ai/blog/introducing-parsebench-v2";
+const FINANCEBENCH_PAPER = "https://arxiv.org/abs/2311.11944";
+const RETRIEVAL_STUDY = "https://arxiv.org/abs/2602.17981";
+const MULTIHOP_PAPER = "https://arxiv.org/abs/2401.15391";
+const MULTIHOP_REPO = "https://github.com/yixuantt/MultiHop-RAG";
+
+function board(id: string): ResultBoard {
+  const found = RESULT_BOARDS.find((entry) => entry.id === id);
+  if (!found) throw new Error(`no result board ${id}`);
+  return found;
+}
+
+/** Our rows that /benchmarks prints and the comparison records do not: the same counts, never a second copy. */
+function boardRow(id: string, name: string): ResultRow {
+  const found = board(id).groups.flatMap((group) => group.rows).find((row) => row.name === name);
+  if (!found) throw new Error(`no result row ${name} in ${id}`);
+  return found;
+}
+
+const financebench = benchmark("financebench");
+const multihop = benchmark("multihop-rag");
+const financeSelf = own(financebench, "Tavonel C-1, self-graded");
+const financeStrict = own(financebench, "Tavonel C-1, gpt-4o judge");
+const multihopOwn = own(multihop, "Tavonel C-1, with outlet-slot rule¹");
+const multihopRule = boardRow("multihop-rag", "Tavonel, rule-graded");
+const multihopKeyword = boardRow("multihop-rag", "Tavonel, BM25 top 20");
+const multihopBaseline = boardRow("multihop-rag", "Tavonel, baseline");
+
+const boardCells = (system: string, row: ResultRow): readonly AnswerCell[] => [
+  system,
+  `${row.passed} of ${row.total}`,
+  `Our research run, not the shipped product. ${row.detail}.`,
+  "Our run files",
+];
+
+const RERUNS =
+  "Extend's RealDoc-Bench page says of its own board: “Reruns move scores by about a point, so treat small gaps between runs with caution.” We treat one run as one run.";
+
+const COUNT_RULE = "A score without its count, reader, grader and date is hard to compare with another.";
+
+const VENDORS_DISAGREE: AnswerTable = {
+  title: "Vendor benchmarks disagree, so read the conditions",
+  lead: `Two document parser vendors comparing the same two products, as read on ${GUIDE_CHECKED_ON}.`,
+  columns: ["Page", "What it says", "What it rests on"],
+  rows: [
+    [{ text: "Extend vs Reducto, updated 2026-11-12", href: EXTEND_VS_REDUCTO }, "Extend is more accurate than Reducto on difficult, real-world documents.", "RealDoc-Bench, which Extend wrote. The page calls Reducto's LongExtractBench “highly biased”."],
+    [{ text: "Reducto vs Extend, updated 2026-12-05", href: REDUCTO_VS_EXTEND }, "Reducto outperforms Extend on published parsing and extraction benchmarks.", "For extraction, LongExtractionBench, which the page says Reducto commissioned and micro1 published."],
+  ],
+  notes: ["Both are vendor pages, and the benchmarks use different tasks and documents. We did not re-run either vendor's system and cite neither as neutral."],
+};
+
+const VENDORS_QUESTION = {
+  question: "Why do two vendors publish different accuracy results for the same kind of task?",
+  answer:
+    "Each can run a different benchmark, on different documents, with a different grader. A benchmark a vendor commissioned is still tied to that vendor. Ask which documents, which reader, which scorer and which date.",
+} as const;
+
+const VENDOR_SOURCES = [
+  { label: "Extend: Extend vs Reducto", href: EXTEND_VS_REDUCTO },
+  { label: "Reducto: Reducto vs Extend", href: REDUCTO_VS_EXTEND },
+  { label: "Extend: RealDoc-Bench", href: EXTEND_REALDOC },
+] as const;
+
+const PRODUCT_LIMITS = `${PER_FILE_LIMIT_SENTENCE} ${CORPUS_RUN_SENTENCE} ${TRIAL_WORLD_SENTENCE}`;
+
+export const TEN_K_TABLES: AnswerPageContent = {
+  path: ANSWER_PATHS.tenKTables,
+  eyebrow: "Guide · Financial filings",
+  title: "Why RAG gets 10-K tables wrong, and what to check first",
+  answer: `RAG fails on 10-K tables when parsing drops units or signs, retrieval lands on the wrong page or year, or the calculation slips. On FinanceBench, with the evidence page given, our research run scored ${percent(ourScore(financeSelf))} self-judged and ${percent(ourScore(financeStrict))} with a gpt-4o judge. It was not held-out.`,
+  trail: [HOW_TO, { name: "Why RAG fails on 10-K tables", path: ANSWER_PATHS.tenKTables }],
+  table: {
+    title: "What we measured: FinanceBench, 150 questions",
+    lead: `The evidence page is handed to the reader in our rows. Published figures as read on ${CHECKED_ON}.`,
+    columns: FIGURE_COLUMNS,
+    rows: [ownCells(financeSelf), ownCells(financeStrict), ...financebench.published.map((row) => publishedCells(row))],
+    notes: [...board("financebench").notes, financebench.note, RERUNS, financebench.attribution!],
+  },
+  steps: {
+    title: "Five ways a 10-K table goes wrong",
+    items: [
+      { title: "Units and signs are lost at parsing", text: "Filings write negative values in parentheses, such as (1,234), and declare the scale once in the table header. Reducto's article on parsing 10-Ks puts it this way: if the scale declaration is dropped during parsing or chunking, every downstream value is wrong." },
+      { title: "The right filing, the wrong page", text: "A 2026 study of FinanceBench retrieval reports page recall at five of 46 in 100 for its best baseline (BGE-M3 with Multi-HyDE and a reranker), and 60 in 100 when the right document was given." },
+      { title: "The right table, the wrong year", text: "Statements repeat the same line names every year. A retriever that matches on wording has little to tell one year's balance sheet from another's, so check the column, not only the row." },
+      { title: "A table split from its header", text: "A balance sheet can run over several pages, with the header on one and rows on the next, and management's discussion is often set in two or three columns. Reducto's note on PDF routing is a useful reminder: “A text layer tells you about the content represented in that layer.”" },
+      { title: "Errors that survive the right page", text: "In the FinanceBench paper, GPT-4-Turbo with the evidence pages in front of it answered 128 of 150 correctly, not all of them. Finding the page does not finish the job." },
+    ],
+  },
+  moreTables: [
+    {
+      title: "Same answer, four graders",
+      lead: `One case: ${FINANCE_CASE.source}. ${millions(FINANCE_CASE.gross)} − ${millions(FINANCE_CASE.depreciation)} = ${millions(FINANCE_CASE.net)}. The answer key writes ${FINANCE_CASE.gold} billion, ${financeCheck().gapMillions} million lower.`,
+      columns: ["Grader", "Verdict on the same answer"],
+      rows: FINANCE_CASE.verdicts.map(({ judge, verdict }) => [judge, verdict]),
+      notes: [`${FINANCE_CASE.id}. A single case, not a rate.`],
+    },
+    {
+      title: "Correct value in the wrong format, wrong value in the right one",
+      lead: "Examples from Extend's article on scoring. It is a parser vendor writing about benchmarks, and these are its scores, not ours.",
+      columns: ["What the output got", "Example", "Score in Extend's example"],
+      rows: [
+        ["Right day, other format", "Label “January 18, 2005”, output “2005-01-18”", "0 of 100"],
+        ["Wrong day, label's format", "Label “January 18, 2005”, output “January 19, 2005”", "94 of 100"],
+        ["Every amount right, no thousands separator", "A receipt with amounts written like “24000”", "40 of 100"],
+        ["Wrong total, everything else copied", "A total of 28,000 changed to 38,000", "90 of 100"],
+        ["Right amount, written bare", "A dollar amount of 1,200 written as “1200”", "87 of 100"],
+        ["Two numbers inflated tenfold", "Two values in a table", "98 of 100"],
+      ],
+      notes: [`Extend's scores run from 0 to 1 and are restated here out of 100. Read on ${GUIDE_CHECKED_ON}; we did not reproduce them.`],
+    },
+    {
+      title: "What to check on your own filing",
+      columns: ["Check", "It passes when"],
+      rows: [
+        ["Scale and sign", "The cited row still carries its unit (such as in millions) and its sign."],
+        ["Year", "The column used is the year the question asked for."],
+        ["Citation", "It opens to the table and row on a page, not only to the filing."],
+        ["Missing page", "The system abstains, or says so, when the page was not retrieved."],
+      ],
+      notes: [sourceIsNotProof],
+    },
+    {
+      title: "How to read a benchmark claim",
+      lead: "The first five follow what Extend's article says to look for; the last two are ours. The second column applies each to our FinanceBench run.",
+      columns: ["Ask", "Our run"],
+      rows: [
+        ["Are the dataset and the scoring published?", "The dataset is public. A complete downloadable receipt for our run is not."],
+        ["Do the documents resemble yours?", "US company filings. Test your own documents before relying on it."],
+        ["Are cost and latency reported with accuracy?", "Not for this run."],
+        ["Is the task measured, not only an extraction metric?", "Yes: answers to questions were graded."],
+        ["How is the total computed, and do failures count?", `Questions passed out of all ${financeStrict.total}.`],
+        ["Was the evidence page given, or found?", "Given. Finding it was not tested."],
+        ["Was the run held-out?", "No. The reader prompt was revised after reviewing errors on these questions."],
+      ],
+      notes: [COUNT_RULE],
+    },
+    VENDORS_DISAGREE,
+    {
+      title: "What we have not shown",
+      columns: ["Not shown", "What that means for you"],
+      rows: [
+        ["Finding the page inside a filing", "Our scores measure reading a known page."],
+        ["A score for 10-Q or 8-K filings alone", "We report one figure over the question set, with no split by filing type."],
+        ["A held-out run, or a complete receipt", "Treat the figures as research results you cannot yet re-run from our files."],
+        ["The shipped product on your filing", PRODUCT_LIMITS],
+      ],
+      notes: [`Figures are read from our benchmark records; this page was checked on ${GUIDE_CHECKED_ON}.`],
+    },
+  ],
+  qa: [
+    { question: "Does a high FinanceBench score mean Tavonel finds the right page in a 10-K?", answer: "No. In our FinanceBench run the gold evidence page was given to the reader, so it measures reading a known page, not finding it inside a filing." },
+    { question: "Why are there two scores for the same FinanceBench answers?", answer: `The model that wrote the answers passed ${financeSelf.passed} of ${financeSelf.total} of them when it also graded them. A gpt-4o-2024-08-06 judge passed ${financeStrict.passed} of the same answers. 8 of the ${financeSelf.passed - financeStrict.passed} differences are rounding.` },
+    { question: "Is vector RAG hopeless on 10-K filings?", answer: "No. In the FinanceBench paper, GPT-4-Turbo answered 14 of 150 with no filing, 75 with one vector store per filing, 118 with the filing in context and 128 with the evidence pages given. Retrieval helps a great deal and still leaves a gap." },
+    { question: "What is the first thing to check when a 10-K number is wrong?", answer: "Open the cited page and confirm the table header's units and sign convention, then the year column." },
+    { question: "Are 10-Q and 8-K filings covered by this result?", answer: "We publish one score over the question set and no split by filing type, so do not read it as a 10-Q or 8-K result." },
+    VENDORS_QUESTION,
+  ],
+  related: [
+    { label: "FinanceBench result board and conditions", href: "/benchmarks#financebench" },
+    { label: "Two judges, one set of FinanceBench answers", href: "/journal/financebench-self-vs-strict-judge" },
+    { label: "Hard cases, opened up", href: "/benchmarks/cases" },
+    { label: "Multi-hop RAG accuracy", href: ANSWER_PATHS.multiHopRag },
+    { label: "Reducto vs LlamaParse vs Tavonel", href: ANSWER_PATHS.parsers },
+    { label: "Citation-backed RAG", href: ANSWER_PATHS.rag },
+  ],
+  sources: [
+    { label: "FinanceBench paper (arXiv 2311.11944)", href: FINANCEBENCH_PAPER },
+    { label: "Retrieval failures in financial RAG (arXiv 2602.17981)", href: RETRIEVAL_STUDY },
+    { label: "Reducto: parsing the 10-K", href: REDUCTO_10K },
+    { label: "Reducto: PDF routing is hard", href: REDUCTO_ROUTING },
+    { label: "Extend: measuring accuracy beyond benchmarks", href: EXTEND_MEASURE },
+    ...VENDOR_SOURCES,
+  ],
+  faqSchema: true,
+};
+
+export const MULTIHOP_ACCURACY: AnswerPageContent = {
+  path: ANSWER_PATHS.multiHopRag,
+  eyebrow: "Guide · Multi-hop",
+  title: "Multi-hop RAG accuracy: what one score hides",
+  answer: `On a ${multihopOwn.total}-question sample of MultiHop-RAG, our research run scored ${percent(ourScore(multihopOwn))} (${multihopOwn.passed} of ${multihopOwn.total}) with a gpt-4o judge and ${multihopRule.passed} of ${multihopRule.total} by rule match. The dataset paper's GPT-4 scored 56 of 100 on retrieved chunks. Our run was not held-out.`,
+  trail: [HOW_TO, { name: "Multi-hop RAG accuracy", path: ANSWER_PATHS.multiHopRag }],
+  table: {
+    title: "Our sample and published figures, with their conditions",
+    lead: `Published figures as read on ${CHECKED_ON}. Methods and samples differ, so this is not a ranking.`,
+    columns: FIGURE_COLUMNS,
+    rows: [
+      ownCells(multihopOwn),
+      boardCells("Same answers, rule-graded", multihopRule),
+      boardCells("Keyword retrieval only", multihopKeyword),
+      boardCells("Earlier baseline", multihopBaseline),
+      ...multihop.published.map((row) => publishedCells(row)),
+    ],
+    notes: [multihop.footnote!, multihop.note, "Errors on these questions were reviewed after an earlier run, so no row of ours is held-out.", RERUNS, multihop.attribution!],
+  },
+  steps: {
+    title: "One accuracy figure hides three choices",
+    items: [
+      { title: "Retrieval or generation", text: "A multi-hop question needs evidence from more than one document. In the dataset paper, GPT-4 answered 56 of 100 with retrieved chunks (voyage-02 with bge-reranker-large, top six) and 89 of 100 with the ground-truth evidence. Our reading: retrieval was the bottleneck. The paper's best Hits@10 was about 75 of 100." },
+      { title: "Judge or rule", text: `Our same answers pass ${multihopOwn.passed} with a model judge and ${multihopRule.passed} by strict rule match. Ask which one a figure used.` },
+      { title: "Configuration", text: `Both rule-graded: keyword retrieval alone passed ${multihopKeyword.passed} of ${multihopKeyword.total}, and keyword plus dense retrieval with a reranker passed ${multihopRule.passed}. Our configuration also reserves retrieval slots for any news outlet the question names, which leans on how this dataset words its questions.` },
+    ],
+  },
+  moreTables: [
+    {
+      title: "Why the metric comes first",
+      lead: "A document parsing example, not a multi-hop one: LlamaIndex's account of one table scored by two versions of its ParseBench benchmark.",
+      columns: ["Change to the table", "ParseBench-1", "ParseBench-2"],
+      rows: [
+        ["One number flipped, 75 to 57", "Lost less than 1 point out of 100", "Loses 10 points"],
+        ["Correct table returned as Markdown instead of HTML", "Score fell to zero", "Loses nothing"],
+      ],
+      notes: [`LlamaIndex sells a parser; as read on ${GUIDE_CHECKED_ON}. Its page lists six main dimensions for ParseBench-2: text, tables, formatting, charts, layout and forms.`],
+    },
+    {
+      title: "How to read a benchmark claim",
+      columns: ["Ask", "Our run"],
+      rows: [
+        ["Full set or sample? How many?", `A sample of ${multihopOwn.total} of the dataset's 2,556 queries.`],
+        ["Which reader answered?", "claude-opus-5-6."],
+        ["Which judge or rule?", "A gpt-4o-2024-08-06 judge, and a strict rule match reported beside it."],
+        ["Was retrieval tuned to the dataset?", "Yes: the outlet-slot rule."],
+        ["Was it held-out?", "No."],
+        ["Are cost and latency reported?", "Not for this run."],
+      ],
+      notes: [COUNT_RULE],
+    },
+    VENDORS_DISAGREE,
+    {
+      title: "What we have not shown",
+      columns: ["Not shown", "What that means for you"],
+      rows: [
+        ["The full query set", "A sample can differ from the whole."],
+        ["A held-out run, or a complete receipt", "Treat the figures as research results you cannot yet re-run from our files."],
+        ["The same method on your documents", "The outlet-slot rule fits news articles whose outlets the question names."],
+        ["Any other system re-run by us", "Published rows are their authors' runs."],
+        ["The shipped product", `These runs used a retrieval pipeline built for the benchmark. ${PRODUCT_LIMITS}`],
+      ],
+      notes: [`Figures are read from our benchmark records; this page was checked on ${GUIDE_CHECKED_ON}.`],
+    },
+  ],
+  qa: [
+    { question: "What is multi-hop RAG?", answer: "Question answering that has to combine evidence from more than one document or passage. MultiHop-RAG splits its queries into inference, comparison, temporal and null types." },
+    { question: "Why did the MultiHop-RAG paper report only 56 of 100 for GPT-4?", answer: "That row used retrieved chunks. With the ground-truth evidence given, the same model reached 89 of 100." },
+    { question: `Is ${percent(ourScore(multihopOwn))} an official MultiHop-RAG leaderboard score?`, answer: `No. It is our own ${multihopOwn.total}-question sample of the 2,556 queries with a gpt-4o judge, and it was not held-out.` },
+    { question: "What does the outlet-slot rule change?", answer: "It reserves retrieval slots for any news outlet the question names. It relies on how MultiHop-RAG words its questions, so treat it as a dataset-specific setting, not a general method." },
+    { question: "How does Tavonel compare with fine-tuned systems like SPA and EntiGraph?", answer: "Not like-for-like. They are fine-tuned models answering without retrieval, on their own samples and methods; our row uses retrieval and a general-purpose reader." },
+    VENDORS_QUESTION,
+  ],
+  related: [
+    { label: "MultiHop-RAG result board and conditions", href: "/benchmarks#multihop-rag" },
+    { label: "Why RAG fails on 10-K tables", href: ANSWER_PATHS.tenKTables },
+    { label: "LongMemEval-S, the 13 misses", href: "/journal/longmemeval-13-misses" },
+    { label: "Citation-backed RAG", href: ANSWER_PATHS.rag },
+    { label: "Knowledge graph solutions", href: "/solutions/knowledge-graph" },
+  ],
+  sources: [
+    { label: "MultiHop-RAG paper (arXiv 2401.15391)", href: MULTIHOP_PAPER },
+    { label: "MultiHop-RAG dataset", href: MULTIHOP_REPO },
+    { label: "LlamaIndex: introducing ParseBench-2", href: PARSEBENCH_2 },
+    ...VENDOR_SOURCES,
+  ],
+  faqSchema: true,
+};
+
+export const ANSWER_PAGES: readonly AnswerPageContent[] = [CLAUDE_CITATIONS, MEMORY_COMPARISON, CITATION_RAG, PARSER_COMPARISON, BUILT_IN_UPLOADS, NOTEBOOKLM_COMPARISON, TEN_K_TABLES, MULTIHOP_ACCURACY];

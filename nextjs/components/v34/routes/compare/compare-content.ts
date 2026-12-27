@@ -180,6 +180,8 @@ export const RELATED: readonly { readonly label: string; readonly href: Route }[
   { label: "Mem0 vs Supermemory vs Zep: published LongMemEval-S figures →", href: ANSWER_PATHS.memory as Route },
   { label: "Document reading: published RealDoc-Bench figures →", href: ANSWER_PATHS.parsers as Route },
   { label: "Citation-backed RAG →", href: ANSWER_PATHS.rag as Route },
+  { label: "Why RAG gets financial filing tables wrong →", href: ANSWER_PATHS.tenKTables as Route },
+  { label: "Multi-hop RAG accuracy: what one score hides →", href: ANSWER_PATHS.multiHopRag as Route },
 ];
 
 export const FINAL = {

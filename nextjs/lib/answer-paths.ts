@@ -6,4 +6,6 @@ export const ANSWER_PATHS = {
   parsers: "/compare/reducto-vs-llamaparse-vs-tavonel",
   builtInUploads: "/compare/tavonel-vs-claude-projects-openai-file-search",
   notebooklm: "/compare/tavonel-vs-notebooklm",
+  tenKTables: "/guide/why-rag-fails-on-10-k-tables",
+  multiHopRag: "/guide/multi-hop-rag-accuracy",
 } as const;
