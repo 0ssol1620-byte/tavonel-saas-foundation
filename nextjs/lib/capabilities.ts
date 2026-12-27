@@ -71,7 +71,7 @@ export function readCapabilities(status: StatusResponse | null, failed: boolean)
     gate("ocrGpu", "OCR on scans", "Qualified GPU OCR is available.", "GPU OCR is gated."),
     activation(),
     gate("customerData", "Customer-data compilation", "", "TAVONEL compiles synthetic sources only. Customer data stays gated until every named security precondition has evidence."),
-    flag(status?.auth, "Google sign-in", ["google_oauth_configured"], "Sign-in is available to pilot users.", "No auth provider is configured here."),
+    flag(status?.auth, "Google sign-in", ["google_oauth_configured"], "Google sign-in is configured. Signing in creates your workspace.", "No auth provider is configured here."),
     flag(
       status?.billing,
       "Checkout and credits",

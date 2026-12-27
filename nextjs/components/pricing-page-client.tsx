@@ -1141,7 +1141,7 @@ export default function PricingPageClient({
                     {plan.notYetSold.length > 0 ? (
                       <details className="status-fold">
                         <summary>Plan limits</summary>
-                        <ul>{plan.notYetSold.map((item) => <li key={item}>{item} (planned)</li>)}</ul>
+                        <ul>{plan.notYetSold.map((item) => <li key={item}>{item}: not available today, planned</li>)}</ul>
                       </details>
                     ) : null}
                     {plan.note ? (

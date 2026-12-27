@@ -117,14 +117,14 @@ export const SOLUTIONS = {
     eyebrow: "Knowledge graph",
     name: "Knowledge graph",
     seoTitle: "Knowledge graph exports with source evidence — TAVONEL",
-    seoDescription: "Turn document facts into stable semantic objects and evidence-bound relations inside a versioned World, then export them as Turtle, JSON-LD and CSV.",
+    seoDescription: "Turn document facts into objects with content-derived keys and evidence-bound relations inside a versioned World, then export them as Turtle, JSON-LD and CSV.",
     title: "Export a graph with its source evidence.",
     task: {
       input: "Facts in your documents",
       action: "Inspect objects and evidence-bound relations",
       output: "Turtle, JSON-LD and CSV exports",
     },
-    lede: "Turn document facts into stable semantic objects and evidence-bound relations inside a versioned World.",
+    lede: "Turn document facts into objects with content-derived keys and evidence-bound relations inside a versioned World.",
     problem: "A graph that cannot show why an edge exists is difficult to review, govern or trust downstream.",
     /*
       G1-009 and G1-041. Step 02 said "Resolve duplicate identities" in the present tense while
@@ -132,27 +132,27 @@ export const SOLUTIONS = {
       this deployment does not do automatically -- and step 04's "Create actual relations" was not
       English anyone writes. Both steps now name the behaviour a buyer plans around.
     */
-    flow: ["Create semantic objects", "Hold uncertain identities for review", "Bind source evidence", "Emit evidence-bound relations", "Activate a reviewed World"],
+    flow: ["Create semantic objects", "Keep different names as separate objects", "Bind source evidence", "Emit evidence-bound relations", "Activate a reviewed World"],
     headings: {
       flow: "From filing text to objects and edges.",
       outcomes: "What loads into the store you already run.",
     },
     proof: SOLUTION_PROOF_PICKS["knowledge-graph"],
-    outcomes: ["Stable object and relation IDs", "Ontology and graph exports", "Version history and rollback", "Evidence for every qualified edge"],
+    outcomes: ["Content-derived object keys and relation IDs", "Ontology and graph exports", "Version history and rollback", "Evidence for every qualified edge"],
     limitations: [
       "The graph is compiled from documents, so an object exists only where a source region supports it.",
       /*
         BA-050. Two of these three limits were "no X yet" and "not calibrated": the reader was
         handed our roadmap and our internal calibration state instead of the two facts that
         change what they would do. Both facts survive, stated as the behaviour a buyer plans
-        around -- you load the exports into the store you already run, and an uncertain merge is
-        held rather than decided. The uncalibrated-threshold statement itself is not deleted from
+        around -- you load the exports into the store you already run, and different names are not
+        merged (s56: nothing queues an uncertain merge for review, so the page no longer says so). The uncalibrated-threshold statement itself is not deleted from
         the site: it is a first-class row on /evidence ("Thresholds are set by judgement, not
         calibration ... no threshold here is presented as a measured result",
         `lib/evidence-record.ts`), which is where a reader who wants it looks.
       */
       "Exports are Turtle, JSON-LD and CSV — load them into any store you already run.",
-      "An uncertain merge is never decided silently: it is held for review with the regions that support each side.",
+      "Different names for one thing are not merged automatically, and matching the same name does not prove it is the same thing. Identity resolution across sources is a planned direction, not shipped today.",
     ],
   },
   "source-grounded-assistants": {
