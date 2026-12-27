@@ -170,11 +170,12 @@ reset role;
 -- 20261127060000 (WO-TRIAL-RELEASE-1) redefined the inner function last (968fafde...); its rollback restores
 -- 1bd2c9f6..., the 20261123120000 body. 20261123120000 (WO-C-T2) redefined it before; its rollback restores the 20261117160200
 -- body (240678b7...) that supabase/drafts/rollback-20261117160200-*.sql guards on. The wrapper is the
--- 20261127070000 body (76e0d93f...) supabase/drafts/rollback-20261127070000-*.sql guards on.
+-- 20261227210000 body (ff93d136...); its rollback restores the 20261127070000 body (76e0d93f...) that
+-- supabase/drafts/rollback-20261127070000-*.sql guards on.
 select is(md5(pg_get_functiondef('public.reserve_foundation_intake_admission_unchecked(text, uuid, uuid, text, integer, text)'::regprocedure))
     || ' ' || md5(pg_get_functiondef('public.reserve_foundation_intake_admission(text, uuid, uuid, text, integer, text, jsonb)'::regprocedure)),
-  'be0ea67615414bf3ada805e9c1f9df0d 76e0d93f04a8338a8d74d927a1298f5e',
-  'the inner function is the 20261225020000 body (s56 F1) its rollback draft expects; the wrapper is 20261127070000''s');
+  'be0ea67615414bf3ada805e9c1f9df0d ff93d136d54a966ab908c55d9336b5d9',
+  'the inner function is the 20261225020000 body (s56 F1) its rollback draft expects; the wrapper is 20261227210000''s');
 select ok(not has_function_privilege('service_role', 'public.reserve_foundation_intake_admission_unchecked(text, uuid, uuid, text, integer, text)', 'EXECUTE')
     and not has_function_privilege('authenticated', 'public.reserve_foundation_intake_admission_unchecked(text, uuid, uuid, text, integer, text)', 'EXECUTE')
     and has_function_privilege('service_role', 'public.reserve_foundation_intake_admission(text, uuid, uuid, text, integer, text, jsonb)', 'EXECUTE')
