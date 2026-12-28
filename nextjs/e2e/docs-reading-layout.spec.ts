@@ -114,16 +114,12 @@ for (const route of ["/docs/quickstart", "/docs/ask", "/docs/cli", "/docs/mcp"])
 }
 
 /*
-  Release 2 (main dbe22b1e): the consent card is not on the first paint. It appears after the first
-  scroll past 200px or 8 s (CONSENT_REVEAL in components/marketing-consent.tsx), stays until answered,
-  and is a bottom-fixed card rather than a band above the header. Reveal it with a scroll and measure
-  the reading position back at the top.
+  The consent prompt is drawn on load as a bar in document flow above the header, and stays until
+  answered. Measure the reading position at the top.
 */
 async function revealConsentAtTop(page: import("@playwright/test").Page) {
-  await page.evaluate(() => window.scrollTo(0, 300));
   const panel = page.getByRole("region", { name: "Optional analytics", exact: true });
   await expect(panel).toBeVisible();
-  await page.evaluate(() => window.scrollTo(0, 0));
   return panel;
 }
 
@@ -200,21 +196,13 @@ test("MCP reading controls and title clear the shared header with either consent
     expect(layout.paragraphSize).toBeGreaterThanOrEqual(layout.width <= 600 ? 16 : 17);
     // B-09: the index control (the rail's column from 1080, its disclosure below) is under the title at every width.
     expect(layout.index.top).toBeGreaterThanOrEqual(layout.title.bottom - 1);
-    /*
-      Release 2: the card sits at the viewport's bottom edge, below the header, and must clear the
-      search, title and summary; the Docs index starts above it (at 1440 it is the full-height
-      sidebar the bottom-left card overlaps near its foot). Measured on the merged build with the
-      card shown at scroll 0: 390x844 card 740.8-836, summary ends 281.8; 1440x900 card 743.4-884,
-      summary ends 245, index starts 153.9.
-    */
+    // P1-01: the unanswered prompt is a bar in document flow above the header, so nothing below it is covered.
     if (consentVisible && layout.banner) {
-      expect(doesNotOverlap(layout.banner, layout.header)).toBe(true);
-      expect(layout.banner.top).toBeGreaterThanOrEqual(layout.header.bottom - 1);
-      expect(layout.banner.bottom).toBeLessThanOrEqual(layout.height + 1);
-      for (const content of [layout.search, layout.title, layout.summary]) {
+      expect(layout.banner.top).toBeGreaterThanOrEqual(0);
+      expect(layout.banner.bottom).toBeLessThanOrEqual(layout.header.top + 1);
+      for (const content of [layout.search, layout.index, layout.title, layout.summary]) {
         expect(doesNotOverlap(content, layout.banner)).toBe(true);
       }
-      expect(layout.index.top).toBeLessThan(layout.banner.top);
     }
 
     await test.info().attach(consentVisible ? "mcp-reading-consent-visible" : "mcp-reading-consent-dismissed", {
