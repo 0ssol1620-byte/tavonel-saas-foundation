@@ -452,7 +452,7 @@ function complexPageNote(pages: number, offer: { label: string; includedPages: n
  * a ceiling refuses has no plan, and a volume past every plan is arranged with us (R1).
  */
 export function recommendationText(fit: CorpusFit): string {
-  /* The per-source ceiling is said first: it holds whatever the other numbers are. */
+  // The per-source ceiling is said first: it holds whatever the other numbers are.
   if (fit.rows.some((row) => row.id === "pages-per-source" && row.state === "refused")) {
     return `This selection is over a compile limit: one source can have at most ${grouped(PROCESSING_CEILING.maxSourcePages)} pages. See the limits below.`;
   }
@@ -1568,7 +1568,7 @@ export default function PricingPageClient({
                     <label htmlFor="pricing-total-pages">Total pages, if you know it</label>
                     <span className="usage-stepper">
                       <input id="pricing-total-pages" type="number" inputMode="numeric" min="1" step="1" placeholder="Optional" value={totalPages} onChange={(event) => setTotalPages(event.target.value)} onBlur={(event) => {
-                        /* Text a number field cannot parse reads as "": clear the box too, so it shows what is used. */
+                        // Text a number field cannot parse reads as "": clear the box too, so it shows what is used.
                         if (event.target.validity.badInput) event.target.value = "";
                         setTotalPages(normalizeCount(event.target.value, "", Number.MAX_SAFE_INTEGER));
                       }} />
