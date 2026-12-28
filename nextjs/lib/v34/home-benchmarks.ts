@@ -6,6 +6,7 @@
   Our own counts are recounted from saved per-question grade files; vendor figures are each
   vendor's own, read on the date below. lib/v34/home-benchmarks.test.ts pins the arithmetic.
 */
+import { HINDSIGHT_CONDITIONS, HINDSIGHT_SOURCE } from "../hindsight-caveat";
 import { COMPILE_MAX_DOCUMENTS } from "@/lib/compile-limits";
 import { TRIAL_ALLOWANCE } from "@/lib/site-navigation";
 import { sourceRegionRaster } from "@/lib/source-page-rasters";
@@ -157,9 +158,9 @@ export const MEMORY_CHART = {
       name: "Hindsight",
       value: 94.6,
       tag: "self-reported",
-      condition: "Its benchmarks page describes graded answers instead: gemini-3.1-pro reader, gemini-2.5-flash-lite judge, 500 questions.",
-      otherMetric: "Labelled retrieval accuracy on the vendor's main page · not charted as misses",
-      source: "https://hindsight.ai/benchmarks",
+      condition: `${HINDSIGHT_CONDITIONS}.`,
+      otherMetric: "Its benchmarks page reports graded answers; not charted as misses, because its main page labels the same figure retrieval accuracy",
+      source: HINDSIGHT_SOURCE,
     },
     {
       id: "supermemory",

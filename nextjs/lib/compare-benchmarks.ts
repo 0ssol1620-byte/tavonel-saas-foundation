@@ -7,6 +7,8 @@
  * measurement of the shipped product. A figure with no source found is left out, not carried over.
  */
 
+import { HINDSIGHT_CONDITIONS, HINDSIGHT_SOURCE } from "./hindsight-caveat";
+
 export const CHECKED_ON = "2026-12-24";
 
 /** RealDoc-Bench paper (arXiv v1, 5 June 2026), written by Extend. Its rows and list prices were read on 2026-12-26. */
@@ -226,8 +228,8 @@ export const BENCHMARKS: readonly Benchmark[] = [
       {
         system: "Hindsight",
         score: 94.6,
-        condition: "Labelled retrieval accuracy. Reader, judge and question count not stated.",
-        source: "https://hindsight.ai/benchmarks",
+        condition: `${HINDSIGHT_CONDITIONS}.`,
+        source: HINDSIGHT_SOURCE,
       },
       {
         system: "Mem0¹",

@@ -46,7 +46,7 @@ describe("result boards", () => {
     const visible = html.replace(/<!-- -->|<[^>]*>/g, "");
     const memory = visible.slice(0, visible.indexOf("FinanceBench"));
     expect(memory).not.toContain("Tavonel, gpt-4o-mini judge");
-    expect(visible).toContain("gpt-4o-mini passed 490/500 (98.00%)");
+    expect(visible).toContain("gpt-4o-mini passed 490/500 (98.0%)");
   });
 
   it("attributes RealDoc-Bench figures to the system that produced them", () => {

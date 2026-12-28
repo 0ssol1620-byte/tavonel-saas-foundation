@@ -116,6 +116,9 @@ const UNAVAILABLE_SCHEMAS = ["datePublished", "dateModified", "AggregateRating",
 */
 const CATALOGUE_EMITTER = "components/pricing-page-client.tsx";
 
+/* s56 audit P2-10: /benchmarks may describe its result rows as a Dataset, with no licence or date (lib/benchmarks-page.test.ts). */
+const DATASET_EMITTER = "app/benchmarks/page.tsx";
+
 describe("JSON-LD emitted anywhere in the tree", () => {
   /*
     Non-vacuity: a filter that matched nothing would pass the whole class. Every known emitter is
@@ -123,6 +126,8 @@ describe("JSON-LD emitted anywhere in the tree", () => {
   */
   it("finds the emission points it is guarding", () => {
     expect(emitters.map((file) => file.path.replaceAll("\\", "/")).sort()).toEqual([
+      // s56 audit P2-10: the Dataset block on /benchmarks.
+      DATASET_EMITTER,
       "app/layout.tsx",
       "components/breadcrumb-json-ld.tsx",
       CATALOGUE_EMITTER,
@@ -130,7 +135,7 @@ describe("JSON-LD emitted anywhere in the tree", () => {
       "components/v34/answer/answer-page.tsx",
       // V34 (D33 §3.6): the one emitter every V34 page renders. WebSite, BreadcrumbList and, only with registry dates, Article.
       "components/v34/shell/route-json-ld.tsx",
-    ]);
+    ].sort());
   });
 
   /*
@@ -161,6 +166,7 @@ describe("JSON-LD emitted anywhere in the tree", () => {
   it.each(emitters.map((file) => file.path))("%s claims no date, rating or dataset", (path) => {
     const { source } = emitters.find((file) => file.path === path)!;
     for (const schema of UNAVAILABLE_SCHEMAS) {
+      if (schema === "Dataset" && path.replaceAll("\\", "/") === DATASET_EMITTER) continue;
       expect(emitsSchema(source, schema), `${schema} needs a fact this deployment does not publish -- add the fact first, never the markup`).toBe(false);
     }
   });

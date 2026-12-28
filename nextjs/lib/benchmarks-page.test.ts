@@ -127,16 +127,26 @@ describe("the top of /benchmarks", () => {
 
   it("prints four figures read from the result rows, each saying how it was scored", () => {
     const cards = html.slice(html.indexOf("data-kpis"), html.indexOf("</ul>", html.indexOf("data-kpis")));
-    for (const value of ["97.40%", "487/500", "96.0%", "144/150", "133/150", "90.0%", "180/200", ">13<"]) expect(cards).toContain(value);
-    for (const label of ["Independent judge", "Self-judged", "Rule-graded"]) expect(cards).toContain(label);
+    for (const value of ["97.4%", "487/500", "96.0%", "144/150", "133/150", "90.5%", "181/200", "rule-graded: 90.0% (180/200)", ">13<"]) expect(cards).toContain(value);
+    for (const label of ["Independent judge", "Self-judged"]) expect(cards).toContain(label);
   });
 
-  it("marks only the highest listed score and labels rows we did not run", () => {
+  it("labels rows we did not run and ranks nothing", () => {
     const rows = sortRows(RESULT_BOARDS[0]!.groups.flatMap((group) => group.rows).filter((row) => !row.secondary), { key: "score", descending: true });
     expect(rows[0]!.value).toBeGreaterThanOrEqual(rows.at(-1)!.value);
     const board = html.slice(html.indexOf("data-leaderboard"), html.indexOf("</table>", html.indexOf("data-leaderboard")));
     expect(board).toContain("Not run on our side");
-    expect(board.match(/Highest score listed/g)).toHaveLength(rows.filter((row) => row.value === rows[0]!.value).length);
+    expect(text).not.toMatch(/Leaderboard|Highest score/);
+  });
+
+  it("links the misses file once and publishes a Dataset without a licence or date", () => {
+    expect(html.match(/href="\/benchmark-data\/longmemeval-s-500q-misses\.json"/g)).toHaveLength(1);
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((match) => JSON.parse(match[1]!));
+    const dataset = blocks.find((block) => block["@type"] === "Dataset");
+    expect(dataset.variableMeasured.map((entry: { value: number }) => entry.value)).toContain(90.5);
+    expect(dataset.variableMeasured.map((entry: { value: number }) => entry.value)).not.toContain(90);
+    expect(existsSync(path.join(import.meta.dirname, "../public", new URL(dataset.distribution.contentUrl).pathname))).toBe(true);
+    for (const invented of ["license", "datePublished", "dateModified"]) expect(dataset).not.toHaveProperty(invented);
   });
 
   it("says who scored every row of ours", () => {

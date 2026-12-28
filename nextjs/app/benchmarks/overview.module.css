@@ -29,6 +29,12 @@
   text-decoration: none;
 }
 
+.subnav a[aria-current] {
+  border-color: var(--ours-bar);
+  background: color-mix(in srgb, var(--ours-bar) 12%, transparent);
+  color: var(--ours-bar);
+}
+
 /* Jump targets clear the sticky subnav; html's scroll-padding already clears the header. */
 .anchor {
   display: flex;
@@ -72,6 +78,12 @@
 }
 .kpi.mint {
   border-top-color: var(--ours-bar);
+}
+.legend {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-lo);
 }
 .label {
   font-size: 12px;
@@ -180,6 +192,21 @@
   color: inherit;
   cursor: pointer;
 }
+.table thead th[aria-sort="ascending"],
+.table thead th[aria-sort="descending"] {
+  color: var(--text-hi);
+  font-weight: 700;
+}
+th[aria-sort="ascending"] .sort,
+th[aria-sort="descending"] .sort {
+  text-decoration: underline;
+  text-decoration-color: var(--ours-bar);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+th[aria-sort="none"] .sort span {
+  opacity: 0.5;
+}
 .group th {
   font-weight: 500;
   color: var(--text-hi);
@@ -219,27 +246,8 @@
   font-size: 12px;
   color: var(--text-lo);
 }
-.mini {
-  display: block;
-  height: 4px;
-  margin-top: 6px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--hairline);
-}
-.mini i {
-  display: block;
-  height: 100%;
-  background: var(--text-lo);
-}
 .ours .score b {
   color: var(--ours-bar);
-}
-.ours .mini i {
-  background: var(--ours-bar);
-}
-.top {
-  background: color-mix(in srgb, var(--ours-bar) 7%, transparent);
 }
 .setup b {
   display: block;
@@ -313,9 +321,6 @@
     border: 1px solid var(--hairline-hi);
     border-radius: var(--r-paper-lg);
     background: var(--g1);
-  }
-  .table .row.top {
-    background: color-mix(in srgb, var(--ours-bar) 7%, var(--g1));
   }
   .table .row > th,
   .table .row > td {

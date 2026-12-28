@@ -26,7 +26,9 @@ import { E2eResults } from "./e2e-results";
 import { BenchmarksOverview } from "./overview";
 import { LmeCompetitorChart } from "./lme-chart";
 import { gdpPacketSummary } from "@/lib/e2e-results";
-import { LME_MISSES_HREF } from "@/lib/v34/home-benchmarks";
+import { benchmarksDataset } from "./dataset-json-ld";
+import { Subnav } from "./subnav";
+import { jsonLdHtml } from "@/lib/structured-data";
 import styles from "./benchmarks.module.css";
 import overview from "./overview.module.css";
 
@@ -164,6 +166,7 @@ export default function BenchmarksPage() {
   return (
     <PublicSitePage template="T5" path="/benchmarks">
       <BreadcrumbJsonLd trail={[{ name: "Benchmarks", path: "/benchmarks" }]} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(benchmarksDataset()) }} />
       <section className={"scene doc " + styles.benchmarkScene}>
         <div className="shell">
           <div className="body">
@@ -194,12 +197,7 @@ export default function BenchmarksPage() {
                 exact wording. What is gone is the count.
               */}
 
-              <nav className={overview.subnav} aria-label="On this page">
-                <a href="#overview">Overview</a>
-                <a href="#honesty-notes">Honesty notes</a>
-                <a href="#results">Benchmarks</a>
-                <a href="#methodology">Methodology</a>
-              </nav>
+              <Subnav />
 
               <div id="overview" className={overview.anchor}>
                 <BenchmarksOverview />
@@ -220,9 +218,6 @@ export default function BenchmarksPage() {
                   judge marked wrong, each with the expected answer and ours. Complete downloadable receipts
                   are not yet available. The published figures beside our rows are context, not a comparison
                   under those rules.
-                </p>
-                <p className={styles.para}>
-                  <a href={LME_MISSES_HREF}>Open the 13 LongMemEval-S misses (JSON)</a>
                 </p>
               </div>
               <div id="results" className={overview.anchor}>

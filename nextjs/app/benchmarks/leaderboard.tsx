@@ -48,9 +48,7 @@ export function Leaderboard({ boards }: { boards: readonly LeaderboardBoard[] })
             <th scope="col" role="columnheader" className={styles.plain}>How it was scored</th>
           </tr>
         </thead>
-        {shown.map((board) => {
-          const top = board.markTop ? Math.max(...board.rows.map((row) => row.value)) : null;
-          return (
+        {shown.map((board) => (
             <tbody role="rowgroup" key={board.id}>
               <tr role="row" className={styles.group}>
                 <th scope="rowgroup" role="rowheader" colSpan={3}>
@@ -59,18 +57,16 @@ export function Leaderboard({ boards }: { boards: readonly LeaderboardBoard[] })
                 </th>
               </tr>
               {sortRows(board.rows, sort).map((row) => (
-                <tr role="row" key={row.name} className={[styles.row, row.ours ? styles.ours : "", row.value === top ? styles.top : ""].filter(Boolean).join(" ")}>
+                <tr role="row" key={row.name} className={row.ours ? `${styles.row} ${styles.ours}` : styles.row}>
                   <th scope="row" role="rowheader" className={styles.system}>
                     {row.source ? <a href={row.source}>{row.name}</a> : row.name}
                     <span className={styles.badge}>{row.ours ? "Our run" : "Not run on our side"}</span>
-                    {row.value === top ? <span className={styles.srOnly}>Highest score listed</span> : null}
                   </th>
                   <td role="cell" className={styles.score} data-label="Score">
                     <b>{figure(row)}</b>
                     {row.passed !== undefined && row.total !== undefined ? (
                       <small>{row.passed.toLocaleString("en-US")}/{row.total.toLocaleString("en-US")}</small>
                     ) : null}
-                    <span className={styles.mini} aria-hidden="true"><i style={{ width: `${row.value}%` }} /></span>
                   </td>
                   <td role="cell" className={styles.setup} data-label="Scoring">
                     <b>{row.judging ? JUDGING_LABEL[row.judging] : "Their own reader and grader"}</b>
@@ -80,13 +76,12 @@ export function Leaderboard({ boards }: { boards: readonly LeaderboardBoard[] })
                 </tr>
               ))}
             </tbody>
-          );
-        })}
+        ))}
       </table>
       <p className={styles.fine}>
         Mint = our run. Grey = figures other systems publish about themselves, not run on our side. Rows
-        differ in reader, judge, evidence and population, so the order is not a like-for-like ranking. The
-        bars run from 0 to 100%.
+        differ in reader, judge, evidence and population, so this is not a ranking: sorting only reorders the rows
+        of one benchmark.
       </p>
     </div>
   );

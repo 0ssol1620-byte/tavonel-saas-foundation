@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { ANSWER_PATHS } from "@/lib/answer-paths";
 import { TRIAL_COMPILE_SENTENCE } from "@/lib/compile-limits";
 import { RESULT_BOARDS, gdpPacketSummary, type ResultBoard, type ResultRow } from "@/lib/e2e-results";
+import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
 import { TRIAL_ALLOWANCE } from "@/lib/site-navigation";
 
 /*
@@ -43,6 +44,21 @@ describe.each([["llms.txt", llms], ["llms-full.txt", full]])("%s", (_name, text)
     const printed = text.split("\n").filter((entry) => /\(\d+\/\d+\)/.test(entry));
     expect(printed.length).toBeGreaterThan(0);
     for (const entry of printed) expect(ourLines).toContain(entry);
+  });
+});
+
+describe.each([["llms.txt", llms], ["llms-full.txt", full]])("%s single source", (_name, text) => {
+  it("headlines MultiHop-RAG with the judged score and marks the rule-graded one as secondary", () => {
+    expect(text.indexOf("90.5% (181/200)")).toBeGreaterThan(-1);
+    expect(text.indexOf("90.5% (181/200)")).toBeLessThan(text.indexOf("90.0% (180/200)"));
+    for (const entry of text.split("\n").filter((value) => value.includes("90.0% (180/200)") && value.startsWith("- "))) {
+      expect(entry).toMatch(/Secondary|Footnote|Hybrid/);
+    }
+  });
+
+  it("counts the MCP tools as the code does", () => {
+    expect(text).toContain(`${MCP_TOOLS.length + MCP_LIVE_EXTENSION_TOOL_COUNT}`);
+    expect(text).toContain(`${MCP_TOOLS.length} `);
   });
 });
 

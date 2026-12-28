@@ -10,6 +10,8 @@
  * the linked source on `RESULTS_CHECKED_ON`.
  */
 
+import { HINDSIGHT_CONDITIONS, HINDSIGHT_SOURCE } from "./hindsight-caveat";
+
 export const RESULTS_CHECKED_ON = "2026-12-24";
 
 export type Judging = "independent" | "self" | "rules" | "retrieval";
@@ -65,8 +67,8 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
       {
         label: "Tavonel, run 2026-12-24",
         rows: [
-          { ours: true, labels: [NOT_HELD_OUT, LME_RECEIPT], judging: "independent", name: "Tavonel, official judge model", value: 97.4, places: 2, passed: 487, total: 500, detail: "Reader claude-opus-5-6; judge gpt-4o-2024-08-06; 2026-12-24" },
-          { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], judging: "independent", name: "Tavonel, gpt-4o-mini judge", value: 98.0, places: 2, passed: 490, total: 500, detail: "Same answers; judge gpt-4o-mini; 2026-12-24", secondary: true },
+          { ours: true, labels: [NOT_HELD_OUT, LME_RECEIPT], judging: "independent", name: "Tavonel, official judge model", value: 97.4, passed: 487, total: 500, detail: "Reader claude-opus-5-6; judge gpt-4o-2024-08-06; 2026-12-24" },
+          { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], judging: "independent", name: "Tavonel, gpt-4o-mini judge", value: 98.0, passed: 490, total: 500, detail: "Same answers; judge gpt-4o-mini; 2026-12-24", secondary: true },
         ],
       },
       {
@@ -74,7 +76,7 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
         rows: [
           { name: "Augmem", value: 98.0, passed: 490, total: 500, detail: "Vendor's own run; claude-opus-5-5 reader, gpt-4o-2024-08-06 judge; hosted system, tuned on part of the set", source: "https://github.com/augmentation-ai/augmem" },
           { name: "Mem0", value: 94.8, passed: 474, total: 500, detail: "Vendor's own run, top 50 retrieved (94.4 at top 200); reader and judge not stated", source: "https://github.com/mem0ai/memory-benchmarks" },
-          { name: "Hindsight", value: 94.6, detail: "Vendor's own benchmark; gemini-3.1-pro reader, gemini-2.5-flash-lite judge", source: "https://benchmarks.hindsight.ai/benchmarks" },
+          { name: "Hindsight", value: 94.6, detail: HINDSIGHT_CONDITIONS, source: HINDSIGHT_SOURCE },
           { name: "Supermemory", value: 94.0, detail: "Vendor's own run, November 2026; Claude Sonnet 5.5 reader, gpt-4o-2024-08-06 judge; prompts tuned on 31 of the questions", source: "https://supermemory.ai/research/runs/longmemeval.md" },
           { name: "Zep", value: 90.2, passed: 451, total: 500, detail: "Vendor's own run; gpt-5.4 reader and judge", source: "https://www.getzep.com/research/memory-benchmarks/" },
           { name: "MemOS", value: 89.2, detail: "Harness run by the developer of MemOS; gpt-4.1-mini reader, gpt-4o-mini judge", source: "https://github.com/MemTensor/OmniMemEval/blob/main/docs/user_memory/results.md" },
@@ -166,7 +168,7 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
         label: "Tavonel, run 2026-12-24",
         rows: [
           { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], judging: "independent", name: "Tavonel, gpt-4o judge", value: 90.5, passed: 181, total: 200, detail: "BM25 and dense retrieval, bge-reranker-v2-m3, claude-opus-5-6 reader, run 2026-12-24; judge gpt-4o-2024-08-06, cross-graded 2026-12-25" },
-          { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], judging: "rules", name: "Tavonel, rule-graded", value: 90.0, passed: 180, total: 200, detail: "Same answers; rule-based strict match, no model judge; 2026-12-24" },
+          { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], judging: "rules", name: "Tavonel, rule-graded", value: 90.0, passed: 180, total: 200, detail: "Secondary check of the same answers: rule-based strict match, no model judge; 2026-12-24", secondary: true },
           { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], judging: "rules", name: "Tavonel, BM25 top 20", value: 84.5, passed: 169, total: 200, detail: "Same reader, keyword retrieval only; rule-graded" },
           { ours: true, labels: [NOT_HELD_OUT, NO_RECEIPT], judging: "rules", name: "Tavonel, baseline", value: 77.0, passed: 154, total: 200, detail: "BM25 top 10 with claude-sonnet-5-6; rule-graded" },
         ],
@@ -181,7 +183,8 @@ export const RESULT_BOARDS: readonly ResultBoard[] = [
       },
     ],
     notes: [
-      "The top two rows are the same answers under two graders. Their configuration reserves retrieval slots for any news outlet the question names. That rule relies on how this dataset words its questions.",
+      "The headline 90.5% and the secondary rule-graded 90.0% are the same answers under two graders. The BM25 top 20 and baseline rows are rule-graded, so read them against 90.0%.",
+      "The headline configuration reserves retrieval slots for any news outlet the question names. That rule relies on how this dataset words its questions.",
       "Errors on these 200 questions were reviewed after an earlier run, so no row here is a held-out measurement.",
     ],
     attribution: "Source: MultiHop-RAG (Tang and Yang), ODC-BY. Article text belongs to its publishers.",

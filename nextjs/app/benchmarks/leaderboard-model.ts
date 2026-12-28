@@ -14,7 +14,6 @@ export type LeaderboardBoard = {
   readonly name: string;
   readonly title: string;
   readonly measure: string;
-  readonly markTop: boolean;
   readonly rows: readonly ResultRow[];
 };
 
