@@ -11,7 +11,14 @@
   word, one that names a known financial concept, and words in a script the evidence does not use
   (a Korean question over an English filing).
 
-  Known ceiling: an off-topic question built from words the evidence happens to use is admitted.
+  One attribute is checked before any of that, because such a question is built from words the
+  evidence does use (launch QA: "IAMGOLD CEO Renaud Adams's annual salary in 2024?" over a quarterly
+  report): a question about pay or net worth is refused unless a cited region mentions it, and, when
+  the question names a role or a person, mentions that role or person in the same region. Neither a
+  high reranker score nor a financial concept overrides it.
+
+  Known ceiling: an off-topic question built from words the evidence happens to use is admitted,
+  unless it asks for one of the attributes above.
 */
 import { expandFinancialConcepts } from "./financial-concept-expansion";
 import { bm25Tokens, expandedTokens, normalizeBm25Tokens } from "./lexical-tokens";
@@ -41,10 +48,41 @@ const root = (token: string) => token
 const sameFamily = (a: string, b: string) =>
   a === b || (Math.min(a.length, b.length) >= 5 && (a.startsWith(b) || b.startsWith(a)));
 
+/* Roles a pay question names, each with the other ways a filing writes it. */
+const ROLES: readonly RegExp[] = [
+  /\bceo\b|chief executive|최고\s?경영자|대표이사/i,
+  /\bcfo\b|chief financial|최고\s?재무책임자/i,
+  /\bcoo\b|chief operating|최고\s?운영책임자/i,
+  /\bchair(?:man|woman|person)?\b|회장|의장/i,
+  /\bpresident\b|사장/i,
+  /\bdirectors?\b|이사/i,
+  /\bexecutives?\b|임원/i,
+];
+const PAY_QUESTION = /\b(?:salary|salaries|wages?|remuneration|compensation|base pay|pay package)\b|연봉|급여|임금/i;
+/* "How much was X paid" and "what does the CEO earn" ask for pay without a pay noun. */
+const PAID_QUESTION = /\bhow much (?:is|was|are|were)\b.{0,40}\bpaid\b|\b(?:does|did) (?:the )?(?:ceo|cfo|coo|chief \w+ officer|president|chair\w*)\b.{0,30}\b(?:earn|make)\b/i;
+const PAY_EVIDENCE = /\b(?:salary|salaries|wages?|remunerat\w*|compensation|base pay|pay package|payroll|bonus(?:es)?)\b|연봉|급여|임금|보수|보상/i;
+/* Two capitalised words in a row read as a person's name; these open questions and are not one. */
+const NOT_A_NAME: ReadonlySet<string> = new Set(["Are", "Did", "Does", "How", "Is", "The", "Was", "Were", "What", "Who"]);
+
+/** False when the question asks for a person's pay or net worth and no cited region states anything of the kind. */
+function askedAttributePresent(question: string, texts: readonly string[]): boolean {
+  if (/\bnet worth\b|순자산가치/i.test(question)) return texts.some((text) => /\bnet worth\b|순자산/i.test(text));
+  const roles = ROLES.filter((role) => role.test(question));
+  if (!PAY_QUESTION.test(question) && !PAID_QUESTION.test(question)) return true;
+  const surnames = [...question.matchAll(/(\p{Lu}\p{Ll}+)\s+(\p{Lu}\p{Ll}+)/gu)]
+    .filter(([, first]) => !NOT_A_NAME.has(first!))
+    .map(([, , last]) => last!);
+  const named = (text: string) =>
+    (roles.length === 0 && surnames.length === 0) || roles.some((role) => role.test(text)) || surnames.some((name) => text.includes(name));
+  return texts.some((text) => PAY_EVIDENCE.test(text) && named(text));
+}
+
 export function questionSupportedByEvidence(
   question: string,
   evidence: ReadonlyArray<{ text: string; rerankerScore?: number | null }>,
 ): boolean {
+  if (!askedAttributePresent(question, evidence.map((item) => item.text))) return false;
   if (evidence.some((item) => (item.rerankerScore ?? 0) >= STRONG_RERANKER_SCORE)) return true;
   if (expandFinancialConcepts(question).matches.length > 0) return true;
   const text = evidence.map((item) => item.text).join("\n");
