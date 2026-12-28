@@ -79,7 +79,7 @@ export function Leaderboard({ boards }: { boards: readonly LeaderboardBoard[] })
         ))}
       </table>
       <p className={styles.fine}>
-        Mint = our run. Grey = figures other systems publish about themselves, not run on our side. Rows
+        A mint score is our run. The others are figures other systems publish about themselves, not run on our side. Rows
         differ in reader, judge, evidence and population, so this is not a ranking: sorting only reorders the rows
         of one benchmark.
       </p>

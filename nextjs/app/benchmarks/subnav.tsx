@@ -18,7 +18,7 @@ export function Subnav() {
     let frame = 0;
     const read = () => {
       frame = 0;
-      const line = (document.querySelector(`.${styles.subnav}`)?.getBoundingClientRect().bottom ?? 0) + 24;
+      const line = (document.querySelector(`.${styles.subnav}`)?.getBoundingClientRect().bottom ?? 0) + 48;
       const passed = SECTIONS.filter(([id]) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) <= line);
       setCurrent(passed.at(-1)?.[0] ?? SECTIONS[0][0]);
     };
