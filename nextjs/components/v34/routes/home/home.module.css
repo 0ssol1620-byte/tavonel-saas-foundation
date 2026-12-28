@@ -1166,6 +1166,23 @@
     width: 32px;
     height: 32px;
   }
+
+  /* R2-P1-01: the hero ends above the phone consent bar; at 390 the two links under the film fit one row. */
+  .note {
+    margin-top: 0;
+  }
+
+  .artStack {
+    gap: 6px;
+  }
+
+  .artLinks {
+    column-gap: 12px;
+  }
+
+  .worldLink {
+    font-size: var(--v34-small);
+  }
 }
 
 @media (max-width: 360px) {

@@ -416,3 +416,12 @@
 @media (max-width: 700px) {
   .pricing-page .plan .plan-head :is(.price, .price-period) * { opacity: 0; }
 }
+
+/*
+  R2-P1-01 (2026-12-29 live audit): at 1440x900 the consent bar (45px, fixed to the foot) covered the first row
+  of plan actions. The shared split hero's 72px pads are what pushed them there, so this page takes a shorter
+  opening: the Free action now ends near y=832. Unlayered, like components/v34/ui/hero.module.css which it overrides.
+*/
+@media (min-width: 1101px) {
+  .pricing-page section[aria-labelledby="v34-title"] { padding-block: 40px 32px; }
+}

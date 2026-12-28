@@ -139,7 +139,7 @@ describe("the consent banner speaks the page's language", () => {
       one character.
     */
     expect(KO.prompt).toBe(
-      "Google·Microsoft 쿠키는 공개 페이지 방문·클릭만 측정하고 워크스페이스 내용은 제외합니다.",
+      "Google·Microsoft 쿠키는 공개 페이지 방문을 기록·재생하며 워크스페이스는 제외합니다.",
     );
     for (const copy of [EN, KO]) {
       expect(copy.prompt, "a consent prompt states, it does not ask").not.toContain("?");
@@ -173,9 +173,16 @@ describe("the consent banner speaks the page's language", () => {
     }
     // The scope is part of the claim, not decoration: both vendors load only on the listed
     // public paths, so neither language may drop it for length again.
-    expect(EN.prompt).toBe("Google·Microsoft cookies count public visits/clicks, never workspace content.");
+    expect(EN.prompt).toBe("Google·Microsoft cookies record and replay public visits, never workspace content.");
     expect(EN.prompt).toContain("public");
     expect(KO.prompt).toContain("공개 페이지");
+  });
+
+  it("says visits are replayed while /privacy discloses that Clarity replays the page", () => {
+    const privacy = readFileSync(resolve(import.meta.dirname, "../app/privacy/page.tsx"), "utf8");
+    expect(privacy).toContain("replays the page as it rendered");
+    expect(EN.prompt).toContain("replay");
+    expect(KO.prompt).toContain("재생");
   });
 
   it("is the only source of those strings: the component renders the copy, not its words", () => {

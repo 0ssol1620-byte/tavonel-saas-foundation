@@ -314,10 +314,15 @@ export type ConsentCopy = {
   "visits/clicks" buy the scope back without lengthening the English sentence; Korean keeps the
   same four facts with "공개 페이지" restored. The prompt, `/privacy` and `/subprocessors` now
   describe the same boundary.
+
+  2026-12-29 (R2-P1-07): "count visits/clicks" left out what `/privacy` discloses -- Microsoft Clarity
+  replays the public page as it rendered. Both languages now say visits are recorded and replayed (a
+  replayed visit holds its clicks and scrolling). Longer wordings naming "clicks" and "session replay"
+  took a third line at 320px (105.8px); this one keeps the card at 90px from 320 to 390.
 */
 const CONSENT_COPY_EN: ConsentCopy = {
   region: "Optional analytics",
-  prompt: "Google·Microsoft cookies count public visits/clicks, never workspace content.",
+  prompt: "Google·Microsoft cookies record and replay public visits, never workspace content.",
   privacy: "Privacy notice",
   refuse: "No thanks",
   allow: "Allow analytics",
@@ -326,7 +331,7 @@ const CONSENT_COPY_EN: ConsentCopy = {
 
 const CONSENT_COPY_KO: ConsentCopy = {
   region: "선택 분석",
-  prompt: "Google·Microsoft 쿠키는 공개 페이지 방문·클릭만 측정하고 워크스페이스 내용은 제외합니다.",
+  prompt: "Google·Microsoft 쿠키는 공개 페이지 방문을 기록·재생하며 워크스페이스는 제외합니다.",
   privacy: "개인정보 처리방침",
   refuse: "허용하지 않음",
   allow: "분석 허용",
