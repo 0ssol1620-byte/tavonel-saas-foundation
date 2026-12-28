@@ -44,6 +44,25 @@ describe("NASA SP-5079 R30 teardown", () => {
     expect(text).toContain("51K, 1/4w 5%");
   });
 
+  it("frames each parts-list row without cutting it or reaching the next one", () => {
+    // Printed rows measured on the crop, in its own pixels: [last ink above, first ink, last ink, first ink below].
+    const rows = { answer: [177, 186, 218, 227], trap: [384, 393, 426, 435] } as const;
+    for (const mark of PARTS_CROP.marks) {
+      const [above, first, last, below] = rows[mark.tone];
+      const top = (mark.top / 100) * PARTS_CROP.height;
+      const bottom = ((mark.top + mark.height) / 100) * PARTS_CROP.height;
+      expect(top, mark.tone).toBeGreaterThan(above + 1);
+      expect(top, mark.tone).toBeLessThanOrEqual(first - 2);
+      expect(bottom, mark.tone).toBeGreaterThanOrEqual(last + 3);
+      expect(bottom, mark.tone).toBeLessThan(below);
+    }
+  });
+
+  it("separates the breadcrumb steps with a mark screen readers skip", () => {
+    const crumbs = html.match(/<nav aria-label="Breadcrumb">.*?<\/nav>/)?.[0] ?? "";
+    expect(crumbs.match(/aria-hidden="true">\/<\/span>/g)).toHaveLength(1);
+  });
+
   it("says what it is not", () => {
     expect(text).toContain(BADGE);
     expect(text).toContain("What we have not shown");

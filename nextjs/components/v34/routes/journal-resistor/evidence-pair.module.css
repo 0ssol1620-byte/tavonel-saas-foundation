@@ -67,22 +67,29 @@
   border-radius: inherit;
 }
 
-/* Solid and dashed, so the two marks differ without colour. */
+/* Solid and dashed, so the two marks differ without colour. The line is an outline, drawn outside the
+   mark: a border is taken out of the box, and on a scaled-down crop it covered the row it framed. */
 .answer,
 .trap {
   position: absolute;
-  border-radius: 4px;
+  border-radius: 2px;
   pointer-events: none;
 }
 
 .answer {
-  border: 3px solid #137a4b;
+  outline: 1.5px solid #137a4b;
   background: rgb(19 122 75 / 12%);
 }
 
 .trap {
-  border: 2px dashed #a14a00;
+  outline: 1.5px dashed #a14a00;
   background: rgb(161 74 0 / 10%);
+}
+
+/* The wider crop leaves more space between printed rows, so the line can be heavier. */
+@media (min-width: 760px) {
+  .answer,
+  .trap { outline-width: 2px; }
 }
 
 .caption {
@@ -162,8 +169,8 @@
 }
 
 @media (forced-colors: active) {
-  .answer { border-color: Highlight; }
-  .trap { border-color: CanvasText; }
+  .answer { outline-color: Highlight; }
+  .trap { outline-color: CanvasText; }
   .link:focus-visible,
   .plate:focus-visible { outline-color: Highlight; }
 }

@@ -62,8 +62,9 @@ export function ArticleLayout({ title, dek, published, modified, author = "TAVON
       <div className={s.column}>
         <nav aria-label="Breadcrumb">
           <ol className={s.crumbs}>
-            {breadcrumb.map((crumb) => (
+            {breadcrumb.map((crumb, index) => (
               <li key={crumb.href} className={s.crumb}>
+                {index > 0 ? <span className={s.crumbSep} aria-hidden="true">/</span> : null}
                 <Link className={s.crumbLink} href={crumb.href as Route} prefetch={false}>{crumb.label}</Link>
               </li>
             ))}

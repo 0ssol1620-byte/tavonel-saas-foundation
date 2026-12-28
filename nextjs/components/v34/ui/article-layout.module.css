@@ -78,6 +78,11 @@
   align-items: center;
 }
 
+.crumbSep {
+  margin-right: 8px;
+  color: var(--v34-fg-muted);
+}
+
 .crumbLink {
   display: inline-flex;
   align-items: center;
