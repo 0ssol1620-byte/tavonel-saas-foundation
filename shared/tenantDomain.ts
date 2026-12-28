@@ -55,7 +55,7 @@ export type SanitizationProofMetadata = {
   documentId: string;
   inputSha256: string;
   outputSha256: string;
-  outputMimeType: "application/pdf";
+  outputMimeType: "application/pdf" | "text/plain; charset=utf-8";
   sanitizerVersion: string;
   immutableObjectKey: string;
 };

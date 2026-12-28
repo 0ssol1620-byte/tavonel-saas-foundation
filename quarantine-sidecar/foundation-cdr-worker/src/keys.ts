@@ -171,6 +171,31 @@ export function ocrReviewSiblingKey(immutablePdfKey: string): string {
   return `${immutablePdfKey.slice(0, -"/sanitized.pdf".length)}/ocr-review.json`;
 }
 
+/*
+  Native text artifacts (docs/adr/ADR-native-text-source-anchors.md §2). Nothing calls these yet.
+  They are separate from the `sanitized.pdf` functions above, which keep refusing a text key: that
+  refusal is what keeps segmentation, OCR dispatch and progress away from a text artifact.
+*/
+export function textArtifactKey(workspaceId: string, documentId: string, canonicalSha256: string): string {
+  const versionKey = versionKeyFromOutputSha256(canonicalSha256);
+  return `immutable/${workspaceId}/${workspaceId}/${documentId}/${versionKey}/sanitized.utf8`;
+}
+
+function textSiblingKey(immutableTextKey: string, name: "text-manifest.json" | "cdr-receipt.json"): string {
+  if (!immutableTextKey.endsWith("/sanitized.utf8")) {
+    throw new PermanentReject("immutable text key is not a sanitized.utf8 object");
+  }
+  return `${immutableTextKey.slice(0, -"/sanitized.utf8".length)}/${name}`;
+}
+
+export function textManifestSiblingKey(immutableTextKey: string): string {
+  return textSiblingKey(immutableTextKey, "text-manifest.json");
+}
+
+export function textCdrReceiptSiblingKey(immutableTextKey: string): string {
+  return textSiblingKey(immutableTextKey, "cdr-receipt.json");
+}
+
 export function extractObjectKey(body: unknown): string | null {
   let value: unknown = body;
   if (typeof value === "string") {

@@ -73,6 +73,10 @@ spec:
             # image first (README "Native office cell reader"); until then it answers reader_absent.
             - name: TAVONEL_CDR_NATIVE_READ
               value: "0"
+            # Native text sources (docs/adr/ADR-native-text-source-anchors.md). Off: /v1/sanitize-text
+            # is not registered. Turning it on is a founder decision, after the image is qualified.
+            - name: TAVONEL_CDR_NATIVE_TEXT
+              value: "0"
             # D1 intake ceiling stage (app.py STAGE_LIMITS). "0" = 5 MiB / 80 pages. "1" = 25 MiB /
             # 200 pages, deployed only after the §4.D stage-1 gates pass and before intake flips
             # (docs/runbooks/RELEASE_ORDER.md, "W2-D").

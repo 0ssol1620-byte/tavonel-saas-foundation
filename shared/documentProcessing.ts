@@ -53,7 +53,11 @@ export function bindSanitizationProof(
     return { valid: false, code: "SOURCE_DIGEST_MISMATCH" };
   }
   if (!hasSha256(proof.inputSha256) || !hasSha256(proof.outputSha256)) return { valid: false, code: "INVALID_PROOF_DIGEST" };
-  if (proof.outputMimeType !== "application/pdf") return { valid: false, code: "INVALID_OUTPUT_MIME" };
+  // A native text artifact (ADR-native-text-source-anchors §2) is the one other accepted output:
+  // the exact MIME and the exact object name together. Neither alone qualifies.
+  const textProof = proof.outputMimeType === "text/plain; charset=utf-8"
+    && proof.immutableObjectKey.endsWith("/sanitized.utf8");
+  if (proof.outputMimeType !== "application/pdf" && !textProof) return { valid: false, code: "INVALID_OUTPUT_MIME" };
   if (!hasScopedObjectKey(proof.immutableObjectKey, "sanitized", document.workspaceId, document.id)) {
     return { valid: false, code: "INVALID_SANITIZED_OBJECT_KEY" };
   }

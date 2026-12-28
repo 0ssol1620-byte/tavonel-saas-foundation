@@ -21,6 +21,11 @@ import {
   parseQuarantineSourceKey,
   sourcePartFromR2Object,
   versionKeyFromOutputSha256,
+  ocrPageRangeSiblingKey,
+  ocrProgressSiblingKey,
+  textArtifactKey,
+  textCdrReceiptSiblingKey,
+  textManifestSiblingKey,
 } from "./keys";
 
 describe("quarantine source keys", () => {
@@ -226,5 +231,26 @@ describe("segmented source keys (docs/adr/0006-segmented-large-sources.md)", () 
     for (const [start0, end0] of [[-1, 2], [4, 4], [5, 2], [0.5, 2]]) {
       assert.throws(() => segmentImmutableKey("ws_pilot", "doc_1", start0, end0, digest), PermanentReject);
     }
+  });
+});
+
+describe("native text artifact keys", () => {
+  const digest = `sha256:${"a".repeat(64)}`;
+  const textKey = `immutable/ws/ws/doc/${"a".repeat(64)}/sanitized.utf8`;
+
+  it("versions the artifact by its canonical digest, with manifest and receipt beside it", () => {
+    assert.equal(textArtifactKey("ws", "doc", digest), textKey);
+    assert.equal(textManifestSiblingKey(textKey), textKey.replace("sanitized.utf8", "text-manifest.json"));
+    assert.equal(textCdrReceiptSiblingKey(textKey), textKey.replace("sanitized.utf8", "cdr-receipt.json"));
+  });
+
+  it("keeps the two families apart, so no OCR or PDF step can start from a text artifact", () => {
+    const pdfKey = immutableObjectKey("ws", "doc", digest);
+    for (const sibling of [ocrSiblingKey, ocrReviewSiblingKey, ocrProgressSiblingKey, cdrReceiptSiblingKey]) {
+      assert.throws(() => sibling(textKey), PermanentReject);
+    }
+    assert.throws(() => ocrPageRangeSiblingKey(textKey, 0, 8), PermanentReject);
+    assert.throws(() => textManifestSiblingKey(pdfKey), PermanentReject);
+    assert.throws(() => textCdrReceiptSiblingKey(pdfKey), PermanentReject);
   });
 });

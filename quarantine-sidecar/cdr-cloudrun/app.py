@@ -32,6 +32,7 @@ from request_boundary import AUTHENTICATED_PATHS, CdrRequestBoundary
 import native_reader
 import table_geometry
 import text_layer
+import text_source
 
 from malware import (
     MalwareDetectedError,
@@ -58,6 +59,9 @@ text_layer.text_layer_enabled()
 NATIVE_READ_ENABLED: Final = native_reader.native_read_enabled()
 if NATIVE_READ_ENABLED:
     native_reader.boot_state()
+# Native text sources (docs/adr/ADR-native-text-source-anchors.md), read once, at boot: off registers
+# nothing, and a value other than 0/1 refuses the boot.
+NATIVE_TEXT_ENABLED: Final = text_source.native_text_enabled()
 
 APP_NAME: Final = "tavonel-pdf-raster-cdr"
 SIGNATURE_TTL_SECONDS: Final = 300
@@ -1101,7 +1105,9 @@ app.add_middleware(
     # File content remains capped separately. This only allows bounded multipart framing.
     max_body_bytes=LIMITS.input_bytes + 64 * 1024,
     receive_timeout_seconds=15.0,
-    authenticated_paths=AUTHENTICATED_PATHS | ({native_reader.PATH} if NATIVE_READ_ENABLED else set()),
+    authenticated_paths=(AUTHENTICATED_PATHS
+                         | ({native_reader.PATH} if NATIVE_READ_ENABLED else set())
+                         | ({text_source.PATH} if NATIVE_TEXT_ENABLED else set())),
 )
 
 
@@ -1333,3 +1339,55 @@ def read_native_cells(request: Request, source: Annotated[UploadFile, File()]) -
 
 if NATIVE_READ_ENABLED:
     app.add_api_route(native_reader.PATH, read_native_cells, methods=["POST"])
+
+
+def sanitize_text(request: Request, source: Annotated[UploadFile, File()]) -> Response:
+    """The canonical UTF-8 artifact and `tavonel.sanitized_text.v1` manifest of a text source.
+
+    Registered only when TAVONEL_CDR_NATIVE_TEXT is "1" at boot. The same signed request, digest
+    check and malware scan as /v1/disarm, in that order, before the bytes are parsed. No PDF is
+    rendered and LibreOffice never runs. /v1/disarm never calls this.
+    """
+    expected_digest = getattr(request.state, "cdr_authenticated_input_sha256", None)
+    if not isinstance(expected_digest, str):
+        raise HTTPException(401, "CDR request boundary authentication is required")
+    source_format = text_source.classify(source.filename, normalized_mime(source.content_type))
+    if source_format is None:
+        raise HTTPException(422, text_source.REFUSAL_DETAIL["FORMAT_UNQUALIFIED"])
+    work_dir = Path(tempfile.mkdtemp(prefix="tavonel-cdr-source-"))
+    try:
+        # A fixed name: the caller's filename has said all it is allowed to say.
+        input_path = work_dir / "source"
+        # Refused here, not by copy_and_digest, so an empty text source has one name.
+        source.file.seek(0, os.SEEK_END)
+        if source.file.tell() < 1:
+            raise HTTPException(422, text_source.REFUSAL_DETAIL["SOURCE_EMPTY"])
+        source.file.seek(0)
+        actual_digest, _ = copy_and_digest(source, input_path)
+        if not hmac.compare_digest(expected_digest, actual_digest):
+            raise HTTPException(422, "CDR source digest does not match the uploaded body")
+        malware_scan = scan_or_refuse(input_path, actual_digest)
+        parsed = text_source.parse(input_path.read_bytes(), source_format)
+    finally:
+        source.file.close()
+        remove_tree(work_dir)
+    if isinstance(parsed, text_source.Refusal):
+        raise HTTPException(422, text_source.REFUSAL_DETAIL[parsed.code])
+    return Response(
+        content=parsed.canonical,
+        media_type=text_source.OUTPUT_MIME,
+        headers={
+            "cache-control": "no-store",
+            "content-disposition": 'attachment; filename="sanitized.utf8"',
+            "x-tavonel-cdr-status": "clean",
+            "x-tavonel-input-sha256": expected_digest,
+            "x-tavonel-cdr-output-mime": text_source.OUTPUT_MIME,
+            "x-tavonel-cdr-output-sha256": parsed.manifest["sha256"],
+            "x-tavonel-text-manifest": json.dumps(parsed.manifest, separators=(",", ":")),
+            "x-tavonel-malware-scan": json.dumps(malware_scan, separators=(",", ":")),
+        },
+    )
+
+
+if NATIVE_TEXT_ENABLED:
+    app.add_api_route(text_source.PATH, sanitize_text, methods=["POST"])

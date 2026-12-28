@@ -2155,3 +2155,16 @@ describe("handleQueue Jev shadow leg hook (post-settle, post-ACK)", () => {
     }
   });
 });
+
+describe("native text refusals", () => {
+  it("maps every detail text_source.py can answer with", () => {
+    const source = readFileSync(new URL("../../cdr-cloudrun/text_source.py", import.meta.url), "utf8");
+    const table = /REFUSAL_DETAIL: Final = \{([\s\S]*?)\n\}/.exec(source)![1]!;
+    const details = [...table.matchAll(/:\s*"([^"]+)"/g)].map((match) => match[1]!);
+    assert.equal(details.length, 10);
+    for (const detail of details) {
+      assert.match(detail, /^CDR [A-Za-z0-9 ._()-]{1,156}$/);
+      assert.equal(detail in CDR_DETAIL_FAILURE_CLASS, true, `"${detail}" has no failure class`);
+    }
+  });
+});

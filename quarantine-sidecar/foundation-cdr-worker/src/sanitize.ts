@@ -375,6 +375,17 @@ export const CDR_DETAIL_FAILURE_CLASS: Record<string, FailureClass> = {
   "CDR image source could not be normalized safely": "CORRUPT_SOURCE",
   "CDR source digest does not match the uploaded body": "RECEIPT_MISMATCH",
   "CDR request has already been consumed": "RECEIPT_MISMATCH",
+  // `/v1/sanitize-text` (cdr-cloudrun/text_source.py REFUSAL_DETAIL). This worker does not call it yet.
+  "CDR text source format is not qualified": "UNSUPPORTED_FORMAT",
+  "CDR text source exceeds the size limit": "PARSER_OOM",
+  "CDR text source is empty": "CORRUPT_SOURCE",
+  "CDR text source encoding is not UTF-8": "UNSUPPORTED_FORMAT",
+  "CDR text source contains control characters": "CORRUPT_SOURCE",
+  "CDR text source is not valid JSON": "CORRUPT_SOURCE",
+  "CDR text source is not valid JSON Lines": "CORRUPT_SOURCE",
+  "CDR text source repeats a JSON object key": "UNSUPPORTED_FORMAT",
+  "CDR text source JSON is nested too deeply": "PARSER_OOM",
+  "CDR text source CSV quoting is broken": "CORRUPT_SOURCE",
 };
 
 export function cdrRefusalFailureClass(status: number, detail: string | null): FailureClass {

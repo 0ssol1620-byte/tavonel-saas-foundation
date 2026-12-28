@@ -103,6 +103,10 @@ The container suite verifies structured no-store health and disarm failure with 
 
 글자 지도 위조는 어떤 기하 규칙으로도 잡을 수 없다. 렌더 차분은 글자 자리에 잉크가 있다는 것만 보여 주고, 그 잉크가 레이어의 글자라는 것은 보여 주지 못한다. OCR 증인만 잡는다. 그래서 **`textlayer`는 경로 우선순위일 뿐 OCR 생략 허가가 아니다.** 같은 문서의 shadow OCR 증인이 그 쪽에서 일치하고 그 일치율이 창업자가 정한 임계값 이상이 되기 전에는, 텍스트 레이어가 어떤 쪽의 OCR 출력도 대신하지 않는다(ADR §3.5, §5, §8). worker 쪽은 구현하지 않았으므로 지금 OCR 생략은 0쪽이다. 깨진 레이어는 문서 전체를 `refused`로 돌려주고 텍스트를 하나도 내보내지 않는다. 문서를 만들지 않으므로 래스터 PDF는 그대로 유일한 하류 문서다. 시험은 `tests/test_text_layer.py`.
 
+## Native text sources (`/v1/sanitize-text`, 기본 꺼짐)
+
+`TAVONEL_CDR_NATIVE_TEXT=1`일 때만 등록된다. `.md`, `.txt`, `.csv`, `.json`, `.jsonl`을 PDF로 렌더하지 않고, 서명 요청 → digest 확인 → ClamAV 검사 → 파싱 순서로 정규화된 UTF-8 bytes(`text/plain; charset=utf-8`)와 `tavonel.sanitized_text.v1` manifest(`x-tavonel-text-manifest` 헤더)를 돌려준다. 규칙은 `shared/textSourceIntake.ts`와 같고 `shared/textSourceFixtures.json`을 두 시험이 함께 돌린다. 아직 worker는 이 경로를 부르지 않는다. 시험은 `tests/test_text_source.py`. 설계: `docs/adr/ADR-native-text-source-anchors.md`.
+
 ## Native office cell reader (`/v1/native-read`, 기본 꺼짐)
 
 WO-E-TBL-1, `ADR-2026-11-18-structured-table-routes` route A. `TAVONEL_CDR_NATIVE_READ`는 부팅 때 한 번 읽는다. 미설정이나 `"0"`이면 라우트를 등록하지 않고 인증 경로도 늘리지 않으므로 서비스 동작이 바뀌지 않는다(`/v1/native-read`는 다른 없는 경로와 같은 404). 그 밖의 값이면 부팅하지 않는다. `service.yaml`은 `"0"`으로 배포한다.

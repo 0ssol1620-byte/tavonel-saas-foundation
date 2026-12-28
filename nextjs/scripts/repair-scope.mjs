@@ -4105,8 +4105,8 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: STATUS_MCP_CHECK_AFFECTED_UNIT_FILES, browserFiles: ['e2e/status-layout.spec.ts'] }),
   // s56 native source anchors PR1: the ADR, the two unwired shared contracts and their suites. shared/ is outside nextjs/, so the
   // suites live in nextjs/lib. No product path imports these yet; product code all the same, so never nativeReuse.
-  affectedGroup('native-source-anchor-s56', /^(?:docs\/adr\/ADR-native-text-source-anchors\.md|shared\/(?:sourceAnchor|textSourceIntake)\.ts|nextjs\/lib\/(?:source-anchor|text-source-intake)\.test\.ts)$/,
-    { unitFiles: ['lib/source-anchor.test.ts', 'lib/text-source-intake.test.ts'] }),
+  affectedGroup('native-source-anchor-s56', /^(?:docs\/adr\/ADR-native-text-source-anchors\.md|shared\/(?:sourceAnchor|textSourceIntake)\.ts|shared\/textSourceFixtures\.json|shared\/(?:documentProcessing|tenantDomain)\.ts|nextjs\/lib\/(?:source-anchor|text-source-intake|text-source-fixtures|native-text-artifact-skip)\.test\.ts)$/,
+    { unitFiles: ['lib/native-text-artifact-skip.test.ts', 'lib/source-anchor.test.ts', 'lib/text-source-fixtures.test.ts', 'lib/text-source-intake.test.ts'] }),
   // s56 PR-TRUTH: the capability grid module, its suite, and the other suites that read it. Product copy, so never nativeReuse.
   affectedGroup('capability-grid-s56', /^nextjs\/lib\/capabilities(?:\.test)?\.ts$/,
     { unitFiles: ['lib/brand-copy.test.ts', 'lib/capabilities.test.ts', 'lib/compiler-contract.test.ts', 'lib/v34/routes-capabilities.test.ts'] }),
@@ -4684,7 +4684,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // suite against the digest-pinned clamd and inside the service image built from the checkout, and which affectedPlan defers as pending debt.
   // ADR-2026-11-02 (text-layer-first CDR) adds the text-layer module and its suite, the request boundary that now also gates
   // /v1/text-layer, and the Dockerfile, service.yaml and README that ship and describe them; malware-scan-qualification runs them all.
-  affectedGroup('cdr-cloudrun-service', new RegExp(`^(?:quarantine-sidecar/cdr-cloudrun/(?:app\\.py|request_boundary\\.py|text_layer\\.py|measure_limits\\.py|Dockerfile|service\\.yaml|README\\.md|tests/test_(?:app|text_layer|measurement_limits|measure_limits|page_ranges|service_definition)\\.py)|${exactPathAlternation(CDR_NATIVE_READER_AFFECTED_PATHS)})$`)),
+  affectedGroup('cdr-cloudrun-service', new RegExp(`^(?:quarantine-sidecar/cdr-cloudrun/(?:app\\.py|request_boundary\\.py|text_layer\\.py|text_source\\.py|measure_limits\\.py|Dockerfile|service\\.yaml|README\\.md|tests/test_(?:app|text_layer|measurement_limits|measure_limits|page_ranges|service_definition|text_source)\\.py)|${exactPathAlternation(CDR_NATIVE_READER_AFFECTED_PATHS)})$`)),
   affectedGroup('dropbox-connector', /^nextjs\/lib\/(?:dropbox-[a-z-]+|connector-(?:oauth-adapters|page-integrity|provider-isolation|source-identity|sync-page|replay-world-currency-migration)|sync-worker|source-import|source-version-guard)(?:\.test)?\.ts$/,
     { unitFiles: ['lib/dropbox-source-reconciliation.test.ts', 'lib/connector-oauth-adapters.test.ts', 'lib/sync-worker.test.ts', 'lib/source-import.test.ts',
       'lib/connector-page-integrity.test.ts', 'lib/connector-sync-page.test.ts', 'lib/connector-provider-isolation.test.ts', 'lib/connector-source-identity.test.ts',
