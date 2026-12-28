@@ -250,7 +250,7 @@ export const CITED_EVIDENCE_NOT_IN_PACKET = "CITED_EVIDENCE_NOT_IN_PACKET";
 export const EXCERPT_ONLY_NOTICE =
   "Evidence excerpts only (answerMode: evidence_excerpts): no model synthesized or summarized the `answer` field. It is verbatim windows of the cited regions in rank order, and may not state the answer to the question. A window marked … is cut; check figures against the cited page.";
 export const OFF_TOPIC_NOTICE =
-  "Abstained: the retrieved regions do not support this question (most of its content words appear in none of them), so no excerpts are returned.";
+  "Abstained: the retrieved regions do not support this question (what it asks about does not appear in them), so no excerpts are returned.";
 
 /*
   Answer-composition quarantine for instruction-like excerpts (BACKLOG #23).

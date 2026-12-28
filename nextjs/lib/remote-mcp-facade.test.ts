@@ -346,6 +346,7 @@ describe("search: typed time and input", () => {
 });
 
 describe("fetch", () => {
+  const row = (id: string, excerpt: string, page = 3) => evidence(id, excerpt, page);
   it("round-trips a search id to the cited regions, as untrusted data with their provenance", async () => {
     const found = resultsOf(await search());
     const outcome = await tool("fetch", { id: found[0]!.id });
@@ -411,9 +412,45 @@ describe("fetch", () => {
     expect(errorText(await tool("fetch", { id }))).toMatch(/^NOT_FOUND: no result /);
   });
 
+  // Launch QA 2026-12-28: get_evidence, get_source_span and explain_answer took these ids; fetch answered NOT_FOUND.
+  describe("takes an evidence id as an answer cites it", () => {
+    beforeEach(() => {
+      world.rows = [row("ev_1:chunk_1", "First chunk of one."), row("ev_10:chunk_1", "Ten is another evidence."), row("ev_1:chunk_2", "Second chunk of one.", 4)];
+    });
+
+    it("bare: every chunk row of that evidence and no other, from the one active World", async () => {
+      const outcome = await tool("fetch", { id: "ev_1" });
+      expect(outcome.result.isError).toBe(false);
+      const body = outcome.result.structuredContent!;
+      expect(body).toMatchObject({ id: "ev_1", metadata: { world_id: WORLD, manifest_digest: DIGEST, pages: [3, 4], evidence_ids: ["ev_1"], known_at: null, untrusted_content: true } });
+      expect(body.metadata).not.toHaveProperty("continuation");
+      expect(body.text).toContain("Second chunk of one.");
+      expect(body.text).not.toContain("Ten is another evidence.");
+    });
+
+    it("colon: exactly that row, and world_id names the World", async () => {
+      const outcome = await tool("fetch", { id: "ev_1:chunk_2", world_id: WORLD });
+      expect(outcome.result.structuredContent).toMatchObject({ id: "ev_1:chunk_2", metadata: { pages: [4], evidence_ids: ["ev_1:chunk_2"] } });
+      expect(calls("list")).toHaveLength(0);
+    });
+
+    it("unknown ids answer NOT_FOUND as before", async () => {
+      for (const id of ["ev_404", "ev_1:chunk_9"]) expect(errorText(await tool("fetch", { id }))).toBe(`NOT_FOUND: no result ${id}`);
+      world.active = [];
+      expect(errorText(await tool("fetch", { id: "ev_1" }))).toBe("NOT_FOUND: no result ev_1");
+      expect(errorText(await tool("fetch", { id: "nonsense" }))).toBe("NOT_FOUND: no result nonsense");
+    });
+
+    it("never guesses between two Worlds, and refuses a bad world_id or one beside a result id", async () => {
+      world.active = [WORLD, OTHER_WORLD];
+      expect(errorText(await tool("fetch", { id: "ev_1" }))).toMatch(/^WORLD_ID_REQUIRED: /);
+      expect(errorText(await tool("fetch", { id: "ev_1", world_id: "nope" }))).toBe("INPUT_INVALID: world_id is not a collection id");
+      expect(errorText(await tool("fetch", { id: "tvr_x", world_id: WORLD }))).toBe('INPUT_INVALID: fetch has no argument "world_id"');
+    });
+  });
+
   describe("search cites the bare evidence id, the World serves `<evidenceId>:<chunkId>` rows", () => {
     // The id namespaces of the real route (lib/world-read-model.ts parseEvidence). A ChatGPT client hit NOT_FOUND here.
-    const row = (id: string, excerpt: string, page = 3) => evidence(id, excerpt, page);
 
     it("returns the matched page's chunks of the cited evidence, in the lens's order, and nothing of another evidence or page", async () => {
       world.rows = [row("ev_1:chunk_1", "First chunk of one."), row("ev_2:chunk_1", "Other evidence."), row("ev_1:chunk_2", "Second chunk of one."), row("ev_1:chunk_3", "Next page.", 4)];

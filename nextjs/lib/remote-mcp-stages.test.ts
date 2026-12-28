@@ -306,9 +306,9 @@ describe("tools/list conformance: the live contract is pinned by digest", () => 
   */
   const PINS = {
     default: "4921ab4f65320d7f9f846a6a2f193c976ce90c2b8a48e2e6f890279e2d0cbfb0",
-    canonical: "1a83567b1f48cafb1de462913f46e34d7328276bc4ccda3f29d6f665ce0627f7",
+    canonical: "af7fb4048dc61bb81ae1ddf1ecad9e8b5d698ea5ccb42b565f519d2cb262f142",
     stage2: "73de36f2c429852483139d2d3d546c0e0d484b1c9bc7ecafbbcd0e69c3ce0a3f",
-    everything: "2d2efefc9ccc546848080b59a8cd4e2766db9337b7d2e15c4d9ec04ead4c38ef",
+    everything: "89f6437b8525b919263c26ac708971a0b718898d17e373c605f173f13f6b4b6f",
   };
   const withFlags = async (flags: Record<string, string>) => {
     for (const [name, value] of Object.entries(flags)) vi.stubEnv(name, value);
