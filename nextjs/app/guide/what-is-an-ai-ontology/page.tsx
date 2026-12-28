@@ -3,6 +3,7 @@ import AnswerPage from "@/components/v34/answer/answer-page";
 import OntologyDiagram from "@/components/v34/answer/ontology-diagram";
 import V34Page from "@/components/v34/shell/v34-page";
 import { AI_ONTOLOGY } from "@/lib/answer-pages";
+import { ONTOLOGY_ARTICLE } from "@/lib/guide-article";
 import { pageMetadata } from "@/lib/page-seo";
 import { routeViewport } from "@/lib/v34/route-metadata";
 
@@ -17,7 +18,7 @@ export const metadata: Metadata = pageMetadata({
 export default function Page() {
   return (
     <V34Page path="/guide/what-is-an-ai-ontology" surface="deep" deep>
-      <AnswerPage content={AI_ONTOLOGY} figure={<OntologyDiagram />} />
+      <AnswerPage content={AI_ONTOLOGY} figure={<OntologyDiagram />} article={ONTOLOGY_ARTICLE} />
     </V34Page>
   );
 }

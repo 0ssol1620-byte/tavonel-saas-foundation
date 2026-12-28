@@ -4079,6 +4079,9 @@ export const ANSWER_PAGES_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/answer-p
 // s56 answer page visuals: the chart, fit cards, flow and limits module of the shared template, and its suite. Exact paths.
 export const ANSWER_VISUALS_S56_AFFECTED_PATHS = Object.freeze(['components/v34/answer/answer-page-visuals.module.css', 'components/v34/answer/answer-page-visuals.tsx', 'lib/answer-page-visuals.test.ts']);
 export const ANSWER_VISUALS_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/answer-page-visuals.test.ts', 'lib/answer-pages.test.ts', 'lib/v34/css-containment.test.ts']);
+// s56 audit S7: the AI ontology guide's article template content and its suite. Exact paths.
+export const GUIDE_ARTICLE_S56_AFFECTED_PATHS = Object.freeze(['lib/guide-article.test.ts', 'lib/guide-article.ts']);
+export const GUIDE_ARTICLE_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/answer-page-visuals.test.ts', 'lib/answer-pages.test.ts', 'lib/guide-article.test.ts']);
 // s56 red-team PR-E: the /status MCP handshake check and the layout spec that lists the page's sections. Exact paths.
 export const STATUS_MCP_CHECK_AFFECTED_PATHS = Object.freeze(['e2e/status-layout.spec.ts', 'lib/mcp-endpoint-check.test.ts', 'lib/mcp-endpoint-check.ts']);
 export const STATUS_MCP_CHECK_AFFECTED_UNIT_FILES = Object.freeze(['lib/mcp-endpoint-check.test.ts', 'lib/status-probe.test.ts', 'lib/trust-page-answers.test.ts']);
@@ -4114,6 +4117,8 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ANSWER_PAGES_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('answer-visuals-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(ANSWER_VISUALS_S56_AFFECTED_PATHS)})$`),
     { unitFiles: ANSWER_VISUALS_S56_AFFECTED_UNIT_FILES }),
+  affectedGroup('guide-article-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(GUIDE_ARTICLE_S56_AFFECTED_PATHS)})$`),
+    { unitFiles: GUIDE_ARTICLE_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('citation-checker-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(CITATION_CHECKER_S56_AFFECTED_PATHS)})$`),
     { unitFiles: CITATION_CHECKER_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('tavonel-css-scope', /^nextjs\/(?:app\/tavonel-(?:public|docs|workspace|connect|pricing|trust|solutions|product|stories)\.css|lib\/(?:tavonel-css-scope|tavonel-sheets|ui-sweep-2026-09-22|taste-phase1)\.test?\.ts|lib\/tavonel-sheets\.ts|scripts\/launch-qa\/css-scope-coverage\.mjs)$/,

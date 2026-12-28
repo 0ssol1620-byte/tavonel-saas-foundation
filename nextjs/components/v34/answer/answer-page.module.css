@@ -96,3 +96,27 @@
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
+
+/* Byline and "On this page", for an answer page that is also an article. */
+.intro {
+  padding-top: 32px;
+}
+
+.introShell {
+  width: var(--v34-shell);
+  margin-inline: auto;
+}
+
+.byline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 0 20px;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+}
+
+.toc {
+  max-width: 40rem;
+  margin-bottom: 0;
+}

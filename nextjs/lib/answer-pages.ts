@@ -1012,6 +1012,13 @@ export const AI_ONTOLOGY: AnswerPageContent = {
     { label: "Citation-backed RAG", href: ANSWER_PATHS.rag },
     { label: "Multi-hop RAG accuracy", href: ANSWER_PATHS.multiHopRag },
   ],
+  // Background reading on the public standards and research. None of them is about Tavonel.
+  sources: [
+    { label: "W3C: OWL 2 Web Ontology Language, Document Overview", href: "https://www.w3.org/TR/owl2-overview/" },
+    { label: "W3C: RDF Concepts and Abstract Syntax", href: "https://www.w3.org/TR/rdf11-concepts/" },
+    { label: "Schema.org: Data model", href: "https://schema.org/docs/datamodel.html" },
+    { label: "Sharma, Kumar and Li: OG-RAG, ontology-grounded retrieval-augmented generation (EMNLP 2025)", href: "https://aclanthology.org/2025.emnlp-main.1674/" },
+  ],
   faqSchema: true,
 };
 
