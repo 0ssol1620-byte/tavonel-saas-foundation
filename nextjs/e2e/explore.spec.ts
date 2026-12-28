@@ -791,7 +791,7 @@ test("the closing action offers the reader their own sources", async ({ page }) 
   const closing = page.locator('a[data-primary="1"]');
   await expect(closing).toBeVisible();
   await expect(closing).toHaveAttribute("href", access.href);
-  await expect(closing).toContainText(access.href === "/login" ? "Start free" : "Create your World");
+  await expect(closing).toContainText(access.href.startsWith("/login") ? "Start free" : "Create your World");
   await expect(page.getByRole("link", { name: "Connect a source" })).toBeVisible();
   /*
     BA-036. Three sibling buttons in one row is the arrangement 3.4 bars, so the reading action
