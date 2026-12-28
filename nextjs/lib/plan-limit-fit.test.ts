@@ -81,7 +81,7 @@ describe("the corpus fit comparator", () => {
 describe("what the comparator may not say", () => {
   /* #89's rule, restated for this table: a near-tick is a tick to everyone who reads quickly. */
   it("gives the checkmark to one state and names the state, not the glyph", () => {
-    const states: LimitState[] = ["within", "split", "refused", "over", "invalid"];
+    const states: LimitState[] = ["within", "conditional", "split", "refused", "over", "invalid"];
     const ticked = states.filter((state) => LIMIT_STATE_GLYPH[state] === "✓");
     expect(ticked).toEqual(["within"]);
     for (const state of states) {
@@ -122,7 +122,7 @@ describe("what the comparator may not say", () => {
 
 describe("the estimator's one recommendation", () => {
   it("names the cheapest plan that covers the pages, and none where nothing does", () => {
-    expect(recommendationText(corpusFit(25, 20))).toContain("Your files fit Personal — $29");
+    expect(recommendationText(corpusFit(25, 10))).toContain("Your files fit Personal — $29");
     expect(recommendationText(corpusFit(25, 40))).toContain("would need Team");
     expect(recommendationText(corpusFit(CORPUS_MAX_DOCUMENTS + 1, 1))).toContain("over a compile limit");
     expect(recommendationText(corpusFit(100, 200))).toContain("arranged with us");
@@ -192,15 +192,21 @@ describe("contradictory and edge inputs (audit P0-01, P2-01..03, P1-05)", () => 
     expect(row(fit, "sources-per-run")).toMatchObject({ state: "invalid", value: "—" });
   });
 
-  it("writes into a left field the number that is computed", () => {
-    for (const raw of ["", "0", "-3", "abc"]) {
-      expect(normalizeCount(raw, "1")).toBe("1");
-      expect(normalizeCount(raw, "")).toBe("");
+  it("writes into a left required field the number that is computed", () => {
+    for (const raw of ["", "0", "-3", "abc"]) expect(normalizeCount(raw)).toBe("1");
+    expect(normalizeCount("3.7")).toBe("3");
+    expect(normalizeCount("0.5")).toBe("1");
+    expect(normalizeCount("2000000")).toBe("1000000");
+  });
+
+  it("keeps an invalid total in its field instead of dropping it on blur", () => {
+    const field = client.match(/<input id="pricing-total-pages"[^\n]*/)?.[0] ?? "";
+    expect(field).toContain("value={totalPages}");
+    expect(field).not.toContain("normalizeCount");
+    for (const total of [0, 500.9, Number.NaN]) {
+      expect(answer(25, 20, total)).toContain("Total pages must be a whole number");
+      expect(answer(25, 20, total)).not.toContain("$");
     }
-    expect(normalizeCount("3.7", "1")).toBe("3");
-    expect(normalizeCount("0.5", "1")).toBe("1");
-    expect(normalizeCount("2000000", "1")).toBe("1000000");
-    expect(normalizeCount("45", "")).toBe("45");
   });
 
   it("moves the month tile with the plans' included pages", () => {
@@ -234,5 +240,72 @@ describe("contradictory and edge inputs (audit P0-01, P2-01..03, P1-05)", () => 
       `Up to ${COMPILE_MAX_DOCUMENTS} files per compile · larger selections compile as separate Worlds that are not merged.`,
     );
     expect(client).toContain("{COMPILE_PARTS_NOTE}</span>");
+  });
+});
+
+describe("one calculation for the recommendation and the month tile (audit R2-P0-01, R2-P1-06, R2-P2-03)", () => {
+  const { personal, team, business } = BILLING_OFFERS;
+
+  it("never says a plan fits without condition where the complex-page maximum passes it", () => {
+    const said = answer(25, 20);
+    expect(said).toContain(`Standard pages fit ${personal.label} — $${personal.priceUsd}/month`);
+    expect(said).not.toContain("Your files fit");
+    expect(said).toContain(`up to 750 PCU, which needs ${team.label} — $${team.priceUsd}/month, or fewer pages this month.`);
+    expect(month(25, 20)).toMatchObject({ state: "conditional", value: "500" });
+    expect(month(25, 20).ceiling).toContain("up to 750 PCU");
+  });
+
+  it("holds banner and tile together across every plan boundary", () => {
+    for (let pages = 200; pages <= business.includedPages + 400; pages += 1) {
+      const fit = corpusFit(128, 200, pages);
+      const said = recommendationText(fit);
+      const { state } = row(fit, "pages-in-the-month");
+      expect(said.startsWith("Your files fit"), `${pages}`).toBe(state === "within");
+      expect(said.startsWith("Standard pages fit"), `${pages}`).toBe(state === "conditional");
+      expect(said.includes("pages is more than any plan includes"), `${pages}`).toBe(state === "over");
+    }
+  });
+
+  it.each([
+    [51, 200, 10_001, "15,002"],
+    [60, 200, 12_000, "18,000"],
+  ])("keeps %s files, longest %s, total %s inside the largest plan's standard pages", (files, longest, total, most) => {
+    const said = answer(files, longest, total);
+    expect(said).toContain(`Standard pages fit ${business.label}`);
+    expect(said).toContain(`up to ${most} PCU, more than any plan includes`);
+    expect(month(files, longest, total)).toMatchObject({ state: "conditional" });
+    expect(month(files, longest, total).ceiling).toContain(`${business.label}'s 12,000`);
+  });
+
+  it("says worst case for an estimate, on both sides of the largest plan", () => {
+    expect(answer(51, 200)).toContain("Worst case: 10,200 pages");
+    expect(answer(51, 200)).toContain(`would need ${business.label}`);
+    expect(month(51, 200).state).toBe("conditional");
+    expect(answer(61, 200)).toContain("Worst case: 12,200 pages");
+    expect(answer(61, 200)).toContain("Enter your total pages");
+    expect(month(61, 200).state).toBe("over");
+    expect(answer(61, 200, 12_200)).not.toContain("Worst case");
+  });
+
+  it("names the free evaluation first for a selection that fits one compile of it", () => {
+    const open = (...input: Parameters<typeof corpusFit>) => recommendationText(corpusFit(...input), { freeEvaluation: true });
+    for (const said of [open(1, 1), open(COMPILE_MAX_DOCUMENTS, 1)]) {
+      expect(said.indexOf("This fits the free 7-day evaluation")).toBe(0);
+      expect(said).toContain("up to 50 files and 50 standard pages, 12 files per compile");
+      expect(said).toContain("Google account required, no card");
+      expect(said).toContain(`your files fit ${personal.label} — $${personal.priceUsd}/month`);
+    }
+    expect(open(1, 50)).toContain("Standard pages fit the free");
+    expect(open(COMPILE_MAX_DOCUMENTS + 1, 1)).not.toContain("evaluation");
+    expect(open(1, 51)).not.toContain("evaluation");
+    /* Where the page does not offer the self-serve evaluation, it is not named. */
+    expect(answer(1, 1)).not.toContain("evaluation");
+  });
+
+  it("measures no month for a refused selection", () => {
+    for (const [files, longest] of [[1, MAX_PAGES + 1], [CORPUS_MAX_DOCUMENTS + 1, 1]] as const) {
+      expect(month(files, longest)).toMatchObject({ state: "refused", value: "—" });
+      expect(month(files, longest).ceiling).not.toContain("arranged");
+    }
   });
 });

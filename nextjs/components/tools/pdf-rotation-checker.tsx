@@ -93,7 +93,7 @@ export default function PdfRotationChecker() {
       <p className={s.status} role="status">
         {state.status === "reading" ? (state.total ? `Reading page ${state.done} of ${state.total}…` : "Reading the file…") : null}
         {state.status === "failed" ? <span className={s.error}>{state.message}</span> : null}
-        {report ? `Checked ${report.totalPages} pages. ${report.flaggedPages} are rotated or landscape.` : null}
+        {report ? `Checked ${report.totalPages} ${report.totalPages === 1 ? "page" : "pages"}. ${report.flaggedPages} ${report.flaggedPages === 1 ? "is" : "are"} rotated or landscape.` : null}
       </p>
 
       {report ? (
