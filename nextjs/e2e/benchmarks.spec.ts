@@ -70,8 +70,8 @@ test("publishes the compilation protocol and GDP.pdf design", async ({ page }) =
   await expect(page.locator("figure[data-result-board]")).toHaveCount(6);
   await expect(stated).toContainText("none is yet a qualified result");
   await expect(stated).toContainText("Complete downloadable receipts are not yet available");
-  // 2026-12-27 (U1): two links, the honesty note and the "Published misses" card.
-  await expect(page.locator('main a[href="/benchmark-data/longmemeval-s-500q-misses.json"]')).toHaveCount(2);
+  // s56 audit P1-08: one link, on the "Published misses" card.
+  await expect(page.locator('main a[href="/benchmark-data/longmemeval-s-500q-misses.json"]')).toHaveCount(1);
   const archived = page.locator("figure[data-lme-retrieval]");
   await expect(archived).toHaveCount(1);
   await expect(archived).toContainText("This is not a benchmark registry record and has no downloadable receipt");

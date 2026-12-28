@@ -2,7 +2,7 @@
 
 > Knowledge Compiler. Compile documents, scans and connected systems into source-grounded knowledge.
 
-This file is an onboarding and reading map for AI agents and language models. It is not a search-ranking hack, and it does not request preferential indexing. The longer version, served at /llms-full.txt, also has connection steps and every measured result of ours.
+This file is an onboarding and reading map for AI agents and language models. It is not a search-ranking hack, and it does not request preferential indexing. The companion file, served at /llms-full.txt, has connection steps and every measured result of ours; the page-by-page map is only in this file.
 
 Role of this file: a reading map for tools. It asks no search engine for anything and no claim is made here about how any search engine treats it — every page listed below is reachable from the sitemap and the site navigation, so deleting this file would change what a tool has to crawl to find them, not whether they can be found.
 
@@ -12,13 +12,14 @@ Deployment state: a completed public Compiled World is open to read in full. An 
 
 Indexing: public product, documentation, research and trust pages are indexable. Authenticated, API-internal and workspace surfaces are excluded from search indexing.
 
-For agents connecting directly: the remote MCP endpoint is /api/mcp on tavonel.com (OAuth 2.1, read-only tools; discovery at /.well-known/oauth-authorization-server and /.well-known/oauth-protected-resource). The same tools are published as the npm package `tavonel-mcp` for local stdio use. The HTTP API specification is served at /openapi.json. Tool documentation is under Documentation below; connecting to the read-only tools never grants write or activation rights.
+For agents connecting directly: the remote MCP endpoint is /api/mcp on tavonel.com (OAuth 2.1, read-only tools; discovery at /.well-known/oauth-authorization-server and /.well-known/oauth-protected-resource). It has 23 read-only tools; 9 of them are also published as the npm package `tavonel-mcp` for local stdio use. The HTTP API specification is served at /openapi.json. Tool documentation is under Documentation below; connecting to the read-only tools never grants write or activation rights.
 
 ## Connect an agent
 
 - Local stdio server: npm package `tavonel-mcp@0.1.5` (run `npx -y tavonel-mcp@0.1.5`), with a read-only key in TAVONEL_API_KEY.
 - Official MCP Registry: `com.tavonel/tavonel`, version 0.1.5.
 - Remote read-only connector: /api/mcp on tavonel.com (OAuth 2.1).
+- Read-only tool count: 23 remote + 9 local tools in the npm server.
 - Workflow connector: /api/agent-mcp on tavonel.com is a separate OAuth connection for workspace owners and admins. It reads workflow state and prepares proposals for a person to confirm; it uploads, approves, activates and resolves nothing. It is served only where the operator has turned it on for the workspace.
 - Workflow Control MCP: /api/mcp-workflow on tavonel.com is a separate OAuth resource for setting up and starting a compile that a person has approved. It is limited to a small pilot group of workspaces; other workspaces are refused. It is a different server from the Workflow connector above.
 
@@ -26,13 +27,14 @@ For agents connecting directly: the remote MCP endpoint is /api/mcp on tavonel.c
 
 Each figure holds only under the reader, judge and conditions written beside it. These are not rankings and not benchmark-registry records. Caveats and the remaining runs are in llms-full.txt and on the Benchmarks page listed below.
 
-- LongMemEval-S, 500 questions | Tavonel, official judge model: 97.40% (487/500). Reader claude-opus-5-6; judge gpt-4o-2024-08-06; 2026-12-24
-- LongMemEval-S, 500 questions | Tavonel, gpt-4o-mini judge: 98.00% (490/500). Same answers; judge gpt-4o-mini; 2026-12-24
+- LongMemEval-S, 500 questions | Tavonel, official judge model: 97.4% (487/500). Reader claude-opus-5-6; judge gpt-4o-2024-08-06; 2026-12-24
+- LongMemEval-S, 500 questions | Tavonel, gpt-4o-mini judge: 98.0% (490/500). Same answers; judge gpt-4o-mini; 2026-12-24
 - FinanceBench, 150 questions | Tavonel, claude-opus-5-6 judge: 96.0% (144/150). Reader claude-opus-5-6, effort high; judge the same model; 2026-12-24
 - FinanceBench, 150 questions | Tavonel, strict gpt-4o judge: 88.67% (133/150). Same answers; judge gpt-4o-2024-08-06; 8 of the 11 differences are rounding; 2026-12-24
 - LoCoMo, 1,540 questions | Tavonel, claude-opus-5-6 judge: 92.92% (1431/1540). Reader and judge claude-opus-5-6, 20 sessions retrieved; 2026-12-24
 - LoCoMo, 1,540 questions | Tavonel, gpt-4o-mini judge: 86.30% (1329/1540). Same answers; judge gpt-4o-mini; 2026-12-24
 - MultiHop-RAG, 200-question sample | Tavonel, gpt-4o judge: 90.5% (181/200). BM25 and dense retrieval, bge-reranker-v2-m3, claude-opus-5-6 reader, run 2026-12-24; judge gpt-4o-2024-08-06, cross-graded 2026-12-25
+- MultiHop-RAG, 200-question sample | Tavonel, rule-graded: 90.0% (180/200). Secondary check of the same answers: rule-based strict match, no model judge; 2026-12-24
 
 ## Pages
 

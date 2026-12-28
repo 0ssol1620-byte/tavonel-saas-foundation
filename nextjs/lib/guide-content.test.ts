@@ -568,7 +568,7 @@ describe("the 5-minute start", () => {
       "BM25 top 20: 84.5% (169/200) | Hybrid retrieval with reranking: 90.0% (180/200)",
       "Baseline: 97.5% (39/40) | Rotated-page OCR: 100.0% (40/40)",
     ]);
-    expect(QUICKSTART_STANDING.map((row) => row.result)).toEqual(["97.40% (487/500)", "88.67% (133/150)", "96.0% (144/150)"]);
+    expect(QUICKSTART_STANDING.map((row) => row.result)).toEqual(["97.4% (487/500)", "88.67% (133/150)", "96.0% (144/150)"]);
   });
 });
 

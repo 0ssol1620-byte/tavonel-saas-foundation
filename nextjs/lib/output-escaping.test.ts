@@ -37,7 +37,7 @@ describe("raw HTML injection", () => {
       users.map((file) => file.path).sort(),
       "a further raw-HTML sink is a design decision, not a refactor: justify it here or do not add it",
     ).toEqual([
-      "app/layout.tsx", "components/breadcrumb-json-ld.tsx",
+      "app/benchmarks/page.tsx", "app/layout.tsx", "components/breadcrumb-json-ld.tsx",
       "components/explore/explore-stage.tsx",
       "components/pricing-page-client.tsx", "components/v34/answer/answer-page.tsx",
       "components/v34/shell/route-json-ld.tsx",
@@ -64,6 +64,8 @@ describe("raw HTML injection", () => {
       or a model. It goes through `jsonLdHtml` like the other emitters.
     */
     const byPath = new Map(users.map((file) => [file.path, file.text]));
+    /* s56 audit P2-10: the /benchmarks Dataset block. Its input is RESULT_BOARDS and one file path, both module literals. */
+    expect(byPath.get("app/benchmarks/page.tsx")).toMatch(/__html: jsonLdHtml\(benchmarksDataset\(\)\)/);
     expect(byPath.get("app/layout.tsx")).toMatch(/__html: jsonLdHtml\(\{\s*\n\s*"@context": "https:\/\/schema\.org"/);
     expect(byPath.get("components/breadcrumb-json-ld.tsx")).toMatch(/__html: jsonLdHtml\(breadcrumbList\(trail\)\)/);
     /*

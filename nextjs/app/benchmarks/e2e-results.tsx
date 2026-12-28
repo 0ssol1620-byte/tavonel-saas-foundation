@@ -50,9 +50,14 @@ export function E2eResults() {
               </ul>
               {group.rows.filter((row) => row.secondary).map((row) => (
                 <p className={styles.note} key={row.name}>
-                  The primary score is the one above, graded by the benchmark&rsquo;s own judge model, gpt-4o-2024-08-06.
-                  Secondary judge check, not charted or compared: the same answers graded by gpt-4o-mini passed{" "}
-                  {count(row)} ({figure(row)}).{row.labels ? ` ${row.labels.join(" · ")}.` : null}
+                  {row.judging === "rules" ? (
+                    <>Footnote, not charted: the same answers under rule-based strict matching, with no model judge, passed{" "}
+                    {count(row)} ({figure(row)}).</>
+                  ) : (
+                    <>The primary score is the one above, graded by the benchmark&rsquo;s own judge model, gpt-4o-2024-08-06.
+                    Secondary judge check, not charted or compared: the same answers graded by gpt-4o-mini passed{" "}
+                    {count(row)} ({figure(row)}).</>
+                  )}{row.labels ? ` ${row.labels.join(" · ")}.` : null}
                 </p>
               ))}
             </div>

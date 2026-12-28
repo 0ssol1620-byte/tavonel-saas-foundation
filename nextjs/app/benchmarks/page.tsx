@@ -25,10 +25,46 @@ import {
 import { E2eResults } from "./e2e-results";
 import { BenchmarksOverview } from "./overview";
 import { LmeCompetitorChart } from "./lme-chart";
-import { gdpPacketSummary } from "@/lib/e2e-results";
+import { RESULT_BOARDS, gdpPacketSummary } from "@/lib/e2e-results";
+import { Subnav } from "./leaderboard";
 import { LME_MISSES_HREF } from "@/lib/v34/home-benchmarks";
+import { jsonLdHtml } from "@/lib/structured-data";
 import styles from "./benchmarks.module.css";
 import overview from "./overview.module.css";
+
+const ORIGIN = "https://tavonel.com";
+
+/*
+  The result rows of our own runs, as the page prints them. The one file the site serves is named as
+  the distribution. No licence and no publication date are stated, because none has been set.
+*/
+function benchmarksDataset() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Dataset",
+    name: "TAVONEL C-1 benchmark results",
+    description:
+      "Scores from TAVONEL's own internal runs on public and internal benchmarks, each with its count, grader and conditions. Not qualified results and not a ranking; only the LongMemEval-S misses are downloadable.",
+    url: `${ORIGIN}/benchmarks`,
+    creator: { "@id": `${ORIGIN}/#organization` },
+    variableMeasured: RESULT_BOARDS.flatMap((board) =>
+      board.groups.flatMap((group) => group.rows)
+        .filter((row) => row.ours && !row.secondary)
+        .map((row) => ({
+          "@type": "PropertyValue",
+          name: `${board.title}: ${row.name}`,
+          value: row.value,
+          unitText: "percent",
+          description: `${row.passed}/${row.total}. ${row.detail}`,
+        }))),
+    distribution: {
+      "@type": "DataDownload",
+      name: "LongMemEval-S misses",
+      encodingFormat: "application/json",
+      contentUrl: `${ORIGIN}${LME_MISSES_HREF}`,
+    },
+  };
+}
 
 export const viewport = routeViewport("/benchmarks");
 
@@ -164,6 +200,7 @@ export default function BenchmarksPage() {
   return (
     <PublicSitePage template="T5" path="/benchmarks">
       <BreadcrumbJsonLd trail={[{ name: "Benchmarks", path: "/benchmarks" }]} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(benchmarksDataset()) }} />
       <section className={"scene doc " + styles.benchmarkScene}>
         <div className="shell">
           <div className="body">
@@ -194,12 +231,7 @@ export default function BenchmarksPage() {
                 exact wording. What is gone is the count.
               */}
 
-              <nav className={overview.subnav} aria-label="On this page">
-                <a href="#overview">Overview</a>
-                <a href="#honesty-notes">Honesty notes</a>
-                <a href="#results">Benchmarks</a>
-                <a href="#methodology">Methodology</a>
-              </nav>
+              <Subnav />
 
               <div id="overview" className={overview.anchor}>
                 <BenchmarksOverview />
@@ -220,9 +252,6 @@ export default function BenchmarksPage() {
                   judge marked wrong, each with the expected answer and ours. Complete downloadable receipts
                   are not yet available. The published figures beside our rows are context, not a comparison
                   under those rules.
-                </p>
-                <p className={styles.para}>
-                  <a href={LME_MISSES_HREF}>Open the 13 LongMemEval-S misses (JSON)</a>
                 </p>
               </div>
               <div id="results" className={overview.anchor}>

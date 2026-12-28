@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { JUDGING_LABEL, figure, sortRows, type LeaderboardBoard, type Sort } from "./leaderboard-model";
 import styles from "./overview.module.css";
 
@@ -48,9 +48,7 @@ export function Leaderboard({ boards }: { boards: readonly LeaderboardBoard[] })
             <th scope="col" role="columnheader" className={styles.plain}>How it was scored</th>
           </tr>
         </thead>
-        {shown.map((board) => {
-          const top = board.markTop ? Math.max(...board.rows.map((row) => row.value)) : null;
-          return (
+        {shown.map((board) => (
             <tbody role="rowgroup" key={board.id}>
               <tr role="row" className={styles.group}>
                 <th scope="rowgroup" role="rowheader" colSpan={3}>
@@ -59,18 +57,16 @@ export function Leaderboard({ boards }: { boards: readonly LeaderboardBoard[] })
                 </th>
               </tr>
               {sortRows(board.rows, sort).map((row) => (
-                <tr role="row" key={row.name} className={[styles.row, row.ours ? styles.ours : "", row.value === top ? styles.top : ""].filter(Boolean).join(" ")}>
+                <tr role="row" key={row.name} className={row.ours ? `${styles.row} ${styles.ours}` : styles.row}>
                   <th scope="row" role="rowheader" className={styles.system}>
                     {row.source ? <a href={row.source}>{row.name}</a> : row.name}
                     <span className={styles.badge}>{row.ours ? "Our run" : "Not run on our side"}</span>
-                    {row.value === top ? <span className={styles.srOnly}>Highest score listed</span> : null}
                   </th>
                   <td role="cell" className={styles.score} data-label="Score">
                     <b>{figure(row)}</b>
                     {row.passed !== undefined && row.total !== undefined ? (
                       <small>{row.passed.toLocaleString("en-US")}/{row.total.toLocaleString("en-US")}</small>
                     ) : null}
-                    <span className={styles.mini} aria-hidden="true"><i style={{ width: `${row.value}%` }} /></span>
                   </td>
                   <td role="cell" className={styles.setup} data-label="Scoring">
                     <b>{row.judging ? JUDGING_LABEL[row.judging] : "Their own reader and grader"}</b>
@@ -80,14 +76,54 @@ export function Leaderboard({ boards }: { boards: readonly LeaderboardBoard[] })
                 </tr>
               ))}
             </tbody>
-          );
-        })}
+        ))}
       </table>
       <p className={styles.fine}>
-        Mint = our run. Grey = figures other systems publish about themselves, not run on our side. Rows
-        differ in reader, judge, evidence and population, so the order is not a like-for-like ranking. The
-        bars run from 0 to 100%.
+        A mint score is our run. The others are figures other systems publish about themselves, not run on our side. Rows
+        differ in reader, judge, evidence and population, so this is not a ranking: sorting only reorders the rows
+        of one benchmark.
       </p>
     </div>
+  );
+}
+
+const SECTIONS = [
+  ["overview", "Overview"],
+  ["honesty-notes", "Honesty notes"],
+  ["results", "Benchmarks"],
+  ["methodology", "Methodology"],
+] as const;
+
+/* The current section is the last one whose top has passed under the sticky strip. */
+export function Subnav() {
+  const [current, setCurrent] = useState<string>(SECTIONS[0][0]);
+
+  useEffect(() => {
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const line = (document.querySelector(`.${styles.subnav}`)?.getBoundingClientRect().bottom ?? 0) + 48;
+      const passed = SECTIONS.filter(([id]) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) <= line);
+      setCurrent(passed.at(-1)?.[0] ?? SECTIONS[0][0]);
+    };
+    const schedule = () => {
+      frame ||= requestAnimationFrame(read);
+    };
+    read();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, []);
+
+  return (
+    <nav className={styles.subnav} aria-label="On this page">
+      {SECTIONS.map(([id, label]) => (
+        <a key={id} href={`#${id}`} aria-current={current === id ? "location" : undefined}>{label}</a>
+      ))}
+    </nav>
   );
 }
