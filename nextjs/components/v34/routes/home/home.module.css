@@ -1167,7 +1167,11 @@
     height: 32px;
   }
 
-  /* R2-P1-01: the hero ends above the phone consent bar; at 390 the two links under the film fit one row. */
+  /*
+    R2-P1-01: the hero ends above the phone consent bar, so the two links under the film must share one row.
+    At 14px with a 12px gap they were wider than the 354px a 390 phone gives them, and the second fell behind
+    the bar. A label never breaks inside itself; where the pair cannot fit (320) the row still wraps.
+  */
   .note {
     margin-top: 0;
   }
@@ -1177,11 +1181,19 @@
   }
 
   .artLinks {
-    column-gap: 12px;
+    column-gap: 8px;
   }
 
   .worldLink {
-    font-size: var(--v34-small);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
+}
+
+/* Under 375 the 13px pair has only a few pixels to spare at 360. */
+@media (max-width: 374px) {
+  .worldLink {
+    font-size: 0.78125rem;
   }
 }
 
