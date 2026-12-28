@@ -1,5 +1,6 @@
 import { BILLING_OFFERS } from "./billing-catalog";
 import { COMPILE_MAX_DOCUMENTS, CORPUS_MAX_DOCUMENTS } from "./compile-limits";
+import { MAX_UNITS_PER_PAGE, STANDARD_UNITS_PER_PAGE } from "./usage-pricing";
 import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 
 /*
@@ -24,8 +25,11 @@ import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
   the constant it reports.
 */
 
-/** `over`: past every plan's included pages. `invalid`: the inputs cannot describe one selection. */
-export type LimitState = "within" | "split" | "refused" | "over" | "invalid";
+/**
+ * `conditional`: standard pages are covered, the complex-page maximum is not.
+ * `over`: past every plan's included pages. `invalid`: the inputs cannot describe one selection.
+ */
+export type LimitState = "within" | "conditional" | "split" | "refused" | "over" | "invalid";
 
 export type LimitFitRow = {
   id: "pages-per-source" | "sources-per-run" | "pages-in-the-month";
@@ -65,12 +69,12 @@ const MAX_INPUT = 1_000_000;
 const isCount = (value: number, high: number) => Number.isInteger(value) && value >= 1 && value <= high;
 
 /**
- * What a count field holds once the reader leaves it: the number that is computed, never a different one.
- * `empty` is "1" for a required field and "" for the optional total.
+ * What a required count field holds once the reader leaves it: the number that is computed, never a
+ * different one. The optional total is not rewritten: an invalid total stays and names no plan.
  */
-export function normalizeCount(raw: string, empty: "1" | "", high = MAX_INPUT): string {
+export function normalizeCount(raw: string, high = MAX_INPUT): string {
   const value = Math.floor(Number(raw));
-  if (raw.trim() === "" || !Number.isFinite(value) || value < 1) return empty;
+  if (raw.trim() === "" || !Number.isFinite(value) || value < 1) return "1";
   return String(Math.min(high, value));
 }
 
@@ -94,25 +98,42 @@ function inputProblem(sources: number, longest: number, totalPages?: number): st
 /** The current plans in catalog order, the order the recommendation walks. */
 const CURRENT_OFFERS = Object.values(BILLING_OFFERS).filter((offer) => offer.status !== "retired");
 
+/** The most standard pages of allowance one complex page can use. Derived, never typed. */
+export const COMPLEX_PAGE_MAX_STANDARD_PAGES = MAX_UNITS_PER_PAGE / STANDARD_UNITS_PER_PAGE;
+
+const cheapestCovering = (pages: number) => CURRENT_OFFERS.find((offer) => pages <= offer.includedPages) ?? null;
+
+/**
+ * The one calculation the recommendation and the month row both read: the cheapest plan that covers the
+ * selection as standard pages, the PCU it can need if every page is complex, and the cheapest plan that
+ * covers that too. A plan is null where no published plan covers the figure.
+ */
+export function planCover(pages: number) {
+  const maxPcu = Math.ceil(pages * COMPLEX_PAGE_MAX_STANDARD_PAGES);
+  return { standard: cheapestCovering(pages), maxPcu, complex: cheapestCovering(maxPcu) };
+}
+
 /** The month row: measured against the cheapest plan that covers the pages, or the largest one passed. */
 function monthRow(pages: number, problem: string | null, refused: boolean): LimitFitRow {
   const row = { id: "pages-in-the-month" as const, label: "Pages in the month" };
   if (problem) return { ...row, state: "invalid", value: "—", ceiling: "Not measured until the numbers above agree" };
-  const covering = CURRENT_OFFERS.find((offer) => pages <= offer.includedPages);
+  /* A refused selection gets no plan, so there is no month to measure and no tick to give. */
+  if (refused) return { ...row, state: "refused", value: "—", ceiling: "Not measured: this selection is refused before processing" };
+  const { standard, maxPcu } = planCover(pages);
   const largest = CURRENT_OFFERS.reduce((a, b) => (b.includedPages > a.includedPages ? b : a));
   /* Volume past a plan's included pages is arranged with us, never refused: the state says it is past, not refused. */
-  if (!covering) {
+  if (!standard) {
     return { ...row, state: "over", value: n(pages), ceiling: `Past ${largest.label}'s ${n(largest.includedPages)} included pages: more is arranged with us` };
   }
-  return {
-    ...row,
-    state: "within",
-    value: n(pages),
-    /* A refused selection gets no plan, so the row names none either. */
-    ceiling: refused
-      ? "Volume past the plan's included pages is arranged with us"
-      : `Within ${covering.label}'s ${n(covering.includedPages)} included pages`,
-  };
+  if (maxPcu > standard.includedPages) {
+    return {
+      ...row,
+      state: "conditional",
+      value: n(pages),
+      ceiling: `Standard pages fit ${standard.label}'s ${n(standard.includedPages)}; complex pages can require up to ${n(maxPcu)} PCU`,
+    };
+  }
+  return { ...row, state: "within", value: n(pages), ceiling: `Within ${standard.label}'s ${n(standard.includedPages)} included pages` };
 }
 
 /**
@@ -171,6 +192,7 @@ export function corpusFit(sources: number, pagesPerSource: number, totalPages?: 
 /** The glyph a state earns. Only `within` gets the checkmark; the others are not near-ticks. */
 export const LIMIT_STATE_GLYPH: Record<LimitState, string> = {
   within: "✓",
+  conditional: "◐",
   split: "▨",
   refused: "—",
   over: "▲",
@@ -180,6 +202,7 @@ export const LIMIT_STATE_GLYPH: Record<LimitState, string> = {
 /** The accessible name of a state is the state, never the glyph read aloud. */
 export const LIMIT_STATE_LABEL: Record<LimitState, string> = {
   within: "Within the ceiling",
+  conditional: "Depends on page mix",
   split: "Compiled in parts",
   refused: "Refused before processing",
   over: "Past included pages",

@@ -32,12 +32,7 @@ import { ACCESS_CTA, EXPLORE_CTA, SELF_SERVE_CTA, TRIAL_ALLOWANCE } from "@/lib/
 import { MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { jsonLdHtml } from "@/lib/structured-data";
 import { parsePublicStatusV2 } from "@/lib/public-status-contract";
-import {
-  MAX_UNITS_PER_PAGE,
-  STANDARD_UNITS_PER_PAGE,
-  formatUsd,
-  MAX_QUOTED_PAGES,
-} from "@/lib/usage-pricing";
+import { formatUsd } from "@/lib/usage-pricing";
 /*
   G2-008. The hard limits a buyer needs, read from the modules that enforce them rather than
   retyped beside the price.
@@ -49,7 +44,7 @@ import {
   `/sources` and in the changelog and nowhere near the page where the money decision is made.
 */
 import { PROCESSING_CEILING, PROCESSING_CEILING_MIB } from "../../shared/intakeCeiling";
-import { corpusFit, LIMIT_STATE_GLYPH, LIMIT_STATE_LABEL, normalizeCount, plural, type CorpusFit } from "@/lib/plan-limit-fit";
+import { COMPLEX_PAGE_MAX_STANDARD_PAGES, corpusFit, LIMIT_STATE_GLYPH, LIMIT_STATE_LABEL, normalizeCount, planCover, plural, type CorpusFit } from "@/lib/plan-limit-fit";
 
 /*
   Two pieces of this page are not needed to read a price: the terms dialog (rendered only after a buyer
@@ -170,9 +165,12 @@ const EVALUATION: Plan = {
   name: "Evaluation",
   price: `$${PRICE_BOOK_EXTRA.free.priceUsd} USD`,
   unit: `for ${TRIAL_ALLOWANCE.days} days`,
-  description: "Try TAVONEL with your own files.",
+  // `bootstrapFoundationSelfServiceTrial` starts a trial for a Google account only.
+  description: "Try TAVONEL with your own files. Google account required.",
   features: [
     `${TRIAL_ALLOWANCE.days} days free · No card required · Up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages`,
+    // `admitCompile` refuses a larger selection on the evaluation.
+    `${COMPILE_MAX_DOCUMENTS} files per compile; larger selections refused`,
     "1 Compiled World with Evidence and Ask",
     "1 read-only API key and 1 MCP connection",
     "Signed export",
@@ -279,8 +277,6 @@ const { personal: PERSONAL, developer: DEVELOPER, team: TEAM, business: BUSINESS
 const rate = (usd: number) => new Intl.NumberFormat("en-US", {
   style: "currency", currency: "USD", minimumFractionDigits: Number.isInteger(usd) ? 0 : 2, maximumFractionDigits: 3,
 }).format(usd);
-/** How many standard pages of the allowance one complex page can use, at most. Derived, never typed. */
-const COMPLEX_PAGE_MAX_STANDARD_PAGES = MAX_UNITS_PER_PAGE / STANDARD_UNITS_PER_PAGE;
 /** Said wherever volume past a plan would otherwise carry a price. */
 const ADDITIONAL_VOLUME = "Arranged with us";
 /** The price-and-KQU comparison rows, read off the catalog: Free, then each current plan. Free has no monthly KQU allowance. */
@@ -381,7 +377,7 @@ function Stepper({ id, label, max, value, onChange }: { id: string; label: strin
       <label htmlFor={id}>{label}</label>
       <span className="usage-stepper">
         <button type="button" aria-label={`Decrease: ${label}`} disabled={count <= 1} onClick={() => step(-1)}>−</button>
-        <input id={id} type="number" inputMode="numeric" aria-label={label} min="1" max={max} step="1" value={value} onChange={(event) => onChange(event.target.value)} onBlur={(event) => onChange(normalizeCount(event.target.value, "1"))} />
+        <input id={id} type="number" inputMode="numeric" aria-label={label} min="1" max={max} step="1" value={value} onChange={(event) => onChange(event.target.value)} onBlur={(event) => onChange(normalizeCount(event.target.value))} />
         <button type="button" aria-label={`Increase: ${label}`} disabled={count >= max} onClick={() => step(1)}>+</button>
       </span>
     </p>
@@ -440,39 +436,50 @@ export function estimatorRows(pages: number) {
 /** Said under every answer: a larger selection is not one World. */
 export const COMPILE_PARTS_NOTE = `Up to ${COMPILE_MAX_DOCUMENTS} files per compile · larger selections compile as separate Worlds that are not merged.`;
 
-/** Every run holds the complex-page maximum, so say so where that maximum is past the plan's pages. */
-function complexPageNote(pages: number, offer: { label: string; includedPages: number }) {
-  const most = Math.ceil(pages * COMPLEX_PAGE_MAX_STANDARD_PAGES);
-  if (most <= offer.includedPages) return "";
-  return ` Complex pages use up to ${COMPLEX_PAGE_MAX_STANDARD_PAGES} PCU each and a run holds that maximum before it starts: this selection could need up to ${grouped(most)} PCU, more than ${offer.label}'s ${grouped(offer.includedPages)}.`;
-}
-
 /**
- * The estimator's one answer: the cheapest current plan whose included pages cover the selection. A selection
- * a ceiling refuses has no plan, and a volume past every plan is arranged with us (R1).
+ * The estimator's one answer, read off `planCover`, which the month row reads too. A plan is said to fit
+ * without condition only when it also covers the complex-page maximum. A selection a ceiling refuses has
+ * no plan, and a volume past every plan is arranged with us (R1). `freeEvaluation` is true only where the
+ * page offers the self-serve evaluation.
  */
-export function recommendationText(fit: CorpusFit): string {
+export function recommendationText(fit: CorpusFit, { freeEvaluation = false }: { freeEvaluation?: boolean } = {}): string {
   // The per-source ceiling is said first: it holds whatever the other numbers are.
   if (fit.rows.some((row) => row.id === "pages-per-source" && row.state === "refused")) {
     return `This selection is over a compile limit: one source can have at most ${grouped(PROCESSING_CEILING.maxSourcePages)} pages. See the limits below.`;
   }
   if (fit.problem) return `${fit.problem} No plan is recommended for these numbers.`;
   if (isRefused(fit)) return "This selection is over a compile limit. See the limits below.";
-  const { totalsUsd } = estimatorRows(fit.pages);
-  const code = CURRENT_CODES.find((candidate) => totalsUsd[candidate] !== null);
+  const { standard, maxPcu, complex } = planCover(fit.pages);
   const pages = grouped(fit.pages);
-  if (!code || fit.pages > MAX_QUOTED_PAGES) return `${pages} pages is more than any plan includes. Additional volume is arranged with us.`;
-  const offer = BILLING_OFFERS[code];
-  const plan = `${offer.label} — $${offer.priceUsd}/month`;
-  const included = grouped(offer.includedPages);
-  const complex = complexPageNote(fit.pages, offer);
-  if (fit.totalGiven) return `Your files fit ${plan} (${pages} of ${included} included pages).${complex}`;
   const assumed = `${plural(fit.sources, "file")} × ${plural(fit.pagesPerSource, "page")}`;
-  if (code === CURRENT_CODES[0]) return `Your files fit ${plan} (at most ${pages} of ${included} included pages: ${assumed}).${complex}`;
-  /* Name the cheaper step, so the price jump reads as the assumption it comes from. */
-  const below = Math.max(...CURRENT_CODES.map((c) => BILLING_OFFERS[c].includedPages).filter((size) => size < offer.includedPages));
-  const cheaper = BILLING_OFFERS[CURRENT_CODES.find((c) => BILLING_OFFERS[c].includedPages === below)!];
-  return `Worst case: ${pages} pages (${assumed}, as if every file were your longest) would need ${plan}. ${cheaper.label} — $${cheaper.priceUsd}/month includes ${grouped(cheaper.includedPages)} pages. Enter your total pages: a smaller total may fit a cheaper plan.${complex}`;
+  const worst = `${pages} pages (${assumed}, as if every file were your longest)`;
+  if (!standard) {
+    return fit.totalGiven
+      ? `${pages} pages is more than any plan includes. Additional volume is arranged with us.`
+      : `Worst case: ${worst} is more than any plan includes. Additional volume is arranged with us. Enter your total pages: a smaller total may fit a plan.`;
+  }
+  const plan = `${standard.label} — $${standard.priceUsd}/month`;
+  const included = grouped(standard.includedPages);
+  const exceeds = maxPcu > standard.includedPages;
+  const answerForComplex = complex
+    ? `which needs ${complex.label} — $${complex.priceUsd}/month, or fewer pages this month.`
+    : "more than any plan includes: additional volume is arranged with us, or use fewer pages this month.";
+  const complexNote = exceeds
+    ? ` Complex pages (up to ${COMPLEX_PAGE_MAX_STANDARD_PAGES} PCU each) can require up to ${grouped(maxPcu)} PCU, ${answerForComplex}`
+    : "";
+  /* For an estimate past the entry plan, name the cheaper step, so the price jump reads as the assumption it comes from. */
+  if (!fit.totalGiven && standard.includedPages > BILLING_OFFERS[CURRENT_CODES[0]!].includedPages) {
+    const below = Math.max(...CURRENT_CODES.map((c) => BILLING_OFFERS[c].includedPages).filter((size) => size < standard.includedPages));
+    const cheaper = BILLING_OFFERS[CURRENT_CODES.find((c) => BILLING_OFFERS[c].includedPages === below)!];
+    return `Worst case: ${worst} would need ${plan}${exceeds ? " for standard pages" : ""}. ${cheaper.label} — $${cheaper.priceUsd}/month includes ${grouped(cheaper.includedPages)} pages. Enter your total pages: a smaller total may fit a cheaper plan.${complexNote}`;
+  }
+  const detail = fit.totalGiven ? `${pages} of ${included} included pages` : `at most ${pages} of ${included} included pages: ${assumed}`;
+  /* The evaluation activates one World, so only a selection that fits one compile is said to fit it. */
+  if (freeEvaluation && fit.sources <= COMPILE_MAX_DOCUMENTS && fit.pages <= TRIAL_ALLOWANCE.pages) {
+    const subject = maxPcu > TRIAL_ALLOWANCE.pages ? "Standard pages fit" : "This fits";
+    return `${subject} the free ${TRIAL_ALLOWANCE.days}-day evaluation (up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages, ${COMPILE_MAX_DOCUMENTS} files per compile; Google account required, no card). After the evaluation, your files fit ${plan} (${detail}).`;
+  }
+  return `${exceeds ? "Standard pages fit" : "Your files fit"} ${plan} (${detail}).${complexNote}`;
 }
 
 const SCENARIOS = SCENARIO_PAGES.map((pages) => ({
@@ -893,9 +900,12 @@ export default function PricingPageClient({
   const [pagesPerSource, setPagesPerSource] = useState<string>("20");
   /* Empty until the reader types it; once given it replaces the files-times-longest ceiling. */
   const [totalPages, setTotalPages] = useState<string>("");
+  /* A number field reports text it cannot parse as "": kept apart so it is not read as "no total". */
+  const [totalUnreadable, setTotalUnreadable] = useState(false);
   /* A blank required field is not zero files: `Number("")` would be, so it is passed as not-a-number. */
   const typed = (raw: string) => (raw === "" ? Number.NaN : Number(raw));
-  const fit = corpusFit(typed(sources), typed(pagesPerSource), totalPages === "" ? undefined : Number(totalPages));
+  const total = totalUnreadable ? Number.NaN : totalPages === "" ? undefined : Number(totalPages);
+  const fit = corpusFit(typed(sources), typed(pagesPerSource), total);
   const settlePurchase = useCallback((wait: EntitlementWaitResult) => {
     setPurchase((current) => current && { ...current, outcome: wait.outcome === "active" ? "active" : "unconfirmed" });
   }, []);
@@ -1063,7 +1073,7 @@ export default function PricingPageClient({
           surface={deep ? "deep" : "paper"}
           title="Pages and dollars."
           lead={<>
-            {selfService ? `Try it free for ${TRIAL_ALLOWANCE.days} days, no card needed. ` : ""}
+            {selfService ? `Try it free for ${TRIAL_ALLOWANCE.days} days with a Google account, no card needed. ` : ""}
             Paid plans start at ${PERSONAL.priceUsd} a month and include {grouped(PERSONAL.includedPages)} to{" "}
             {grouped(BUSINESS.includedPages)} standard pages.
           </>}
@@ -1567,17 +1577,13 @@ export default function PricingPageClient({
                   <p>
                     <label htmlFor="pricing-total-pages">Total pages, if you know it</label>
                     <span className="usage-stepper">
-                      <input id="pricing-total-pages" type="number" inputMode="numeric" min="1" step="1" placeholder="Optional" value={totalPages} onChange={(event) => setTotalPages(event.target.value)} onBlur={(event) => {
-                        // Text a number field cannot parse reads as "": clear the box too, so it shows what is used.
-                        if (event.target.validity.badInput) event.target.value = "";
-                        setTotalPages(normalizeCount(event.target.value, "", Number.MAX_SAFE_INTEGER));
-                      }} />
+                      <input id="pricing-total-pages" type="number" inputMode="numeric" min="1" step="1" placeholder="Optional" value={totalPages} onChange={(event) => setTotalPages(event.target.value)} onInput={(event) => setTotalUnreadable(event.currentTarget.validity.badInput)} onBlur={(event) => setTotalUnreadable(event.currentTarget.validity.badInput)} />
                     </span>
                   </p>
                 </div>
               </div>
               <p className="usage-estimator-recommend" role="status">
-                {recommendationText(fit)}
+                {recommendationText(fit, { freeEvaluation: selfService })}
                 <span className="fine" style={{ display: "block", marginTop: 8 }}>{COMPILE_PARTS_NOTE}</span>
               </p>
               {/*

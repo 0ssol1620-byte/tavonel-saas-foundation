@@ -6,7 +6,9 @@ import V34Page from "@/components/v34/shell/v34-page";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
+import { COMPILE_MAX_DOCUMENTS } from "@/lib/compile-limits";
 import { pageMetadata } from "@/lib/page-seo";
+import { TRIAL_ALLOWANCE } from "@/lib/site-navigation";
 import { routeViewport } from "@/lib/v34/route-metadata";
 
 export const viewport = routeViewport("/compare");
@@ -48,6 +50,10 @@ export default function Page() {
 
       <Section surface="deep" title="Need citations that survive rotated drawings?">
         <ButtonLink href="/login?start=free" tone="onDark">Try Tavonel free — 50 pages</ButtonLink>
+        <p className={s.note}>
+          Free for {TRIAL_ALLOWANCE.days} days with a Google account: up to {TRIAL_ALLOWANCE.files} files and{" "}
+          {TRIAL_ALLOWANCE.pages} standard pages, {COMPILE_MAX_DOCUMENTS} files per compile.
+        </p>
       </Section>
     </V34Page>
   );

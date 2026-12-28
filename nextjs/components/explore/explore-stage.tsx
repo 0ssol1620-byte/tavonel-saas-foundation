@@ -26,6 +26,7 @@ import type { Route } from "next";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Search } from "lucide-react";
+import { COMPILE_MAX_DOCUMENTS } from "@/lib/compile-limits";
 import { trackFunnel, trackFunnelOnce } from "@/lib/funnel-events";
 
 
@@ -924,7 +925,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
         <div>
           <h3 id="explore-bridge-heading">What would this cost on your files?</h3>
           <p>
-            Free evaluation: {TRIAL_ALLOWANCE.files} files, {TRIAL_ALLOWANCE.pages} pages, {TRIAL_ALLOWANCE.days} days.
+            Free evaluation: {TRIAL_ALLOWANCE.files} files, {TRIAL_ALLOWANCE.pages} pages, {TRIAL_ALLOWANCE.days} days, {COMPILE_MAX_DOCUMENTS} files per compile.
             Plans and what a run costs are on the pricing page.
           </p>
         </div>
