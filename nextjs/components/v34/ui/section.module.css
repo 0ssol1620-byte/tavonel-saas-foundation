@@ -45,6 +45,7 @@
 .title {
   color: var(--v34-fg);
   margin: 0;
+  scroll-margin-top: calc(var(--v34-header-h) + 16px);
   font-size: var(--v34-h2);
   font-weight: 500;
   letter-spacing: var(--v34-track-h2);
