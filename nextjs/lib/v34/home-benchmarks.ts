@@ -6,7 +6,7 @@
   Our own counts are recounted from saved per-question grade files; vendor figures are each
   vendor's own, read on the date below. lib/v34/home-benchmarks.test.ts pins the arithmetic.
 */
-import { HINDSIGHT_CONDITIONS, HINDSIGHT_SOURCE } from "../hindsight-caveat";
+import { HINDSIGHT_CONDITIONS, HINDSIGHT_SOURCE } from "../e2e-results";
 import { COMPILE_MAX_DOCUMENTS } from "@/lib/compile-limits";
 import { TRIAL_ALLOWANCE } from "@/lib/site-navigation";
 import { sourceRegionRaster } from "@/lib/source-page-rasters";

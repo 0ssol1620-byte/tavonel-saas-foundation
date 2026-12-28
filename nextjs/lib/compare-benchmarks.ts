@@ -7,7 +7,7 @@
  * measurement of the shipped product. A figure with no source found is left out, not carried over.
  */
 
-import { HINDSIGHT_CONDITIONS, HINDSIGHT_SOURCE } from "./hindsight-caveat";
+import { HINDSIGHT_CONDITIONS, HINDSIGHT_SOURCE } from "./e2e-results";
 
 export const CHECKED_ON = "2026-12-24";
 
