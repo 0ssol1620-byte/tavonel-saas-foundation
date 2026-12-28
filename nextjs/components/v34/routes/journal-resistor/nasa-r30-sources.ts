@@ -48,7 +48,7 @@ export const PARTS_CROP: Crop = {
   alt: "Part of the VHF Receiver Parts List. The second row reads Resistor, fixed comp., 51K, 1/4w 5% with symbol R30. A lower row reads 100K, 1/4w 5% with symbols R27, R29.",
   caption: `Page ${PARTS_PAGE} of ${DOCUMENT.pages}, parts list (printed as A-2). Solid box: the R30 row. Dashed box: the row that holds R29.`,
   marks: [
-    { tone: "answer", left: 1.5, top: 36.8, width: 94.5, height: 6.2 },
-    { tone: "trap", left: 1.5, top: 78.2, width: 94.5, height: 6.2 },
+    { tone: "answer", left: 1.5, top: 36.7, width: 94.5, height: 7.9 },
+    { tone: "trap", left: 1.5, top: 78.3, width: 94.5, height: 7.9 },
   ],
 };
