@@ -164,3 +164,25 @@
     align-items: center;
   }
 }
+
+/*
+  R2-P1-01: at 390x844 the consent bar (90px) covered both links under the film. The phone opening is set
+  tighter so they end above it (home.module.css puts them on one row).
+*/
+@media (max-width: 760px) {
+  .home {
+    padding-top: 24px;
+  }
+
+  .home .shell {
+    gap: 16px;
+  }
+
+  .home .lead {
+    margin-top: 14px;
+  }
+
+  .home .actions {
+    margin-top: 20px;
+  }
+}
