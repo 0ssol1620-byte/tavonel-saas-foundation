@@ -169,7 +169,7 @@ test.describe("at 1440", () => {
     expect(filled, `filled controls in the bar: ${JSON.stringify(filled)}`).toEqual([START.label.slice(0, 24)]);
     const linkWeight = await page.locator(`${BAR} a[href="${CUSTOMER_NAV[0].href}"]`).evaluate((element) => getComputedStyle(element).fontWeight);
     await expect(action).toHaveCSS("font-weight", linkWeight);
-    await expect(page.locator(`${HEADER} > div > :not(dialog) a[data-analytics^="header-start"]`)).toHaveAttribute("href", START.href);
+    await expect(page.locator(`${HEADER} > div > :not(dialog):not([data-header-compact]) a[data-analytics^="header-start"]`)).toHaveAttribute("href", START.href);
 
     const signIn = page.locator(`${HEADER} > div > :not(dialog)`).getByRole("link", { name: "Sign in", exact: true });
     await expect(signIn).toHaveAttribute("href", "/login");
@@ -184,7 +184,7 @@ test.describe("at 1440", () => {
   test("swaps Sign in and the start for Open workspace when a session is stored", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("sb-test-auth-token", "{}"));
     await page.goto("/product");
-    const action = page.locator(`${HEADER} > div > :not(dialog) a[data-analytics="header-workspace"]`);
+    const action = page.locator(`${HEADER} > div > :not(dialog):not([data-header-compact]) a[data-analytics="header-workspace"]`);
     await expect(action).toHaveText("Open workspace");
     await expect(action).toHaveAttribute("href", "/workspace");
     await expect(page.locator(`${HEADER} a[href="/login"]`)).toHaveCount(0);
@@ -274,9 +274,9 @@ test.describe("at 390", () => {
 
   test("opens a drawer of the primary destinations plus Sign in and the start", async ({ page }) => {
     await page.goto("/product");
-    // Brief 2026-10-15 move 6: the phone row is the wordmark and the menu; Sign in and the start leave it.
+    // Audit 2026-12-28 P1-04: the phone row is the wordmark, the compact start and the menu on every page; Sign in leaves it.
     await expect(page.locator(`${HEADER} > div > :not(dialog)`).getByRole("link", { name: "Sign in", exact: true })).toBeHidden();
-    await expect(page.locator(`${HEADER} > div > :not(dialog) a[data-analytics^="header-start"]`)).toBeHidden();
+    await expect(page.locator(`${HEADER} [data-header-compact] a[data-analytics^="header-start"]`)).toBeVisible();
 
     const panel = await openDrawer(page);
     const rows = panel.locator('nav[aria-label="Site"] > ul > li > a');

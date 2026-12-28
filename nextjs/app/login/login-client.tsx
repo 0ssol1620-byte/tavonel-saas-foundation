@@ -353,6 +353,18 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
             </p>
           ) : null}
 
+          {/*
+            Said above the buttons, before either door is used: the server starts a free evaluation for a Google
+            account only (`lib/self-service-trial.ts`, GOOGLE_SIGN_IN_REQUIRED). Only while account creation is open
+            and there is an email door to mistake for it.
+          */}
+          {selfService && emailSignInVisible ? (
+            <p className="notice static" id="signin-email-trial-note">
+              <strong>Google account required for the free {TRIAL_ALLOWANCE.days}-day evaluation.</strong> The email
+              link does not start a new trial. It is for invited members and workspaces that already exist.
+            </p>
+          ) : null}
+
           <div className="auth-actions">
             {/*
               G2-031. The control a visitor came for, present from the first paint.
@@ -408,17 +420,6 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
                     className="auth-email"
                     onSubmit={(event) => { event.preventDefault(); void sendEmailLink(); }}
                   >
-                    {/*
-                      Said before the address is typed, not after the link is used: the server starts a free
-                      evaluation for a Google account only (`lib/self-service-trial.ts`,
-                      GOOGLE_SIGN_IN_REQUIRED). Only while account creation is open.
-                    */}
-                    {selfService ? (
-                      <p className="notice static" id="signin-email-trial-note">
-                        <strong>Starting a free evaluation? Use Continue with Google.</strong> The email link
-                        does not start a new one. It is for invited members and workspaces that already exist.
-                      </p>
-                    ) : null}
                     <label htmlFor="signin-email">Email address</label>
                     <input
                       id="signin-email"

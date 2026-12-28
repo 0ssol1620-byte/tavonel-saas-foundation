@@ -11,12 +11,11 @@ import { Section } from "@/components/v34/ui/section";
 import { surfaceClass } from "@/components/v34/ui/surface";
 import type { AnswerCell, AnswerPageContent, AnswerTable } from "@/lib/answer-pages";
 import type { ArticleHeading, GuideArticle } from "@/lib/guide-article";
+import { primaryCallToAction } from "@/lib/commercial-state";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { jsonLdHtml } from "@/lib/structured-data";
 import s from "./answer-page.module.css";
 import { FIT, FitCards, FlowDiagram, isNotShownTable, NOT_SHOWN, NotShown, ScoreChart, showsFlow } from "./answer-page-visuals";
-
-const SIGN_IN = { href: "/login", label: "Sign in" } as const;
 
 const longDate = (iso: string) =>
   new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
@@ -64,6 +63,8 @@ function Table({ table, headingId }: { table: AnswerTable; headingId?: string })
  * follow-up questions in plain sight and the two ways in. The words are `lib/answer-pages.ts`.
  */
 export default function AnswerPage({ content, figure, article }: { content: AnswerPageContent; figure?: ReactNode; article?: GuideArticle }) {
+  // "Start free" where self-serve is on, the access action where it is not.
+  const start = primaryCallToAction();
   // A page's own "What we have not shown" table is drawn as the callout, in place of a table.
   const ownLimits = content.moreTables?.find(isNotShownTable);
   const limits = ownLimits
@@ -100,7 +101,7 @@ export default function AnswerPage({ content, figure, article }: { content: Answ
         actions={
           <>
             <ButtonLink href={EXPLORE_CTA.href} tone="onDark">{EXPLORE_CTA.label}</ButtonLink>
-            <ButtonLink href={SIGN_IN.href} tone="secondary">{SIGN_IN.label}</ButtonLink>
+            <ButtonLink href={start.href} tone="secondary">{start.label}</ButtonLink>
           </>
         }
       />
@@ -192,7 +193,7 @@ export default function AnswerPage({ content, figure, article }: { content: Answ
         </Section>
       ) : null}
 
-      <FinalCta title="Open a source before you trust an answer." cta={EXPLORE_CTA} secondary={SIGN_IN} tone="deep" />
+      <FinalCta title="Open a source before you trust an answer." cta={EXPLORE_CTA} secondary={start} tone="deep" />
     </>
   );
 }

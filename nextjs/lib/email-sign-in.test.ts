@@ -84,12 +84,12 @@ describe("a new reader learns before using the email link that it starts no free
   const read = (path: string) => readFileSync(resolve(import.meta.dirname, path), "utf8").replace(/\r\n/g, "\n");
   const source = read("../app/login/login-client.tsx");
 
-  it("says so inside the email form, only while account creation is open, and ties it to the field", () => {
+  it("says so above both sign-in buttons, only while account creation is open, and ties it to the field", () => {
     const form = source.slice(source.indexOf('className="auth-email"'), source.indexOf("</form>"));
-    expect(form).toMatch(/\{selfService \? \(\s*<p className="notice static" id="signin-email-trial-note">/);
-    expect(form).toContain("Starting a free evaluation? Use Continue with Google.");
-    expect(form).toContain("It is for invited members and workspaces that already exist.");
-    expect(form.indexOf("signin-email-trial-note")).toBeLessThan(form.indexOf("<input"));
+    expect(source).toMatch(/\{selfService && emailSignInVisible \? \(\s*<p className="notice static" id="signin-email-trial-note">/);
+    expect(source).toContain("Google account required for the free {TRIAL_ALLOWANCE.days}-day evaluation.");
+    expect(source).toContain("It is for invited members and workspaces that already exist.");
+    expect(source.indexOf('id="signin-email-trial-note"')).toBeLessThan(source.indexOf('className="auth-actions"'));
     expect(form).toContain('aria-describedby={[selfService ? "signin-email-trial-note" : null,');
   });
 

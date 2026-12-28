@@ -13,7 +13,7 @@ import s from "./site-header.module.css";
  * The sticky bar: brand, six primary items, Sign in and the filled start action ("Start free", or
  * "Request access" while the deployment refuses self-serve). Below 1001px they give way to the
  * drawer;
- * Home alone keeps a compact start action beside it. Held routes are filtered out of every list before they reach a client component.
+ * every page keeps a compact start action beside it. Held routes are filtered out of every list before they reach a client component.
  */
 export default function SiteHeader({ currentPath = "", deep }: { currentPath?: string; deep?: boolean }) {
   const primary = resolveEntries(V34_PRIMARY_NAV);
@@ -48,16 +48,14 @@ export default function SiteHeader({ currentPath = "", deep }: { currentPath?: s
             signInClassName={s.signIn}
           />
         </div>
-        {currentPath === "/" ? (
-          <div className={s.compact} data-header-compact="">
-            <HeaderAccountActions
-              start={start}
-              labels={{ signIn: "Sign in", workspace: "Workspace" }}
-              className={s.cta}
-              signInClassName={s.compactSignIn}
-            />
-          </div>
-        ) : null}
+        <div className={s.compact} data-header-compact="">
+          <HeaderAccountActions
+            start={start}
+            labels={{ signIn: "Sign in", workspace: "Workspace" }}
+            className={s.cta}
+            signInClassName={s.compactSignIn}
+          />
+        </div>
         <MobileDrawer primary={primary} groups={groups} start={start} />
       </div>
     </header>

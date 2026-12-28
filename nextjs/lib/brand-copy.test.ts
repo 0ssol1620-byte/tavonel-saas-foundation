@@ -1459,7 +1459,7 @@ describe("the site's own vocabulary", () => {
     expect(ACCESS_CTA).toEqual({ href: "/contact", label: "Request access" });
     // Conversion pass 2026-11-09: processing is generally available, so the live-posture action is an active start.
     expect(SELF_SERVE_CTA).toEqual({
-      href: "/login",
+      href: "/login?start=free",
       label: "Start free",
     });
     expect(EXPLORE_CTA).toEqual({

@@ -112,7 +112,8 @@ export const ACCESS_CTA: SiteLink = { href: "/contact", label: "Request access" 
   (orchestrator decision 2026-11-09), so the live-posture action is an active start. `START_FREE_LABEL` prints the allowance beside it where
   there is room.
 */
-export const SELF_SERVE_CTA: SiteLink = { href: "/login", label: "Start free" };
+/* `?start=free` so every "Start free" lands on the evaluation heading, not on "Sign in to TAVONEL." Plain `/login` is Sign in. */
+export const SELF_SERVE_CTA: SiteLink = { href: "/login?start=free", label: "Start free" };
 
 /**
  * The free evaluation's allowance, for copy only.

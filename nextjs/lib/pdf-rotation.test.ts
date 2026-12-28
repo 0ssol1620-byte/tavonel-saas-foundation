@@ -105,7 +105,7 @@ describe(PATH, () => {
     expect(main).toContain("Runs locally in your browser. Your PDF never leaves your device.");
     expect(main).toContain("Need citations that survive rotated drawings?");
     expect(main).toContain("Try Tavonel free — 50 pages");
-    expect(main.match(/href="\/login"/g)).toHaveLength(1);
+    expect(main.match(/href="\/login\?start=free"/g)).toHaveLength(1);
     expect(main).toContain('data-clarity-mask="true"');
   });
 

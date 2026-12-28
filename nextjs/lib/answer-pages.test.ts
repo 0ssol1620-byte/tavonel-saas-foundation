@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { primaryCallToAction } from "./commercial-state";
 import sitemap from "@/app/sitemap";
 import AnswerPage from "@/components/v34/answer/answer-page";
 import { CompareBody } from "@/components/v34/routes/compare/compare";
@@ -37,7 +38,7 @@ describe("answer pages", () => {
     // The answer comes before the first table.
     expect(html.indexOf("<table")).toBeGreaterThan(html.indexOf(content.answer.slice(0, 40)));
     expect(html).toContain('href="/explore"');
-    expect(html).toContain('href="/login"');
+    expect(html).toContain(`href="${primaryCallToAction().href}"`);
     const faq = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]!)).find((node) => node["@type"] === "FAQPage");
     expect(faq?.mainEntity.map((q: { name: string; acceptedAnswer: { text: string } }) => [q.name, q.acceptedAnswer.text])).toEqual(
       content.faqSchema ? content.qa.map((item) => [item.question, item.answer]) : undefined,

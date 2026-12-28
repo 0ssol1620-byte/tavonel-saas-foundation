@@ -16,9 +16,11 @@ import { expect, test } from "@playwright/test";
   through that token, not typed here. The wordmark is the header's home link (accessible name
   "TAVONEL home"), the action is the header's start link (`data-analytics="header-start"`).
 
-  §5.2, restated for the V34 shell: above the drawer breakpoint the header shows its one filled
-  action (except on the page it points at); at and below it the row is the wordmark and the drawer
-  trigger. The header is the `--v34-header-h` row plus its bottom rule, at every width, and /explore
+  §5.2, restated for the V34 shell: the header shows its one filled action at every width (except on
+  the page it points at). Above the drawer breakpoint it closes the bar; at and below it the row is
+  the wordmark, a compact action and the drawer trigger (audit 2026-12-28 P1-03 extended this from
+  Home to every route). The row's parts do not overlap, its last control ends on the container's
+  right edge and the page does not scroll sideways. The header is the `--v34-header-h` row plus its bottom rule, at every width, and /explore
   and /login take the same geometry.
 
   "First section" is the first block below the hero -- the <section> or <header> holding the H1 --
@@ -58,7 +60,7 @@ const viewportOf = (width: number) => ({ width, height: width <= 390 ? 844 : 900
 /*
   The V34 header's drawer breakpoint (components/v34/shell/site-header.module.css: "At 1000 and below
   the items, More and the account actions leave; the drawer takes over"). Above it the bar carries the
-  one filled action; at and below it the row is the wordmark and the drawer trigger.
+  one filled action; at and below it the action sits compact beside the drawer trigger.
 */
 const DRAWER_MAX = 1000;
 /*
@@ -72,6 +74,8 @@ type Edges = {
   viewport: number;
   /** The container's left edge as the `--v34-shell` token resolves on this page. */
   edge: number | null;
+  /** The container's right edge, from the same probe. */
+  edgeRight: number | null;
   wordmark: number | null;
   headerHeight: number | null;
   /** The header row as the tokens define it: `--v34-header-h` plus the header's bottom rule. */
@@ -83,6 +87,12 @@ type Edges = {
   ctaHref: string | null;
   /** Header labels that are cut: an ellipsis, or text wider than its box. */
   headerClipped: string[];
+  /** Right edge of the row's last control: the action above the drawer breakpoint, the trigger below. */
+  rowEnd: number | null;
+  /** Pairs of wordmark, action and drawer trigger that overlap, or parts that leave the header row. */
+  headerCollisions: string[];
+  /** How far the document scrolls sideways. */
+  overflow: number;
 };
 
 /** Runs in the page; self-contained because Playwright serialises it. */
@@ -142,6 +152,7 @@ function measure(): Edges {
   // The tokens, resolved where the shell declares them: a probe sized by them inside the V34 wrapper.
   const site = header?.closest("[data-v34-site]") ?? null;
   let edge: number | null = null;
+  let edgeRight: number | null = null;
   let headerToken: number | null = null;
   if (site && header) {
     const probe = document.createElement("div");
@@ -152,6 +163,7 @@ function measure(): Edges {
     const box = probe.getBoundingClientRect();
     probe.remove();
     edge = box.left;
+    edgeRight = box.right;
     headerToken = box.height + parseFloat(getComputedStyle(header).borderBottomWidth);
   }
 
@@ -194,9 +206,26 @@ function measure(): Edges {
       getComputedStyle(el).textOverflow === "ellipsis" || el.scrollWidth > el.clientWidth + 1,
     ).map((el) => `${name(el)} "${(el.textContent ?? "").trim().slice(0, 40)}"`)
     : [];
+  const trigger = header ? [...header.querySelectorAll("button[aria-label=\"Open navigation\"]")].filter(inBar).find(visible) ?? null : null;
+  const headerCollisions: string[] = [];
+  const parts = ([["wordmark", wordmark], ["action", cta], ["drawer trigger", trigger]] as const)
+    .flatMap(([label, el]) => (el ? [{ label, box: el.getBoundingClientRect() }] : []));
+  const bar = header?.getBoundingClientRect();
+  for (const [index, a] of parts.entries()) {
+    if (bar && (a.box.top < bar.top - 1 || a.box.bottom > bar.bottom + 1)) headerCollisions.push(`${a.label} leaves the header row`);
+    // In row order, so a later part starts where the earlier one has ended.
+    for (const b of parts.slice(index + 1)) {
+      if (b.box.left < a.box.right - 1) headerCollisions.push(`${a.label} overlaps ${b.label}`);
+    }
+  }
+  const last = trigger ?? cta;
   return {
     viewport,
     edge,
+    edgeRight,
+    rowEnd: last ? last.getBoundingClientRect().right : null,
+    headerCollisions,
+    overflow: document.documentElement.scrollWidth - viewport,
     headerClipped,
     wordmark: wordmark ? wordmark.getBoundingClientRect().left : null,
     headerHeight: header ? header.getBoundingClientRect().height : null,
@@ -244,10 +273,13 @@ for (const width of WIDTHS) test.describe(`one container (UX-L2, R1) at ${width}
       expect.soft(Math.abs(m.h1! - m.content!), `|H1 − first section| > 1px. ${at}`).toBeLessThanOrEqual(1);
       expect.soft(Math.abs(m.headerHeight! - m.headerToken!), `header height ${m.headerHeight} on ${route}, token row ${m.headerToken}`).toBeLessThanOrEqual(1);
       expect.soft(m.headerClipped, `${route} header labels cut @${m.viewport}`).toEqual([]);
-      // §5.2: the one filled action above the drawer breakpoint, never on the page it points at; wordmark + drawer at and below it,
-      // except on Home, which keeps a compact start action beside the menu (audit 2026-12-25).
-      if ((m.viewport > DRAWER_MAX || route === "/") && m.ctaHref !== new URL(page.url()).pathname) expect.soft(m.cta, `no header action at ${m.viewport} on ${route}`).not.toBeNull();
-      else expect.soft(m.cta, `a header action at ${m.viewport} on ${route}`).toBeNull();
+      // §5.2: the one filled action at every width, never on the page it points at.
+      // Under live commerce, which CI builds with, the action points at /login, outside this inventory,
+      // so every route shows it.
+      expect.soft(m.cta, `no header action at ${m.viewport} on ${route}`).not.toBeNull();
+      expect.soft(m.headerCollisions, `${route} header parts collide @${m.viewport}`).toEqual([]);
+      expect.soft(Math.abs(m.rowEnd! - m.edgeRight!), `header row ends at ${m.rowEnd} on ${route} @${m.viewport}, container edge ${m.edgeRight}`).toBeLessThanOrEqual(1);
+      expect.soft(m.overflow, `${route} scrolls sideways @${m.viewport}`).toBeLessThanOrEqual(0);
     });
   }
 
@@ -262,8 +294,9 @@ for (const width of WIDTHS) test.describe(`one container (UX-L2, R1) at ${width}
   /*
     The band the bar is tightest in. Under the legacy header this was 900-1249, where Pricing and Sign
     in moved into the sheet; under the V34 header the bar keeps its items, More, Sign in and the action
-    down to 1001px and hands all of them to the drawer at 1000. The promise is the same: one row, the
-    action on it above the breakpoint, Pricing and Sign in reachable on both sides of it, no overflow.
+    down to 1001px and hands the items, More and Sign in to the drawer at 1000, where the action stays
+    compact beside the trigger. The promise is the same: one row, the action on it on both sides of the
+    breakpoint, Pricing and Sign in reachable on both sides of it, no overflow.
   */
   test("the header row holds down to the drawer breakpoint: items, Sign in and the action on one line", async ({ page }) => {
     test.skip(width !== 1024, "the one width of the seven inside the tight band");
@@ -276,8 +309,8 @@ for (const width of WIDTHS) test.describe(`one container (UX-L2, R1) at ${width}
     await expect(header.getByRole("link", { name: "Sign in", exact: true }).first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-    // The band's edges: the action holds on one row at 1001 and 1249, and leaves the row at 1000,
-    // where Pricing and Sign in are rows of the drawer, not gone.
+    // The band's edges: the action holds on one row at 1001, 1249 and 1000, where the bar's own
+    // copy gives way to the compact one and Pricing and Sign in are rows of the drawer, not gone.
     const tokenRow = () => header.evaluate((element) => {
       const probe = document.createElement("div");
       probe.style.setProperty("height", "var(--v34-header-h)");
@@ -286,10 +319,11 @@ for (const width of WIDTHS) test.describe(`one container (UX-L2, R1) at ${width}
       probe.remove();
       return height + parseFloat(getComputedStyle(element).borderBottomWidth);
     });
-    for (const [band, action] of [[DRAWER_MAX + 1, true], [1249, true], [DRAWER_MAX, false]] as const) {
+    const compactCta = header.locator("[data-header-compact] a[data-analytics^='header-start']");
+    for (const [band, compact] of [[DRAWER_MAX + 1, false], [1249, false], [DRAWER_MAX, true]] as const) {
       await page.setViewportSize({ width: band, height: 900 });
-      if (action) await expect(cta, `the action at ${band}`).toBeVisible();
-      else await expect(cta, `the action at ${band}`).toBeHidden();
+      await expect(compact ? compactCta : cta, `the action at ${band}`).toBeVisible();
+      await expect(compact ? cta : compactCta, `one action at ${band}`).toBeHidden();
       expect(Math.abs((await header.boundingBox())!.height - await tokenRow()), `header height at ${band}`).toBeLessThanOrEqual(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `overflow at ${band}`).toBe(true);
     }
@@ -303,7 +337,8 @@ for (const width of WIDTHS) test.describe(`one container (UX-L2, R1) at ${width}
 
 /*
   The failure path: each detector fires on a defect it exists to catch. A shifted H1, a shifted
-  first section, a wordmark off the container and a missing header action are each injected on
+  first section, a wordmark off the container, an action run into the wordmark and a missing header
+  action are each injected on
   Home -- a page whose first section is its own block, below the hero -- and must each be
   reported: a measurement that cannot fail proves nothing.
 */
@@ -312,7 +347,7 @@ test.describe("the alignment detector", () => {
     test.skip(testInfo.project.name !== "1440", "one width is enough to prove the detector");
   });
 
-  test("reports a shifted H1, a shifted section, an off-edge wordmark and a missing action", async ({ page }) => {
+  test("reports a shifted H1, a shifted section, an off-edge wordmark, an overlap and a missing action", async ({ page }) => {
     const clean = await edgesOf(page, "/");
     const edge = clean.edge!;
     expect(Math.abs(clean.h1! - clean.content!)).toBeLessThanOrEqual(1);
@@ -331,6 +366,11 @@ test.describe("the alignment detector", () => {
     await shift("[data-alignment-section]", "transform", "translateX(9px)");
     const sectionShifted = await page.evaluate(measure);
     expect(Math.abs(sectionShifted.h1! - sectionShifted.content!)).toBeGreaterThan(1);
+
+    expect(clean.headerCollisions).toEqual([]);
+    await shift("[data-alignment-cta]", "transform", "translateX(-100vw)");
+    expect((await page.evaluate(measure)).headerCollisions).toContain("wordmark overlaps action");
+    await shift("[data-alignment-cta]", "transform", "none");
 
     await shift("[data-v34-header] a[aria-label=\"TAVONEL home\"]", "transform", "translateX(9px)");
     await shift("[data-alignment-cta]", "display", "none");

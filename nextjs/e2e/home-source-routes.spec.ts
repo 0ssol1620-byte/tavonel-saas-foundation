@@ -35,7 +35,7 @@ test("the entry page keeps its public product routes actionable, with no console
   const hero = page.locator('[aria-labelledby="v34-title"]');
   const primary = hero.locator('[data-analytics="hero-primary"]');
   /* Self-serve Home carries the free-start marker, the same destination as the Evaluation card on /pricing. */
-  const startHref = createWorldAction().href === SELF_SERVE_CTA.href ? `${SELF_SERVE_CTA.href}?start=free` : createWorldAction().href;
+  const startHref = createWorldAction().href;
   await expect(primary).toHaveAttribute("href", startHref);
   await expect(primary).toHaveText(createWorldAction().href === SELF_SERVE_CTA.href ? SELF_SERVE_CTA.label : createWorldAction().label);
   const secondary = hero.locator('[data-analytics="hero-secondary"]');

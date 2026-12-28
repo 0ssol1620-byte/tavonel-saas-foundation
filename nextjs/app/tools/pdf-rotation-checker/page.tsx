@@ -47,7 +47,7 @@ export default function Page() {
       </Section>
 
       <Section surface="deep" title="Need citations that survive rotated drawings?">
-        <ButtonLink href="/login" tone="onDark">Try Tavonel free — 50 pages</ButtonLink>
+        <ButtonLink href="/login?start=free" tone="onDark">Try Tavonel free — 50 pages</ButtonLink>
       </Section>
     </V34Page>
   );

@@ -15,7 +15,7 @@ describe("the 'Run this on your own files' block", () => {
 
   it("offers the free start with the trial row's allowance and the catalog price when commerce is live and Personal is sold", () => {
     const copy = ownFilesCopy(SELF_SERVE_CTA, "purchasable");
-    expect(copy.primary).toEqual({ href: "/login", label: START_FREE_LABEL });
+    expect(copy.primary).toEqual({ href: "/login?start=free", label: START_FREE_LABEL });
     expect(copy.secondary).toEqual({ href: "/contact", label: "Talk to us" });
     expect(copy.note).toContain(`${TRIAL_ALLOWANCE.days} days`);
     expect(copy.note).toContain(`${TRIAL_ALLOWANCE.files} files`);

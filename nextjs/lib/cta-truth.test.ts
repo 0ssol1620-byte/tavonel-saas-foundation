@@ -270,19 +270,19 @@ const TABLE = {
   S1: { ...CLOSED, v34Header: CLOSED.header },
   S2: {
     ...CLOSED,
-    v34Header: { href: "/login", label: "Start free" },
+    v34Header: { href: "/login?start=free", label: "Start free" },
     // The same destination as the Evaluation card on /pricing.
     v34Home: { href: "/login?start=free", label: "Start free" },
-    header: { href: "/login", label: "Start free" },
-    home: { ...CLOSED.home, primary: { href: "/login", label: "Start free" } },
-    homeKo: { ...CLOSED.homeKo, primary: { href: "/login", label: "사용 신청하기" } },
+    header: { href: "/login?start=free", label: "Start free" },
+    home: { ...CLOSED.home, primary: { href: "/login?start=free", label: "Start free" } },
+    homeKo: { ...CLOSED.homeKo, primary: { href: "/login?start=free", label: "사용 신청하기" } },
     // Live commerce opens the Free start. It opens no paid plan: the two V22 prices are unset here (WO-REL-1, build 1).
     pricing: [{ href: "/login?start=free", label: "Start free" }, ...CLOSED.pricing.slice(1)],
     // /explore follows the switch too (JOURNEY-MAP D-07, A5). Its stage header carries the shell's label, as the site header above it does;
     // only the closing action prints the free allowance once the start is live.
     explore: {
-      exits: [CLOSED.explore.exits[0], CLOSED.explore.exits[1], { href: "/login", label: "Create your World" }],
-      close: { href: "/login", label: "Start free — 50 pages, no card" },
+      exits: [CLOSED.explore.exits[0], CLOSED.explore.exits[1], { href: "/login?start=free", label: "Create your World" }],
+      close: { href: "/login?start=free", label: "Start free — 50 pages, no card" },
     },
   },
 } as const;
@@ -358,7 +358,7 @@ describe.each(STATES)("CTA truth in %s", (state) => {
   it("the header offers no start on the start's own page", async () => {
     const { PublicSiteHeader } = await import("../components/public-site-chrome");
     for (const start of [expected.header]) {
-      nav.path = start.href;
+      nav.path = start.href.split("?")[0]!;
       try {
         const html = renderToStaticMarkup(createElement(PublicSiteHeader, {}));
         const actions = anchors(block(html, 'class="nav-actions"', "span"));

@@ -1034,7 +1034,7 @@ export default function PricingPageClient({
   const planHref = (plan: Plan) => {
     if (plan.kind === "enterprise") return "/contact?plan=Enterprise";
     if (plan.anchor) return `#${plan.anchor}`;
-    if (plan.kind === "evaluation") return selfService ? `${SELF_SERVE_CTA.href}?start=free` : EXPLORE_CTA.href;
+    if (plan.kind === "evaluation") return selfService ? SELF_SERVE_CTA.href : EXPLORE_CTA.href;
     if (ownerBillingExempt && plan.offerCode) return "/workspace";
     if (!plan.offerCode || !liveCheckout) return `/contact?plan=${encodeURIComponent(plan.name)}`;
     return loginUrlForOffer(plan.offerCode);

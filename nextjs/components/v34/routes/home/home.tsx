@@ -134,8 +134,7 @@ export function HomeBody() {
   const stats = PUBLIC_CORPUS_STATS(readPublicCorpus());
   const start = createWorldAction();
   const selfServe = start.href === SELF_SERVE_CTA.href;
-  /* The same free-start destination as /pricing, so /login heads the page with the evaluation. */
-  const action = selfServe ? { ...start, href: `${SELF_SERVE_CTA.href}?start=free` as const } : start;
+  const action = start;
   return (
     <>
       <HomeAnalytics />
