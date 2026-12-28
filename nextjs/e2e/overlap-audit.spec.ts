@@ -48,6 +48,11 @@ for (const width of WIDTHS) {
     expect(routes.length, "sitemap routes").toBeGreaterThan(40);
 
     const context = await browser.newContext({ viewport: { width, height: width <= 430 ? 844 : 900 } });
+    /* The unanswered consent bar is fixed to the foot of the screen, so it lies over whatever is there until it is
+       answered, by design. This audit measures the pages: they are read with a stored refusal. The bar against the
+       hero and the footer is measured by marketing-consent.spec.ts and site-nav.spec.ts. */
+    await context.addInitScript(() => window.localStorage.setItem("tavonel.analytics-consent.v1",
+      JSON.stringify({ allowed: false, expires: Date.now() + 3_600_000 })));
     const page = await context.newPage();
     const failures: string[] = [];
     try {

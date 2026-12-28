@@ -437,8 +437,7 @@ test.describe("the consent card never stands over a footer row", () => {
       test.skip(testInfo.project.name !== "1440", "site-nav drives its own viewport");
       await page.setViewportSize({ width, height });
       await page.goto(DIRECTORY_START, { waitUntil: "domcontentloaded" });
-      // The card shows after the first scroll past 200px (CONSENT_REVEAL); it is answered by nobody here.
-      await page.evaluate(() => window.scrollTo(0, 300));
+      // The card is drawn on load; it is answered by nobody here.
       const card = page.locator("[data-marketing-consent-panel]");
       await expect(card, "the consent card is open").toBeVisible();
       await page.evaluate((selector) => { for (const group of document.querySelectorAll(`${selector} details`)) (group as HTMLDetailsElement).open = true; }, FOOTER);
@@ -464,14 +463,20 @@ test.describe("the consent card never stands over a footer row", () => {
   WO-CI-36 (review): the room is reserved after the footer only. /explore has a `display: contents` shell part around the
   header alone; a pseudo-element on it would sit under the sticky header and push the stage down when the card opens.
 */
-test("opening the consent card on /explore does not move the page's main", async ({ page }, testInfo) => {
+test("opening or reopening the consent card on /explore does not move the page's main", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "1440", "site-nav drives its own viewport");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/explore", { waitUntil: "domcontentloaded" });
+  // Fixed to the foot of the screen (P1-01): neither the first ask nor the reopened bar takes room in the page.
+  const card = page.locator("[data-marketing-consent-panel]");
+  await expect(card, "the consent card is open").toBeVisible();
   const top = () => page.evaluate(() => Math.round(document.querySelector("main")!.getBoundingClientRect().top + window.scrollY));
   const before = await top();
-  await page.evaluate(() => window.scrollTo(0, 300));
-  await expect(page.locator("[data-marketing-consent-panel]"), "the consent card is open").toBeVisible();
+  await card.getByRole("button", { name: "No thanks", exact: true }).click();
+  await expect(card).toHaveCount(0);
+  expect(await top(), "main's document top with the card dismissed").toBe(before);
+  await page.getByRole("button", { name: "Analytics preferences" }).click();
+  await expect(card, "the consent card is open").toBeVisible();
   expect(await top(), "main's document top with the card open").toBe(before);
 });
 

@@ -71,53 +71,6 @@ type AnalyticsWindow = Window & {
   clarity?: ((...args: unknown[]) => void) & { q?: unknown[] };
   "ga-disable-G-XQ6Z2RJME7"?: boolean;
 };
-/**
- * Release 2 (orchestrator decision, 2026-10-15): the first-time prompt is not on the first paint.
- * It appears after the first scroll past `scrollPx` or `delayMs` after load, whichever comes first,
- * and at once when the footer's reopen control asks for it. Nothing loads before a
- * choice either way -- the vendor gate below reads `consent`, not this.
- */
-export const CONSENT_REVEAL = { scrollPx: 200, delayMs: 8000 } as const;
-
-/*
-  Fix round 3 (judge gap 3). On a Home phone the revealed card is a bottom sheet that never opens
-  over the hero film: at 8 s with no scroll the film fills the foot of a 360-430px first screen,
-  which is exactly where the sheet sits. The sheet's zone is its 96px two-row cap plus the 8px
-  inset; while the film is in that zone the prompt waits, and it shows as soon as a scroll moves
-  the film out of it (the 200px scroll path is always clear). Desktop keeps the row under the
-  header, which already clears the film.
-*/
-const PHONE_SHEET_ZONE_PX = 104;
-const PHONE = "(max-width: 899.98px)";
-/* The desktop card is up to 360px wide and about 123px tall, 16px off the bottom edge. */
-const CARD_ZONE_PX = 144;
-
-/*
-  S56 H7: on V34 Home the card opened on the first scroll, over the Proof trace's figures, "Enlarge the region" and
-  "Open the cited page". Once the reader has scrolled, the prompt waits while the Proof trace window is in the card's
-  zone and shows when it has left. At scroll 0 nothing changes (the 8 s path keeps its place).
-*/
-export function proofTraceClear(box: { top: number; bottom: number }, viewportHeight: number, scrollY: number, zonePx: number): boolean {
-  return scrollY <= 0 || box.bottom <= viewportHeight - zonePx || box.top >= viewportHeight;
-}
-
-/*
-  Fix round 4 (M3). What the sheet keeps clear of is the frame AND the stage's reading line: at 430
-  the sheet cleared the frame but covered the line under it, and on a phone in Fit the line now sits
-  above the frame. The clear-of region runs from the higher top to the lower bottom of the two
-  boxes; the sheet may show when that region ends above its zone or starts below the screen.
-
-  P2-08 / UX-L4 (UX-PLAN-2026-10-17 §3.3): and the specimen strip's crop and reader text, when Home
-  renders one. The strip sits above the film, so the region now runs from the crop's top. A strip box
-  with no size (a cell that is not laid out) is not a place the sheet could cover, and is left out.
-*/
-export function homeSheetClear(boxes: readonly { top: number; bottom: number }[], viewportHeight: number): boolean {
-  if (boxes.length === 0) return true;
-  const top = Math.min(...boxes.map(box => box.top));
-  const bottom = Math.max(...boxes.map(box => box.bottom));
-  return bottom <= viewportHeight - PHONE_SHEET_ZONE_PX || top >= viewportHeight;
-}
-
 const denied = { analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" };
 
 /*
@@ -220,16 +173,9 @@ export default function MarketingConsent() {
   // passed down, because the footer is a server component several trees away and the only thing
   // this component needs to know about it is whether it is there.
   const [anchored, setAnchored] = useState(false);
-  // Release 2: whether the first-time prompt may show yet (see CONSENT_REVEAL).
-  const [revealed, setRevealed] = useState(false);
-  // Fix round 3: whether a Home phone's bottom sheet is clear of the hero film (see PHONE_SHEET_ZONE_PX).
-  const [filmClear, setFilmClear] = useState(true);
-  // S56 H7: whether the card's zone is clear of Home's Proof trace (see proofTraceClear).
-  const [proofClear, setProofClear] = useState(true);
-
   /*
-    The server and the first client render draw nothing: the prompt is a fixed card that reserves
-    no document-flow space, so mounting it later shifts nothing.
+    The server and the first client render draw nothing, so a reader who already answered is never
+    asked again. The prompt follows as soon as storage has been read: no timer and no scroll gate.
   */
   useEffect(() => {
     try { setConsent(readConsent(window.localStorage)); } catch { /* storage denied: no stored answer, so only cookieless page views run, and a decline lasts until the next full load */ }
@@ -240,7 +186,7 @@ export default function MarketingConsent() {
     window.addEventListener("storage", sync);
     const onNav = (event: Event) => setNavOpen(Boolean((event as CustomEvent).detail?.open));
     window.addEventListener(NAV_OPEN_EVENT, onNav);
-    const onEdit = () => { setEditing(true); setRevealed(true); };
+    const onEdit = () => setEditing(true);
     window.addEventListener(CONSENT_EDIT_EVENT, onEdit);
     return () => {
       window.removeEventListener("storage", sync);
@@ -248,57 +194,6 @@ export default function MarketingConsent() {
       window.removeEventListener(CONSENT_EDIT_EVENT, onEdit);
     };
   }, []);
-
-  useEffect(() => {
-    if (revealed) return;
-    const reveal = () => setRevealed(true);
-    const onScroll = () => { if (window.scrollY > CONSENT_REVEAL.scrollPx) reveal(); };
-    const timer = window.setTimeout(reveal, CONSENT_REVEAL.delayMs);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll(); // a restored scroll position already counts
-    return () => { window.clearTimeout(timer); window.removeEventListener("scroll", onScroll); };
-  }, [revealed]);
-
-  useEffect(() => {
-    /* Founder 2026-11-10: the hero film is the tabbed compile slot's stage. The recorded walkthrough left s1 for
-       #walkthrough below the fold and is not watched: homeSheetClear reads one block's envelope, and two blocks a
-       screen apart would hold the sheet back for the whole page. */
-    const film = document.querySelector("[data-home-ia] #s1 [data-testid=\"hero-compile-tabs\"] [role=\"tabpanel\"]");
-    const strip = document.querySelector("[data-home-ia] #s1 [data-specimen-strip]");
-    if (!film && !strip) { setFilmClear(true); return; }
-    const line = document.querySelector("[data-home-ia] #s1 [data-film-reading]");
-    const specimen = strip ? [...strip.querySelectorAll("[data-specimen-crop], [data-specimen-text]")] : [];
-    const phone = window.matchMedia(PHONE);
-    const check = () => {
-      const boxes = [
-        ...[film, line].flatMap(node => (node ? [node.getBoundingClientRect()] : [])),
-        ...specimen.map(node => node.getBoundingClientRect()).filter(box => box.width > 0 && box.height > 0),
-      ];
-      setFilmClear(!phone.matches || homeSheetClear(boxes, window.innerHeight));
-    };
-    check();
-    window.addEventListener("scroll", check, { passive: true });
-    window.addEventListener("resize", check);
-    // A stage change or a Focus press moves the frame and the line without a scroll.
-    // So does "Show full text", which lengthens the strip and moves the film under it.
-    const resize = new ResizeObserver(check);
-    if (film) resize.observe(film);
-    if (strip) resize.observe(strip);
-    return () => { window.removeEventListener("scroll", check); window.removeEventListener("resize", check); resize.disconnect(); };
-  }, [pathname]);
-
-  useEffect(() => {
-    const trace = document.querySelector("[data-proof-trace] [data-hero-window]");
-    if (!trace) { setProofClear(true); return; }
-    const phone = window.matchMedia(PHONE);
-    const check = () => setProofClear(proofTraceClear(
-      trace.getBoundingClientRect(), window.innerHeight, window.scrollY, phone.matches ? PHONE_SHEET_ZONE_PX : CARD_ZONE_PX,
-    ));
-    check();
-    window.addEventListener("scroll", check, { passive: true });
-    window.addEventListener("resize", check);
-    return () => { window.removeEventListener("scroll", check); window.removeEventListener("resize", check); };
-  }, [pathname]);
 
   // Per navigation: a route with the site footer and a route without it are different answers,
   // and a client-side navigation between them changes nothing else this component watches.
@@ -398,7 +293,6 @@ export default function MarketingConsent() {
   function consentPanel() {
     const surface = consentSurface({ measured: Boolean(location), ready, consent, editing, navOpen });
     if (surface === "nothing") return null;
-    if (surface === "prompt" && (!revealed || !filmClear || (!editing && !proofClear))) return null;
     /*
       G1-033. After a choice the reopen control is the footer's, so this draws nothing -- unless the
       page has no footer to carry it, in which case the old floating pill is the only withdrawal
@@ -414,6 +308,11 @@ export default function MarketingConsent() {
       if (consent === null) choose(false);
       else setEditing(false);
     };
+    /*
+      A slim bar fixed to the foot of the screen, for the first ask and for the reopened choice alike.
+      It takes no room in flow, so appearing after hydration shifts nothing (CLS), and the reader who
+      pressed the footer control finds it where they are looking.
+    */
     return <section className={styles.panel} aria-label={copy.region} data-marketing-consent-panel="" onKeyDown={onKeyDown}>
       <div className={styles.inner}>
         <p>{copy.prompt} <a href="/privacy">{copy.privacy}</a></p>
@@ -426,7 +325,7 @@ export default function MarketingConsent() {
   }
 
   // One stable tree: the collector is always the first child, so a change of surface (the prompt
-  // revealing, the phone menu opening) never remounts it -- every mount sends a page view.
+  // appearing, the phone menu opening) never remounts it -- every mount sends a page view.
   // GX-03 (founder, 2026-11-09): cookieless page views run before a choice and stop at a refusal,
   // so the gate is `consent !== false`. Interaction events still need a yes (relayToVercel).
   return <>

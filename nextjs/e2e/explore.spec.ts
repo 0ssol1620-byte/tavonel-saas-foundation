@@ -182,6 +182,8 @@ test("Act 1 draws a curated composition of compiled objects", async ({ page }) =
 test("relation lines never show through an object's label", async ({ page }) => {
   test.skip(isNarrow(page));
   await page.goto("/explore?act=world");
+  // The unanswered consent bar covers the foot of the screen; answer it so the hit test reads the stage.
+  await page.getByRole("button", { name: "No thanks", exact: true }).click();
   await expect(page.locator(STAGE)).toHaveAttribute("data-world-act", "world");
   await page.locator(`${STAGE} ${NODE}[data-node-kind="Entity"]`).first().click();
   await expect(page.locator(`${STAGE} ${NODE}[data-focus-dimmed="1"]`).first()).toBeVisible();
