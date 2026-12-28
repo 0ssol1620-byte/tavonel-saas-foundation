@@ -5,9 +5,9 @@ const playwrightModule = await import(playwrightPackage);
 const { expect, test } = "test" in playwrightModule ? playwrightModule : playwrightModule.default;
 
 /*
-  P1-01 (2026-12-28 live audit): the consent prompt is a slim bar in document flow above the page. It is
-  drawn as soon as the stored choice is read -- no scroll or timer -- pushes the page down and scrolls away
-  with it, so it covers nothing. Only the form reopened from the footer is fixed. GA still loads only after consent.
+  P1-01 (2026-12-28 live audit): the consent prompt is a slim bar fixed to the foot of the screen. It is
+  drawn as soon as the stored choice is read -- no scroll or timer -- takes no room in flow, so nothing
+  shifts, and stays clear of the hero's words and actions on the first screen. GA still loads only after consent.
 */
 const PANEL = { name: /^(Optional analytics|선택 분석)$/ };
 async function revealConsent(page: import("@playwright/test").Page) {
@@ -78,8 +78,8 @@ test("analytics remains optional, persists refusal, and fits the viewport", asyn
   const bounds = (await panel.boundingBox())!;
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-  await expect(panel).toHaveCSS("position", "relative");
-  expect(bounds.y, "the bar is the first thing on the page").toBe(0);
+  await expect(panel).toHaveCSS("position", "fixed");
+  expect(bounds.y + bounds.height, "the bar sits on the foot of the screen").toBeCloseTo(page.viewportSize()!.height, 0);
   expect(bounds.height, "one line from 900px, two rows below").toBeLessThanOrEqual(page.viewportSize()!.width < 900 ? 96 : 56);
   await testInfo.attach("analytics-choice", { body: await page.screenshot(), contentType: "image/png" });
   await page.getByRole("button", { name: "No thanks", exact: true }).click();
@@ -91,15 +91,21 @@ test("analytics remains optional, persists refusal, and fits the viewport", asyn
   await expect(panel).toBeVisible();
 });
 
-test("the consent bar covers no header, heading or action, at rest or after a scroll", async ({ page }, testInfo) => {
+test("the consent bar covers no header, hero heading or hero action, and takes no room in the page", async ({ page }, testInfo) => {
   for (const route of ["/", "/pricing"]) {
     await page.goto(route);
     const panel = await revealConsent(page);
+    await page.evaluate(() => document.fonts.ready);
     const targets = ["[data-v34-header]", "main h1", ...(route === "/" ? HERO_TARGETS : [])];
     await expectClearOf(page, (await panel.boundingBox())!, targets, `${route} at rest`);
-    await page.evaluate(() => window.scrollTo(0, 1_000));
-    await expect(panel, `${route}: the bar scrolls away with the page`).not.toBeInViewport();
-    await testInfo.attach(`consent-scrolled${route.replace("/", "-")}`, { body: await page.screenshot(), contentType: "image/png" });
+    await testInfo.attach(`consent${route.replace("/", "-")}`, { body: await page.screenshot(), contentType: "image/png" });
+    // CLS: the page sits where it sits with or without the bar.
+    const tops = () => page.evaluate(() => ["[data-v34-header]", "main", "main h1"].map(selector => document.querySelector(selector)!.getBoundingClientRect().top + window.scrollY));
+    const withBar = await tops();
+    await panel.getByRole("button", { name: "No thanks", exact: true }).click();
+    await expect(panel).toHaveCount(0);
+    expect(await tops(), `${route}: the bar takes no room`).toEqual(withBar);
+    await page.evaluate(() => localStorage.clear());
   }
 });
 
@@ -132,9 +138,9 @@ test("on Home from 900px the consent bar reads as its own surface", async ({ pag
       text: ratio(over(rgb(getComputedStyle(element.querySelector("p")!).color), card), card),
       answer: ratio(over(rgb(button.color), card), card),
       answerBorder: ratio(over(rgb(button.borderTopColor), card), card),
-      borderWidth: parseFloat(style.borderBottomWidth),
-      borderOnCard: ratio(over(rgb(style.borderBottomColor), card), card),
-      borderOnGround: ratio(over(rgb(style.borderBottomColor), ground), ground),
+      borderWidth: parseFloat(style.borderTopWidth),
+      borderOnCard: ratio(over(rgb(style.borderTopColor), card), card),
+      borderOnGround: ratio(over(rgb(style.borderTopColor), ground), ground),
     };
   });
   await testInfo.attach("home-card-contrast", { body: JSON.stringify(contrast, null, 2), contentType: "application/json" });

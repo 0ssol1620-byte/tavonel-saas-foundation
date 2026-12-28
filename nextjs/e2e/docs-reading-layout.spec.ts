@@ -114,7 +114,7 @@ for (const route of ["/docs/quickstart", "/docs/ask", "/docs/cli", "/docs/mcp"])
 }
 
 /*
-  The consent prompt is drawn on load as a bar in document flow above the header, and stays until
+  The consent prompt is drawn on load as a slim bar fixed to the foot of the screen, and stays until
   answered. Measure the reading position at the top.
 */
 async function revealConsentAtTop(page: import("@playwright/test").Page) {
@@ -196,13 +196,18 @@ test("MCP reading controls and title clear the shared header with either consent
     expect(layout.paragraphSize).toBeGreaterThanOrEqual(layout.width <= 600 ? 16 : 17);
     // B-09: the index control (the rail's column from 1080, its disclosure below) is under the title at every width.
     expect(layout.index.top).toBeGreaterThanOrEqual(layout.title.bottom - 1);
-    // P1-01: the unanswered prompt is a bar in document flow above the header, so nothing below it is covered.
+    /*
+      P1-01: the unanswered prompt is a bar on the foot of the screen. It clears the search, title and summary;
+      the Docs index starts above it (at 1440 it is the full-height sidebar, whose foot the bar crosses).
+    */
     if (consentVisible && layout.banner) {
-      expect(layout.banner.top).toBeGreaterThanOrEqual(0);
-      expect(layout.banner.bottom).toBeLessThanOrEqual(layout.header.top + 1);
-      for (const content of [layout.search, layout.index, layout.title, layout.summary]) {
+      expect(doesNotOverlap(layout.banner, layout.header)).toBe(true);
+      expect(layout.banner.top).toBeGreaterThanOrEqual(layout.header.bottom - 1);
+      expect(layout.banner.bottom).toBeLessThanOrEqual(layout.height + 1);
+      for (const content of [layout.search, layout.title, layout.summary]) {
         expect(doesNotOverlap(content, layout.banner)).toBe(true);
       }
+      expect(layout.index.top).toBeLessThan(layout.banner.top);
     }
 
     await test.info().attach(consentVisible ? "mcp-reading-consent-visible" : "mcp-reading-consent-dismissed", {

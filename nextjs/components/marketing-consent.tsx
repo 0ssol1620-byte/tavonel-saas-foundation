@@ -309,11 +309,11 @@ export default function MarketingConsent() {
       else setEditing(false);
     };
     /*
-      First ask: a slim bar in document flow above the page, so it covers nothing (P1-01, audit
-      2026-12-28). Reopened by the reader: docked to the foot of the screen, because they pressed
-      the control down there and a bar at the top of the page would be out of sight.
+      A slim bar fixed to the foot of the screen, for the first ask and for the reopened choice alike.
+      It takes no room in flow, so appearing after hydration shifts nothing (CLS), and the reader who
+      pressed the footer control finds it where they are looking.
     */
-    return <section className={styles.panel} aria-label={copy.region} data-marketing-consent-panel="" data-reopened={editing ? "" : undefined} onKeyDown={onKeyDown}>
+    return <section className={styles.panel} aria-label={copy.region} data-marketing-consent-panel="" onKeyDown={onKeyDown}>
       <div className={styles.inner}>
         <p>{copy.prompt} <a href="/privacy">{copy.privacy}</a></p>
         <div className={styles.actions}>

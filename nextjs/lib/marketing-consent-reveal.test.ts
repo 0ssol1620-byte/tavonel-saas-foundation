@@ -9,8 +9,8 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
 const { default: MarketingConsent, MarketingConsentLink } = await import("../components/marketing-consent");
 
 /*
-  P1-01 (2026-12-28 live audit): the prompt is drawn as soon as the stored choice is read, as a bar in
-  document flow, so it covers nothing. The server render still holds no prompt: a reader who already
+  P1-01 (2026-12-28 live audit): the prompt is drawn as soon as the stored choice is read, as a slim bar
+  fixed to the foot of the screen, so drawing it shifts nothing. The server render still holds no prompt: a reader who already
   answered must never see it (e2e/marketing-consent.spec.ts drives the browser half).
 */
 describe("MarketingConsent first paint and placement", () => {
@@ -23,10 +23,11 @@ describe("MarketingConsent first paint and placement", () => {
     expect(component).not.toMatch(/setTimeout|addEventListener\("scroll"/);
   });
 
-  it("keeps the first ask in document flow; only the reopened dock is fixed", () => {
+  it("fixes the bar to the foot of the screen, so drawing it after hydration moves nothing", () => {
     const css = readFileSync(resolve(import.meta.dirname, "../components/marketing-consent.module.css"), "utf8");
-    expect(/\n\.panel \{([^}]*)\}/.exec(css)?.[1]).toContain("position: relative;");
-    expect(/\n\.panel\[data-reopened\] \{([^}]*)\}/.exec(css)?.[1]).toContain("position: fixed;");
+    const panel = /\n\.panel \{([^}]*)\}/.exec(css)?.[1];
+    for (const declaration of ["position: fixed;", "right: 0;", "bottom: 0;", "left: 0;"]) expect(panel).toContain(declaration);
+    expect(css, "no second placement takes it back into flow").not.toMatch(/position: (relative|static|sticky)/);
   });
 
   it("puts the footer separator outside the link's pair, so a grid row can drop it", () => {

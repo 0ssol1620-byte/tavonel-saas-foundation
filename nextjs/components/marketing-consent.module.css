@@ -1,11 +1,11 @@
 @layer reset, tokens, base, components, utilities, overrides;
 
 /*
-  The optional-analytics prompt. P1-01 (three-auditor live audit, 2026-12-28): a fixed card, at any
-  corner, is in the content plane for the whole of a long scroll. It is now a slim bar in document
-  flow -- it mounts before the page in `app/layout.tsx`, pushes the page down and scrolls away with
-  it, so it covers no heading, action or caption. It is drawn as soon as the stored choice is read.
-  The only fixed form is the one a reader reopens from the footer (`[data-reopened]`).
+  The optional-analytics prompt: a slim bar fixed to the foot of the screen, drawn as soon as the stored
+  choice is read (P1-01, three-auditor live audit, 2026-12-28). It takes no room in document flow, so
+  drawing it after hydration moves nothing; a bar in flow above the page pushed every route down by its
+  height and failed the CLS budget. One row from 900px, two short rows below it, so it stays clear of
+  the hero headings and actions on the first screen.
 
   The unlayered `button` and `a` resets in tavonel.css beat `@layer components`, which is why the
   controls below are written outside it.
@@ -15,18 +15,20 @@
   font: inherit;
 }
 /*
-  WO-CI-36: the reopened dock is fixed over the foot of the page, so the page gets room after its
-  footer, on the footer's own ground, and no footer row is stuck under it. Only the wrapper that holds
-  the footer gets it: /explore has a box-less (`display: contents`) wrapper around the header too.
+  WO-CI-36: the bar is fixed over the foot of the page, so the page gets room after its footer, on the
+  footer's own ground, and no footer row is stuck under it. Only the wrapper that holds the footer gets
+  it: /explore has a box-less (`display: contents`) wrapper around the header too. The scroll padding
+  keeps a control reached by keyboard from being scrolled into place behind the bar (WCAG 2.4.11).
 */
-:global(body):has(.panel[data-reopened]) :global([data-v34-site]:has(> footer))::after {
+:global(html):has(.panel) { --consent-room: 48px; scroll-padding-bottom: calc(var(--consent-room) + env(safe-area-inset-bottom)); }
+:global(body):has(.panel) :global([data-v34-site]:has(> footer))::after {
   content: "";
   display: block;
-  height: calc(112px + env(safe-area-inset-bottom));
+  height: calc(var(--consent-room) + env(safe-area-inset-bottom));
   background: var(--v34-green);
 }
 /* A page with dark chrome ends on the deep ground, so the room under its footer is that ground. */
-:global(body):has(.panel[data-reopened]) :global([data-v34-site][data-v34-chrome="deep"]:has(> footer))::after {
+:global(body):has(.panel) :global([data-v34-site][data-v34-chrome="deep"]:has(> footer))::after {
   background: var(--v34-d-ground);
 }
 /* Home sets Wanted Sans on its own wrapper; this card mounts outside it, so it would fall back to the root Geist. */
@@ -67,22 +69,15 @@
   4.12:1 on the paper ground.
 */
 .panel {
-  position: relative;
-  padding: 4px max(20px, calc((100% - 1200px) / 2));
-  border-bottom: 1px solid #6b737b;
-  background: var(--g2);
-}
-/* Reopened from the footer: a compact pill at the bottom right, one line. */
-.panel[data-reopened] {
   position: fixed;
   z-index: 55;
-  inset: auto max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) auto;
-  width: max-content;
-  max-width: calc(100vw - 32px);
-  padding: 6px 12px;
-  border: 1px solid #6b737b;
-  border-radius: 8px;
-  box-shadow: 0 6px 24px rgb(21 25 29 / 0.12);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 4px max(20px, calc((100% - 1200px) / 2));
+  padding-bottom: max(4px, env(safe-area-inset-bottom));
+  border-top: 1px solid #6b737b;
+  background: var(--g2);
 }
 .inner {
   display: flex;
@@ -228,14 +223,10 @@
 @media (max-width: 899.98px) {
   /*
     BQ-054. Two rows: the sentence and its Privacy link at the 12px floor, then two equal 44px
-    answers, about 90px in all. In document flow, so the height is pushed, not laid over the page.
+    answers, about 90px in all.
   */
-  .panel { padding: 5px max(12px, env(safe-area-inset-right)) 5px max(12px, env(safe-area-inset-left)); }
-  .panel[data-reopened] {
-    inset: auto max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-    width: auto;
-    max-width: none;
-  }
+  :global(html):has(.panel) { --consent-room: 96px; }
+  .panel { padding: 5px max(12px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
   .inner { flex-direction: column; align-items: stretch; gap: 4px; }
   .panel p { font-size: 12px; line-height: 1.3; }
   /* 15, not 14: at 12px/1.3 the line is 15.6px, and 15.6 + 28 is under the 44px touch floor. */
