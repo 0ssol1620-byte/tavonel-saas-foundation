@@ -49,7 +49,7 @@ import {
   `/sources` and in the changelog and nowhere near the page where the money decision is made.
 */
 import { PROCESSING_CEILING, PROCESSING_CEILING_MIB } from "../../shared/intakeCeiling";
-import { corpusFit, LIMIT_STATE_GLYPH, LIMIT_STATE_LABEL, type CorpusFit } from "@/lib/plan-limit-fit";
+import { corpusFit, LIMIT_STATE_GLYPH, LIMIT_STATE_LABEL, normalizeCount, plural, type CorpusFit } from "@/lib/plan-limit-fit";
 
 /*
   Two pieces of this page are not needed to read a price: the terms dialog (rendered only after a buyer
@@ -369,16 +369,20 @@ function glanceRows(planCapabilities: readonly PlanCapabilityRow[], selfServiceE
   a rate change moves the table instead of leaving it stale. `product-claims-sync.test.ts`
   recomputes it.
 */
-/** A count with its own -/+ buttons; typing still works, and `corpusFit` clamps whatever is typed. */
-function Stepper({ id, label, max, value, onChange }: { id: string; label: string; max: number; value: number; onChange: (next: number) => void }) {
-  const step = (by: number) => onChange(Math.min(max, Math.max(1, Math.floor(value || 0) + by)));
+/**
+ * A count with its own -/+ buttons. The field keeps the text the reader typed, so a blank or a minus
+ * is never shown as one number and computed as another; leaving the field writes the number used.
+ */
+function Stepper({ id, label, max, value, onChange }: { id: string; label: string; max: number; value: string; onChange: (next: string) => void }) {
+  const count = Number(value) || 0;
+  const step = (by: number) => onChange(String(Math.min(max, Math.max(1, Math.floor(count) + by))));
   return (
     <p>
       <label htmlFor={id}>{label}</label>
       <span className="usage-stepper">
-        <button type="button" aria-label={`Decrease: ${label}`} disabled={value <= 1} onClick={() => step(-1)}>−</button>
-        <input id={id} type="number" inputMode="numeric" aria-label={label} min="1" max={max} step="1" value={value} onChange={(event) => onChange(Number(event.target.value))} />
-        <button type="button" aria-label={`Increase: ${label}`} disabled={value >= max} onClick={() => step(1)}>+</button>
+        <button type="button" aria-label={`Decrease: ${label}`} disabled={count <= 1} onClick={() => step(-1)}>−</button>
+        <input id={id} type="number" inputMode="numeric" aria-label={label} min="1" max={max} step="1" value={value} onChange={(event) => onChange(event.target.value)} onBlur={(event) => onChange(normalizeCount(event.target.value, "1"))} />
+        <button type="button" aria-label={`Increase: ${label}`} disabled={count >= max} onClick={() => step(1)}>+</button>
       </span>
     </p>
   );
@@ -433,11 +437,26 @@ export function estimatorRows(pages: number) {
   };
 }
 
+/** Said under every answer: a larger selection is not one World. */
+export const COMPILE_PARTS_NOTE = `Up to ${COMPILE_MAX_DOCUMENTS} files per compile · larger selections compile as separate Worlds that are not merged.`;
+
+/** Every run holds the complex-page maximum, so say so where that maximum is past the plan's pages. */
+function complexPageNote(pages: number, offer: { label: string; includedPages: number }) {
+  const most = Math.ceil(pages * COMPLEX_PAGE_MAX_STANDARD_PAGES);
+  if (most <= offer.includedPages) return "";
+  return ` Complex pages use up to ${COMPLEX_PAGE_MAX_STANDARD_PAGES} PCU each and a run holds that maximum before it starts: this selection could need up to ${grouped(most)} PCU, more than ${offer.label}'s ${grouped(offer.includedPages)}.`;
+}
+
 /**
  * The estimator's one answer: the cheapest current plan whose included pages cover the selection. A selection
  * a ceiling refuses has no plan, and a volume past every plan is arranged with us (R1).
  */
 export function recommendationText(fit: CorpusFit): string {
+  // The per-source ceiling is said first: it holds whatever the other numbers are.
+  if (fit.rows.some((row) => row.id === "pages-per-source" && row.state === "refused")) {
+    return `This selection is over a compile limit: one source can have at most ${grouped(PROCESSING_CEILING.maxSourcePages)} pages. See the limits below.`;
+  }
+  if (fit.problem) return `${fit.problem} No plan is recommended for these numbers.`;
   if (isRefused(fit)) return "This selection is over a compile limit. See the limits below.";
   const { totalsUsd } = estimatorRows(fit.pages);
   const code = CURRENT_CODES.find((candidate) => totalsUsd[candidate] !== null);
@@ -446,10 +465,14 @@ export function recommendationText(fit: CorpusFit): string {
   const offer = BILLING_OFFERS[code];
   const plan = `${offer.label} — $${offer.priceUsd}/month`;
   const included = grouped(offer.includedPages);
-  if (fit.totalGiven) return `Your files fit ${plan} (${pages} of ${included} included pages).`;
-  const assumed = `${grouped(fit.sources)} ${fit.sources === 1 ? "file" : "files"} × ${grouped(fit.pagesPerSource)} pages`;
-  if (code === CURRENT_CODES[0]) return `Your files fit ${plan} (at most ${pages} of ${included} included pages: ${assumed}).`;
-  return `At most ${pages} pages (${assumed}, as if every file were your longest) would need ${plan}. Enter your total pages: a smaller total may fit a cheaper plan.`;
+  const complex = complexPageNote(fit.pages, offer);
+  if (fit.totalGiven) return `Your files fit ${plan} (${pages} of ${included} included pages).${complex}`;
+  const assumed = `${plural(fit.sources, "file")} × ${plural(fit.pagesPerSource, "page")}`;
+  if (code === CURRENT_CODES[0]) return `Your files fit ${plan} (at most ${pages} of ${included} included pages: ${assumed}).${complex}`;
+  /* Name the cheaper step, so the price jump reads as the assumption it comes from. */
+  const below = Math.max(...CURRENT_CODES.map((c) => BILLING_OFFERS[c].includedPages).filter((size) => size < offer.includedPages));
+  const cheaper = BILLING_OFFERS[CURRENT_CODES.find((c) => BILLING_OFFERS[c].includedPages === below)!];
+  return `Worst case: ${pages} pages (${assumed}, as if every file were your longest) would need ${plan}. ${cheaper.label} — $${cheaper.priceUsd}/month includes ${grouped(cheaper.includedPages)} pages. Enter your total pages: a smaller total may fit a cheaper plan.${complex}`;
 }
 
 const SCENARIOS = SCENARIO_PAGES.map((pages) => ({
@@ -866,11 +889,13 @@ export default function PricingPageClient({
     The defaults multiply to the entry plan's included pages, which is where BA-128 put the
     old single control: the calculator still opens on "your plan already covers this".
   */
-  const [sources, setSources] = useState<number>(25);
-  const [pagesPerSource, setPagesPerSource] = useState<number>(20);
+  const [sources, setSources] = useState<string>("25");
+  const [pagesPerSource, setPagesPerSource] = useState<string>("20");
   /* Empty until the reader types it; once given it replaces the files-times-longest ceiling. */
   const [totalPages, setTotalPages] = useState<string>("");
-  const fit = corpusFit(sources, pagesPerSource, totalPages === "" ? undefined : Number(totalPages));
+  /* A blank required field is not zero files: `Number("")` would be, so it is passed as not-a-number. */
+  const typed = (raw: string) => (raw === "" ? Number.NaN : Number(raw));
+  const fit = corpusFit(typed(sources), typed(pagesPerSource), totalPages === "" ? undefined : Number(totalPages));
   const settlePurchase = useCallback((wait: EntitlementWaitResult) => {
     setPurchase((current) => current && { ...current, outcome: wait.outcome === "active" ? "active" : "unconfirmed" });
   }, []);
@@ -1542,12 +1567,19 @@ export default function PricingPageClient({
                   <p>
                     <label htmlFor="pricing-total-pages">Total pages, if you know it</label>
                     <span className="usage-stepper">
-                      <input id="pricing-total-pages" type="number" inputMode="numeric" min="1" step="1" placeholder="Optional" value={totalPages} onChange={(event) => setTotalPages(event.target.value)} />
+                      <input id="pricing-total-pages" type="number" inputMode="numeric" min="1" step="1" placeholder="Optional" value={totalPages} onChange={(event) => setTotalPages(event.target.value)} onBlur={(event) => {
+                        // Text a number field cannot parse reads as "": clear the box too, so it shows what is used.
+                        if (event.target.validity.badInput) event.target.value = "";
+                        setTotalPages(normalizeCount(event.target.value, "", Number.MAX_SAFE_INTEGER));
+                      }} />
                     </span>
                   </p>
                 </div>
               </div>
-              <p className="usage-estimator-recommend" role="status">{recommendationText(fit)}</p>
+              <p className="usage-estimator-recommend" role="status">
+                {recommendationText(fit)}
+                <span className="fine" style={{ display: "block", marginTop: 8 }}>{COMPILE_PARTS_NOTE}</span>
+              </p>
               {/*
                 Gap #5. What the selection above meets before it meets a price.
 

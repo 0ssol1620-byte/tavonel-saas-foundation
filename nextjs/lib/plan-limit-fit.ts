@@ -1,3 +1,4 @@
+import { BILLING_OFFERS } from "./billing-catalog";
 import { COMPILE_MAX_DOCUMENTS, CORPUS_MAX_DOCUMENTS } from "./compile-limits";
 import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 
@@ -13,7 +14,7 @@ import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
   a row lands in the same state for every plan, and the plan totals beside it are the only column
   that moves.
 
-  Three states, not a tick and a dash, for the reason `/pricing`'s capability table has three: a
+  The ceiling states are not a tick and a dash, for the reason `/pricing`'s capability table has three: a
   corpus of forty sources is neither accepted whole nor refused -- it is compiled in parts, each
   part its own World reviewed on its own, and a checkmark there would promise one World. Only
   `within` earns the tick.
@@ -23,7 +24,8 @@ import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
   the constant it reports.
 */
 
-export type LimitState = "within" | "split" | "refused";
+/** `over`: past every plan's included pages. `invalid`: the inputs cannot describe one selection. */
+export type LimitState = "within" | "split" | "refused" | "over" | "invalid";
 
 export type LimitFitRow = {
   id: "pages-per-source" | "sources-per-run" | "pages-in-the-month";
@@ -44,6 +46,8 @@ export type CorpusFit = {
   totalGiven: boolean;
   /** How many compile runs the corpus contract splits this selection into. */
   parts: number;
+  /** Why these inputs describe no real selection, in the reader's words. No plan is named while this is set. */
+  problem: string | null;
   rows: LimitFitRow[];
 };
 
@@ -54,62 +58,114 @@ function clampInteger(value: number, low: number, high: number) {
 }
 
 const n = (value: number) => value.toLocaleString("en-US");
+export const plural = (value: number, word: string) => `${n(value)} ${word}${value === 1 ? "" : "s"}`;
 
 const MAX_INPUT = 1_000_000;
+
+const isCount = (value: number, high: number) => Number.isInteger(value) && value >= 1 && value <= high;
+
+/**
+ * What a count field holds once the reader leaves it: the number that is computed, never a different one.
+ * `empty` is "1" for a required field and "" for the optional total.
+ */
+export function normalizeCount(raw: string, empty: "1" | "", high = MAX_INPUT): string {
+  const value = Math.floor(Number(raw));
+  if (raw.trim() === "" || !Number.isFinite(value) || value < 1) return empty;
+  return String(Math.min(high, value));
+}
+
+/**
+ * Why the three numbers cannot describe one selection, or null. Every file has at least one page and
+ * one file is the longest, so a total lies between longest + files - 1 and files x longest.
+ */
+function inputProblem(sources: number, longest: number, totalPages?: number): string | null {
+  const range = `a whole number from 1 to ${n(MAX_INPUT)}`;
+  if (!isCount(sources, MAX_INPUT)) return `Number of files must be ${range}.`;
+  if (!isCount(longest, MAX_INPUT)) return `Pages in the longest file must be ${range}.`;
+  if (totalPages === undefined) return null;
+  if (!isCount(totalPages, Number.MAX_SAFE_INTEGER)) return "Total pages must be a whole number of 1 or more, or left empty.";
+  const low = longest + sources - 1;
+  const high = sources * longest;
+  if (totalPages >= low && totalPages <= high) return null;
+  const allowed = low === high ? plural(low, "page") : `${n(low)} to ${n(high)} pages`;
+  return `Check your numbers: ${plural(sources, "file")} with a longest file of ${plural(longest, "page")} can total ${allowed}, not ${n(totalPages)}.`;
+}
+
+/** The current plans in catalog order, the order the recommendation walks. */
+const CURRENT_OFFERS = Object.values(BILLING_OFFERS).filter((offer) => offer.status !== "retired");
+
+/** The month row: measured against the cheapest plan that covers the pages, or the largest one passed. */
+function monthRow(pages: number, problem: string | null, refused: boolean): LimitFitRow {
+  const row = { id: "pages-in-the-month" as const, label: "Pages in the month" };
+  if (problem) return { ...row, state: "invalid", value: "—", ceiling: "Not measured until the numbers above agree" };
+  const covering = CURRENT_OFFERS.find((offer) => pages <= offer.includedPages);
+  const largest = CURRENT_OFFERS.reduce((a, b) => (b.includedPages > a.includedPages ? b : a));
+  /* Volume past a plan's included pages is arranged with us, never refused: the state says it is past, not refused. */
+  if (!covering) {
+    return { ...row, state: "over", value: n(pages), ceiling: `Past ${largest.label}'s ${n(largest.includedPages)} included pages: more is arranged with us` };
+  }
+  return {
+    ...row,
+    state: "within",
+    value: n(pages),
+    /* A refused selection gets no plan, so the row names none either. */
+    ceiling: refused
+      ? "Volume past the plan's included pages is arranged with us"
+      : `Within ${covering.label}'s ${n(covering.includedPages)} included pages`,
+  };
+}
 
 /**
  * The fit of one corpus against the three ceilings a compile is measured by.
  *
- * `sources` and `pagesPerSource` are read from the two controls; both are clamped rather than
- * validated, because the surface is a calculator and a refusal there teaches nobody anything.
- * Neither the inputs nor their product is cut to a ceiling: the rows state what was asked for and
- * say when it is refused. `MAX_INPUT` only keeps the arithmetic inside safe integers.
+ * Nothing is cut to a ceiling: the rows state what was asked for and say when it is refused.
+ * `pagesPerSource` is always the longest file the reader typed; a total never replaces it. Inputs that
+ * contradict each other set `problem`; the clamps only keep the arithmetic inside safe integers then.
  *
  * `totalPages` is optional and wins over the product when given. 26 files with a 20-page longest one
  * is at most 520 pages, not 520: quoting that ceiling as the volume sent a 45-page corpus to Team.
- * The longest file is then held between the average the total implies and the total itself.
  */
 export function corpusFit(sources: number, pagesPerSource: number, totalPages?: number): CorpusFit {
+  const problem = inputProblem(sources, pagesPerSource, totalPages);
   const safeSources = clampInteger(sources, 1, MAX_INPUT);
   const longest = clampInteger(pagesPerSource, 1, MAX_INPUT);
   const totalGiven = totalPages !== undefined && Number.isFinite(totalPages) && totalPages >= 1;
   const pages = totalGiven ? clampInteger(totalPages, 1, MAX_INPUT * MAX_INPUT) : safeSources * longest;
-  const safePages = totalGiven ? Math.min(pages, Math.max(longest, Math.ceil(pages / safeSources))) : longest;
   const parts = Math.ceil(safeSources / COMPILE_MAX_DOCUMENTS);
+  const sourcesValid = isCount(sources, MAX_INPUT);
+  const longestValid = isCount(pagesPerSource, MAX_INPUT);
+  const pageState: LimitState = !longestValid ? "invalid" : longest > PROCESSING_CEILING.maxSourcePages ? "refused" : "within";
+  const runState: LimitState = !sourcesValid
+    ? "invalid"
+    : safeSources > CORPUS_MAX_DOCUMENTS
+      ? "refused"
+      : safeSources > COMPILE_MAX_DOCUMENTS
+        ? "split"
+        : "within";
 
   const rows: LimitFitRow[] = [
     {
       id: "pages-per-source",
       label: "Pages in one source",
-      state: safePages > PROCESSING_CEILING.maxSourcePages ? "refused" : "within",
-      value: n(safePages),
+      state: pageState,
+      value: longestValid ? n(longest) : "—",
       ceiling: `${n(PROCESSING_CEILING.maxSourcePages)} per source, on every plan`,
     },
     {
       id: "sources-per-run",
       label: "Sources in one run",
-      state: safeSources > CORPUS_MAX_DOCUMENTS
-        ? "refused"
-        : safeSources > COMPILE_MAX_DOCUMENTS
-          ? "split"
-          : "within",
-      value: safeSources > CORPUS_MAX_DOCUMENTS
-        ? n(safeSources)
-        : `${n(safeSources)} in ${n(parts)} ${parts === 1 ? "part" : "parts"}`,
+      state: runState,
+      value: !sourcesValid
+        ? "—"
+        : safeSources > CORPUS_MAX_DOCUMENTS
+          ? n(safeSources)
+          : `${n(safeSources)} in ${plural(parts, "part")}`,
       ceiling: `${n(CORPUS_MAX_DOCUMENTS)} per run, compiled in parts of ${n(COMPILE_MAX_DOCUMENTS)}`,
     },
-    {
-      id: "pages-in-the-month",
-      label: "Pages in the month",
-      /* Volume past a plan's included pages is arranged, never refused before processing: the row is always within. */
-      state: "within",
-      value: n(pages),
-      /* Conversion pass 2026-11-09: no per-page overage rate is published or billed, so the row says what /pricing's FAQ says. */
-      ceiling: "Volume past the plan's included pages is arranged with us",
-    },
+    monthRow(pages, problem, pageState === "refused" || runState === "refused"),
   ];
 
-  return { sources: safeSources, pagesPerSource: safePages, pages, totalGiven, parts, rows };
+  return { sources: safeSources, pagesPerSource: longest, pages, totalGiven, parts, problem, rows };
 }
 
 /** The glyph a state earns. Only `within` gets the checkmark; the others are not near-ticks. */
@@ -117,6 +173,8 @@ export const LIMIT_STATE_GLYPH: Record<LimitState, string> = {
   within: "✓",
   split: "▨",
   refused: "—",
+  over: "▲",
+  invalid: "!",
 };
 
 /** The accessible name of a state is the state, never the glyph read aloud. */
@@ -124,4 +182,6 @@ export const LIMIT_STATE_LABEL: Record<LimitState, string> = {
   within: "Within the ceiling",
   split: "Compiled in parts",
   refused: "Refused before processing",
+  over: "Past included pages",
+  invalid: "Check your numbers",
 };
