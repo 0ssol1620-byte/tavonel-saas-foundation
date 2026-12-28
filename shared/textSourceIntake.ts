@@ -2,7 +2,9 @@
  * Intake parser for native text sources: .md, .txt, .csv, .json, .jsonl
  * (docs/adr/ADR-native-text-source-anchors.md).
  *
- * PR1 of that ADR: nothing calls this. It does not widen the upload whitelist (that is still
+ * No upload path calls this. The CDR service reimplements the same rules in Python
+ * (`quarantine-sidecar/cdr-cloudrun/text_source.py`); `textSourceFixtures.json` runs in both suites.
+ * It does not widen the upload whitelist (that is still
  * `shared/qualifiedDocumentInputs.ts` alone), and it is not a sanitizer proof: it runs no malware
  * scan, which stays the CDR's job and has to happen before these bytes are parsed.
  */
@@ -10,6 +12,8 @@ import { normalizeDocumentMimeType, validateQualifiedDocumentInput } from "./qua
 
 export const SANITIZED_TEXT_SCHEMA = "tavonel.sanitized_text.v1" as const;
 export const MAX_TEXT_SOURCE_BYTES = 5 * 1024 * 1024;
+/** Deepest object/array nesting accepted, so both implementations refuse at the same place. */
+export const MAX_TEXT_SOURCE_JSON_DEPTH = 256;
 
 export const textSourceInputs = {
   md: { extension: ".md", mimeTypes: ["text/markdown", "text/x-markdown"] },
@@ -71,6 +75,8 @@ export type TextSourceRefusal =
   | "CONTROL_CHARACTER"
   | "JSON_INVALID"
   | "JSONL_INVALID"
+  | "JSON_DUPLICATE_KEY"
+  | "JSON_TOO_DEEP"
   | "CSV_INVALID";
 
 export type TextSourceParse =
@@ -122,13 +128,58 @@ function countCsvRecords(text: string): { records: number } | { errorLine: numbe
   return { records: text.slice(-1) === "\n" ? records : records + 1 };
 }
 
-function isJson(value: string) {
+/** End index (the closing quote) of the string opening at `start`, or the text length. */
+function stringEnd(json: string, start: number) {
+  let index = start + 1;
+  while (index < json.length && json[index] !== '"') index += json[index] === "\\" ? 2 : 1;
+  return index;
+}
+
+function exceedsJsonDepth(json: string) {
+  let depth = 0;
+  for (let index = 0; index < json.length; index += 1) {
+    const char = json[index];
+    if (char === '"') index = stringEnd(json, index);
+    else if (char === "{" || char === "[") {
+      depth += 1;
+      if (depth > MAX_TEXT_SOURCE_JSON_DEPTH) return true;
+    } else if (char === "}" || char === "]") depth -= 1;
+  }
+  return false;
+}
+
+/** Only for text `JSON.parse` accepted. Keys are compared decoded, so `"a"` and `"\\u0061"` collide. */
+function hasDuplicateKey(json: string) {
+  const open: (Set<string> | null)[] = [];
+  for (let index = 0; index < json.length; index += 1) {
+    const char = json[index];
+    if (char === "{" || char === "[") open.push(char === "{" ? new Set<string>() : null);
+    else if (char === "}" || char === "]") open.pop();
+    else if (char === '"') {
+      const end = stringEnd(json, index);
+      let after = end + 1;
+      while (after < json.length && " \t\n\r".indexOf(json[after]!) >= 0) after += 1;
+      if (json[after] === ":") {
+        const key = JSON.parse(json.slice(index, end + 1)) as string;
+        const keys = open[open.length - 1]!;
+        if (keys.has(key)) return true;
+        keys.add(key);
+      }
+      index = end;
+    }
+  }
+  return false;
+}
+
+/** A JSON value that parses but has a duplicate key is refused: a pointer into it would be ambiguous. */
+function jsonProblem(value: string): "INVALID" | "JSON_DUPLICATE_KEY" | "JSON_TOO_DEEP" | null {
+  if (exceedsJsonDepth(value)) return "JSON_TOO_DEEP";
   try {
     JSON.parse(value);
-    return true;
   } catch {
-    return false;
+    return "INVALID";
   }
+  return hasDuplicateKey(value) ? "JSON_DUPLICATE_KEY" : null;
 }
 
 /**
@@ -163,12 +214,14 @@ export async function parseTextSource(
 
   let recordCount: number | null = null;
   if (format === "json") {
-    if (!isJson(text)) return refuse("JSON_INVALID");
+    const problem = jsonProblem(text);
+    if (problem) return refuse(problem === "INVALID" ? "JSON_INVALID" : problem);
   } else if (format === "jsonl") {
     recordCount = 0;
     for (let index = 0; index < lines.length; index += 1) {
       if (!lines[index]!.trim()) continue;
-      if (!isJson(lines[index]!)) return refuse("JSONL_INVALID", index + 1);
+      const problem = jsonProblem(lines[index]!);
+      if (problem) return refuse(problem === "INVALID" ? "JSONL_INVALID" : problem, index + 1);
       recordCount += 1;
     }
   } else if (format === "csv") {

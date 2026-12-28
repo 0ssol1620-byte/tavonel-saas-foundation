@@ -1,0 +1,44 @@
+{
+  "accepted": [
+    { "name": "markdown with BOM, CRLF and lone CR", "format": "md", "base64": "77u/IyDsoJzrqqkNCnNlY29uZA10aGlyZAo=", "canonical": "# 제목\nsecond\nthird\n", "lineCount": 3, "recordCount": null, "bomRemoved": true, "newlinesNormalized": true },
+    { "name": "text kept without normalization or trimming", "format": "txt", "text": " e\u0301\ttab  \n\nlast", "canonical": " e\u0301\ttab  \n\nlast", "lineCount": 3, "recordCount": null, "bomRemoved": false, "newlinesNormalized": false },
+    { "name": "only LF ends a line", "format": "txt", "text": "a\u2028b\u2029c", "canonical": "a\u2028b\u2029c", "lineCount": 1, "recordCount": null, "bomRemoved": false, "newlinesNormalized": false },
+    { "name": "zero width space is content, not whitespace", "format": "txt", "text": "\u200b", "canonical": "\u200b", "lineCount": 1, "recordCount": null, "bomRemoved": false, "newlinesNormalized": false },
+    { "name": "json", "format": "json", "text": "{\"a\":[1,{\"a\":2}],\"b\":{\"a\":\"{\\\"a\\\":1,\\\"a\\\":2}\"}}\n", "canonical": "{\"a\":[1,{\"a\":2}],\"b\":{\"a\":\"{\\\"a\\\":1,\\\"a\\\":2}\"}}\n", "lineCount": 1, "recordCount": null, "bomRemoved": false, "newlinesNormalized": false },
+    { "name": "json scalar with a very long integer", "format": "json", "text": "123456789012345678901234567890e400", "canonical": "123456789012345678901234567890e400", "lineCount": 1, "recordCount": null, "bomRemoved": false, "newlinesNormalized": false },
+    { "name": "jsonl counts non-blank lines", "format": "jsonl", "text": "{\"a\":1}\n\n{\"a\":2}\n", "canonical": "{\"a\":1}\n\n{\"a\":2}\n", "lineCount": 3, "recordCount": 2, "bomRemoved": false, "newlinesNormalized": false },
+    { "name": "csv records, not physical lines", "format": "csv", "text": "id,note\r\n1,\"two\r\nlines, \"\"quoted\"\"\"\r\n\r\n3,5\" pipe\r\n", "canonical": "id,note\n1,\"two\nlines, \"\"quoted\"\"\"\n\n3,5\" pipe\n", "lineCount": 5, "recordCount": 4, "bomRemoved": false, "newlinesNormalized": true },
+    { "name": "csv without a final newline", "format": "csv", "text": "a,b", "canonical": "a,b", "lineCount": 1, "recordCount": 1, "bomRemoved": false, "newlinesNormalized": false }
+  ],
+  "refused": [
+    { "name": "no bytes", "format": "txt", "text": "", "code": "SOURCE_EMPTY", "line": null },
+    { "name": "whitespace only", "format": "txt", "text": " \n\t\u00a0\u3000\n", "code": "SOURCE_EMPTY", "line": null },
+    { "name": "two byte order marks", "format": "txt", "base64": "77u/77u/", "code": "SOURCE_EMPTY", "line": null },
+    { "name": "utf-16", "format": "txt", "base64": "//5BAA==", "code": "ENCODING_UNSUPPORTED", "line": null },
+    { "name": "cp949", "format": "csv", "base64": "x9E=", "code": "ENCODING_UNSUPPORTED", "line": null },
+    { "name": "encoded surrogate", "format": "txt", "base64": "7aCA", "code": "ENCODING_UNSUPPORTED", "line": null },
+    { "name": "nul", "format": "txt", "text": "ok\nbad\u0000", "code": "CONTROL_CHARACTER", "line": 2 },
+    { "name": "form feed", "format": "txt", "text": "page\fbreak", "code": "CONTROL_CHARACTER", "line": 1 },
+    { "name": "c1 control", "format": "md", "text": "a\u0085b", "code": "CONTROL_CHARACTER", "line": 1 },
+    { "name": "unquoted json key", "format": "json", "text": "{a:1}", "code": "JSON_INVALID", "line": null },
+    { "name": "NaN is not json", "format": "json", "text": "[NaN]", "code": "JSON_INVALID", "line": null },
+    { "name": "byte order mark left after the first", "format": "json", "base64": "77u/77u/e30=", "code": "JSON_INVALID", "line": null },
+    { "name": "duplicate key", "format": "json", "text": "{\"a\":1,\"a\":2}", "code": "JSON_DUPLICATE_KEY", "line": null },
+    { "name": "duplicate key written with an escape", "format": "json", "text": "[{\"x\":{\"a\":1,\"\\u0061\" : 2}}]", "code": "JSON_DUPLICATE_KEY", "line": null },
+    { "name": "invalid wins over an earlier duplicate", "format": "json", "text": "[{\"a\":1,\"a\":2},", "code": "JSON_INVALID", "line": null },
+    { "name": "duplicate key in a jsonl record", "format": "jsonl", "text": "{\"a\":1}\n{\"b\":1,\"b\":1}\n", "code": "JSON_DUPLICATE_KEY", "line": 2 },
+    { "name": "broken jsonl line", "format": "jsonl", "text": "{\"a\":1}\n{\"a\":", "code": "JSONL_INVALID", "line": 2 },
+    { "name": "unclosed csv quote", "format": "csv", "text": "a\n\"open\nstill open", "code": "CSV_INVALID", "line": 2 },
+    { "name": "text after a closing quote", "format": "csv", "text": "\"a\"b,c", "code": "CSV_INVALID", "line": 1 }
+  ],
+  "classified": [
+    { "filename": "notes.md", "mime": "text/markdown", "format": "md" },
+    { "filename": "notes.TXT", "mime": "text/plain", "format": "txt" },
+    { "filename": "ledger.csv", "mime": "text/csv", "format": "csv" },
+    { "filename": "a.json", "mime": "application/json", "format": "json" },
+    { "filename": "a.jsonl", "mime": "application/x-ndjson", "format": "jsonl" },
+    { "filename": "a.json", "mime": "text/plain", "format": null },
+    { "filename": "a.pdf", "mime": "application/pdf", "format": null },
+    { "filename": "a.html", "mime": "text/html", "format": null }
+  ]
+}
