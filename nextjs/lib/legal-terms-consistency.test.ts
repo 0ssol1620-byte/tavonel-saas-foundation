@@ -275,6 +275,8 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
   ...["support.google.com", "docs.cloud.google.com"].map((host) => [host, NOT_A_PROCESSOR] as const),
   // Vendor articles the failure guides cite (s56): a visitor opens them, no customer data is sent to them.
   ...["extend.ai", "reducto.ai", "llamaindex.ai"].map((suffix) => [suffix, NOT_A_PROCESSOR] as const),
+  // The paper the AI ontology guide cites (s56): a visitor opens it, no customer data is sent to it.
+  ["aclanthology.org", NOT_A_PROCESSOR],
   // Pages the Mem0 and Zep comparisons cite (s56): a visitor opens them, no customer data is sent to them.
   ...["mem0.ai", "caura.ai"].map((suffix) => [suffix, NOT_A_PROCESSOR] as const),
 ];

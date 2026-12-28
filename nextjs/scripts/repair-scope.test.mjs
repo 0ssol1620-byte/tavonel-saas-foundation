@@ -11222,3 +11222,14 @@ test('affected proof-copy owner: the one path selects its 3 direct suites and no
   assert.deepEqual([...map.unitFiles].sort(), ['lib/copy-trust-guard.test.ts', 'lib/ko-terms.test.ts', 'lib/solution-proof-sample.test.ts']);
   assert.deepEqual([...map.browserFiles], []);
 });
+
+import { GUIDE_ARTICLE_S56_AFFECTED_PATHS, GUIDE_ARTICLE_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected guide-article-s56 owner: 2 exact paths select 3 direct suites and no browser suite', () => {
+  const suites = ['lib/answer-page-visuals.test.ts', 'lib/answer-pages.test.ts', 'lib/guide-article.test.ts'];
+  assert.deepEqual([...GUIDE_ARTICLE_S56_AFFECTED_PATHS], ['lib/guide-article.test.ts', 'lib/guide-article.ts']);
+  assert.deepEqual([...GUIDE_ARTICLE_S56_AFFECTED_UNIT_FILES], suites);
+  for (const path of GUIDE_ARTICLE_S56_AFFECTED_PATHS) {
+    const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['guide-article-s56'], [], suites, [], []], path);
+  }
+});
