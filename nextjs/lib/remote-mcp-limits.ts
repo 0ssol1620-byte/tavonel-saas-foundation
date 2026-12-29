@@ -58,6 +58,8 @@ export const REMOTE_MCP_TOOL_LIMITS: Readonly<Record<string, number>> = Object.f
   get_knowledge_freshness: 60, explain_answer: 60, "resources/read": 60, "resources/list": 30, "resources/templates/list": 30,
 });
 export const REMOTE_MCP_TOOL_LIMIT_DEFAULT = 30;
+/** The flagged v2 tools (lib/remote-mcp-v2-tools.ts). One ask_across_worlds asks up to 8 Worlds, so 3 a minute is about ask_world's 20 questions. */
+export const REMOTE_MCP_V2_TOOL_LIMITS: Readonly<Record<string, number>> = Object.freeze({ find_worlds: 30, ask_across_worlds: 3, list_compile_jobs: 30 });
 /** All of a workspace's calls together, per minute. */
 export const REMOTE_MCP_WORKSPACE_LIMIT = 300;
 

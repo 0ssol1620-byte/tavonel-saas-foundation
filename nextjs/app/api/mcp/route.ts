@@ -25,18 +25,20 @@ import {
   remoteMcpToolScope,
   remoteMcpUiEnabled,
   remoteMcpUiPageImagesEnabled,
+  remoteMcpV2ToolFlags,
   remoteMcpSealingKey,
   requestOrigin,
 } from "@/lib/remote-mcp";
 import { createCanonicalFacade, createWorldReadFacade } from "@/lib/remote-mcp-facade";
 import { createStage2Facade, withBridgeOutputSchemas } from "@/lib/remote-mcp-stages";
 import { createStage3Facade } from "@/lib/remote-mcp-stage3";
+import { createV2ToolsFacade } from "@/lib/remote-mcp-v2-tools";
 import { createTableLayoutFacade } from "@/lib/remote-mcp-table-layout";
 import { createResourcesHandler, isResourceMethod, remoteMcpResourceScope, withResourcesCapability } from "@/lib/remote-mcp-resources";
 import { pageImagesResponse } from "@/lib/remote-mcp-page-image";
 import { createUiFacade, staticUiReply, type DiffModels } from "@/lib/remote-mcp-ui";
 import { parseRetryAfter, withToolFailureMeta } from "@/lib/remote-mcp-errors";
-import { checkAuthenticatedLimit } from "@/lib/remote-mcp-limits";
+import { REMOTE_MCP_V2_TOOL_LIMITS, checkAuthenticatedLimit } from "@/lib/remote-mcp-limits";
 import { persistRemoteMcpAudit } from "@/lib/remote-mcp-audit-store";
 import { guardWorldDispatch, readWorldGrant, remoteMcpWorldGrantsEnabled, worldGrantGateScopes } from "@/lib/remote-mcp-world-grants";
 import { collectionSourceGroups } from "@/lib/member-source-scope";
@@ -47,6 +49,7 @@ import { GET as listSources } from "../v1/documents/route";
 import { GET as listWorlds } from "../v1/collections/route";
 import { GET as getWorld } from "../v1/world/[id]/route";
 import { GET as getLens } from "../v1/world/[id]/[lens]/route";
+import { GET as listCompileJobs } from "../compile-jobs/route";
 import { GET as getCompileJob } from "../compile-jobs/[jobId]/route";
 import { POST as searchWorld } from "../v1/collections/[id]/search/route";
 import { POST as askWorld } from "../v1/collections/[id]/ask/route";
@@ -95,8 +98,8 @@ const INSTRUCTIONS = [
  * The bridge's HTTP client, pointed at the route handlers in this process instead of the network.
  *
  * Closed set: the seven requests the bridge's table makes, plus the one read of a compile job that
- * get_compile_status (TAVONEL_REMOTE_MCP_STAGE3_TOOLS) makes and the page images of an evidence card
- * (TAVONEL_REMOTE_MCP_UI_PAGE_IMAGES). Anything else is refused, so
+ * get_compile_status (TAVONEL_REMOTE_MCP_STAGE3_TOOLS) makes, the page images of an evidence card
+ * (TAVONEL_REMOTE_MCP_UI_PAGE_IMAGES) and the compile job list of list_compile_jobs (TAVONEL_REMOTE_MCP_COMPILE_JOB_LIST). Anything else is refused, so
  * the dispatcher is a second read-only gate behind `assertReadOnly`.
  *
  * Runs inside the remote MCP dispatch context, the only place a `tvnl_mcp_` token authenticates
@@ -144,6 +147,7 @@ async function route(url: string, init: RequestInit): Promise<Response> {
   if (method === "GET" && (match = /^\/api\/v1\/world\/([^/]+)\/page-images$/.exec(pathname)) && remoteMcpUiEnabled() && remoteMcpUiPageImagesEnabled()) {
     return pageImagesResponse(request, match[1]!);
   }
+  if (method === "GET" && pathname === "/api/compile-jobs" && remoteMcpV2ToolFlags().listCompileJobs) return listCompileJobs(request);
   if (method === "GET" && (match = /^\/api\/compile-jobs\/([^/]+)$/.exec(pathname))) return getCompileJob(request, params({ jobId: match[1]! }));
   if (method === "POST" && (match = /^\/api\/v1\/collections\/([^/]+)\/search$/.exec(pathname))) return searchWorld(request, params({ id: match[1]! }));
   if (method === "POST" && (match = /^\/api\/v1\/collections\/([^/]+)\/ask$/.exec(pathname))) return askWorld(request, params({ id: match[1]! }));
@@ -314,7 +318,8 @@ async function answer(request: Request, seen: Seen) {
   }
   // WO-MCP-3H: per-tool and per-workspace limits (TAVONEL_REMOTE_MCP_TOOL_LIMITS). A verified caller whose limiter store is down is let through with an alarm line.
   if (bearer.kind === "principal" && (method === "tools/call" || resourcesOn)) {
-    const verdict = await checkAuthenticatedLimit({ workspaceKey: bearer.workspaceKey, tool: method === "tools/call" ? remoteMcpToolLabel(typeof rpcParams?.name === "string" ? rpcParams.name : null) : (method as string) });
+    const tool = method === "tools/call" ? remoteMcpToolLabel(typeof rpcParams?.name === "string" ? rpcParams.name : null) : (method as string);
+    const verdict = await checkAuthenticatedLimit({ workspaceKey: bearer.workspaceKey, tool, ...(Object.hasOwn(REMOTE_MCP_V2_TOOL_LIMITS, tool) ? { limits: REMOTE_MCP_V2_TOOL_LIMITS } : {}) });
     if (!verdict.allowed) return rpcError(429, id, -32003, "RATE_LIMIT", { "Retry-After": String(verdict.retryAfterSeconds) });
   }
 
@@ -366,7 +371,10 @@ async function answer(request: Request, seen: Seen) {
   const staged = stage2 ? createStage2Facade({ handle: canonicalHandle, call, principal, key: remoteMcpSealingKey(), onDiff }) : canonicalHandle;
   // WO-MCP-3F: the third layer, built only while TAVONEL_REMOTE_MCP_STAGE3_TOOLS is exactly "true".
   const staged3 = stage3 ? createStage3Facade({ handle: staged, call, principal, key: remoteMcpSealingKey() }) : staged;
-  const schemed = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(staged3) : staged3;
+  // The v2 tools: built only while one of their flags is on.
+  const v2 = remoteMcpV2ToolFlags();
+  const withV2 = v2.findWorlds || v2.askAcrossWorlds || v2.listCompileJobs ? createV2ToolsFacade({ handle: staged3, call, principal, flags: v2 }) : staged3;
+  const schemed = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(withV2) : withV2;
   // WO-E2E-1: the page layout on search_world and ask_world, only while TAVONEL_REMOTE_MCP_TABLE_LAYOUT is exactly "true".
   const handle = remoteMcpTableLayoutEnabled() ? createTableLayoutFacade({ handle: schemed, call }) : schemed;
   const resources = resourcesOn ? createResourcesHandler({ call, principal, key: remoteMcpSealingKey() }) : null;

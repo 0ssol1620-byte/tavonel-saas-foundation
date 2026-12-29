@@ -11,7 +11,7 @@
   - a derived number (ratio, product, sum, difference) is declared in `proposedDerivations`. Prose is not parsed, so an
     undeclared figure written by a later synthesis step is not caught here.
 
-  Nothing imports this module yet (flag TAVONEL_CROSS_WORLD_ASK, v2-cross-world-config.ts).
+  Called by the ask_across_worlds remote MCP tool (lib/remote-mcp-v2-tools.ts), behind TAVONEL_CROSS_WORLD_ASK.
 */
 
 /** Start value, uncalibrated. The fan_out_count CHECK in migration 20261229070000 holds the same number. */

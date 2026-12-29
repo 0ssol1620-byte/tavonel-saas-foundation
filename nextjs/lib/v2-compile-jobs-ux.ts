@@ -1,6 +1,6 @@
 /*
   Pure helpers for a compile-job discovery tool (`list_compile_jobs`) and for the polling of the compile
-  progress view. Nothing imports this module yet. It reads no environment, clock or store, and it imports types
+  progress view. The list half serves lib/remote-mcp-v2-tools.ts; the polling half is not wired yet. It reads no environment, clock or store, and it imports types
   only, so it can be used on either side of the server boundary.
 
   It is not an access check. A caller that hands rows to a member must first drop the jobs over sources outside
