@@ -11452,4 +11452,14 @@ test('affected native-source-anchor-s56 owner: the intake gate and text billing 
   const validator = affectedMap([affectedRecord('M', ['shared/qualifiedDocumentInputs.ts'])]);
   assert.deepEqual([validator.failures, [...validator.groups].sort()], [[], ['connect-consent-sources', 'native-source-anchor-s56']]);
   assert.ok(validator.unitFiles.includes('lib/native-text-intake-billing.test.ts'));
+test('affected v2-mcp-tools owner: the facade and its suite select their suites and no browser or DB lane', () => {
+  const paths = ['nextjs/lib/remote-mcp-v2-tools.ts', 'nextjs/lib/remote-mcp-v2-tools.test.ts'];
+  for (const path of paths) {
+    assert.ok(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group).includes('v2-mcp-tools'), path);
+  }
+  const map = affectedMap(paths.map(path => affectedRecord('A', [path], '000000', '100644')));
+  assert.deepEqual([map.failures, map.unmappedPaths, map.browserFiles, map.databaseTests], [[], [], [], []]);
+  assert.ok(map.unitFiles.includes('lib/remote-mcp-v2-tools.test.ts'));
+  const sibling = 'nextjs/lib/remote-mcp-v2-tool.ts';
+  assert.ok(!AFFECTED_GROUPS.find(owner => owner.group === 'v2-mcp-tools').match.test(sibling));
 });

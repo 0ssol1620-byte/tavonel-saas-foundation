@@ -4,6 +4,8 @@ import { REMOTE_MCP_REFRESH_TTL_SECONDS, authenticateDeveloperApiKey, remoteMcpR
 import { cachedCimdClient, parseCimdClientId, remoteMcpCimdEnabled, resolveCimdClient, type CimdFailure } from "./remote-mcp-cimd";
 import { checkPublicSurfaceLimit, remoteMcpDurableLimiterEnabled } from "./remote-mcp-limits";
 import { parseWorldIds } from "./remote-mcp-world-ids";
+import { crossWorldAskEnabled } from "./v2-cross-world-config";
+import { worldRouterEnabled } from "./v2-world-router";
 
 export { REMOTE_MCP_REFRESH_TTL_SECONDS, remoteMcpRefreshEnabled };
 
@@ -138,12 +140,26 @@ export function remoteMcpCorsHeaders(kind: "metadata" | "oauth", env: Env = proc
  * name counts only while its flag is on). Own-property lookups only: a client-chosen name such as
  * "constructor" or "__proto__" is inherited from Object.prototype and is not a tool.
  */
-export const remoteMcpToolScope = (name: string, canonical: boolean, stage2 = false, stage3 = false): DeveloperScope | undefined =>
-  Object.hasOwn(REMOTE_MCP_TOOL_SCOPES, name) ? REMOTE_MCP_TOOL_SCOPES[name]
+export const remoteMcpToolScope = (name: string, canonical: boolean, stage2 = false, stage3 = false, env: Env = process.env): DeveloperScope | undefined =>
+  remoteMcpV2ToolScope(name, env) ?? (Object.hasOwn(REMOTE_MCP_TOOL_SCOPES, name) ? REMOTE_MCP_TOOL_SCOPES[name]
     : canonical && Object.hasOwn(REMOTE_MCP_CANONICAL_TOOL_SCOPES, name) ? REMOTE_MCP_CANONICAL_TOOL_SCOPES[name]
     : stage2 && Object.hasOwn(REMOTE_MCP_STAGE2_TOOL_SCOPES, name) ? REMOTE_MCP_STAGE2_TOOL_SCOPES[name]
     : stage3 && Object.hasOwn(REMOTE_MCP_STAGE3_TOOL_SCOPES, name) ? REMOTE_MCP_STAGE3_TOOL_SCOPES[name]
-    : undefined;
+    : undefined);
+
+/** Which of the v2 tools (lib/remote-mcp-v2-tools.ts) this deployment serves: each only while its own flag is exactly "true". */
+export const remoteMcpV2ToolFlags = (env: Env = process.env) => ({
+  findWorlds: worldRouterEnabled(env as NodeJS.ProcessEnv),
+  askAcrossWorlds: crossWorldAskEnabled(env as NodeJS.ProcessEnv),
+  listCompileJobs: env.TAVONEL_REMOTE_MCP_COMPILE_JOB_LIST === "true",
+});
+function remoteMcpV2ToolScope(name: string, env: Env): DeveloperScope | undefined {
+  const flags = remoteMcpV2ToolFlags(env);
+  if (name === "find_worlds") return flags.findWorlds ? "collections:read" : undefined;
+  if (name === "ask_across_worlds") return flags.askAcrossWorlds ? "ask:read" : undefined;
+  if (name === "list_compile_jobs") return flags.listCompileJobs ? "collections:read" : undefined;
+  return undefined;
+}
 
 /**
  * WO-MCP-LIST-AUTH: while exactly "true", tools/list with no bearer is a 401 with the RFC 9728

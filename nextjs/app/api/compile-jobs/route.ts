@@ -13,6 +13,7 @@ import { googleDriveViewerLinkEnabled } from "@/lib/connector-oauth";
 import { readBoundedJson } from "@/lib/enterprise-http";
 import { recordServerFunnel } from "@/lib/funnel-events";
 import { DOCUMENT_ID_PATTERN } from "@/lib/immutable-keys";
+import { filterMemberReadableDocumentIds, readsEverything } from "@/lib/member-source-scope";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -154,11 +155,27 @@ export async function POST(request: Request) {
   });
 }
 
-/** The workspace's recent compiles, so a returning tab can pick a run back up. */
+const LIST_DEFAULT = 10;
+const LIST_MAX = 50;
+
+/*
+  The workspace's recent compiles, so a returning tab can pick a run back up.
+
+  A member sees only the jobs whose every source is in their scope, as GET /api/compile-jobs/[jobId] answers one
+  (WO-C-T3): a job carries its document ids. Their page is filtered from the newest LIST_MAX jobs.
+*/
 export async function GET(request: Request) {
   const auth = await authorizeFoundationRequest(request, "collections:read", "observer");
   if (!auth.ok) return NextResponse.json({ code: auth.code }, { status: auth.status, headers: HEADERS });
-  const jobs = await listWorkspaceCompileJobs(auth.principal.workspaceKey);
+  const asked = Number(new URL(request.url).searchParams.get("limit"));
+  const limit = Number.isInteger(asked) && asked >= 1 && asked <= LIST_MAX ? asked : LIST_DEFAULT;
+  const all = readsEverything(auth.principal);
+  const jobs = await listWorkspaceCompileJobs(auth.principal.workspaceKey, all ? limit : LIST_MAX);
   if (!jobs.ok) return NextResponse.json({ code: jobs.code }, { status: 503, headers: HEADERS });
-  return NextResponse.json({ code: "OK", jobs: jobs.value }, { headers: HEADERS });
+  if (all) return NextResponse.json({ code: "OK", jobs: jobs.value }, { headers: HEADERS });
+  const scope = await filterMemberReadableDocumentIds(auth.principal, [...new Set(jobs.value.flatMap((job) => job.documentIds))]);
+  if (!scope.ok) return NextResponse.json({ code: scope.code }, { status: 503, headers: HEADERS });
+  // A job that names no source has nothing to establish a member's right to it, so it is not listed.
+  const readable = jobs.value.filter((job) => job.documentIds.length > 0 && job.documentIds.every((id) => scope.documentIds.has(id)));
+  return NextResponse.json({ code: "OK", jobs: readable.slice(0, limit) }, { headers: HEADERS });
 }

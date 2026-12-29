@@ -1,7 +1,7 @@
 /*
   World catalog discovery (v2 router foundation). Pure functions: no I/O, no clock, no model call.
 
-  Nothing in the product calls this module yet, and TAVONEL_WORLD_ROUTER gates nothing until something does.
+  The one caller is the find_worlds remote MCP tool (lib/remote-mcp-v2-tools.ts), served only while TAVONEL_WORLD_ROUTER is on.
 
   Access control is the CALLER's: pass only the catalog rows the user may read. Scores depend on one row and the
   request alone (no corpus statistics), and the result carries no total, so a row that was not passed in cannot
