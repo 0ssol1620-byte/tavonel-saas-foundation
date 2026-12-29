@@ -13,6 +13,7 @@ import {
   finishCompileRun,
   persistRetrievalEmbeddings,
   persistRetrievalUnits,
+  releaseSupersededRuns,
 } from "./retrieval-store";
 
 // The Retrieval Compiler's write side: turns one promoted Active World into the derived,
@@ -167,6 +168,15 @@ export async function compileRetrievalArtifacts(input: RetrievalCompileInput): P
     return { ok: false, code: "RETRIEVAL_COMPILE_RUN_REJECTED", runId: null, reason: runCreated.code };
   }
 
+  // An earlier World version's completed run may hold the same unit ids. Not a gate: if it could
+  // not be released, the unit insert refuses and the run records that.
+  await releaseSupersededRuns({
+    workspaceKey: input.workspaceKey,
+    collectionId: input.collectionId,
+    worldManifestDigest: input.worldManifestDigest,
+    unitIds: compiled.units.map((unit) => unit.unitId),
+  });
+
   const unitsWritten = await persistRetrievalUnits({
     workspaceKey: input.workspaceKey,
     compileRunId: runId,
@@ -306,7 +316,7 @@ async function compileUserTurnCompanion(params: {
   return { ok: true, count: 0 };
 }
 
-type EmbedUnitsResult =
+export type EmbedUnitsResult =
   | { ok: true; vectors: Array<{ unitId: string; embedding: number[] }> }
   | { ok: false; code: RetrievalCompileFailure; reason: string };
 
@@ -315,7 +325,7 @@ type EmbedUnitsResult =
 // missing dense source still yields a real answer, but a run that silently completed with
 // half its vectors written would leave a permanently, invisibly incomplete index that every
 // later query reads without knowing.
-async function embedUnits(
+export async function embedUnits(
   embedder: EmbedderAdapter,
   profile: RetrievalProfile,
   units: Array<{ unitId: string; text: string }>,

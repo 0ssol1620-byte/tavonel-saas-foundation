@@ -7,8 +7,9 @@ import {
 /*
   The chunked retrieval-index build: one compile run, many worker turns
   (docs/adr/ADR-incremental-multi-doc-world-compile.md §2b). Pure: the database, the embedder, the
-  access checks and the clock are all ports. Nothing in the product calls it yet, and whoever wires
-  it must put it behind largeWorldCompileEnabled(). The inline build is untouched.
+  access checks and the clock are all ports, implemented in v2-retrieval-index-ports.ts behind
+  largeWorldCompileEnabled(). No route or job runner starts a chunked build yet. The inline build is
+  untouched.
 
   State lives in public.retrieval_index_build_state (migration 20261229050000). The compile run stays
   `running`, so no query can read it, until every unit and vector is stored.
@@ -18,9 +19,8 @@ import {
   - unit and vector writes are idempotent for one run, so a stale turn's late write to a live run changes
     nothing. One that lands after the run failed leaves rows of a failed run, which reclaim removes.
 
-  Before this is wired: reclaimAbandonedCompileRuns still judges a run by `started_at`, and would
-  delete a healthy chunked build older than 15 minutes. It must ask chunkedBuildIsAbandoned() for any
-  run that has a build-state row, in the same change that first creates such a row.
+  With the flag on, reclaimAbandonedCompileRuns asks chunkedBuildIsAbandoned() for any run that has
+  a build-state row instead of judging it by `started_at`.
 */
 
 export const MAX_BATCHES_PER_TURN = RETRIEVAL_BUILD_MAX_BATCHES_PER_TICK;
