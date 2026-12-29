@@ -11323,6 +11323,30 @@ test('affected citation-checker-s56 owner: 7 exact paths select 4 direct suites 
   }
 });
 
+test('affected v2-cross-world-ask admission: the modules, migration and fixture select the owner, its suites and its pgTAP file', () => {
+  const code = ['nextjs/lib/v2-cross-world-config.ts', 'nextjs/lib/v2-cross-world-migration.test.ts',
+    'nextjs/lib/v2-cross-world-verdict.test.ts', 'nextjs/lib/v2-cross-world-verdict.ts'];
+  const sql = ['supabase/drafts/rollback-20261229070000-v2-cross-world-answers.sql',
+    'supabase/migrations/20261229070000_v2_cross_world_answers.sql', 'supabase/tests/v2_cross_world_answers.sql'];
+  for (const path of [...code, ...sql]) {
+    assert.ok(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group).includes('v2-cross-world-ask'), path);
+  }
+  const map = affectedMap([...code, ...sql].map(path => affectedRecord('A', [path], '000000', '100644')));
+  assert.deepEqual([map.failures, map.unmappedPaths], [[], []]);
+  for (const suite of ['lib/pgtap-fixtures.test.ts', 'lib/tenant-key-contract.test.ts', 'lib/v2-cross-world-migration.test.ts',
+    'lib/v2-cross-world-verdict.test.ts']) {
+    assert.ok(map.unitFiles.includes(suite), suite);
+  }
+  assert.ok(map.databaseTests.includes('supabase/tests/v2_cross_world_answers.sql'));
+  assert.deepEqual(map.browserFiles, []);
+  for (const sibling of ['nextjs/lib/v2-cross-world.ts', 'nextjs/lib/v2-cross-world-verdict.tsx',
+    'nextjs/lib/v2-cross-world-fanout.ts']) {
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 test('affected proof-copy owner: the one path selects its 3 direct suites and no browser suite', () => {
   const map = affectedMap([affectedRecord('M', ['nextjs/lib/proof-copy.ts'])]);
   assert.deepEqual(map.unmappedPaths, []);
