@@ -11452,6 +11452,8 @@ test('affected native-source-anchor-s56 owner: the intake gate and text billing 
   const validator = affectedMap([affectedRecord('M', ['shared/qualifiedDocumentInputs.ts'])]);
   assert.deepEqual([validator.failures, [...validator.groups].sort()], [[], ['connect-consent-sources', 'native-source-anchor-s56']]);
   assert.ok(validator.unitFiles.includes('lib/native-text-intake-billing.test.ts'));
+});
+
 test('affected v2-mcp-tools owner: the facade and its suite select their suites and no browser or DB lane', () => {
   const paths = ['nextjs/lib/remote-mcp-v2-tools.ts', 'nextjs/lib/remote-mcp-v2-tools.test.ts'];
   for (const path of paths) {
