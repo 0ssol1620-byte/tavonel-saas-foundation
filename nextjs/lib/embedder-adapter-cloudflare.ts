@@ -1,4 +1,7 @@
-import { digestOf, type EmbedderAdapter, type EmbedderInvokeOptions, type EmbedderModelIdentity, type EmbedderResult } from "./embedder-adapter";
+import {
+  digestOf, PROVIDER_CODE_CONTEXT_OVERFLOW, type EmbedderAdapter, type EmbedderInvokeOptions,
+  type EmbedderModelIdentity, type EmbedderResult,
+} from "./embedder-adapter";
 
 // Hosted backend for EmbedderAdapter: the TAVONEL retrieval gateway
 // (quarantine-sidecar/foundation-retrieval-gateway) in front of Cloudflare Workers AI's
@@ -205,6 +208,7 @@ export function createHostedEmbedderAdapter(
 
       const status = response?.status ?? null;
       if (failed || !response || !response.ok) {
+        let providerCode: number | null = null;
         // Server-side failures only: counts and codes, never texts, the URL or the key.
         if (status === null || status >= 500) {
           const upstream = response ? await upstreamError(response) : { code: null, providerCode: null };
@@ -214,8 +218,11 @@ export function createHostedEmbedderAdapter(
             batchChars: inputs.reduce((sum, text) => sum + text.length, 0),
             timedOut,
           }));
+          providerCode = upstream.providerCode;
         }
-        if (attempt === 1 && retryable(status, timedOut, failed)) {
+        // A context overflow is a property of the batch: the caller has to send a smaller one.
+        const overflow = providerCode === PROVIDER_CODE_CONTEXT_OVERFLOW;
+        if (attempt === 1 && !overflow && retryable(status, timedOut, failed)) {
           await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
           continue;
         }
@@ -228,6 +235,7 @@ export function createHostedEmbedderAdapter(
           status: "error",
           reason,
           receipt: errorReceipt(Date.now() - startedAt, timedOut, attempt),
+          ...(providerCode === null ? {} : { providerCode }),
         };
       }
 
