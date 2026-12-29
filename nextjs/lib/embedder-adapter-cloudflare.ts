@@ -110,6 +110,24 @@ function retryable(status: number | null, timedOut: boolean, failed: boolean): b
 
 const RETRY_DELAY_MS = 250;
 
+/**
+ * Why the gateway refused, from fields that cannot carry request text: its own code, the provider's
+ * numeric code, or the number on a Cloudflare edge error page. The body itself is never logged.
+ */
+async function upstreamError(response: Response): Promise<{ code: string | null; providerCode: number | null }> {
+  const body = await response.text().catch(() => "");
+  let parsed: { code?: unknown; providerCode?: unknown } | null = null;
+  try {
+    parsed = JSON.parse(body) as { code?: unknown; providerCode?: unknown };
+  } catch {
+    // An edge error page is not JSON.
+  }
+  const code = typeof parsed?.code === "string" && /^[A-Z0-9_]{1,64}$/.test(parsed.code) ? parsed.code : null;
+  const edge = /\berror code:? (\d{3,5})\b/i.exec(body)?.[1];
+  const providerCode = typeof parsed?.providerCode === "number" ? parsed.providerCode : edge ? Number(edge) : null;
+  return { code, providerCode };
+}
+
 export function createHostedEmbedderAdapter(
   identity: EmbedderModelIdentity,
   config: HostedRetrievalConnection,
@@ -187,6 +205,16 @@ export function createHostedEmbedderAdapter(
 
       const status = response?.status ?? null;
       if (failed || !response || !response.ok) {
+        // Server-side failures only: counts and codes, never texts, the URL or the key.
+        if (status === null || status >= 500) {
+          const upstream = response ? await upstreamError(response) : { code: null, providerCode: null };
+          console.warn(JSON.stringify({
+            event: "embed_provider_failed", status, ...upstream, attempt,
+            batchSize: inputs.length,
+            batchChars: inputs.reduce((sum, text) => sum + text.length, 0),
+            timedOut,
+          }));
+        }
         if (attempt === 1 && retryable(status, timedOut, failed)) {
           await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
           continue;

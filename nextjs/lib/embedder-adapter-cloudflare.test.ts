@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHostedEmbedderAdapter, looksLikeHostedRetrievalUrl } from "./embedder-adapter-cloudflare";
+import gatewayWorker from "../../quarantine-sidecar/foundation-retrieval-gateway/src/index";
 
 const IDENTITY = {
   provider: "cloudflare",
@@ -143,5 +144,46 @@ describe("createHostedEmbedderAdapter", () => {
     const result = await adapter.embedQuery("question");
     expect(result.status).toBe("error");
     expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe("embed provider failure logs", () => {
+  const SECRET_TEXT = "confidential customer paragraph about margins";
+
+  it("records each attempt's status, codes and batch size, and no text or key", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetcher = vi.fn(async () => new Response(
+      JSON.stringify({ code: "EMBED_PROVIDER_FAILED", providerCode: 3030, message: SECRET_TEXT }),
+      { status: 502 },
+    ));
+    const adapter = createHostedEmbedderAdapter(IDENTITY, config, HOSTS, fetcher as unknown as typeof fetch);
+    expect((await adapter.embedDocuments([SECRET_TEXT])).status).toBe("error");
+    const lines = warn.mock.calls.map(([line]) => String(line));
+    expect(lines.map((line) => JSON.parse(line))).toEqual([1, 2].map((attempt) => ({
+      event: "embed_provider_failed", status: 502, code: "EMBED_PROVIDER_FAILED", providerCode: 3030,
+      attempt, batchSize: 1, batchChars: SECRET_TEXT.length, timedOut: false,
+    })));
+    expect(lines.join()).not.toContain(config.apiKey);
+    warn.mockRestore();
+  });
+
+  it.each([
+    ["3030: the batch holds too many tokens", "3030: the batch holds too many tokens"],
+    [`5006: invalid input '${SECRET_TEXT.slice(5, 30)}'`, "[withheld: repeats input]"],
+  ])("has the gateway log the provider's reason without quoting the request: %s", async (raised, logged) => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await gatewayWorker.fetch(
+      new Request("https://gateway.test/embed", {
+        method: "POST",
+        headers: { authorization: "Bearer t" },
+        body: JSON.stringify({ inputs: [SECRET_TEXT] }),
+      }),
+      { TAVONEL_RETRIEVAL_GATEWAY_TOKEN: "t", AI: { run: async () => { throw new Error(raised); } } },
+    );
+    const providerCode = Number(raised.slice(0, 4));
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ code: "EMBED_PROVIDER_FAILED", providerCode });
+    expect(JSON.parse(String(error.mock.calls[0]![0]))).toMatchObject({ providerCode, message: logged, batchSize: 1 });
+    error.mockRestore();
   });
 });
