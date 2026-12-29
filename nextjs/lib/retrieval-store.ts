@@ -7,6 +7,9 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
 import { COLLECTION_ID_PATTERN } from "./immutable-keys";
 import { contentAddressedRetrievalProfileIdentity } from "./retrieval-profile-identity";
 import { largeWorldCompileEnabled } from "./large-world-config";
+import {
+  chunkedBuildIsAbandoned, CHUNKED_VECTOR_INSERT, type BuildState,
+} from "./v2-retrieval-index-resumer";
 
 // The persistence and execution seam for the Retrieval Compiler. Wave 1/2 produced pure,
 // database-free modules (retrieval-units.ts compiles units, lexical-search.ts and
@@ -112,20 +115,21 @@ async function insertBatch(
   batch: InsertRow[],
   afterTimeout: boolean,
   verifyCommitted?: VerifyCommitted,
+  headers: Readonly<Record<string, string>> = { Prefer: "return=minimal" },
 ): Promise<boolean> {
   let response: Response;
   try {
     response = await supabaseAdminRequest(config, path, {
       method: "POST",
-      headers: { Prefer: "return=minimal" },
+      headers,
       body: JSON.stringify(batch),
       signal: AbortSignal.timeout(INSERT_TIMEOUT_MS),
     });
   } catch {
     if (batch.length <= 1) return verifyCommitted ? verifyCommitted(batch) : false;
     const mid = Math.ceil(batch.length / 2);
-    if (!(await insertBatch(config, path, batch.slice(0, mid), true, verifyCommitted))) return false;
-    return insertBatch(config, path, batch.slice(mid), true, verifyCommitted);
+    if (!(await insertBatch(config, path, batch.slice(0, mid), true, verifyCommitted, headers))) return false;
+    return insertBatch(config, path, batch.slice(mid), true, verifyCommitted, headers);
   }
   if (response.ok) return true;
   if (response.status === 409 && afterTimeout && verifyCommitted) return verifyCommitted(batch);
@@ -137,9 +141,10 @@ async function insertRows(
   path: string,
   rows: InsertRow[],
   verifyCommitted?: VerifyCommitted,
+  headers?: Readonly<Record<string, string>>,
 ): Promise<boolean> {
   for (const batch of packInsertBatches(rows)) {
-    if (!(await insertBatch(config, path, batch, false, verifyCommitted))) return false;
+    if (!(await insertBatch(config, path, batch, false, verifyCommitted, headers))) return false;
   }
   return true;
 }
@@ -233,6 +238,8 @@ export type PersistEmbeddingsInput = {
   retrievalProfileId: string;
   dimension: number;
   vectors: Array<{ unitId: string; embedding: number[] }>;
+  /** The chunked build only: a batch may be written again, and the stored vector is kept. */
+  keepExisting?: boolean;
 };
 
 // Embeddings are profile-scoped (see 0020's primary key) so two profiles' vector spaces can
@@ -263,7 +270,9 @@ export async function persistRetrievalEmbeddings(input: PersistEmbeddingsInput):
   // than a previous run's vector. It fails closed, as before; the byte budget is
   // what keeps a 200-vector batch (each vector serializes to kilobytes of text)
   // from reaching the timeout in the first place.
-  const written = await insertRows(config, "/rest/v1/foundation_retrieval_embeddings", rows);
+  const written = input.keepExisting
+    ? await insertRows(config, CHUNKED_VECTOR_INSERT.path, rows, undefined, CHUNKED_VECTOR_INSERT.headers)
+    : await insertRows(config, "/rest/v1/foundation_retrieval_embeddings", rows);
   if (!written) return fail("RETRIEVAL_STORE_WRITE_FAILED");
   return { ok: true as const, value: rows.length };
 }
@@ -433,6 +442,11 @@ const RECLAIM_TIMEOUT_MS = 60_000;
   Only `failed` runs and `running`/`pending` runs past ABANDONED_RUN_AFTER_MS are touched. No
   query selects either (findLatestCompletedRun), and a `completed` run's units are never named
   here. A recent `running` run is left alone: it may be a compile in progress.
+
+  With the large-World flag on, a run that has a build-state row is a chunked build. It may be
+  far older than ABANDONED_RUN_AFTER_MS and healthy, so its lease and last update decide
+  (chunkedBuildIsAbandoned), and the state is closed before anything is removed so that a turn
+  arriving at the same moment cannot resume it. With the flag off the table is not read.
 */
 export async function reclaimAbandonedCompileRuns(params: {
   workspaceKey: string;
@@ -454,14 +468,38 @@ export async function reclaimAbandonedCompileRuns(params: {
   }
   if (!Array.isArray(rows)) return fail("RETRIEVAL_STORE_READ_FAILED");
 
-  const cutoff = Date.now() - ABANDONED_RUN_AFTER_MS;
+  const builds = new Map<string, BuildState>();
+  if (largeWorldCompileEnabled() && rows.length > 0) {
+    // Fails closed: a build whose lease cannot be read is not one to delete.
+    const read = await readBuildStates(config, {
+      workspace_key: `eq.${params.workspaceKey}`,
+      collection_id: `eq.${params.collectionId}`,
+      state: "neq.ready",
+    });
+    if (!read.ok) return read;
+    for (const build of read.value) builds.set(build.runId, build);
+  }
+
+  const now = Date.now();
+  const cutoff = now - ABANDONED_RUN_AFTER_MS;
   let reclaimed = 0;
   for (const row of rows as Array<Record<string, unknown>>) {
     const runId = String(row.run_id ?? "");
     if (!RUN_ID.test(runId)) continue;
-    const stale = (row.status === "running" || row.status === "pending")
-      && Date.parse(String(row.started_at ?? "")) < cutoff;
+    const open = row.status === "running" || row.status === "pending";
+    const build = builds.get(runId);
+    const stale = open && (build
+      ? chunkedBuildIsAbandoned(build, now)
+      : Date.parse(String(row.started_at ?? "")) < cutoff);
     if (row.status !== "failed" && !stale) continue;
+    if (stale && build && build.state !== "failed") {
+      const closed = await saveBuildState(build, {
+        ...build, state: "failed", errorCode: "RETRIEVAL_COMPILE_RUN_ABANDONED",
+        leaseOwner: null, leaseExpiresAt: null, updatedAt: new Date(now).toISOString(),
+      });
+      if (!closed.ok) return closed;
+      if (!closed.value) continue; // A turn took it between the read and this write.
+    }
 
     try {
       if (stale) {
@@ -492,6 +530,296 @@ export async function reclaimAbandonedCompileRuns(params: {
     reclaimed += 1;
   }
   return { ok: true as const, value: reclaimed };
+}
+
+/*
+  Makes room for the units of the active World's index.
+
+  `unit_id` leaves the manifest digest out on purpose -- quarantine is keyed by it and has to
+  survive a new World version -- while the units table's primary key is (workspace_key, unit_id).
+  So a completed run of an earlier World version that repeats a chunk id blocks the next one.
+  Such a run can no longer be queried (a query binds to the active manifest), and its rows are
+  derived, so it is closed as `failed` and its units removed. A rollback to that version finds a
+  failed run and rebuilds.
+
+  Narrow on purpose: only when an id actually overlaps, only runs of this collection whose
+  manifest is not the active one, and only while the caller's manifest is the active one. A whole
+  run goes or none of it: a partly indexed run must never stay `completed`.
+*/
+export async function releaseSupersededRuns(params: {
+  workspaceKey: string;
+  collectionId: string;
+  worldManifestDigest: string;
+  unitIds: readonly string[];
+}): Promise<StoreResult<number>> {
+  if (
+    !validScope(params.workspaceKey, params.collectionId) || !SHA256.test(params.worldManifestDigest)
+    || !params.unitIds.every((id) => UNIT_ID.test(id))
+  ) return fail("RETRIEVAL_SCOPE_INVALID");
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+
+  const scope = `workspace_key=eq.${params.workspaceKey}`;
+  const collection = `${scope}&collection_id=eq.${params.collectionId}`;
+  const others = await readRows(config, `foundation_retrieval_compile_runs?${collection}`
+    + `&status=eq.completed&world_manifest_digest=neq.${params.worldManifestDigest}&select=run_id`);
+  if (!others.ok) return others;
+  const candidates = new Set(others.value.map((row) => String(row.run_id ?? "")).filter((id) => RUN_ID.test(id)));
+  if (candidates.size === 0) return { ok: true as const, value: 0 };
+
+  const active = await readRows(config, `foundation_world_versions?${collection}`
+    + "&lifecycle_status=eq.active&select=manifest_digest");
+  if (!active.ok) return active;
+  if (!active.value.some((row) => row.manifest_digest === params.worldManifestDigest)) {
+    return { ok: true as const, value: 0 };
+  }
+
+  const blocking = new Set<string>();
+  for (let start = 0; start < params.unitIds.length && blocking.size < candidates.size; start += 100) {
+    const open = [...candidates].filter((id) => !blocking.has(id));
+    const held = await readRows(config, `foundation_retrieval_units?${scope}`
+      + `&compile_run_id=in.(${open.join(",")})`
+      + `&unit_id=in.(${params.unitIds.slice(start, start + 100).join(",")})&select=compile_run_id`);
+    if (!held.ok) return held;
+    for (const row of held.value) {
+      const runId = String(row.compile_run_id ?? "");
+      if (candidates.has(runId)) blocking.add(runId);
+    }
+  }
+
+  for (const runId of blocking) {
+    // Closed first, so no query can select a run whose units are being removed.
+    try {
+      const closed = await supabaseAdminRequest(
+        config,
+        `/rest/v1/foundation_retrieval_compile_runs?${scope}&run_id=eq.${runId}&status=eq.completed`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({
+            status: "failed",
+            error_reason: "RETRIEVAL_COMPILE_RUN_SUPERSEDED",
+            completed_at: new Date().toISOString(),
+          }),
+        },
+      );
+      if (!closed.ok) return fail("RETRIEVAL_STORE_WRITE_FAILED");
+      const deleted = await supabaseAdminRequest(
+        config,
+        `/rest/v1/foundation_retrieval_units?${scope}&compile_run_id=eq.${runId}`,
+        { method: "DELETE", headers: { Prefer: "return=minimal" }, signal: AbortSignal.timeout(RECLAIM_TIMEOUT_MS) },
+      );
+      if (!deleted.ok) return fail("RETRIEVAL_STORE_WRITE_FAILED");
+    } catch {
+      return fail("RETRIEVAL_STORE_WRITE_FAILED");
+    }
+  }
+  return { ok: true as const, value: blocking.size };
+}
+
+async function readRows(config: SupabaseAdminConfig, path: string): Promise<StoreResult<Array<Record<string, unknown>>>> {
+  try {
+    const response = await supabaseAdminRequest(config, `/rest/v1/${path}`);
+    if (!response.ok) return fail("RETRIEVAL_STORE_READ_FAILED");
+    const rows: unknown = await response.json();
+    return Array.isArray(rows)
+      ? { ok: true as const, value: rows as Array<Record<string, unknown>> }
+      : fail("RETRIEVAL_STORE_READ_FAILED");
+  } catch {
+    return fail("RETRIEVAL_STORE_READ_FAILED");
+  }
+}
+
+// ---- Chunked build persistence (v2-retrieval-index-resumer.ts ports) -----------------
+// Reached only behind largeWorldCompileEnabled(): by the flag check in reclaim above and by
+// v2-retrieval-index-ports.ts, which builds nothing with the flag off.
+
+const BUILD_STATE_PATH = "/rest/v1/retrieval_index_build_state";
+
+function toBuildState(row: Record<string, unknown>): BuildState {
+  const text = (value: unknown) => (typeof value === "string" ? value : null);
+  return {
+    workspaceKey: String(row.workspace_key),
+    runId: String(row.run_id),
+    collectionId: String(row.collection_id),
+    cursor: row.cursor as BuildState["cursor"],
+    totalUnits: Number(row.total_units),
+    completedUnits: Number(row.completed_units),
+    batchSize: Number(row.batch_size),
+    leaseOwner: text(row.lease_owner),
+    leaseExpiresAt: text(row.lease_expires_at),
+    state: row.state as BuildState["state"],
+    errorCode: text(row.error_code),
+    attempts: Number(row.attempts),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+function buildStateRow(state: BuildState) {
+  return {
+    workspace_key: state.workspaceKey,
+    run_id: state.runId,
+    collection_id: state.collectionId,
+    cursor: state.cursor,
+    total_units: state.totalUnits,
+    completed_units: state.completedUnits,
+    batch_size: state.batchSize,
+    lease_owner: state.leaseOwner,
+    lease_expires_at: state.leaseExpiresAt,
+    state: state.state,
+    error_code: state.errorCode,
+    attempts: state.attempts,
+    updated_at: state.updatedAt,
+  };
+}
+
+async function readBuildStates(
+  config: SupabaseAdminConfig,
+  filters: Record<string, string>,
+): Promise<StoreResult<BuildState[]>> {
+  const query = new URLSearchParams({ select: "*", ...filters });
+  const rows = await readRows(config, `retrieval_index_build_state?${query}`);
+  return rows.ok ? { ok: true as const, value: rows.value.map(toBuildState) } : rows;
+}
+
+export async function loadBuildState(workspaceKey: string, runId: string): Promise<StoreResult<BuildState | null>> {
+  if (!validScope(workspaceKey) || !RUN_ID.test(runId)) return fail("RETRIEVAL_SCOPE_INVALID");
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+  const read = await readBuildStates(config, { workspace_key: `eq.${workspaceKey}`, run_id: `eq.${runId}` });
+  return read.ok ? { ok: true as const, value: read.value[0] ?? null } : read;
+}
+
+/** One filtered write that says how many rows it touched. */
+async function writeReturning(
+  path: string,
+  method: "POST" | "PATCH",
+  body: unknown,
+): Promise<StoreResult<number>> {
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+  try {
+    const response = await supabaseAdminRequest(config, path, {
+      method, headers: { Prefer: "return=representation" }, body: JSON.stringify(body),
+    });
+    if (!response.ok) return fail("RETRIEVAL_STORE_WRITE_FAILED");
+    const rows: unknown = await response.json();
+    return Array.isArray(rows) ? { ok: true as const, value: rows.length } : fail("RETRIEVAL_STORE_WRITE_FAILED");
+  } catch {
+    return fail("RETRIEVAL_STORE_WRITE_FAILED");
+  }
+}
+
+export async function insertBuildState(state: BuildState): Promise<StoreResult<null>> {
+  if (!validScope(state.workspaceKey, state.collectionId) || !RUN_ID.test(state.runId)) {
+    return fail("RETRIEVAL_SCOPE_INVALID");
+  }
+  const written = await writeReturning(BUILD_STATE_PATH, "POST", buildStateRow(state));
+  return written.ok ? { ok: true as const, value: null } : written;
+}
+
+/** Compare-and-set on the lease owner and update time `expected` was read with. False: someone else wrote. */
+export async function saveBuildState(expected: BuildState, next: BuildState): Promise<StoreResult<boolean>> {
+  if (!validScope(expected.workspaceKey) || !RUN_ID.test(expected.runId)) return fail("RETRIEVAL_SCOPE_INVALID");
+  const query = new URLSearchParams({
+    workspace_key: `eq.${expected.workspaceKey}`,
+    run_id: `eq.${expected.runId}`,
+    updated_at: `eq.${expected.updatedAt}`,
+    lease_owner: expected.leaseOwner === null ? "is.null" : `eq.${expected.leaseOwner}`,
+  });
+  const written = await writeReturning(`${BUILD_STATE_PATH}?${query}`, "PATCH", buildStateRow(next));
+  return written.ok ? { ok: true as const, value: written.value === 1 } : written;
+}
+
+/** Which of these unit ids are stored already, and under which run and content. */
+export async function loadStoredUnitDigests(
+  workspaceKey: string,
+  unitIds: readonly string[],
+): Promise<StoreResult<Map<string, { compileRunId: string; contentDigest: string }>>> {
+  if (!validScope(workspaceKey) || !unitIds.every((id) => UNIT_ID.test(id))) return fail("RETRIEVAL_SCOPE_INVALID");
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+  const stored = new Map<string, { compileRunId: string; contentDigest: string }>();
+  for (let start = 0; start < unitIds.length; start += 100) {
+    const rows = await readRows(config, `foundation_retrieval_units?workspace_key=eq.${workspaceKey}`
+      + `&unit_id=in.(${unitIds.slice(start, start + 100).join(",")})&select=unit_id,compile_run_id,content_digest`);
+    if (!rows.ok) return rows;
+    for (const row of rows.value) {
+      stored.set(String(row.unit_id), {
+        compileRunId: String(row.compile_run_id), contentDigest: String(row.content_digest),
+      });
+    }
+  }
+  return { ok: true as const, value: stored };
+}
+
+/** Exact stored counts of one run; vectors of one profile only. */
+export async function countRunRows(params: {
+  workspaceKey: string;
+  compileRunId: string;
+  retrievalProfileId: string;
+}): Promise<StoreResult<{ units: number; vectors: number }>> {
+  if (!validScope(params.workspaceKey) || !RUN_ID.test(params.compileRunId)) return fail("RETRIEVAL_SCOPE_INVALID");
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+  const count = async (table: string, query: Record<string, string>) => {
+    try {
+      const response = await supabaseAdminRequest(config,
+        `/rest/v1/${table}?${new URLSearchParams({ ...query, limit: "1" })}`,
+        { headers: { Prefer: "count=exact" }, signal: AbortSignal.timeout(INSERT_TIMEOUT_MS) });
+      const total = response.ok ? /\/(\d+)$/.exec(response.headers.get("content-range") ?? "")?.[1] : undefined;
+      return total === undefined ? null : Number(total);
+    } catch {
+      return null;
+    }
+  };
+  const [units, vectors] = await Promise.all([
+    count("foundation_retrieval_units", {
+      select: "unit_id",
+      workspace_key: `eq.${params.workspaceKey}`,
+      compile_run_id: `eq.${params.compileRunId}`,
+    }),
+    // A vector row has no run id; it belongs to the run of the unit it cascades from.
+    count("foundation_retrieval_embeddings", {
+      select: "unit_id,foundation_retrieval_units!inner(compile_run_id)",
+      workspace_key: `eq.${params.workspaceKey}`,
+      retrieval_profile_id: `eq.${params.retrievalProfileId}`,
+      "foundation_retrieval_units.compile_run_id": `eq.${params.compileRunId}`,
+    }),
+  ]);
+  return units === null || vectors === null
+    ? fail("RETRIEVAL_STORE_READ_FAILED")
+    : { ok: true as const, value: { units, vectors } };
+}
+
+/** `completed`, from `running` or again from `completed`. A failed run is never revived. */
+export async function completeChunkedRun(
+  workspaceKey: string,
+  runId: string,
+  counts: { unitCount: number; embeddingCount: number },
+): Promise<StoreResult<boolean>> {
+  if (!validScope(workspaceKey) || !RUN_ID.test(runId)) return fail("RETRIEVAL_SCOPE_INVALID");
+  const written = await writeReturning(
+    `/rest/v1/foundation_retrieval_compile_runs?workspace_key=eq.${workspaceKey}&run_id=eq.${runId}`
+      + "&status=in.(running,completed)",
+    "PATCH",
+    {
+      status: "completed", unit_count: counts.unitCount, embedding_count: counts.embeddingCount,
+      completed_at: new Date().toISOString(),
+    },
+  );
+  return written.ok ? { ok: true as const, value: written.value === 1 } : written;
+}
+
+/** Marks a run `failed` only while it is still running. */
+export async function failRunningRun(workspaceKey: string, runId: string, errorReason: string): Promise<StoreResult<null>> {
+  if (!validScope(workspaceKey) || !RUN_ID.test(runId)) return fail("RETRIEVAL_SCOPE_INVALID");
+  const written = await writeReturning(
+    `/rest/v1/foundation_retrieval_compile_runs?workspace_key=eq.${workspaceKey}&run_id=eq.${runId}&status=eq.running`,
+    "PATCH",
+    { status: "failed", error_reason: errorReason.slice(0, 200), completed_at: new Date().toISOString() },
+  );
+  return written.ok ? { ok: true as const, value: null } : written;
 }
 
 // Resolves the compile run a query should search: the most recent completed run for the

@@ -226,7 +226,7 @@ claim them until PR4's gate is met.
 | Item | How to settle it |
 |---|---|
 | Where the 254.4 s goes (embed, insert, artifact read) | per-phase timing logs, first task of PR2 |
-| `unit_id` omits the manifest digest, so a second World version of one collection that repeats a chunk id would collide with the completed run's units. Read from the key definitions, **not reproduced** | a test that indexes two manifests of one collection; if it fails it is a current bug, fixed on its own |
+| `unit_id` omits the manifest digest, so a second World version of one collection that repeats a chunk id collided with the completed run's units. **Reproduced and fixed** (`lib/retrieval-unit-id-collision.test.ts`) | fixed without a schema change and without changing `unit_id` (quarantine is keyed by it): an overlapping completed run of a superseded version is closed as `RETRIEVAL_COMPILE_RUN_SUPERSEDED` and its units removed. Cost: a rollback to that version needs an index rebuild. Keeping both indexes needs `compile_run_id` in the units and embeddings keys. Two profiles over one active version still collide |
 | Production compile time and memory above 12 documents | ADR-0011 §7 |
 | Whether production processors run the 25 MiB / 200 page stage | deployment config read |
 | Batch bounds | recalibrate from PR2's timing |

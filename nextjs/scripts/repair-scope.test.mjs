@@ -4296,6 +4296,7 @@ test('affected retrieval-index-status admission: the index-state module selects 
 
 test('affected retrieval-index-build-state admission: the resumer, its suites and SQL select the owner, the suites and the fixtures', () => {
   const code = ['nextjs/lib/retrieval-structure-order.test.ts', 'nextjs/lib/retrieval-unit-id-collision.test.ts',
+    'nextjs/lib/v2-retrieval-index-ports.test.ts', 'nextjs/lib/v2-retrieval-index-ports.ts',
     'nextjs/lib/v2-retrieval-index-resumer.test.ts', 'nextjs/lib/v2-retrieval-index-resumer.ts'];
   for (const path of code) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-index-build-state'], path);
@@ -4309,7 +4310,7 @@ test('affected retrieval-index-build-state admission: the resumer, its suites an
   const map = affectedMap([...code, ...sql].map(path => affectedRecord('A', [path], '000000', '100644')));
   assert.deepEqual([map.failures, map.unmappedPaths, map.databaseChanged, map.browserFiles], [[], [], true, []]);
   for (const file of ['lib/pgtap-fixtures.test.ts', 'lib/retrieval-structure-order.test.ts', 'lib/retrieval-unit-id-collision.test.ts',
-    'lib/tenant-key-contract.test.ts', 'lib/v2-retrieval-index-resumer.test.ts']) {
+    'lib/tenant-key-contract.test.ts', 'lib/v2-retrieval-index-ports.test.ts', 'lib/v2-retrieval-index-resumer.test.ts']) {
     assert.ok(map.unitFiles.includes(file), file + ' is executed');
   }
   for (const file of ['supabase/tests/retrieval_index_build_state.sql', 'supabase/tests/service_role_grant_matrix.sql']) {
