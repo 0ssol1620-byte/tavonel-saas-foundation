@@ -7,8 +7,8 @@ import { MAX_CROSS_WORLD_FANOUT } from "./v2-cross-world-verdict";
 
 /* The answer and citation tables: additive, re-applicable, closed to client roles, workspace-bound, reversible. */
 
-const UP = readFileSync(resolve(import.meta.dirname, "../../supabase/migrations/20261229190000_v2_cross_world_answers.sql"), "utf8");
-const DOWN = readFileSync(resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261229190000-v2-cross-world-answers.sql"), "utf8")
+const UP = readFileSync(resolve(import.meta.dirname, "../../supabase/migrations/20261229070000_v2_cross_world_answers.sql"), "utf8");
+const DOWN = readFileSync(resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261229070000-v2-cross-world-answers.sql"), "utf8")
   .split(/\r?\n/).filter((line) => !line.startsWith("\\")).join("\n");
 const TABLES = ["cross_world_answers", "cross_world_answer_citations"];
 const ANSWER = "11111111-1111-4111-8111-111111111111";

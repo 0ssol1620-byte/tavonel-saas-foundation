@@ -1,4 +1,4 @@
--- v2 PR-C (migration 20261229190000): cross-World answers and their citations.
+-- v2 PR-C (migration 20261229070000): cross-World answers and their citations.
 --
 -- What it proves on the rehearsal's Postgres: both tables exist with row level security on, no privilege for anon or
 -- authenticated, no UPDATE for the service role, and a citation cannot hang under another workspace's answer. The other

@@ -14,7 +14,7 @@
   Nothing imports this module yet (flag TAVONEL_CROSS_WORLD_ASK, v2-cross-world-config.ts).
 */
 
-/** Start value, uncalibrated. The fan_out_count CHECK in migration 20261229190000 holds the same number. */
+/** Start value, uncalibrated. The fan_out_count CHECK in migration 20261229070000 holds the same number. */
 export const MAX_CROSS_WORLD_FANOUT = 8;
 
 export type Period = Readonly<{ start: string; endExclusive: string }>;

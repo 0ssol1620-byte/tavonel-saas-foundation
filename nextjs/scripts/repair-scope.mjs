@@ -5033,7 +5033,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // v2 PR-C (2026-12-29): the cross-World verdict engine, off and unwired, its answer and citation tables with their
   // rollback draft and pgTAP fixture. No route or browser lane. Never nativeReuse.
   affectedGroup('v2-cross-world-ask',
-    /^(?:nextjs\/lib\/v2-cross-world-(?:config|migration\.test|verdict(?:\.test)?)\.ts|supabase\/(?:migrations\/20261229190000_v2_cross_world_answers|tests\/v2_cross_world_answers|drafts\/rollback-20261229190000-v2-cross-world-answers)\.sql)$/,
+    /^(?:nextjs\/lib\/v2-cross-world-(?:config|migration\.test|verdict(?:\.test)?)\.ts|supabase\/(?:migrations\/20261229070000_v2_cross_world_answers|tests\/v2_cross_world_answers|drafts\/rollback-20261229070000-v2-cross-world-answers)\.sql)$/,
     { unitFiles: ['lib/tenant-key-contract.test.ts', 'lib/v2-cross-world-migration.test.ts', 'lib/v2-cross-world-verdict.test.ts'],
       database: true, databaseTests: ['supabase/tests/v2_cross_world_answers.sql'] }),
   // v35-library-eval: the 15 exact paths above select 7 direct suites and no browser suite.

@@ -3,7 +3,7 @@
 -- NOT applied to the hosted project by this change. No application code reads or writes these tables yet; the flag for
 -- the code that will is TAVONEL_CROSS_WORLD_ASK. Proven on PGlite by nextjs/lib/v2-cross-world-migration.test.ts;
 -- real Supabase behaviour is NOT ASSESSED.
--- Rollback: supabase/drafts/rollback-20261229190000-v2-cross-world-answers.sql.
+-- Rollback: supabase/drafts/rollback-20261229070000-v2-cross-world-answers.sql.
 --
 -- ADDITIVE ONLY: two new tables. Every key starts with workspace_key and a citation carries it, so a citation can never
 -- hang under another workspace's answer. RLS is on with no policy and no client grant: only the service role, which may

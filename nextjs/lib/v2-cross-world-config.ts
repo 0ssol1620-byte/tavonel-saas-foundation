@@ -1,5 +1,5 @@
 /*
-  Flag for the v2 cross-World ask (verdict engine v2-cross-world-verdict.ts, migration 20261229190000).
+  Flag for the v2 cross-World ask (verdict engine v2-cross-world-verdict.ts, migration 20261229070000).
 
   Nothing in the product reads this module yet: there is no `ask_across_worlds` tool, fan-out runner or route, so
   turning the flag on changes no behaviour in this change.

@@ -11249,8 +11249,8 @@ test('affected citation-checker-s56 owner: 7 exact paths select 4 direct suites 
 test('affected v2-cross-world-ask admission: the modules, migration and fixture select the owner, its suites and its pgTAP file', () => {
   const code = ['nextjs/lib/v2-cross-world-config.ts', 'nextjs/lib/v2-cross-world-migration.test.ts',
     'nextjs/lib/v2-cross-world-verdict.test.ts', 'nextjs/lib/v2-cross-world-verdict.ts'];
-  const sql = ['supabase/drafts/rollback-20261229190000-v2-cross-world-answers.sql',
-    'supabase/migrations/20261229190000_v2_cross_world_answers.sql', 'supabase/tests/v2_cross_world_answers.sql'];
+  const sql = ['supabase/drafts/rollback-20261229070000-v2-cross-world-answers.sql',
+    'supabase/migrations/20261229070000_v2_cross_world_answers.sql', 'supabase/tests/v2_cross_world_answers.sql'];
   for (const path of [...code, ...sql]) {
     assert.ok(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group).includes('v2-cross-world-ask'), path);
   }
