@@ -11404,3 +11404,23 @@ test('affected world-list-suites admission: the two suites select one owner and 
   for (const sibling of ['nextjs/lib/world-store.test.tsx', 'nextjs/lib/world-store-extra.test.ts', 'nextjs/lib/world-discovery-freshness.ts'])
     assert.ok(!AFFECTED_GROUPS.find(owner => owner.group === 'world-list-suites').match.test(sibling), sibling);
 });
+
+test('affected v2-deletion-sweep admission: the migration, drafts, fixtures and suite select the owner and its pgTAP files', () => {
+  const paths = ['nextjs/lib/v2-deletion-sweep-migration.test.ts', 'supabase/drafts/rollback-20261229080000-v2-deletion-sweep.sql',
+    'supabase/migrations/20261229080000_v2_deletion_sweep.sql',
+    'supabase/tests/v2_deletion_sweep.sql'];
+  for (const path of paths) {
+    assert.ok(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group).includes('v2-deletion-sweep'), path);
+  }
+  // The grant matrix keeps its one owner (database-contract); this group only runs it.
+  const map = affectedMap([...paths, 'supabase/tests/service_role_grant_matrix.sql'].map(path => affectedRecord('A', [path], '000000', '100644')));
+  assert.deepEqual([map.failures, map.unmappedPaths, map.browserFiles], [[], [], []]);
+  for (const suite of ['lib/pgtap-fixtures.test.ts', 'lib/remote-mcp-audit-migration.test.ts', 'lib/tenant-key-contract.test.ts',
+    'lib/v2-deletion-sweep-migration.test.ts']) assert.ok(map.unitFiles.includes(suite), suite);
+  for (const fixture of ['supabase/tests/service_role_grant_matrix.sql', 'supabase/tests/v2_deletion_sweep.sql']) {
+    assert.ok(map.databaseTests.includes(fixture), fixture);
+  }
+  const sibling = 'nextjs/lib/v2-deletion-sweep.ts';
+  const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+  assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]]);
+});
