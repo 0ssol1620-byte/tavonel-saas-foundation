@@ -48,3 +48,18 @@ it("mints for the private text-layer route (D2 shadow) and still refuses any oth
     await assert.rejects(cdrAuthorization(`${PRIVATE_CDR_ORIGIN}${path}`, secret, never), /configuration/, path);
   }
 });
+it("mints for the native text route only when TAVONEL_CDR_NATIVE_TEXT is exactly 1", async () => {
+  const broker: typeof fetch = async () => Response.json({ audience: PRIVATE_CDR_ORIGIN, token: "fixture.identity.signature" });
+  const never: typeof fetch = async () => { throw new Error("must not fetch"); };
+  const target = `${PRIVATE_CDR_ORIGIN}/v1/sanitize-text`;
+  const mint = (url: string, nativeText: string | undefined, fetcher: typeof fetch) =>
+    cdrAuthorization(url, secret, fetcher, new Date(), crypto.randomUUID(), { nativeText });
+  assert.equal(await mint(target, "1", broker), "Bearer fixture.identity.signature");
+  await assert.rejects(cdrAuthorization(target, secret, never), /configuration/);
+  for (const value of [undefined, "", "0", "true", " 1"]) {
+    await assert.rejects(mint(target, value, never), /configuration/, String(value));
+  }
+  for (const url of [`${target}/`, `${target}?x=1`, "https://example.invalid/v1/sanitize-text"]) {
+    await assert.rejects(mint(url, "1", never), /configuration/, url);
+  }
+});

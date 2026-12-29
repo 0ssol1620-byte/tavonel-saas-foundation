@@ -11425,3 +11425,15 @@ test('affected v2-deletion-sweep admission: the migration, drafts, fixtures and 
   const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
   assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]]);
 });
+
+test('affected native-source-anchor-s56 owner: the intake gate and text billing run their suite', () => {
+  const suites = ['lib/native-text-artifact-skip.test.ts', 'lib/native-text-intake-billing.test.ts', 'lib/source-anchor.test.ts', 'lib/text-source-fixtures.test.ts', 'lib/text-source-intake.test.ts'];
+  for (const path of ['shared/nativeTextInputs.ts', 'shared/textBilling.ts', 'nextjs/lib/native-text-intake-billing.test.ts']) {
+    const map = affectedMap([affectedRecord('A', [path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, [...map.unitFiles].sort()], [[], ['native-source-anchor-s56'], [], suites], path);
+  }
+  // The validator keeps its consent-sentence owner and gains this one.
+  const validator = affectedMap([affectedRecord('M', ['shared/qualifiedDocumentInputs.ts'])]);
+  assert.deepEqual([validator.failures, [...validator.groups].sort()], [[], ['connect-consent-sources', 'native-source-anchor-s56']]);
+  assert.ok(validator.unitFiles.includes('lib/native-text-intake-billing.test.ts'));
+});

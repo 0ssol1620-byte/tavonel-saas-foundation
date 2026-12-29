@@ -1,4 +1,5 @@
 import { CAPABILITY_MANIFEST, deriveUploadWhitelist } from "./capabilityManifest";
+import { NATIVE_TEXT_INPUTS_LIVE, nativeTextExtension, type ShippedNativeTextMime } from "./nativeTextInputs";
 import type { CapabilityStatusAcceptedAtUpload } from "./uskcEnums";
 
 /*
@@ -27,7 +28,7 @@ export const qualifiedDocumentInputs: Record<QualifiedDocumentMime, readonly str
   deriveUploadWhitelist(CAPABILITY_MANIFEST) as Record<QualifiedDocumentMime, string[]>;
 
 export type QualifiedInputDecision =
-  | { valid: true; normalizedMimeType: QualifiedDocumentMime; originalFilename: string }
+  | { valid: true; normalizedMimeType: QualifiedDocumentMime | ShippedNativeTextMime; originalFilename: string }
   | { valid: false; code: "INVALID_FILENAME" | "UNQUALIFIED_MIME" | "FILENAME_MIME_MISMATCH" };
 
 export function normalizeDocumentMimeType(value: string) {
@@ -109,7 +110,7 @@ export function validateQualifiedDocumentInput({
 }: {
   originalFilename: string;
   declaredMimeType: string;
-}): QualifiedInputDecision {
+}, { nativeTextLive = NATIVE_TEXT_INPUTS_LIVE }: { nativeTextLive?: boolean } = {}): QualifiedInputDecision {
   const composed = originalFilename.normalize("NFC");
   const filename = composed.trim();
   if (!filename || filename !== composed || /[\u0000-\u001f\u007f\\/]/.test(filename) || filename === "." || filename === "..") {
@@ -123,12 +124,17 @@ export function validateQualifiedDocumentInput({
   const normalizedMimeType = normalizeDocumentMimeType(declaredMimeType);
   // `Object.hasOwn`, not `in`: `in` walks the prototype, so a declared MIME of "constructor" or
   // "__proto__" passed this guard and then threw on `.some`, turning a refusal into a 500.
-  if (!Object.hasOwn(qualifiedDocumentInputs, normalizedMimeType)) {
+  const nativeExtension = nativeTextLive ? nativeTextExtension(normalizedMimeType) : null;
+  const extensions: readonly string[] | null = nativeExtension !== null ? [nativeExtension]
+    : Object.hasOwn(qualifiedDocumentInputs, normalizedMimeType)
+      ? qualifiedDocumentInputs[normalizedMimeType as QualifiedDocumentMime]
+      : null;
+  if (!extensions) {
     return { valid: false, code: "UNQUALIFIED_MIME" };
   }
-  const qualifiedMimeType = normalizedMimeType as QualifiedDocumentMime;
+  const qualifiedMimeType = normalizedMimeType as QualifiedDocumentMime | ShippedNativeTextMime;
   const lowerFilename = filename.toLowerCase();
-  if (!qualifiedDocumentInputs[qualifiedMimeType].some((extension) => lowerFilename.endsWith(extension))) {
+  if (!extensions.some((extension) => lowerFilename.endsWith(extension))) {
     return { valid: false, code: "FILENAME_MIME_MISMATCH" };
   }
   // The composed name, not the one that arrived: what is stored must be what was validated.
