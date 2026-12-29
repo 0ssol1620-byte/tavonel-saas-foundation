@@ -19,7 +19,7 @@
 -- source_fingerprints and document_relations (20261104090500).
 
 begin;
-select plan(84);
+select plan(85);
 
 -- ---------------------------------------------------------------------------
 -- 1. Every table in public, in catalog order.
@@ -98,6 +98,8 @@ select table_privs_are('public', 'paddle_customers', 'service_role', array[]::te
 select table_privs_are('public', 'paddle_subscriptions', 'service_role', array[]::text[]);
 select table_privs_are('public', 'plans', 'service_role', array[]::text[]);
 select table_privs_are('public', 'profiles', 'service_role', array[]::text[]);
+-- Chunked retrieval-index build state (20261229160000): rows leave only by cascade from their compile run.
+select table_privs_are('public', 'retrieval_index_build_state', 'service_role', array['SELECT', 'INSERT', 'UPDATE']::text[]);
 select table_privs_are('public', 'sanitization_proofs', 'service_role', array[]::text[]);
 select table_privs_are('public', 'source_acl_snapshots', 'service_role', array['SELECT', 'INSERT']::text[]);
 select table_privs_are('public', 'source_fingerprints', 'service_role', array[]::text[]);

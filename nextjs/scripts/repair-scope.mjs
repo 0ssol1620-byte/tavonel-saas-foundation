@@ -4943,6 +4943,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-index-batch-plan',
     /^nextjs\/lib\/(?:large-world-config|retrieval-index-batch-plan(?:\.test)?)\.ts$/,
     { unitFiles: ['lib/retrieval-index-batch-plan.test.ts'] }),
+  // Large-World PR2: the unwired chunked-build resumer, its build-state table and fixture, the unit_id collision
+  // reproduction and the structure-candidate order suite. The migration is checked by the database lane. Never nativeReuse.
+  affectedGroup('retrieval-index-build-state',
+    /^(?:nextjs\/lib\/(?:v2-retrieval-index-resumer(?:\.test)?|retrieval-unit-id-collision\.test|retrieval-structure-order\.test)\.ts|supabase\/(?:migrations\/20261229160000_retrieval_index_build_state|tests\/retrieval_index_build_state|drafts\/rollback-20261229160000-retrieval-index-build-state)\.sql)$/,
+    { unitFiles: ['lib/retrieval-structure-order.test.ts', 'lib/retrieval-unit-id-collision.test.ts', 'lib/tenant-key-contract.test.ts', 'lib/v2-retrieval-index-resumer.test.ts'], database: true,
+      databaseTests: ['supabase/tests/retrieval_index_build_state.sql', 'supabase/tests/service_role_grant_matrix.sql'] }),
 // /api/v1/collections/compile delegation contract (2026-12-20, PR #500): one exact test path that pins the
   // v1 alias forwarding to the canonical compile route. Selects itself; no browser or DB lane. Never nativeReuse.
   affectedGroup('v1-compile-delegation', /^nextjs\/lib\/v1-compile-delegation\.test\.ts$/,

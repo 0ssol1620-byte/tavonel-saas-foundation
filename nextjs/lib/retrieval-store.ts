@@ -6,6 +6,7 @@ import type { DenseMetric } from "./dense-search";
 import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin";
 import { COLLECTION_ID_PATTERN } from "./immutable-keys";
 import { contentAddressedRetrievalProfileIdentity } from "./retrieval-profile-identity";
+import { largeWorldCompileEnabled } from "./large-world-config";
 
 // The persistence and execution seam for the Retrieval Compiler. Wave 1/2 produced pure,
 // database-free modules (retrieval-units.ts compiles units, lexical-search.ts and
@@ -997,6 +998,8 @@ export async function loadStructureCandidates(
     compile_run_id: `eq.${compileRunId}`,
     limit: String(Math.min(Math.max(limit, 1), 2000)),
   });
+  // Without an order the 2,000 are an arbitrary subset of a larger run. Gated with the large-World path.
+  if (largeWorldCompileEnabled()) query.set("order", "unit_id.asc");
 
   let response: Response;
   try {

@@ -4294,6 +4294,35 @@ test('affected retrieval-index-status admission: the index-state module selects 
   }
 });
 
+test('affected retrieval-index-build-state admission: the resumer, its suites and SQL select the owner, the suites and the fixtures', () => {
+  const code = ['nextjs/lib/retrieval-structure-order.test.ts', 'nextjs/lib/retrieval-unit-id-collision.test.ts',
+    'nextjs/lib/v2-retrieval-index-resumer.test.ts', 'nextjs/lib/v2-retrieval-index-resumer.ts'];
+  for (const path of code) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-index-build-state'], path);
+  }
+  const sql = ['supabase/drafts/rollback-20261229160000-retrieval-index-build-state.sql',
+    'supabase/migrations/20261229160000_retrieval_index_build_state.sql', 'supabase/tests/retrieval_index_build_state.sql'];
+  for (const path of sql) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group).sort(),
+      ['database-contract', 'retrieval-index-build-state'], path);
+  }
+  const map = affectedMap([...code, ...sql].map(path => affectedRecord('A', [path], '000000', '100644')));
+  assert.deepEqual([map.failures, map.unmappedPaths, map.databaseChanged, map.browserFiles], [[], [], true, []]);
+  for (const file of ['lib/pgtap-fixtures.test.ts', 'lib/retrieval-structure-order.test.ts', 'lib/retrieval-unit-id-collision.test.ts',
+    'lib/tenant-key-contract.test.ts', 'lib/v2-retrieval-index-resumer.test.ts']) {
+    assert.ok(map.unitFiles.includes(file), file + ' is executed');
+  }
+  for (const file of ['supabase/tests/retrieval_index_build_state.sql', 'supabase/tests/service_role_grant_matrix.sql']) {
+    assert.ok(map.databaseTests.includes(file), file + ' is rehearsed');
+  }
+  for (const sibling of ['nextjs/lib/v2-retrieval-index-resumer.tsx', 'nextjs/lib/retrieval-unit-id-collision.ts',
+    'nextjs/lib/retrieval-structure-order.ts']) {
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 test('affected retrieval-index-batch-plan admission: the config, planner and suite select the owner and run the suite', () => {
   const paths = ['nextjs/lib/large-world-config.ts', 'nextjs/lib/retrieval-index-batch-plan.test.ts', 'nextjs/lib/retrieval-index-batch-plan.ts'];
   for (const path of paths) {
