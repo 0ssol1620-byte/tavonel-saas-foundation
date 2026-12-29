@@ -1,4 +1,4 @@
--- v2 PR-A (migration 20261229100000): workspace entity registry and document tags.
+-- v2 PR-A (migration 20261229041000): workspace entity registry and document tags.
 --
 -- What it proves on the rehearsal's Postgres: the four tables exist with row level security on and no privilege for
 -- anon or authenticated; a row cannot name another workspace's entity; a confirmed link needs evidence. The other

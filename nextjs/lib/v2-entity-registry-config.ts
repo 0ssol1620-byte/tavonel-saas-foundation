@@ -1,5 +1,5 @@
 /*
-  Flag for the v2 entity registry and document tags (migration 20261229100000).
+  Flag for the v2 entity registry and document tags (migration 20261229041000).
 
   Nothing in the product reads this module yet: no route, compile step or retrieval path touches the four tables, so
   turning the flag on changes no behaviour in this change.

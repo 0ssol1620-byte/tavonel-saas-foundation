@@ -5,8 +5,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 /* The registry and tag tables: additive, re-applicable, closed to client roles, workspace-bound, reversible. */
 
-const UP = readFileSync(resolve(import.meta.dirname, "../../supabase/migrations/20261229100000_v2_entity_registry.sql"), "utf8");
-const DOWN = readFileSync(resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261229100000-v2-entity-registry.sql"), "utf8")
+const UP = readFileSync(resolve(import.meta.dirname, "../../supabase/migrations/20261229041000_v2_entity_registry.sql"), "utf8");
+const DOWN = readFileSync(resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261229041000-v2-entity-registry.sql"), "utf8")
   .split(/\r?\n/).filter((line) => !line.startsWith("\\")).join("\n");
 const TABLES = ["registry_entities", "registry_entity_keys", "world_entity_links", "document_tags"];
 

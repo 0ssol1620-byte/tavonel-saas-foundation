@@ -4500,8 +4500,8 @@ test('affected v2-entity-registry admission: the modules, migration and fixture 
   const code = ['nextjs/lib/v2-entity-registry-config.ts', 'nextjs/lib/v2-entity-registry-migration.test.ts',
     'nextjs/lib/v2-entity-resolution.test.ts', 'nextjs/lib/v2-entity-resolution.ts',
     'nextjs/lib/v2-period-model.test.ts', 'nextjs/lib/v2-period-model.ts'];
-  const sql = ['supabase/drafts/rollback-20261229100000-v2-entity-registry.sql',
-    'supabase/migrations/20261229100000_v2_entity_registry.sql', 'supabase/tests/v2_entity_registry.sql'];
+  const sql = ['supabase/drafts/rollback-20261229041000-v2-entity-registry.sql',
+    'supabase/migrations/20261229041000_v2_entity_registry.sql', 'supabase/tests/v2_entity_registry.sql'];
   for (const path of [...code, ...sql]) {
     assert.ok(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group).includes('v2-entity-registry'), path);
   }

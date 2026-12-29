@@ -3,7 +3,7 @@
 -- NOT applied to the hosted project by this change. No application code reads or writes these tables yet; the flag for
 -- the code that will is TAVONEL_ENTITY_REGISTRY. Proven on PGlite by nextjs/lib/v2-entity-registry-migration.test.ts;
 -- real Supabase behaviour is NOT ASSESSED.
--- Rollback: supabase/drafts/rollback-20261229100000-v2-entity-registry.sql.
+-- Rollback: supabase/drafts/rollback-20261229041000-v2-entity-registry.sql.
 --
 -- ADDITIVE ONLY: four new tables. Every key starts with workspace_key and every reference carries it, so a row can
 -- never point at another workspace's entity. RLS is on with no policy and no client grant: only the service role.
