@@ -11225,6 +11225,19 @@ test('affected answer-visuals-s56 owner: 3 exact paths select 3 direct suites an
   }
 });
 
+import { V2_WORLD_ROUTER_AFFECTED_PATHS } from './repair-scope.mjs';
+test('affected v2-world-router owner: 6 exact paths select 2 direct suites and the world catalog fixture', () => {
+  const suites = ['lib/v2-world-router.migration.test.ts', 'lib/v2-world-router.test.ts'];
+  assert.equal(V2_WORLD_ROUTER_AFFECTED_PATHS.length, 6);
+  for (const path of V2_WORLD_ROUTER_AFFECTED_PATHS) {
+    const map = affectedMap([affectedRecord('A', [path], '000000')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.browserFiles], [[], [], []], path);
+    assert.ok(map.groups.includes('v2-world-router'), path);
+    for (const suite of suites) assert.ok(map.unitFiles.includes(suite), path);
+    assert.ok(map.databaseTests.includes('supabase/tests/v2_world_catalog.sql'), path);
+  }
+});
+
 import { JEV_J07_PAIR_S56_AFFECTED_PATHS } from './repair-scope.mjs';
 test('affected jev-j07-pair-s56 owner: 2 exact paths select 1 direct suite and no browser suite', () => {
   const suites = ['lib/jev-j07-pair-classify.test.ts'];
