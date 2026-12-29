@@ -24,6 +24,7 @@ import {
   remoteMcpTableLayoutEnabled,
   remoteMcpToolScope,
   remoteMcpUiEnabled,
+  remoteMcpUiPageImagesEnabled,
   remoteMcpSealingKey,
   requestOrigin,
 } from "@/lib/remote-mcp";
@@ -32,6 +33,7 @@ import { createStage2Facade, withBridgeOutputSchemas } from "@/lib/remote-mcp-st
 import { createStage3Facade } from "@/lib/remote-mcp-stage3";
 import { createTableLayoutFacade } from "@/lib/remote-mcp-table-layout";
 import { createResourcesHandler, isResourceMethod, remoteMcpResourceScope, withResourcesCapability } from "@/lib/remote-mcp-resources";
+import { pageImagesResponse } from "@/lib/remote-mcp-page-image";
 import { createUiFacade, staticUiReply, type DiffModels } from "@/lib/remote-mcp-ui";
 import { parseRetryAfter, withToolFailureMeta } from "@/lib/remote-mcp-errors";
 import { checkAuthenticatedLimit } from "@/lib/remote-mcp-limits";
@@ -93,7 +95,8 @@ const INSTRUCTIONS = [
  * The bridge's HTTP client, pointed at the route handlers in this process instead of the network.
  *
  * Closed set: the seven requests the bridge's table makes, plus the one read of a compile job that
- * get_compile_status (TAVONEL_REMOTE_MCP_STAGE3_TOOLS) makes. Anything else is refused, so
+ * get_compile_status (TAVONEL_REMOTE_MCP_STAGE3_TOOLS) makes and the page images of an evidence card
+ * (TAVONEL_REMOTE_MCP_UI_PAGE_IMAGES). Anything else is refused, so
  * the dispatcher is a second read-only gate behind `assertReadOnly`.
  *
  * Runs inside the remote MCP dispatch context, the only place a `tvnl_mcp_` token authenticates
@@ -137,6 +140,9 @@ async function route(url: string, init: RequestInit): Promise<Response> {
   if (method === "GET" && (match = /^\/api\/v1\/world\/([^/]+)$/.exec(pathname))) return getWorld(request, params({ id: match[1]! }));
   if (method === "GET" && (match = /^\/api\/v1\/world\/([^/]+)\/(objects|relations|evidence)$/.exec(pathname))) {
     return getLens(request, params({ id: match[1]!, lens: match[2]! }));
+  }
+  if (method === "GET" && (match = /^\/api\/v1\/world\/([^/]+)\/page-images$/.exec(pathname)) && remoteMcpUiEnabled() && remoteMcpUiPageImagesEnabled()) {
+    return pageImagesResponse(request, match[1]!);
   }
   if (method === "GET" && (match = /^\/api\/compile-jobs\/([^/]+)$/.exec(pathname))) return getCompileJob(request, params({ jobId: match[1]! }));
   if (method === "POST" && (match = /^\/api\/v1\/collections\/([^/]+)\/search$/.exec(pathname))) return searchWorld(request, params({ id: match[1]! }));
@@ -366,7 +372,7 @@ async function answer(request: Request, seen: Seen) {
   const resources = resourcesOn ? createResourcesHandler({ call, principal, key: remoteMcpSealingKey() }) : null;
   const combined = async (input: unknown) => (resources ? await resources(input) : null) ?? await handle(input);
   // MCP Apps: outermost, so it sees every tool's final result. Off, `combined` is called as it was.
-  const respond = ui ? createUiFacade({ handle: combined, call, origin, diffModels }) : combined;
+  const respond = ui ? createUiFacade({ handle: combined, call, origin, diffModels, pageImages: remoteMcpUiPageImagesEnabled() }) : combined;
   let answered: unknown;
   try {
     answered = await respond(message);

@@ -13,6 +13,10 @@ import type { WorldReadModel } from "./world-read-model";
   answer. `structuredContent` is added only where it was missing and the text is one JSON object: a host that
   prefers it over the text must not lose a second text block (the table layout) by it.
 
+  With TAVONEL_REMOTE_MCP_UI_PAGE_IMAGES, an evidence card also carries the cited pages as JPEG data URLs
+  (lib/remote-mcp-page-image.ts). Inline, so the host's default CSP (img-src data:) draws them and no URL to
+  a workspace file exists.
+
   A card is an addition: whatever fails while building one, the tool's result is what it was.
   The views are static and hold no tenant data, so reading them needs no token.
 */
@@ -75,7 +79,10 @@ export const evidencePageUrl = (origin: string, world: string, digest: string, e
 
 export type DiffModels = { left: WorldReadModel; right: WorldReadModel };
 
-export function createUiFacade(input: { handle: Handle; call: Call; origin: string; diffModels?: WeakMap<object, DiffModels> }): Handle {
+/** The extension entry `initialize` declares under `capabilities.extensions`. */
+export const UI_EXTENSION = { "io.modelcontextprotocol/ui": { mimeTypes: [UI_MIME_TYPE] } };
+
+export function createUiFacade(input: { handle: Handle; call: Call; origin: string; diffModels?: WeakMap<object, DiffModels>; pageImages?: boolean }): Handle {
   const { handle, call, origin } = input;
 
   const item = (row: Json, world: string, digest: string | null): Item => {
@@ -103,15 +110,29 @@ export function createUiFacade(input: { handle: Handle; call: Call; origin: stri
   const rowFor = (all: Json[], evidenceId: string, page: unknown) =>
     all.find((row) => (row.id === evidenceId || text(row.id).startsWith(`${evidenceId}:`)) && (page === null || page === undefined || row.page === page));
 
-  const evidenceCard = (items: Item[], total: number) => ({ kind: "evidence", total, items });
+  /** `images` only when at least one cited page could be drawn; anything that fails leaves the card as it was. */
+  async function evidenceCard(items: Item[], total: number, world: string, digest: string | null): Promise<Json> {
+    const card = { kind: "evidence", total, items };
+    const wanted = items.filter((entry) => entry.evidenceId && entry.bbox).map((entry) => entry.evidenceId);
+    if (!input.pageImages || !digest || wanted.length === 0) return card;
+    try {
+      const query = new URLSearchParams({ manifest: digest, evidence: wanted.join(",") });
+      const payload = obj(await call({ method: "GET", path: `/api/v1/world/${encodeURIComponent(world)}/page-images?${query.toString()}` }));
+      const images = rows(payload?.images);
+      return images.length === 0 ? card : { ...card, images };
+    } catch {
+      return card;
+    }
+  }
 
   async function cardFor(tool: string, args: Json, data: Json): Promise<Json | null> {
     if (tool === "get_evidence") {
       const all = rows(data.evidence), world = text(args.collectionId), digest = text(obj(data.world)?.manifestDigest) || null;
-      return evidenceCard(all.slice(0, ITEMS_MAX).map((row) => item(row, world, digest)), all.length);
+      return evidenceCard(all.slice(0, ITEMS_MAX).map((row) => item(row, world, digest)), all.length, world, digest);
     }
     if (tool === "get_source_span") {
-      return evidenceCard([item({ ...data, id: data.evidence_id, sourceVersionId: data.source_version_id }, text(data.world_id), text(data.resolved_revision))], 1);
+      const world = text(data.world_id), digest = text(data.resolved_revision);
+      return evidenceCard([item({ ...data, id: data.evidence_id, sourceVersionId: data.source_version_id }, world, digest)], 1, world, digest);
     }
     if (tool === "fetch") {
       const meta = obj(data.metadata) ?? {};
@@ -119,7 +140,7 @@ export function createUiFacade(input: { handle: Handle; call: Call; origin: stri
       const wanted = Array.isArray(meta.evidence_ids) ? meta.evidence_ids.filter((id): id is string => typeof id === "string") : [];
       const all = await lens(world, digest, typeof meta.known_at === "string" ? meta.known_at : null);
       const found = all.filter((row) => wanted.some((id) => row.id === id || text(row.id).startsWith(`${id}:`)) && pages.includes(row.page));
-      return found.length === 0 ? null : evidenceCard(found.slice(0, ITEMS_MAX).map((row) => item(row, world, digest)), found.length);
+      return found.length === 0 ? null : evidenceCard(found.slice(0, ITEMS_MAX).map((row) => item(row, world, digest)), found.length, world, digest);
     }
     if (tool === "ask_world") {
       const citations = rows(data.citations), world = text(args.collectionId), digest = text(obj(data.activeWorld)?.manifestDigest);
@@ -131,7 +152,7 @@ export function createUiFacade(input: { handle: Handle; call: Call; origin: stri
           id: row?.id ?? "", sourceVersionId: citation.sourceVersionId, page: citation.pageNumber1, bbox: citation.bbox1000,
           excerpt: citation.excerpt, digest: row?.digest,
         }, world, digest || null);
-      }), citations.length);
+      }), citations.length, world, digest || null);
     }
     return null;
   }
@@ -170,7 +191,7 @@ export function createUiFacade(input: { handle: Handle; call: Call; origin: stri
     const answered = await handle(message);
     const reply = obj(answered), result = obj(reply?.result);
     if (method === "initialize") {
-      return reply && result ? { ...reply, result: { ...result, capabilities: { ...(obj(result.capabilities) ?? {}), resources: {} } } } : answered;
+      return reply && result ? { ...reply, result: { ...result, capabilities: { ...(obj(result.capabilities) ?? {}), resources: {}, extensions: { ...(obj(obj(result.capabilities)?.extensions) ?? {}), ...UI_EXTENSION } } } } : answered;
     }
     if (method === "tools/list" && reply && Array.isArray(result?.tools)) {
       return { ...reply, result: { ...result, tools: result.tools.map((tool) => {

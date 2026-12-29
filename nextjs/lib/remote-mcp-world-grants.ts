@@ -221,7 +221,7 @@ type Dispatch = (url: string, init: RequestInit) => Promise<Response>;
 const NO_STORE = { "Cache-Control": "no-store" };
 const refused = (code: string, status: number) => Response.json({ code }, { status, headers: NO_STORE });
 
-const WORLD_PATH = /^\/api\/v1\/world\/([^/]+)(?:\/(?:objects|relations|evidence))?$/;
+const WORLD_PATH = /^\/api\/v1\/world\/([^/]+)(?:\/(?:objects|relations|evidence|page-images))?$/;
 const COLLECTION_PATH = /^\/api\/v1\/collections\/([^/]+)\/(?:search|ask|download)$/;
 
 /**

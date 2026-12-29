@@ -104,13 +104,17 @@ describe("flag off", () => {
     const result = await tool("get_evidence", { collectionId: WORLD });
     expect(result._meta).toBeUndefined();
     expect(result.structuredContent).toBeUndefined();
-    expect(((await rpc("initialize", { protocolVersion: "2025-06-18" })).result!.capabilities as Json).resources).toBeUndefined();
+    const off = (await rpc("initialize", { protocolVersion: "2025-06-18" })).result!.capabilities as Json;
+    expect(off.resources).toBeUndefined();
+    expect(off.extensions).toBeUndefined();
   });
 });
 
 describe("the views", () => {
   it("serves both without a token, with the MCP Apps mime type", async () => {
-    expect(((await rpc("initialize", { protocolVersion: "2025-06-18" }, null)).result!.capabilities as Json).resources).toEqual({});
+    const capabilities = (await rpc("initialize", { protocolVersion: "2025-06-18" }, null)).result!.capabilities as Json;
+    expect(capabilities.resources).toEqual({});
+    expect(capabilities.extensions).toEqual({ "io.modelcontextprotocol/ui": { mimeTypes: [UI_MIME_TYPE] } });
     const list = (await rpc("resources/list", undefined, null)).result!.resources as Json[];
     expect(list.map((entry) => [entry.uri, entry.mimeType])).toEqual([["ui://tavonel/evidence", UI_MIME_TYPE], ["ui://tavonel/diff", UI_MIME_TYPE]]);
     for (const entry of list) {
