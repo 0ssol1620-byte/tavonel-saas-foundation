@@ -11233,3 +11233,14 @@ test('affected guide-article-s56 owner: 2 exact paths select 3 direct suites and
     assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['guide-article-s56'], [], suites, [], []], path);
   }
 });
+
+import { ONTOLOGY_GRAPH_S56_AFFECTED_PATHS, ONTOLOGY_GRAPH_S56_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected ontology-graph-s56 owner: 5 exact paths select 6 direct suites and the home browser suite', () => {
+  const suites = ['lib/brand-copy.test.ts', 'lib/v34/css-containment.test.ts', 'lib/v34/home-page.test.ts', 'lib/v34/ontology-graph.test.ts', 'lib/v34/proof-surface-crawl.test.ts', 'lib/v34/route-design.test.ts'];
+  assert.equal(ONTOLOGY_GRAPH_S56_AFFECTED_PATHS.length, 5);
+  assert.deepEqual([...ONTOLOGY_GRAPH_S56_AFFECTED_UNIT_FILES], suites);
+  for (const path of ONTOLOGY_GRAPH_S56_AFFECTED_PATHS) {
+    const map = affectedMap([affectedRecord('A', ['nextjs/' + path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, [...map.unitFiles].sort(), map.browserFiles, map.databaseTests], [[], ['ontology-graph-s56'], [], suites, ['e2e/home-v34.spec.ts'], []], path);
+  }
+});
