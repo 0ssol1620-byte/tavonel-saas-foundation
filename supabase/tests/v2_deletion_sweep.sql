@@ -46,7 +46,7 @@ select public.promote_foundation_candidate(key, 'collection-' || repeat('1', 32)
     || '/candidate-world.json', 'ws_v2_sweep', 'sha256:' || repeat('f', 64), actor, null, 'Fixture world') from ws;
 insert into public.foundation_compile_jobs (job_id, workspace_key, created_by_user_id, document_ids,
   idempotency_key, state, documents_total, collection_id, candidate_manifest_digest, settled_at)
-select 'cjob-' || repeat(right(key, 1), 32), key, actor, array['0e800000-0000-4000-8000-00000000000a'],
+select 'cjob-' || repeat(substr(key, 8, 1), 32), key, actor, array['0e800000-0000-4000-8000-00000000000a'],
   'v2-sweep-' || key, 'ready', 1, 'collection-' || repeat('1', 32), 'sha256:' || repeat('1', 64), now() from ws;
 insert into public.foundation_retrieval_profiles (
   id, workspace_key, views, embedding, lexical, fusion, index_backend, index_metric, profile_digest, created_by
@@ -56,11 +56,11 @@ insert into public.foundation_retrieval_profiles (
   'sha256:' || repeat('3', 64), actor from ws;
 insert into public.foundation_retrieval_compile_runs (
   run_id, workspace_key, collection_id, world_manifest_digest, retrieval_profile_id, status, completed_at, unit_count
-) select 'retrieval-run-' || repeat(right(key, 1), 32), key, 'collection-' || repeat('1', 32), 'sha256:' || repeat('1', 64),
+) select 'retrieval-run-' || repeat(substr(key, 8, 1), 32), key, 'collection-' || repeat('1', 32), 'sha256:' || repeat('1', 64),
   'bge-m3-v1', 'completed', now(), 0 from ws;
 
 insert into public.retrieval_index_build_state (workspace_key, run_id, collection_id, cursor, total_units, batch_size)
-select key, 'retrieval-run-' || repeat(right(key, 1), 32), 'collection-' || repeat('1', 32),
+select key, 'retrieval-run-' || repeat(substr(key, 8, 1), 32), 'collection-' || repeat('1', 32),
   jsonb_build_object('planDigest', 'sha256:' || repeat('c', 64), 'nextOffset', 0), 1, 1 from ws;
 insert into public.world_catalog (workspace_key, collection_id, title)
 select key, 'collection-' || repeat('1', 32), 'fixture' from ws;
