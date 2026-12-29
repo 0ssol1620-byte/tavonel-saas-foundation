@@ -414,6 +414,85 @@ export async function finishCompileRun(
   return { ok: true as const, value: null };
 }
 
+// Longer than any function that runs a compile may live (maxDuration 300 on both promote and
+// retrieval-index), so a run still `running` after this has no process left to finish it.
+const ABANDONED_RUN_AFTER_MS = 15 * 60_000;
+// Deleting a large World's units cascades to their vectors and outlasts the 4s default.
+const RECLAIM_TIMEOUT_MS = 60_000;
+
+/*
+  Removes the units that dead compile runs of one collection left behind.
+
+  `unit_id` is deterministic over (collection, view, discriminator) and the primary key is
+  (workspace_key, unit_id) -- not per run. So the units of a run that failed after writing them,
+  or was killed while `running`, collide with every later compile's first insert batch, and the
+  collection can never be indexed again (RETRIEVAL_STORE_WRITE_FAILED, then 409
+  RETRIEVAL_RUN_NOT_FOUND on every search).
+
+  Only `failed` runs and `running`/`pending` runs past ABANDONED_RUN_AFTER_MS are touched. No
+  query selects either (findLatestCompletedRun), and a `completed` run's units are never named
+  here. A recent `running` run is left alone: it may be a compile in progress.
+*/
+export async function reclaimAbandonedCompileRuns(params: {
+  workspaceKey: string;
+  collectionId: string;
+}): Promise<StoreResult<number>> {
+  if (!validScope(params.workspaceKey, params.collectionId)) return fail("RETRIEVAL_SCOPE_INVALID");
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+
+  const scope = `workspace_key=eq.${params.workspaceKey}`;
+  const query = `${scope}&collection_id=eq.${params.collectionId}&status=neq.completed&select=run_id,status,started_at`;
+  let rows: unknown;
+  try {
+    const response = await supabaseAdminRequest(config, `/rest/v1/foundation_retrieval_compile_runs?${query}`);
+    if (!response.ok) return fail("RETRIEVAL_STORE_READ_FAILED");
+    rows = await response.json();
+  } catch {
+    return fail("RETRIEVAL_STORE_READ_FAILED");
+  }
+  if (!Array.isArray(rows)) return fail("RETRIEVAL_STORE_READ_FAILED");
+
+  const cutoff = Date.now() - ABANDONED_RUN_AFTER_MS;
+  let reclaimed = 0;
+  for (const row of rows as Array<Record<string, unknown>>) {
+    const runId = String(row.run_id ?? "");
+    if (!RUN_ID.test(runId)) continue;
+    const stale = (row.status === "running" || row.status === "pending")
+      && Date.parse(String(row.started_at ?? "")) < cutoff;
+    if (row.status !== "failed" && !stale) continue;
+
+    try {
+      if (stale) {
+        const closed = await supabaseAdminRequest(
+          config,
+          `/rest/v1/foundation_retrieval_compile_runs?${scope}&run_id=eq.${runId}&status=in.(running,pending)`,
+          {
+            method: "PATCH",
+            headers: { Prefer: "return=minimal" },
+            body: JSON.stringify({
+              status: "failed",
+              error_reason: "RETRIEVAL_COMPILE_RUN_ABANDONED",
+              completed_at: new Date().toISOString(),
+            }),
+          },
+        );
+        if (!closed.ok) return fail("RETRIEVAL_STORE_WRITE_FAILED");
+      }
+      const deleted = await supabaseAdminRequest(
+        config,
+        `/rest/v1/foundation_retrieval_units?${scope}&compile_run_id=eq.${runId}`,
+        { method: "DELETE", headers: { Prefer: "return=minimal" }, signal: AbortSignal.timeout(RECLAIM_TIMEOUT_MS) },
+      );
+      if (!deleted.ok) return fail("RETRIEVAL_STORE_WRITE_FAILED");
+    } catch {
+      return fail("RETRIEVAL_STORE_WRITE_FAILED");
+    }
+    reclaimed += 1;
+  }
+  return { ok: true as const, value: reclaimed };
+}
+
 // Resolves the compile run a query should search: the most recent completed run for the
 // (collection, active world manifest, profile) triple. Binding to the manifest digest -- not
 // just the collection -- is what stops a query from silently reading units compiled against

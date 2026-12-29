@@ -203,3 +203,52 @@ describe("a refused retrieval compile is readable later", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
+
+/*
+  A compile that died (failed, or killed while `running`) leaves units under the deterministic ids
+  the next compile inserts, so the next one has to remove them first or it can never succeed.
+*/
+describe("units left behind by a dead compile", () => {
+  const run = (letter: string, status: string, ageMinutes: number) => ({
+    run_id: `retrieval-run-${letter.repeat(32)}`,
+    status,
+    started_at: new Date(Date.now() - ageMinutes * 60_000).toISOString(),
+  });
+
+  async function ensureOver(rows: Row[]) {
+    const writes: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (href: string, init: RequestInit = {}) => {
+      const url = new URL(href);
+      const method = init.method ?? "GET";
+      if (url.pathname.endsWith("_profiles")) return Response.json([{ id: PROFILE.id }]);
+      if (method !== "GET") {
+        writes.push(`${method} ${url.pathname.split("/").pop()} ${url.searchParams.get("compile_run_id") ?? url.searchParams.get("run_id")}`);
+        return new Response(null, { status: 204 });
+      }
+      // The reclaim read; every status read before it finds no run.
+      return Response.json(url.searchParams.get("status") === "neq.completed" ? rows : []);
+    }));
+    compile.mockImplementation(async () => {
+      writes.push("compile");
+      return { ok: true, runId: `retrieval-run-${"f".repeat(32)}`, unitCount: 1, embeddingCount: 0 };
+    });
+    const state = await ensureRetrievalIndexForActiveWorld({ ...SCOPE, artifact: artifact(DIGEST), actorUserId: USER });
+    expect(state.status).toBe("compiled");
+    return writes;
+  }
+
+  it("removes the units of failed and abandoned runs before compiling", async () => {
+    const failed = run("1", "failed", 1);
+    const abandoned = run("2", "running", 60);
+    expect(await ensureOver([failed, abandoned])).toEqual([
+      `DELETE foundation_retrieval_units eq.${failed.run_id}`,
+      `PATCH foundation_retrieval_compile_runs eq.${abandoned.run_id}`,
+      `DELETE foundation_retrieval_units eq.${abandoned.run_id}`,
+      "compile",
+    ]);
+  });
+
+  it("leaves a compile that may still be in progress alone", async () => {
+    expect(await ensureOver([run("3", "running", 2), run("4", "pending", 14)])).toEqual(["compile"]);
+  });
+});
