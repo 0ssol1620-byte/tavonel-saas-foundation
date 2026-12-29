@@ -6,11 +6,13 @@ import { describe, expect, it } from "vitest";
 import { ontologyGraph, ONTOLOGY_EXPLAINER_HREF } from "@/components/v34/ontology-graph/content";
 import { columnLeft, lineage, NODE_HEIGHT, NODE_WIDTH, STAGE_HEIGHT } from "@/components/v34/ontology-graph/lineage";
 import { OntologyGraph } from "@/components/v34/ontology-graph/ontology-graph";
+import sources from "@/lib/explore-sample.sources.json";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { BUILT_IN_WORLD_SCHEMA } from "@/lib/workflow-mcp-ontology";
 import { appleBridge } from "./home-benchmarks";
 
 const graph = ontologyGraph();
+const appleYearEnd = sources.find((s) => s.documentId === "apple-form-10-k")!.reportDate;
 const root = join(import.meta.dirname, "../..");
 const html = renderToStaticMarkup(createElement(OntologyGraph, { graph }));
 const ids = (set: Set<string>) => [...set].sort();
@@ -42,6 +44,7 @@ describe("the landing's lineage graph: what it says", () => {
       expect(node(id).source!.href).toBe(filing.href);
       expect(Object.fromEntries(node(id).facts).Region).toBe(`bbox1000 ${filing.bbox1000.join(", ")}`);
     }
+    expect(Object.fromEntries(node("period").facts)["Fiscal year ended"]).toBe(appleYearEnd);
     for (const { source } of graph.nodes) {
       if (source) expect(existsSync(join(root, "public", source.href.split("#")[0]!)), source.href).toBe(true);
     }

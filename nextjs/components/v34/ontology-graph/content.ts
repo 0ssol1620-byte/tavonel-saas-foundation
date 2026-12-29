@@ -18,10 +18,16 @@ export const ONTOLOGY_EXPLAINER_HREF = "/guide/what-is-an-ai-ontology";
 
 const LATER_FILING_ID = "apple-2026-q1-10-q";
 
+function committed(documentId: string) {
+  const source = rawSources.find((entry) => entry.documentId === documentId);
+  if (!source) throw new Error(`ontology graph: no committed source "${documentId}"`);
+  return source;
+}
+
 export function ontologyGraph(): OntologyGraphData {
   const [tenK, proxy] = appleBridge().filings as [ReturnType<typeof appleBridge>["filings"][number], ReturnType<typeof appleBridge>["filings"][number]];
-  const later = rawSources.find((entry) => entry.documentId === LATER_FILING_ID);
-  if (!later) throw new Error(`ontology graph: no committed source "${LATER_FILING_ID}"`);
+  const later = committed(LATER_FILING_ID);
+  const yearEnd = committed(tenK.documentId).reportDate;
   const region = (bbox: readonly number[]) => `bbox1000 ${bbox.join(", ")}`;
   const question = "Apple's net sales for the full fiscal year 2026";
 
@@ -57,9 +63,9 @@ export function ontologyGraph(): OntologyGraphData {
         source: { href: `/explore-sample/${later.representationFilename}`, label: "Open the source PDF →" },
       },
       {
-        id: "period", kind: "entity", type: "Period", title: "FY2025 Revenue", meta: "Year ended Sep 2025", tone: "plain", y: 110,
+        id: "period", kind: "entity", type: "Period", title: "FY2025 Revenue", meta: `Year ended ${yearEnd}`, tone: "plain", y: 110,
         status: "Typed entity",
-        facts: [["Kind", "Reporting period"], ["Fiscal year ended", "September 27, 2025"]],
+        facts: [["Kind", "Reporting period"], ["Fiscal year ended", yearEnd]],
       },
       {
         id: "metric", kind: "entity", type: "Metric", title: "Total Net Sales", meta: "Income statement line", tone: "plain", y: 250,
