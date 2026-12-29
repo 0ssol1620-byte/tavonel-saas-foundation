@@ -134,6 +134,25 @@ describe("chunked build turns", () => {
     expect(db.vectorCalls).toBe(10);
   });
 
+  it("releases the lease at the cursor before a batch that would pass the deadline", async () => {
+    const db = world(19); // 10 batches of 2, 10s each
+    db.fault = () => { db.now += 10_000; return null; };
+    expect(await runBuildTurn(db.ports, db.plan, "t1", T0 + 45_000)).toEqual({ outcome: "progress", completedUnits: 8, totalUnits: 19 });
+    expect([db.row.cursor.nextOffset, db.row.leaseOwner, db.row.leaseExpiresAt, db.row.attempts, db.vectorCalls])
+      .toEqual([8, null, null, 0, 4]);
+    // No waiting for a lease to expire: the next turn starts at once, from the cursor.
+    expect(await runBuildTurn(db.ports, db.plan, "t2", db.now + 1_000_000))
+      .toEqual({ outcome: "ready", unitCount: 19 });
+    expect(db.vectorCalls).toBe(10);
+  });
+
+  it("runs one batch even with no budget left, so a build cannot stall", async () => {
+    const db = world(8);
+    db.fault = () => { db.now += 10_000; return null; };
+    expect(await runBuildTurn(db.ports, db.plan, "t1", T0)).toEqual({ outcome: "progress", completedUnits: 2, totalUnits: 8 });
+    expect(db.row.leaseOwner).toBeNull();
+  });
+
   it("keeps the cursor on an embedder 502 and reads the same batch again", async () => {
     const db = world(8);
     db.fault = (call) => (call === 3 ? embedder502 : null);

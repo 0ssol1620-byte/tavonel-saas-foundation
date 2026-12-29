@@ -37,6 +37,21 @@ describe("worldRouterEnabled", () => {
 });
 
 describe("findWorlds", () => {
+  it("ignores a trailing Korean particle on a request word", () => {
+    for (const particle of ["의", "은", "는", "이", "가", "을", "를", "에", "에서", "로", "으로", "와", "과", "도", "만"]) {
+      const name = `삼성전자${particle}`;
+      expect(ids(findWorlds(catalog, { query: `${name} 매출` })), name).toEqual([korean.collectionId]);
+      expect(ids(findWorlds(catalog, { entity: name })), name).toEqual([korean.collectionId]);
+    }
+    const nvidia = world("f", { title: "NVIDIA 10-K", issuerSummary: "NVIDIA" });
+    expect(ids(findWorlds([nvidia], { entity: "NVIDIA의" }))).toEqual([nvidia.collectionId]);
+  });
+
+  it("does not let a two-letter stem match inside a longer name", () => {
+    const air = world("f", { title: "제주항공 사업보고서", issuerSummary: "제주항공" });
+    expect(findWorlds([air], { entity: "제주도" })).toEqual([]);
+  });
+
   it("finds the Apple 10-Q from its name, with no world id", () => {
     for (const query of ["Apple Form 10-Q", "apple 10q", "Apple's 10 Q"]) {
       expect(findWorlds(catalog, { query })[0]!.collectionId, query).toBe(apple10q.collectionId);

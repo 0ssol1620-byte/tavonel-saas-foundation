@@ -249,8 +249,9 @@ function refuseDerivation(derivation: Derivation, byCitation: ReadonlyMap<string
   const crossWorld = new Set(found.map((operand) => operand.worldId)).size > 1;
   const denominators = found.map((operand) => operand.denominator);
   const scaling = derivation.operation === "ratio" || derivation.operation === "product";
-  // Across Worlds an unknown denominator is as bad as a different one.
-  const mismatched = new Set(denominators).size > 1 || (crossWorld && denominators.includes(null));
+  const crossEntity = new Set(found.map((operand) => operand.entityId)).size > 1;
+  // Across Worlds or entities an unknown denominator is as bad as a different one.
+  const mismatched = new Set(denominators).size > 1 || ((crossWorld || crossEntity) && denominators.includes(null));
   if (scaling && mismatched) return "unestablished_cross_denominator";
   return crossWorld ? "cross_world_arithmetic_refused" : null;
 }

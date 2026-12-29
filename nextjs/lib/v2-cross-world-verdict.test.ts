@@ -260,6 +260,16 @@ describe("no cross-World arithmetic", () => {
     }
   });
 
+  it("refuses to scale two entities of one World when the denominator is unknown", () => {
+    const sameWorld = [found("a",
+      ev("a", "a", { entityId: "nvidia", unit: "percent", value: "36" }),
+      ev("b", "a", { entityId: "tsmc", unit: "percent", value: "36" }))];
+    for (const operation of ["product", "ratio"] as const) {
+      expect(run(sameWorld, derive(operation, "a", "b")).refusedDerivations)
+        .toEqual([{ derivationId: "d", code: "unestablished_cross_denominator" }]);
+    }
+  });
+
   it("leaves a within-World sum over one denominator alone", () => {
     expect(run(results, derive("sum", "n1", "n2")).refusedDerivations).toEqual([]);
   });
