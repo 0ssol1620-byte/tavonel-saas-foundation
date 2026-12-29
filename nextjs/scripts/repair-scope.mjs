@@ -4925,6 +4925,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   // session-search / session-hop RPC migration and its pgTAP fixture. SQL only, no application code
   // calls the RPCs yet, so there is no route, browser or worker lane. The migration, rollback draft and
   // fixture SQL keep their database-contract owner, whose rehearsal executes the fixture. Never nativeReuse.
+  // v2 PR-A (2026-12-29): workspace entity registry, document tags and the period model, off and unwired. Pure modules,
+  // one additive migration with its rollback draft and pgTAP fixture. No route or browser lane. Never nativeReuse.
+  affectedGroup('v2-entity-registry',
+    /^(?:nextjs\/lib\/v2-(?:entity-registry-config|entity-registry-migration\.test|(?:entity-resolution|period-model)(?:\.test)?)\.ts|supabase\/(?:migrations\/20261229041000_v2_entity_registry|tests\/v2_entity_registry|drafts\/rollback-20261229041000-v2-entity-registry)\.sql)$/,
+    { unitFiles: ['lib/v2-entity-registry-migration.test.ts', 'lib/v2-entity-resolution.test.ts', 'lib/v2-period-model.test.ts'],
+      database: true, databaseTests: ['supabase/tests/v2_entity_registry.sql'] }),
   // P0 (2026-12-28): the trial workspace's billing account placeholder (migration 20261227210000). It replaces the trial
   // bootstrap and both plan meters, so the rehearsal runs its own fixture and the meter fixture it must not change.
   affectedGroup('trial-billing-account-s56',
