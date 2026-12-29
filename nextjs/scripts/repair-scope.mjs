@@ -4943,6 +4943,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-index-batch-plan',
     /^nextjs\/lib\/(?:large-world-config|retrieval-index-batch-plan(?:\.test)?)\.ts$/,
     { unitFiles: ['lib/retrieval-index-batch-plan.test.ts'] }),
+  // World list naming and ordering (PR #764): two suite-only edits that had no owner. Each runs with the other; the
+  // modules they cover keep their own owners. No route, DB or browser lane. Never nativeReuse.
+  affectedGroup('world-list-suites',
+    /^nextjs\/lib\/(?:world-discovery-freshness|world-store)\.test\.ts$/,
+    { unitFiles: ['lib/world-discovery-freshness.test.ts', 'lib/world-store.test.ts'] }),
 // /api/v1/collections/compile delegation contract (2026-12-20, PR #500): one exact test path that pins the
   // v1 alias forwarding to the canonical compile route. Selects itself; no browser or DB lane. Never nativeReuse.
   affectedGroup('v1-compile-delegation', /^nextjs\/lib\/v1-compile-delegation\.test\.ts$/,

@@ -511,11 +511,12 @@ export const ACTIVE_WORLD_PAGE_DEFAULT = 25;
 /**
  * The workspace's active Worlds, one page at a time (audit X01).
  *
- * Keyset paginated on `collection_id` ascending rather than on `updated_at`: the pair
- * (workspace_key, collection_id) is the table's primary key, so the ordering is total and a
- * cursor can never skip or repeat a row when a promotion changes `updated_at` mid-walk. The
- * cursor is the last collection id the caller saw, which is already a public identifier -- it
- * encodes no offset, no timestamp and nothing about rows in another workspace.
+ * Newest first: `updated_at` descending, `collection_id` ascending on a tie (the table has no
+ * creation time, and `updated_at` is never null). Keyset paginated: the cursor is the last
+ * collection id the caller saw, which is already a public identifier -- it encodes no offset,
+ * no timestamp and nothing about rows in another workspace; its `updated_at` is read back here.
+ * A World promoted mid-walk moves to the front, so a walk in progress can miss it (or, when it
+ * is the cursor itself, repeat rows). A cursor naming no active World here is refused.
  *
  * There is no "list every workspace" form of this function, and no workspace parameter a
  * request body can reach. Cross-tenant listing is not a permission this module can express.
@@ -540,13 +541,24 @@ export async function listFoundationActiveWorlds(
   const query = new URLSearchParams({
     select: "collection_id,manifest_digest,revision,updated_at",
     workspace_key: `eq.${workspaceKey}`,
-    order: "collection_id.asc",
+    order: "updated_at.desc,collection_id.asc",
     // One more than asked for, so "is there another page" is answered by this read rather
     // than by a second count query that could disagree with it.
     limit: String(limit + 1),
   });
-  if (cursor) query.set("collection_id", `gt.${cursor}`);
   try {
+    if (cursor) {
+      const at = await supabaseAdminRequest(config, `/rest/v1/foundation_active_worlds?${new URLSearchParams({
+        select: "updated_at", workspace_key: `eq.${workspaceKey}`, collection_id: `eq.${cursor}`, limit: "1",
+      })}`);
+      if (!at.ok) return { ok: false as const, code: "WORLD_STORE_READ_FAILED" };
+      const found = (await at.json()) as Array<Record<string, unknown>>;
+      if (!Array.isArray(found)) return { ok: false as const, code: "WORLD_STORE_READ_FAILED" };
+      if (found.length === 0) return { ok: false as const, code: "WORLD_PAGE_CURSOR_INVALID" };
+      const updatedAt = String(found[0]!.updated_at ?? "");
+      if (!validTimestamp(updatedAt)) return { ok: false as const, code: "ACTIVE_WORLD_BINDING_INVALID" };
+      query.set("or", `(updated_at.lt."${updatedAt}",and(updated_at.eq."${updatedAt}",collection_id.gt.${cursor}))`);
+    }
     const response = await supabaseAdminRequest(config, `/rest/v1/foundation_active_worlds?${query}`);
     if (!response.ok) return { ok: false as const, code: "WORLD_STORE_READ_FAILED" };
     const rows = (await response.json()) as Array<Record<string, unknown>>;
