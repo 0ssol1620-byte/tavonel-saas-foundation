@@ -4349,6 +4349,21 @@ test('affected retrieval-hosting admission: the provider governance module selec
   assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), []);
 });
 
+test('affected v2-compile-jobs-ux admission: the module and suite select the owner and run the suite', () => {
+  const paths = ['nextjs/lib/v2-compile-jobs-ux.test.ts', 'nextjs/lib/v2-compile-jobs-ux.ts'];
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['v2-compile-jobs-ux'], path);
+  }
+  const map = affectedMap(paths.map(path => affectedRecord('A', [path], '000000', '100644')));
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles, map.databaseTests],
+    [[], [], ['v2-compile-jobs-ux'], ['lib/v2-compile-jobs-ux.test.ts'], [], []]);
+  for (const sibling of ['nextjs/lib/v2-compile-jobs-ux.tsx', 'nextjs/lib/v2-compile-jobs-ux-extra.ts']) {
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 test('affected sotawire-measurement admission: the SOTA flag matrix suite selects the owner and runs itself', () => {
   const path = 'nextjs/lib/retrieval-sota-flag-matrix.test.ts';
   assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['sotawire-measurement']);
