@@ -11275,3 +11275,16 @@ test('affected ontology-graph-s56 owner: 5 exact paths select 6 direct suites an
     assert.deepEqual([map.failures, map.groups, map.unmappedPaths, [...map.unitFiles].sort(), map.browserFiles, map.databaseTests], [[], ['ontology-graph-s56'], [], suites, ['e2e/home-v34.spec.ts'], []], path);
   }
 });
+
+test('affected world-list-suites admission: the two suites select one owner and only themselves', () => {
+  const unitFiles = ['lib/world-discovery-freshness.test.ts', 'lib/world-store.test.ts'];
+  for (const file of unitFiles) {
+    const path = 'nextjs/' + file;
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['world-list-suites']);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles, map.databaseTests],
+      [[], [], ['world-list-suites'], unitFiles, [], []], path);
+  }
+  for (const sibling of ['nextjs/lib/world-store.test.tsx', 'nextjs/lib/world-store-extra.test.ts', 'nextjs/lib/world-discovery-freshness.ts'])
+    assert.ok(!AFFECTED_GROUPS.find(owner => owner.group === 'world-list-suites').match.test(sibling), sibling);
+});
