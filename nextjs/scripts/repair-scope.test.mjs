@@ -4339,6 +4339,16 @@ test('affected retrieval-index-batch-plan admission: the config, planner and sui
   }
 });
 
+test('affected retrieval-hosting admission: the provider governance module selects the hosting owner and its suites', () => {
+  const path = 'nextjs/lib/retrieval-model-provider-governance.ts';
+  assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-hosting']);
+  const map = affectedMap([affectedRecord('M', [path])]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.browserFiles, map.databaseTests],
+    [[], [], ['retrieval-hosting'], [], []]);
+  assert.ok(map.unitFiles.includes('lib/retrieval-runtime-config.test.ts'));
+  assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), []);
+});
+
 test('affected sotawire-measurement admission: the SOTA flag matrix suite selects the owner and runs itself', () => {
   const path = 'nextjs/lib/retrieval-sota-flag-matrix.test.ts';
   assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['sotawire-measurement']);

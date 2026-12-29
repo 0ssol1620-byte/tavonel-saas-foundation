@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { compileRetrievalArtifacts } from "./retrieval-compile";
+import { createHostedEmbedderAdapter } from "./embedder-adapter-cloudflare";
 import { buildBgeM3BaselineProfile } from "./retrieval-profile";
 import type { CollectionCandidateArtifact } from "./collection-compiler";
 import type { EmbedderAdapter } from "./embedder-adapter";
@@ -287,5 +288,130 @@ describe("retrieval compile orchestration", () => {
     if (result.ok) return;
     expect(result.code).toBe("RETRIEVAL_COMPILE_RUN_REJECTED");
     expect(calls.some((call) => call.url.includes("foundation_retrieval_units"))).toBe(false);
+  });
+});
+
+// Batch sizing and the 8007 split, through the real hosted adapter: only the gateway is faked.
+describe("retrieval compile embedding batches", () => {
+  // 32 one-chunk documents. The marker in each text is what its fake vector encodes, so a vector
+  // written against the wrong unit is visible.
+  function denseArtifact(lengthOf: (index: number) => number): CollectionCandidateArtifact {
+    const artifact = buildArtifact();
+    const files = artifact.package.files as unknown as Array<{ content: string }>;
+    const template = JSON.parse(files[0]!.content.split("\n")[1]!) as Record<string, unknown>;
+    files[0]!.content = Array.from({ length: 32 }, (_, index) => JSON.stringify({
+      ...template,
+      chunkId: `chunk-${index}`,
+      logicalId: `doc-${index}#region-1`,
+      sourceId: `doc-${index}`,
+      evidenceId: `evidence-${index}`,
+      text: `unit-${index}; `.padEnd(lengthOf(index), "word "),
+    })).join("\n");
+    return artifact;
+  }
+
+  const marker = (text: string) => Number(/unit-(\d+);/.exec(text)?.[1] ?? -1);
+
+  function gateway(refuse: (inputs: string[]) => Response | null) {
+    const requests: string[][] = [];
+    const fetcher = async (_url: unknown, init?: RequestInit) => {
+      const { inputs } = JSON.parse(String(init?.body)) as { inputs: string[] };
+      requests.push(inputs);
+      return refuse(inputs) ?? new Response(JSON.stringify({
+        schemaVersion: "tavonel.retrieval_gateway.embed.v1",
+        model: PROFILE.embedding.model,
+        dimension: PROFILE.embedding.dimension,
+        normalized: PROFILE.embedding.normalize,
+        vectors: inputs.map((text) => [marker(text), ...new Array(PROFILE.embedding.dimension - 1).fill(0)]),
+      }), { status: 200 });
+    };
+    const embedder = createHostedEmbedderAdapter(
+      {
+        provider: PROFILE.embedding.provider,
+        model: PROFILE.embedding.model,
+        revision: PROFILE.embedding.revision,
+        dimension: PROFILE.embedding.dimension,
+        normalize: PROFILE.embedding.normalize,
+      },
+      { url: "http://localhost:1", apiKey: "" },
+      [],
+      fetcher as unknown as typeof fetch,
+    );
+    return { embedder, requests };
+  }
+
+  const failure = (providerCode: number) => new Response(
+    JSON.stringify({ code: "EMBED_PROVIDER_FAILED", providerCode }),
+    { status: 502 },
+  );
+
+  const rows = (table: string) => calls
+    .filter((call) => call.method === "POST" && call.url.includes(table))
+    .flatMap((call) => call.body as Array<Record<string, unknown>>);
+
+  function expectEveryUnitHasItsOwnVector() {
+    const texts = new Map(rows("foundation_retrieval_units").map((row) => [row.unit_id, String(row.text)]));
+    const embeddings = rows("foundation_retrieval_embeddings");
+    expect(texts.size).toBeGreaterThanOrEqual(32);
+    expect(embeddings.map((row) => row.unit_id)).toEqual([...texts.keys()]);
+    for (const row of embeddings) {
+      const vector = typeof row.embedding === "string" ? JSON.parse(row.embedding) as number[] : row.embedding as number[];
+      expect(vector[0]).toBe(marker(texts.get(row.unit_id)!));
+    }
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const compile = (embedder: EmbedderAdapter, lengthOf: (index: number) => number = () => 1_000) =>
+    compileRetrievalArtifacts({ ...baseInput(), artifact: denseArtifact(lengthOf), embedder });
+
+  it("keeps each batch within 10,000 characters", async () => {
+    const { embedder, requests } = gateway(() => null);
+    expect((await compile(embedder)).ok).toBe(true);
+    expect(requests.length).toBeGreaterThan(1);
+    for (const inputs of requests) expect(inputs.join("").length).toBeLessThanOrEqual(10_000);
+    expectEveryUnitHasItsOwnVector();
+  });
+
+  it("bounds count x longest, so short units are not all padded up to one long one", async () => {
+    const { embedder, requests } = gateway(() => null);
+    expect((await compile(embedder, (index) => (index === 0 ? 7_000 : 60))).ok).toBe(true);
+    for (const inputs of requests) {
+      expect(inputs.length * Math.max(...inputs.map((text) => text.length))).toBeLessThanOrEqual(60_000);
+    }
+    expectEveryUnitHasItsOwnVector();
+  });
+
+  it("halves a batch the provider refuses with 8007, without resending it, and keeps vector order", async () => {
+    const { embedder, requests } = gateway((inputs) => (inputs.length > 3 ? failure(8007) : null));
+    expect((await compile(embedder)).ok).toBe(true);
+    const [refused, next] = requests;
+    expect(refused!.length).toBeGreaterThan(3);
+    expect(next).toEqual(refused!.slice(0, Math.ceil(refused!.length / 2)));
+    expectEveryUnitHasItsOwnVector();
+  });
+
+  it("fails the run when a single unit still overflows, after finitely many calls", async () => {
+    const { embedder, requests } = gateway(() => failure(8007));
+    const result = await compile(embedder);
+    expect(result).toMatchObject({ ok: false, code: "RETRIEVAL_COMPILE_EMBEDDING_PROVIDER_FAILED" });
+    if (result.ok) return;
+    expect(result.reason).toContain("one unit alone exceeds");
+    // One path down the halves to a single unit; the rest of the batch is not sent.
+    expect(requests.at(-1)).toHaveLength(1);
+    expect(requests.length).toBeLessThanOrEqual(6);
+    expect(rows("foundation_retrieval_embeddings")).toHaveLength(0);
+  });
+
+  it("retries any other provider failure once and does not split it", async () => {
+    const { embedder, requests } = gateway(() => failure(3030));
+    expect((await compile(embedder)).ok).toBe(false);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toEqual(requests[0]);
   });
 });
