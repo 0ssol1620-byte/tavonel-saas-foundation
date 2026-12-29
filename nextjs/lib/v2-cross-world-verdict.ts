@@ -1,0 +1,402 @@
+/*
+  The cross-World verdict: what may be said after the same question was put to several Worlds.
+
+  Pure and deterministic. It searches nothing, calls no model and computes no number: it reads what each World's own
+  retrieval and abstention gate returned and decides which statements the evidence carries. The rows of the decision
+  table it implements are tested one by one in v2-cross-world-verdict.test.ts.
+
+  The caller's duties, which this module cannot check:
+  - `routedWorldIds` holds only Worlds the person asking may read. An unreadable World must look like one that does not
+    exist, so it is never named here; `forbidden` is for access lost between routing and search.
+  - a derived number (ratio, product, sum, difference) is declared in `proposedDerivations`. Prose is not parsed, so an
+    undeclared figure written by a later synthesis step is not caught here.
+
+  Nothing imports this module yet (flag TAVONEL_CROSS_WORLD_ASK, v2-cross-world-config.ts).
+*/
+
+/** Start value, uncalibrated. The fan_out_count CHECK in migration 20261229190000 holds the same number. */
+export const MAX_CROSS_WORLD_FANOUT = 8;
+
+export type Period = Readonly<{ start: string; endExclusive: string }>;
+
+export type Evidence = Readonly<{
+  citationId: string;
+  worldId: string;
+  worldRevisionId: string;
+  indexBuildId: string;
+  /** 64 hex characters, with or without a `sha256:` prefix. */
+  documentSha256: string;
+  regionId: string;
+  regionTextSha256: string;
+  pageNumber: number | null;
+  /** State of the entity link this evidence was reached through. Only `confirmed` evidence is used. */
+  link: "confirmed" | "proposed" | "ambiguous";
+  entityId: string | null;
+  /**
+   * What exactly was measured, down to the line item: customer A's share and customer B's share are two metrics.
+   * Two documents giving different figures under one key are reported as a conflict, so null it when unsure.
+   */
+  metric: string | null;
+  unit: string | null;
+  /** The figure as printed, a plain decimal such as "36" or "-4.5". Anything else is never compared. */
+  value: string | null;
+  /** The population a share or rate is taken of, e.g. "nvidia:total_revenue". Null when the value is not a share. */
+  denominator: string | null;
+  /** Null when the period is unknown or unconfirmed. */
+  period: Period | null;
+  /** A later filing restated this one. It is still shown. */
+  superseded?: boolean;
+}>;
+
+export type WorldFailure = "timeout" | "forbidden" | "conflict" | "error" | "stale" | "index_incomplete" | "not_searched";
+
+/** `searched` with no evidence means not found. Every other status means nobody knows. */
+export type WorldResult =
+  | Readonly<{ worldId: string; status: "searched"; evidence: readonly Evidence[] }>
+  | Readonly<{ worldId: string; status: WorldFailure }>;
+
+export type Derivation = Readonly<{
+  derivationId: string;
+  operation: "ratio" | "product" | "sum" | "difference";
+  operandCitationIds: readonly string[];
+}>;
+
+export type CrossWorldQuestion = Readonly<{
+  /** `universal` covers "none of them" and "all of them": true only if everything was searched. */
+  shape: "single" | "comparison" | "universal";
+  /** For a comparison: the two or more things compared. */
+  sides?: readonly Readonly<{ entityId: string; period?: Period }>[];
+  periodScoped?: boolean;
+  /** Set when the question names something that resolves to more than one entity. */
+  ambiguousEntityCandidates?: readonly string[];
+}>;
+
+export type CrossWorldInput = Readonly<{
+  question: CrossWorldQuestion;
+  routedWorldIds: readonly string[];
+  results: readonly WorldResult[];
+  proposedDerivations?: readonly Derivation[];
+}>;
+
+export type Verdict = "answered" | "partial" | "conflict" | "juxtaposed" | "abstained" | "needs_disambiguation";
+
+export type VerdictCode =
+  | "NO_WORLD_IN_SCOPE"
+  | "SCOPE_TOO_BROAD"
+  | "NO_EVIDENCE"
+  | "SIDE_MISSING"
+  | "PERIOD_DIFFERS"
+  | "PERIOD_UNKNOWN"
+  | "UNIT_DIFFERS"
+  | "DENOMINATOR_DIFFERS"
+  | "METRIC_UNCONFIRMED"
+  | "VALUE_NOT_COMPARABLE"
+  | "LINK_UNCONFIRMED"
+  | "CITATION_INVALID"
+  | "STALE"
+  | "INDEX_INCOMPLETE"
+  | "WORLD_UNAVAILABLE"
+  | "UNIVERSAL_CLAIM_INCOMPLETE"
+  | "incomplete_coverage"
+  | "missing_evidence"
+  | "unestablished_cross_denominator"
+  | "cross_world_arithmetic_refused"
+  | "derivation_unsupported";
+
+export type ClaimRelation = "corroborated" | "conflict" | "single_source" | "juxtaposed";
+
+export type Claim = Readonly<{
+  entityId: string | null;
+  metric: string | null;
+  relation: ClaimRelation;
+  citationIds: readonly string[];
+  supersededCitationIds: readonly string[];
+  /** Distinct documents behind the claim. The same file in two Worlds is one. */
+  independentSources: number;
+}>;
+
+export type CrossWorldVerdict = Readonly<{
+  verdict: Verdict;
+  label: "cross-world" | "single-world" | "single-source" | null;
+  codes: readonly VerdictCode[];
+  coverage: "complete" | "incomplete_coverage";
+  worlds: readonly Readonly<{ worldId: string; status: "evidence" | "not_found" | WorldFailure }>[];
+  claims: readonly Claim[];
+  refusedDerivations: readonly Readonly<{ derivationId: string; code: VerdictCode }>[];
+  missingSides: readonly string[];
+  /** Readable Worlds holding evidence that a confirmed entity link could add. */
+  pendingLinkWorldIds: readonly string[];
+  disambiguationCandidates: readonly string[];
+}>;
+
+/** Run before searching: duplicates collapse, and more than the ceiling is refused rather than truncated. */
+export function planFanout(worldIds: readonly string[]): { ok: boolean; worldIds: string[] } {
+  const unique = [...new Set(worldIds)].sort();
+  return { ok: unique.length <= MAX_CROSS_WORLD_FANOUT, worldIds: unique };
+}
+
+const DIGEST = /^(?:sha256:)?([a-f0-9]{64})$/;
+const DECIMAL = /^(-?)(\d+)(?:\.(\d+))?$/;
+const bare = (digest: string) => DIGEST.exec(digest)?.[1] ?? null;
+
+/** Same figure, textually: "36" and "36.00" match. No unit conversion, rounding or float parsing. */
+function canonicalValue(value: string): string | null {
+  const match = DECIMAL.exec(value.trim());
+  if (!match) return null;
+  const whole = match[2]!.replace(/^0+(?=\d)/, "");
+  const fraction = (match[3] ?? "").replace(/0+$/, "");
+  const digits = fraction ? `${whole}.${fraction}` : whole;
+  return digits === "0" ? digits : `${match[1]}${digits}`;
+}
+
+const periodKey = (period: Period | null) => (period ? `${period.start}/${period.endExclusive}` : null);
+const sorted = <T extends string>(values: Iterable<T>): T[] => [...new Set(values)].sort();
+
+/** Documents counted once: two items share a source if they share a file or the same region text. */
+function independentSources(items: readonly Evidence[]): number {
+  const parent = new Map<string, string>();
+  const root = (key: string): string => {
+    const up = parent.get(key);
+    if (up === undefined || up === key) return key;
+    const top = root(up);
+    parent.set(key, top);
+    return top;
+  };
+  for (const item of items) {
+    const file = root(`file:${bare(item.documentSha256)}`);
+    const region = root(`region:${bare(item.regionTextSha256)}`);
+    parent.set(file, file);
+    parent.set(region, file);
+  }
+  return new Set(items.map((item) => root(`file:${bare(item.documentSha256)}`))).size;
+}
+
+function claim(items: readonly Evidence[], relation: ClaimRelation): Claim {
+  return {
+    entityId: items[0]!.entityId,
+    metric: items[0]!.metric,
+    relation,
+    citationIds: sorted(items.map((item) => item.citationId)),
+    supersededCitationIds: sorted(items.filter((item) => item.superseded).map((item) => item.citationId)),
+    independentSources: independentSources(items),
+  };
+}
+
+function groupBy<T>(items: readonly T[], key: (item: T) => string): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const name = key(item);
+    const group = groups.get(name);
+    if (group) group.push(item);
+    else groups.set(name, [item]);
+  }
+  return [...groups.keys()].sort().map((name) => groups.get(name)!);
+}
+
+/**
+ * Claims are put against each other only when entity, metric, unit, denominator and period are all the same. The period
+ * rule is stricter than "overlapping": a fiscal year and a calendar year that share nine months are shown side by side.
+ */
+function compare(items: readonly Evidence[], codes: Set<VerdictCode>): { claims: Claim[]; juxtaposed: boolean } {
+  const claims: Claim[] = [];
+  let juxtaposed = false;
+  const named = items.filter((item) => item.entityId && item.metric);
+  const unnamed = items.filter((item) => !item.entityId || !item.metric);
+
+  // Figures whose entity or metric cannot be established are never called agreeing or contradicting.
+  const unnamedValues = unnamed.filter((item) => item.value !== null);
+  if (unnamedValues.length > 0 && items.filter((item) => item.value !== null).length > 1) {
+    codes.add("METRIC_UNCONFIRMED");
+    juxtaposed = true;
+  }
+  for (const item of unnamed) claims.push(claim([item], item.value === null ? "single_source" : "juxtaposed"));
+
+  for (const subject of groupBy(named, (item) => JSON.stringify([item.entityId, item.metric]))) {
+    const comparableSets = groupBy(subject, (item) => JSON.stringify([item.unit, item.denominator, periodKey(item.period)]));
+    if (comparableSets.length > 1) {
+      if (new Set(subject.map((item) => periodKey(item.period))).size > 1) codes.add("PERIOD_DIFFERS");
+      if (new Set(subject.map((item) => item.unit)).size > 1) codes.add("UNIT_DIFFERS");
+      if (new Set(subject.map((item) => item.denominator)).size > 1) codes.add("DENOMINATOR_DIFFERS");
+      juxtaposed = true;
+    }
+    for (const set of comparableSets) {
+      const sources = independentSources(set);
+      const values = set.map((item) => (item.value === null ? null : canonicalValue(item.value)));
+      const distinct = new Set(values);
+      const comparable = set[0]!.period !== null && set[0]!.unit !== null && !values.includes(null);
+      let relation: ClaimRelation;
+      if (sources < 2) {
+        // One file, however many Worlds hold it: two readings of it are an extraction problem, not a contradiction.
+        relation = distinct.size > 1 ? "juxtaposed" : "single_source";
+      } else if (comparable) {
+        relation = distinct.size > 1 ? "conflict" : "corroborated";
+      } else {
+        relation = "juxtaposed";
+        if (set[0]!.period === null) codes.add("PERIOD_UNKNOWN");
+        else codes.add("VALUE_NOT_COMPARABLE");
+      }
+      if (relation === "juxtaposed") juxtaposed = true;
+      claims.push(claim(set, relation));
+    }
+  }
+  return { claims, juxtaposed };
+}
+
+function refuseDerivation(derivation: Derivation, byCitation: ReadonlyMap<string, Evidence>): VerdictCode | null {
+  const operands = derivation.operandCitationIds.map((id) => byCitation.get(id));
+  if (operands.length === 0 || operands.some((operand) => !operand)) return "derivation_unsupported";
+  const found = operands as Evidence[];
+  const crossWorld = new Set(found.map((operand) => operand.worldId)).size > 1;
+  const denominators = found.map((operand) => operand.denominator);
+  const scaling = derivation.operation === "ratio" || derivation.operation === "product";
+  // Across Worlds an unknown denominator is as bad as a different one.
+  const mismatched = new Set(denominators).size > 1 || (crossWorld && denominators.includes(null));
+  if (scaling && mismatched) return "unestablished_cross_denominator";
+  return crossWorld ? "cross_world_arithmetic_refused" : null;
+}
+
+export function crossWorldVerdict(input: CrossWorldInput): CrossWorldVerdict {
+  const { question } = input;
+  const plan = planFanout(input.routedWorldIds);
+  const nothing: CrossWorldVerdict = {
+    verdict: "abstained", label: null, codes: [], coverage: "complete", worlds: [], claims: [],
+    refusedDerivations: [], missingSides: [], pendingLinkWorldIds: [], disambiguationCandidates: [],
+  };
+
+  if (question.ambiguousEntityCandidates?.length) {
+    return { ...nothing, verdict: "needs_disambiguation", disambiguationCandidates: sorted(question.ambiguousEntityCandidates) };
+  }
+  if (!plan.ok) return { ...nothing, codes: ["SCOPE_TOO_BROAD"] };
+  if (plan.worldIds.length === 0) return { ...nothing, codes: ["NO_WORLD_IN_SCOPE"] };
+  if (question.shape === "comparison" && (question.sides?.length ?? 0) < 2) {
+    throw new Error("A comparison needs at least two sides.");
+  }
+
+  const results = new Map<string, WorldResult>();
+  for (const result of input.results) {
+    if (!plan.worldIds.includes(result.worldId)) throw new Error("A result names a World that was not routed.");
+    if (results.has(result.worldId)) throw new Error("A World has two results.");
+    results.set(result.worldId, result);
+  }
+
+  const codes = new Set<VerdictCode>();
+  const usable: Evidence[] = [];
+  const pendingLinks = new Set<string>();
+  let excluded = false;
+  let incomplete = false;
+  const citationIds = new Set<string>();
+
+  const worlds = plan.worldIds.map((worldId) => {
+    // A routed World with no result was not searched. It is never read as holding nothing.
+    const result = results.get(worldId) ?? { worldId, status: "not_searched" as const };
+    if (result.status !== "searched") {
+      incomplete = true;
+      codes.add(result.status === "stale" ? "STALE" : result.status === "index_incomplete" ? "INDEX_INCOMPLETE" : "WORLD_UNAVAILABLE");
+      return { worldId, status: result.status };
+    }
+    for (const item of result.evidence) {
+      if (item.worldId !== worldId) throw new Error("Evidence is filed under another World.");
+      if (citationIds.has(item.citationId)) throw new Error("Two evidence items share a citation id.");
+      citationIds.add(item.citationId);
+      let reason: VerdictCode | null = null;
+      if (!item.citationId || !item.regionId || !item.worldRevisionId || !item.indexBuildId
+        || !bare(item.documentSha256) || !bare(item.regionTextSha256)) reason = "CITATION_INVALID";
+      else if (item.link !== "confirmed") {
+        reason = "LINK_UNCONFIRMED";
+        pendingLinks.add(worldId);
+      } else if (question.periodScoped && !item.period) reason = "PERIOD_UNKNOWN";
+      if (reason) {
+        codes.add(reason);
+        excluded = true;
+      } else usable.push(item);
+    }
+    return { worldId, status: result.evidence.length ? "evidence" as const : "not_found" as const };
+  });
+
+  if (incomplete) codes.add("incomplete_coverage");
+  usable.sort((a, b) => (a.citationId < b.citationId ? -1 : 1));
+  const byCitation = new Map(usable.map((item) => [item.citationId, item]));
+  const refusedDerivations = (input.proposedDerivations ?? []).flatMap((derivation) => {
+    const code = refuseDerivation(derivation, byCitation);
+    if (!code) return [];
+    codes.add(code);
+    codes.add("missing_evidence");
+    return [{ derivationId: derivation.derivationId, code }];
+  });
+
+  const sides = question.shape === "comparison" ? question.sides! : [];
+  const missingSides = sides
+    .filter((side) => !usable.some((item) => item.entityId === side.entityId
+      && (!side.period || periodKey(item.period) === periodKey(side.period))))
+    .map((side) => side.entityId);
+  if (missingSides.length) {
+    codes.add("SIDE_MISSING");
+    codes.add("missing_evidence");
+  }
+
+  const base = {
+    ...nothing,
+    coverage: incomplete ? "incomplete_coverage" as const : "complete" as const,
+    worlds,
+    refusedDerivations,
+    missingSides: sorted(missingSides),
+    pendingLinkWorldIds: sorted(pendingLinks),
+  };
+  const abstain = () => ({ ...base, codes: sorted(codes) });
+
+  if (question.shape === "universal" && (incomplete || excluded)) {
+    codes.add("UNIVERSAL_CLAIM_INCOMPLETE");
+    return abstain();
+  }
+  if (usable.length === 0) {
+    // "No evidence" is said only when every World was searched and nothing had to be set aside.
+    if (!incomplete && !excluded) codes.add("NO_EVIDENCE");
+    codes.add("missing_evidence");
+    return abstain();
+  }
+
+  const compared = compare(usable, codes);
+  let { juxtaposed } = compared;
+  // Across different entities the same metric over different periods is set side by side, not compared.
+  if (sides.length) {
+    for (const same of groupBy(usable.filter((item) => item.metric), (item) => item.metric!)) {
+      if (new Set(same.map((item) => item.entityId)).size > 1 && new Set(same.map((item) => periodKey(item.period))).size > 1) {
+        codes.add("PERIOD_DIFFERS");
+        juxtaposed = true;
+      }
+    }
+  }
+
+  const worldCount = new Set(usable.map((item) => item.worldId)).size;
+  const sourceCount = independentSources(usable);
+  const verdict: Verdict = compared.claims.some((item) => item.relation === "conflict") ? "conflict"
+    : incomplete || missingSides.length || refusedDerivations.length ? "partial"
+      : juxtaposed ? "juxtaposed"
+        : "answered";
+  return {
+    ...base,
+    verdict,
+    label: worldCount < 2 ? "single-world" : sourceCount < 2 ? "single-source" : "cross-world",
+    codes: sorted(codes),
+    claims: compared.claims,
+  };
+}
+
+export type CitationPin = Readonly<{ documentSha256: string; regionId: string; regionTextSha256: string; indexBuildId: string }>;
+
+/**
+ * Re-check a saved citation against the World's current index. `current` is null when the World could not be read,
+ * which is not the same as the evidence being gone.
+ */
+export function revalidateCitation(
+  saved: CitationPin,
+  current: Readonly<{ indexBuildId: string; regions: readonly Omit<CitationPin, "indexBuildId">[] }> | null,
+): "valid" | "valid_repinned" | "citation_stale" | "unverifiable" {
+  if (!current) return "unverifiable";
+  const digest = bare(saved.documentSha256);
+  const text = bare(saved.regionTextSha256);
+  const found = digest !== null && text !== null && current.regions.some((region) => region.regionId === saved.regionId
+    && bare(region.documentSha256) === digest && bare(region.regionTextSha256) === text);
+  if (!found) return "citation_stale";
+  return current.indexBuildId === saved.indexBuildId ? "valid" : "valid_repinned";
+}

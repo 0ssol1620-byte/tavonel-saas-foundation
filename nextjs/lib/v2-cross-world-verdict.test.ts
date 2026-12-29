@@ -1,0 +1,291 @@
+import { describe, expect, it } from "vitest";
+import {
+  crossWorldVerdict,
+  MAX_CROSS_WORLD_FANOUT,
+  planFanout,
+  revalidateCitation,
+  type CrossWorldInput,
+  type CrossWorldVerdict,
+  type Evidence,
+  type WorldFailure,
+  type WorldResult,
+} from "./v2-cross-world-verdict";
+
+const FY2025 = { start: "2024-09-29", endExclusive: "2025-09-28" };
+const CY2025 = { start: "2025-01-01", endExclusive: "2026-01-01" };
+const hex = (seed: string) => [...seed].map((c) => c.charCodeAt(0).toString(16)).join("").padEnd(64, "0").slice(0, 64);
+
+/** One cited figure. The id is also its file and region text unless a test says they are shared. */
+const ev = (id: string, worldId: string, over: Partial<Evidence> = {}): Evidence => ({
+  citationId: id, worldId, worldRevisionId: "rev-1", indexBuildId: "build-1",
+  documentSha256: hex(`doc-${id}`), regionId: `region-${id}`, regionTextSha256: hex(`text-${id}`), pageNumber: 1,
+  link: "confirmed", entityId: "apple", metric: "revenue", unit: "USD_millions", value: "100",
+  denominator: null, period: FY2025, ...over,
+});
+const found = (worldId: string, ...evidence: Evidence[]): WorldResult => ({ worldId, status: "searched", evidence });
+const failed = (worldId: string, status: WorldFailure): WorldResult => ({ worldId, status });
+const run = (results: WorldResult[], over: Partial<CrossWorldInput> = {}) =>
+  crossWorldVerdict({ question: { shape: "single" }, routedWorldIds: results.map((r) => r.worldId), results, ...over });
+const versus = { shape: "comparison" as const, sides: [{ entityId: "apple" }, { entityId: "tsmc" }] };
+
+/** What no verdict may ever say, whatever the input. */
+function expectNoOverclaim(out: CrossWorldVerdict) {
+  if (out.codes.includes("NO_EVIDENCE")) expect(out.coverage).toBe("complete");
+  if (out.label === "cross-world") expect(new Set(out.claims.flatMap((c) => c.citationIds)).size).toBeGreaterThan(1);
+  for (const c of out.claims) {
+    if (c.relation === "conflict" || c.relation === "corroborated") {
+      expect(c.independentSources).toBeGreaterThan(1);
+      expect(c.citationIds.length).toBeGreaterThan(1);
+    }
+  }
+  if (out.verdict === "conflict") expect(out.claims.some((c) => c.relation === "conflict")).toBe(true);
+  if (out.verdict === "abstained") expect([out.claims, out.label]).toEqual([[], null]);
+  if (out.verdict === "answered") {
+    expect([out.coverage, out.missingSides, out.refusedDerivations]).toEqual(["complete", [], []]);
+  }
+}
+
+describe("the sixteen-row decision table", () => {
+  it("1: no World in scope abstains and searches nothing else", () => {
+    const out = crossWorldVerdict({ question: { shape: "single" }, routedWorldIds: [], results: [] });
+    expect([out.verdict, out.codes, out.worlds]).toEqual(["abstained", ["NO_WORLD_IN_SCOPE"], []]);
+    expectNoOverclaim(out);
+  });
+
+  it("2: every searched World empty abstains and lists each World", () => {
+    const out = run([found("w1"), found("w2")]);
+    expect([out.verdict, out.coverage]).toEqual(["abstained", "complete"]);
+    expect(out.codes).toEqual(["NO_EVIDENCE", "missing_evidence"]);
+    expect(out.worlds).toEqual([{ worldId: "w1", status: "not_found" }, { worldId: "w2", status: "not_found" }]);
+    expectNoOverclaim(out);
+  });
+
+  it("3: one World with evidence for a single subject answers as single-world, never cross-world", () => {
+    const out = run([found("w1", ev("a", "w1")), found("w2")]);
+    expect([out.verdict, out.label, out.codes]).toEqual(["answered", "single-world", []]);
+    expectNoOverclaim(out);
+  });
+
+  it("4: a comparison with one side only is partial and names the missing side", () => {
+    const out = run([found("w1", ev("a", "w1")), found("w2")], { question: versus });
+    expect([out.verdict, out.missingSides]).toEqual(["partial", ["tsmc"]]);
+    expect(out.codes).toEqual(["SIDE_MISSING", "missing_evidence"]);
+    expect(out.claims.map((c) => c.relation)).toEqual(["single_source"]);
+    expectNoOverclaim(out);
+  });
+
+  it("5: two documents in two Worlds agreeing are corroborated and both cited", () => {
+    const out = run([found("w1", ev("a", "w1")), found("w2", ev("b", "w2", { value: "100.00" }))]);
+    expect([out.verdict, out.label]).toEqual(["answered", "cross-world"]);
+    expect(out.claims).toMatchObject([{ relation: "corroborated", citationIds: ["a", "b"], independentSources: 2 }]);
+    expectNoOverclaim(out);
+  });
+
+  it("5b: the same file, or the same region text, in two Worlds is one source and corroborates nothing", () => {
+    for (const shared of [{ documentSha256: `sha256:${hex("doc-a")}` }, { regionTextSha256: hex("text-a") }]) {
+      const out = run([found("w1", ev("a", "w1")), found("w2", ev("b", "w2", shared))]);
+      expect([out.verdict, out.label]).toEqual(["answered", "single-source"]);
+      expect(out.claims).toMatchObject([{ relation: "single_source", independentSources: 1 }]);
+      expectNoOverclaim(out);
+    }
+  });
+
+  it("6: same entity, metric, unit and period with different figures is a conflict that picks no winner", () => {
+    const out = run([found("w1", ev("a", "w1", { superseded: true })), found("w2", ev("b", "w2", { value: "90" }))]);
+    expect(out.verdict).toBe("conflict");
+    expect(out.claims).toMatchObject([{ relation: "conflict", citationIds: ["a", "b"], supersededCitationIds: ["a"] }]);
+    expect(JSON.stringify(out)).not.toMatch(/"(?:value|average|winner)"/);
+    expectNoOverclaim(out);
+  });
+
+  it("6b: two readings of one file are not a conflict", () => {
+    const out = run([found("w1", ev("a", "w1")), found("w2", ev("b", "w2", { value: "90", documentSha256: hex("doc-a") }))]);
+    expect([out.verdict, out.claims[0]!.relation]).toEqual(["juxtaposed", "juxtaposed"]);
+    expectNoOverclaim(out);
+  });
+
+  it("7: a difference whose metric or comparability is not established is juxtaposed, not a conflict", () => {
+    const cases: [Partial<Evidence>, string][] = [
+      [{ metric: null }, "METRIC_UNCONFIRMED"],
+      [{ entityId: null }, "METRIC_UNCONFIRMED"],
+      [{ unit: "USD_billions" }, "UNIT_DIFFERS"],
+      [{ denominator: "apple:total_revenue" }, "DENOMINATOR_DIFFERS"],
+    ];
+    for (const [over, code] of cases) {
+      const out = run([found("w1", ev("a", "w1")), found("w2", ev("b", "w2", { value: "90", ...over }))]);
+      expect([out.verdict, out.codes], code).toEqual(["juxtaposed", [code]]);
+      expectNoOverclaim(out);
+    }
+    for (const over of [{ unit: null }, { value: "about 90" }, { value: "1,000" }]) {
+      const out = run([found("w1", ev("a", "w1", over)), found("w2", ev("b", "w2", over))]);
+      expect(out.verdict).toBe("juxtaposed");
+      expectNoOverclaim(out);
+    }
+  });
+
+  it("8: another period is juxtaposed with PERIOD_DIFFERS, even when the periods overlap", () => {
+    const out = run([found("w1", ev("a", "w1")), found("w2", ev("b", "w2", { value: "90", period: CY2025 }))]);
+    expect([out.verdict, out.codes]).toEqual(["juxtaposed", ["PERIOD_DIFFERS"]]);
+    expectNoOverclaim(out);
+    const sides = run([found("w1", ev("a", "w1")), found("w2", ev("b", "w2", { entityId: "tsmc", period: CY2025 }))], { question: versus });
+    expect([sides.verdict, sides.codes]).toEqual(["juxtaposed", ["PERIOD_DIFFERS"]]);
+    expectNoOverclaim(sides);
+  });
+
+  it("9: an unknown period is left out of a period-scoped question and never agrees or conflicts", () => {
+    const results = [found("w1", ev("a", "w1")), found("w2", ev("b", "w2", { value: "90", period: null }))];
+    const scoped = run(results, { question: { shape: "single", periodScoped: true } });
+    expect([scoped.verdict, scoped.codes, scoped.label]).toEqual(["answered", ["PERIOD_UNKNOWN"], "single-world"]);
+    expect(scoped.claims.flatMap((c) => c.citationIds)).toEqual(["a"]);
+    expectNoOverclaim(scoped);
+    const open = run([found("w1", ev("a", "w1", { period: null })), found("w2", ev("b", "w2", { value: "90", period: null }))]);
+    expect([open.verdict, open.codes]).toEqual(["juxtaposed", ["PERIOD_UNKNOWN"]]);
+    expectNoOverclaim(open);
+  });
+
+  it("10: evidence behind a proposed or ambiguous link is left out and reported as pending", () => {
+    for (const link of ["proposed", "ambiguous"] as const) {
+      const out = run([found("w1", ev("a", "w1")), found("w2", ev("b", "w2", { value: "90", link }))]);
+      expect([out.verdict, out.label, out.codes, out.pendingLinkWorldIds]).toEqual(["answered", "single-world", ["LINK_UNCONFIRMED"], ["w2"]]);
+      expectNoOverclaim(out);
+    }
+    const only = run([found("w1", ev("a", "w1", { link: "proposed" }))]);
+    expect([only.verdict, only.codes]).toEqual(["abstained", ["LINK_UNCONFIRMED", "missing_evidence"]]);
+    expectNoOverclaim(only);
+  });
+
+  it("11: an ambiguous entity is not answered; the candidates are returned", () => {
+    const out = run([found("w1", ev("a", "w1"))], { question: { shape: "single", ambiguousEntityCandidates: ["apple-records", "apple-inc"] } });
+    expect([out.verdict, out.claims, out.disambiguationCandidates]).toEqual(["needs_disambiguation", [], ["apple-inc", "apple-records"]]);
+  });
+
+  it("12: a stale or half-indexed World makes the answer partial and is named", () => {
+    for (const [status, code] of [["stale", "STALE"], ["index_incomplete", "INDEX_INCOMPLETE"]] as const) {
+      const out = run([found("w1", ev("a", "w1")), failed("w2", status)]);
+      expect([out.verdict, out.coverage, out.codes]).toEqual(["partial", "incomplete_coverage", [code, "incomplete_coverage"]]);
+      expect(out.worlds[1]).toEqual({ worldId: "w2", status });
+      expectNoOverclaim(out);
+    }
+  });
+
+  it("13: a timeout, 403, 409, error or missing result is never reported as no evidence", () => {
+    for (const status of ["timeout", "forbidden", "conflict", "error", "not_searched"] as const) {
+      const some = run([found("w1", ev("a", "w1")), failed("w2", status)]);
+      expect([some.verdict, some.coverage, some.codes]).toEqual(["partial", "incomplete_coverage", ["WORLD_UNAVAILABLE", "incomplete_coverage"]]);
+      const none = run([found("w1"), failed("w2", status)]);
+      expect([none.verdict, none.codes]).toEqual(["abstained", ["WORLD_UNAVAILABLE", "incomplete_coverage", "missing_evidence"]]);
+      expect(none.worlds[1]!.status).toBe(status);
+      expectNoOverclaim(some);
+      expectNoOverclaim(none);
+    }
+    const dropped = crossWorldVerdict({ question: { shape: "single" }, routedWorldIds: ["w1", "w2"], results: [found("w1")] });
+    expect([dropped.coverage, dropped.worlds[1]!.status]).toEqual(["incomplete_coverage", "not_searched"]);
+    expect(dropped.codes).not.toContain("NO_EVIDENCE");
+  });
+
+  it("14: more than eight Worlds is refused whole, not truncated", () => {
+    const ids = Array.from({ length: MAX_CROSS_WORLD_FANOUT + 1 }, (_, i) => `w${i}`);
+    expect(MAX_CROSS_WORLD_FANOUT).toBe(8);
+    expect(planFanout(ids).ok).toBe(false);
+    expect(planFanout([...ids.slice(1), ids[1]!])).toEqual({ ok: true, worldIds: ids.slice(1) });
+    const out = run(ids.map((id) => found(id, ev(id, id))));
+    expect([out.verdict, out.codes, out.worlds]).toEqual(["abstained", ["SCOPE_TOO_BROAD"], []]);
+    expectNoOverclaim(out);
+    expect(run(ids.slice(1).map((id) => found(id, ev(id, id)))).verdict).toBe("answered");
+  });
+
+  it("15: none-of-them or all-of-them abstains unless everything was searched and used", () => {
+    const question = { shape: "universal" as const };
+    for (const other of [failed("w2", "timeout"), found("w2", ev("b", "w2", { link: "proposed" }))]) {
+      const out = run([found("w1", ev("a", "w1")), other], { question });
+      expect(out.verdict).toBe("abstained");
+      expect(out.codes).toContain("UNIVERSAL_CLAIM_INCOMPLETE");
+      expectNoOverclaim(out);
+    }
+    expect(run([found("w1", ev("a", "w1")), found("w2")], { question }).verdict).toBe("answered");
+    // Retrieval finding nothing does not prove that nothing exists.
+    expect(run([found("w1"), found("w2")], { question }).codes).toContain("NO_EVIDENCE");
+  });
+
+  it("16: after a rebuild a citation is repinned on matching digests, otherwise stale", () => {
+    const saved = ev("a", "w1");
+    const now = (over: Partial<Evidence> = {}, indexBuildId = "build-2") => ({ indexBuildId, regions: [{ ...saved, ...over }] });
+    expect(revalidateCitation(saved, now({}, "build-1"))).toBe("valid");
+    expect(revalidateCitation(saved, now())).toBe("valid_repinned");
+    expect(revalidateCitation(saved, now({ regionTextSha256: hex("changed") }))).toBe("citation_stale");
+    expect(revalidateCitation(saved, now({ documentSha256: hex("other") }))).toBe("citation_stale");
+    expect(revalidateCitation(saved, now({ regionId: "moved" }))).toBe("citation_stale");
+    expect(revalidateCitation(saved, null)).toBe("unverifiable");
+  });
+});
+
+describe("no cross-World arithmetic", () => {
+  // NVIDIA's two largest customers are 36% of NVIDIA's revenue; TSMC's two largest are 36% of TSMC's.
+  // 36% x 36% = 12.96% is correct arithmetic and supports nothing about TSMC's dependence.
+  const share = (id: string, worldId: string, entityId: string, value: string) =>
+    ev(id, worldId, {
+      entityId, metric: `customer_share:${id}`, unit: "percent", value, denominator: `${entityId}:total_revenue`,
+      documentSha256: hex(`filing-${worldId}`),
+    });
+  const results = [
+    found("nvda", share("n1", "nvda", "nvidia", "22"), share("n2", "nvda", "nvidia", "14")),
+    found("tsmc", share("t1", "tsmc", "tsmc", "19"), share("t2", "tsmc", "tsmc", "17")),
+  ];
+  const question = { shape: "comparison" as const, sides: [{ entityId: "nvidia" }, { entityId: "tsmc" }] };
+  const derive = (operation: "ratio" | "product" | "sum" | "difference", ...operandCitationIds: string[]) =>
+    ({ question, proposedDerivations: [{ derivationId: "d", operation, operandCitationIds }] });
+
+  it("refuses the 12.96% product as an unestablished denominator and as missing evidence, not a contradiction", () => {
+    const out = run(results, derive("product", "n1", "t1"));
+    expect(out.refusedDerivations).toEqual([{ derivationId: "d", code: "unestablished_cross_denominator" }]);
+    expect(out.verdict).toBe("partial");
+    expect(out.codes).toContain("missing_evidence");
+    expect(out.claims.map((c) => c.relation)).not.toContain("conflict");
+    expect(JSON.stringify(out)).not.toContain("12.96");
+    expectNoOverclaim(out);
+  });
+
+  it("refuses a ratio with an unknown denominator across Worlds, and any sum or difference across Worlds", () => {
+    const unknown = [found("w1", ev("a", "w1")), found("w2", ev("b", "w2", { entityId: "tsmc" }))];
+    expect(run(unknown, { question: versus, proposedDerivations: [{ derivationId: "d", operation: "ratio", operandCitationIds: ["a", "b"] }] })
+      .refusedDerivations[0]!.code).toBe("unestablished_cross_denominator");
+    for (const operation of ["sum", "difference"] as const) {
+      expect(run(results, derive(operation, "n1", "t1")).refusedDerivations[0]!.code).toBe("cross_world_arithmetic_refused");
+    }
+  });
+
+  it("refuses an operand that was never cited or was left out", () => {
+    for (const operands of [["n1", "ghost"], []]) {
+      expect(run(results, derive("product", ...operands)).refusedDerivations[0]!.code).toBe("derivation_unsupported");
+    }
+  });
+
+  it("leaves a within-World sum over one denominator alone", () => {
+    expect(run(results, derive("sum", "n1", "n2")).refusedDerivations).toEqual([]);
+  });
+});
+
+describe("input the verdict will not accept", () => {
+  it("throws on a result outside the routed set, a second result, misfiled or duplicated evidence, or a one-sided comparison", () => {
+    const question = { shape: "single" as const };
+    expect(() => crossWorldVerdict({ question, routedWorldIds: ["w1"], results: [found("w2")] })).toThrow();
+    expect(() => crossWorldVerdict({ question, routedWorldIds: ["w1"], results: [found("w1"), found("w1")] })).toThrow();
+    expect(() => run([found("w1", ev("a", "w2"))])).toThrow();
+    expect(() => run([found("w1", ev("a", "w1")), found("w2", ev("a", "w2"))])).toThrow();
+    expect(() => run([found("w1")], { question: { shape: "comparison", sides: [{ entityId: "apple" }] } })).toThrow();
+  });
+
+  it("drops evidence that cannot be cited", () => {
+    for (const over of [{ regionId: "" }, { documentSha256: "abc" }, { regionTextSha256: "" }, { indexBuildId: "" }]) {
+      const out = run([found("w1", ev("a", "w1", over))]);
+      expect([out.verdict, out.codes]).toEqual(["abstained", ["CITATION_INVALID", "missing_evidence"]]);
+    }
+  });
+
+  it("gives the same verdict whatever order the Worlds and evidence arrive in", () => {
+    const a = found("w1", ev("a", "w1"), ev("c", "w1", { metric: "margin" }));
+    const b = found("w2", ev("b", "w2", { value: "90" }));
+    const reversed = found("w1", ev("c", "w1", { metric: "margin" }), ev("a", "w1"));
+    expect(run([b, reversed])).toEqual(run([a, b]));
+  });
+});
