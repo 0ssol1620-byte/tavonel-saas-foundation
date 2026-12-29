@@ -175,6 +175,58 @@ describe("Ask relevance floor", () => {
     expect(apple(question).status).toBe("grounded");
   });
 
+  // Live 2026-12-29 on 58e122b: one bridged name was half of the question, at a score of 0.025.
+  const PRODUCT = [
+    "iPhone net sales increased during the first quarter of 2026 due to higher net sales of Pro models.",
+    "Total net sales were $143,756 million. Deferred revenue is recognized based on the standalone price.",
+    "The Company adopted new accounting guidance on revenue disclosures.",
+    "Apple Inc. periodically introduces new products and services.",
+  ];
+  const supported = (question: string, rerankerScore?: number, texts = PRODUCT) =>
+    questionSupportedByEvidence(question, texts.map((text) => ({ text, rerankerScore })));
+
+  it.each([
+    "아이폰 19 출시일은?",
+    "애플 가이던스는?",
+    "아이폰 19 색상은?",
+    "Apple revenue guidance FY2027 Q1",
+    "What is the iPhone 19 release date?",
+  ])("abstains when only the name is supported: %s", (question) => {
+    // The launch-date and guidance words are absent once the filing's generic "introduces" is.
+    const texts = PRODUCT.slice(0, 3);
+    for (const score of [undefined, 0.025]) {
+      // English questions keep the same-language floor of 0.01, except for guidance and launch dates.
+      expect(supported(question, score, texts)).toBe(false);
+    }
+  });
+
+  it("abstains on a subway fare that shares only a common word with the filing", () => {
+    for (const score of [undefined, 0.00004]) expect(supported("Seoul subway base fare", score)).toBe(false);
+  });
+
+  it("does not let the filing's own 'introduces' ground an iPhone launch date in Korean", () => {
+    expect(supported("아이폰 19 출시일은?", 0.025)).toBe(false);
+  });
+
+  it.each([
+    "Apple net sales",
+    "iPhone net sales",
+    "아이폰 매출",
+    "아이폰 매출은 얼마야?",
+    "애플 매출",
+    "아이폰 판매 실적은?",
+    "애플의 순매출은 얼마인가요?",
+  ])("still grounds a supported product question: %s", (question) => {
+    for (const score of [undefined, 0.025]) expect(supported(question, score)).toBe(true);
+  });
+
+  it.each([
+    ["What is the revenue guidance for Q2?", "Our revenue outlook for the second quarter is $90 billion."],
+    ["When is the launch date of the product?", "The product launched on March 3."],
+  ])("grounds guidance or a launch date a region states: %s", (question, text) => {
+    expect(supported(question, undefined, [text])).toBe(true);
+  });
+
   it("trusts a confident reranker on a Korean wording the bridge does not list", () => {
     expect(apple("애플은 장사가 잘 되었나요?", 0.9).status).toBe("grounded");
   });

@@ -14,7 +14,12 @@
   word, and used to be admitted unjudged (live: a subway fare grounded in Apple's 10-Q). It now
   fails closed: at least half of its subject words must translate, through KOREAN_BRIDGE, to words
   the evidence holds, or the reranker must score a region at CROSS_SCRIPT_RERANKER_SCORE. The
-  ordinary strong score is not trusted across languages.
+  ordinary strong score is not trusted across languages. A product or company name (ENTITY_STEMS)
+  cannot carry that half alone: when the question also asks something about it, one of the other
+  words must translate too (live: "아이폰 19 출시일은?" passed on "아이폰" at a score of 0.025).
+
+  Guidance and launch dates are refused unless a cited region mentions them or the reranker reaches
+  CROSS_SCRIPT_RERANKER_SCORE: "Apple revenue guidance" is otherwise half made of words any filing has.
 
   Two attributes are checked before any of that (pay or net worth, and birth date), because such a question is built from words the
   evidence does use (launch QA: "IAMGOLD CEO Renaud Adams's annual salary in 2024?" over a quarterly
@@ -71,10 +76,15 @@ const KOREAN_BRIDGE: ReadonlyArray<readonly [string, RegExp]> = [
   ["위험", /\brisks?\b/i], ["리스크", /\brisks?\b/i], ["관세", /\btariffs?\b/i], ["환율", /\b(?:exchange rates?|currenc\w+)\b/i],
   ["제품", /\bproducts?\b/i], ["서비스", /\bservices?\b/i], ["아이폰", /\biphone\b/i], ["생산", /\bproduc\w+/i],
   ["이연", /\bdeferred\b/i], ["증가", /\b(?:increas\w+|grow\w+|higher)\b/i], ["감소", /\b(?:decreas\w+|declin\w+|lower)\b/i],
+  ["판매", /\b(?:sales|sold)\b/i], ["실적", /\b(?:results|performance|sales|revenues?)\b/i],
+  ["성장", /\b(?:increas\w+|grow\w+)\b/i], ["가격", /\bpric\w+/i], ["수요", /\bdemand\b/i], ["공급", /\bsuppl\w+/i],
+  ["애플", /\bapple\b/i], ["아이패드", /\bipad\b/i],
   ["보수", /\b(?:salar\w+|compensation|remunerat\w+)\b/i], ["연봉", /\b(?:salar\w+|compensation|remunerat\w+)\b/i],
   ["급여", /\b(?:salar\w+|wages?|compensation|payroll)\b/i], ["임금", /\b(?:salar\w+|wages?|compensation|payroll)\b/i],
   ["순자산", /\bnet worth\b/i], ["대표", /\b(?:chief executive|ceo)\b/i], ["설립", /\b(?:founded|incorporated|established)\b/i],
 ];
+/* Names that say which thing is asked about, not what is asked about it. */
+const ENTITY_STEMS: ReadonlySet<string> = new Set(["애플", "아이폰", "아이패드"]);
 /* Korean words that frame a question without naming its subject. */
 const KOREAN_FRAMING = /^(?:얼마|어떻|어떤|무슨|뭐|언제|어디|누구|있|없|되|됐|인가|였|했|알려|설명|말해|보여|궁금|정리|요약|회사|기업|회계|분기|연도|올해|작년|전년|지난|이번|대비|예상|보고|문서|주요|내용|관련|대해|기준)/;
 
@@ -97,6 +107,26 @@ const NOT_A_NAME: ReadonlySet<string> = new Set(["Are", "Did", "Does", "How", "I
 
 const BIRTH = /\b(?:date of birth|birth ?date|birthday|born)\b|생년월일|생일|출생|태어/i;
 
+/* What a question asks about, and how a region that answers it says so. */
+const PREDICATES: ReadonlyArray<{ asked: RegExp; stated: RegExp }> = [
+  {
+    asked: /\b(?:revenue|sales|earnings|eps|margin|income|profit|production) (?:guidance|outlook)\b|\b(?:guidance|outlook) for\b|가이던스/i,
+    stated: /\b(?:guidance|outlook|forecasts?)\b|가이던스|전망/i,
+  },
+  {
+    asked: /\b(?:launch|release) date\b|출시\s?(?:일|날짜|시기|예정)|언제.{0,10}출시|출시.{0,6}언제/i,
+    stated: /\b(?:launch\w*|introduc\w+|unveil\w*|release date|on sale)\b|출시/i,
+  },
+];
+/* "Accounting guidance" is a standard, not a forecast. */
+const ACCOUNTING_STANDARD = /\b(?:FASB|ASU|accounting (?:standards?|guidance|pronouncements?))\b/i;
+
+/** False when the question asks for guidance or a launch date and no cited region mentions one. */
+function askedPredicatePresent(question: string, texts: readonly string[]): boolean {
+  return PREDICATES.every(({ asked, stated }) => !asked.test(question) ||
+    texts.some((text) => !ACCOUNTING_STANDARD.test(text) && stated.test(text)));
+}
+
 /** False when the question asks for a person's pay, net worth or birth date and no cited region states anything of the kind. */
 function askedAttributePresent(question: string, texts: readonly string[]): boolean {
   if (/\bnet worth\b|순자산가치/i.test(question)) return texts.some((text) => /\bnet worth\b|순자산/i.test(text));
@@ -118,6 +148,8 @@ export function questionSupportedByEvidence(
 ): boolean {
   if (!askedAttributePresent(question, evidence.map((item) => item.text))) return false;
   const text = evidence.map((item) => item.text).join("\n");
+  if (!evidence.some((item) => (item.rerankerScore ?? 0) >= CROSS_SCRIPT_RERANKER_SCORE)
+    && !askedPredicatePresent(question, evidence.map((item) => item.text))) return false;
   // "Apple의" is two words: left glued, its first two letters alone would count as a match.
   const spaced = question.normalize("NFKC")
     .replace(/(\p{Script=Latin})(?=\p{Script=Hangul})|(\p{Script=Hangul})(?=\p{Script=Latin})/gu, "$& ");
@@ -128,9 +160,12 @@ export function questionSupportedByEvidence(
   if (crossScript) {
     const subjects = [...new Set(bm25Tokens(spaced))].filter((term) =>
       HANGUL.test(term) && !/\p{N}/u.test(term) && !ASKING_WORDS.has(term) && !KOREAN_FRAMING.test(term));
-    const bridged = subjects.filter((term) =>
-      KOREAN_BRIDGE.some(([stem, english]) => term.includes(stem) && english.test(text)));
+    const translates = (term: string) =>
+      KOREAN_BRIDGE.some(([stem, english]) => term.includes(stem) && english.test(text));
+    const bridged = subjects.filter(translates);
     if (bridged.length < subjects.length * MIN_TERM_COVERAGE) return false;
+    const asked = subjects.filter((term) => ![...ENTITY_STEMS].some((name) => term.startsWith(name)));
+    if (asked.length > 0 && !asked.some(translates)) return false;
   }
   const held = [...new Set(bm25Tokens(text).map(root))];
   const usedScripts = SCRIPTS.filter((script) => script.test(text));

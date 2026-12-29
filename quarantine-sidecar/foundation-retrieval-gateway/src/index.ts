@@ -29,7 +29,8 @@
       missing candidate as a failed rerank and degrades to the fused order.
     - Normalization is applied here when asked for, so the adapter's declared `normalize: true`
       identity is true of the vectors it receives, not a hope about the provider.
-    - Nothing about a request's text is logged or stored.
+    - Nothing about a request's text is logged or stored. A provider failure is logged as counts
+      plus the provider's error message, with the message withheld if it repeats any input.
 */
 
 const EMBED_MODEL = "@cf/baai/bge-m3";
@@ -85,6 +86,21 @@ function unitNormalize(vector: number[]): number[] {
   return vector.map((component) => component / norm);
 }
 
+/** The provider's own explanation, cut short and dropped whole if it quotes the request. */
+function providerError(error: unknown, inputs: readonly string[]) {
+  const raw = error instanceof Error ? error.message : String(error);
+  const code = /^(?:\w*Error: )?(\d{3,5}):/.exec(raw)?.[1];
+  // Any 12-character run shared with an input counts as a quote; shorter inputs must not appear at all.
+  const joined = inputs.join("\n");
+  let echoes = inputs.some((input) => input.length < 12 && input.trim().length > 2 && raw.includes(input));
+  for (let at = 0; !echoes && at + 12 <= raw.length; at += 1) echoes = joined.includes(raw.slice(at, at + 12));
+  return {
+    providerCode: code ? Number(code) : null,
+    name: error instanceof Error ? error.name.slice(0, 64) : null,
+    message: echoes ? "[withheld: repeats input]" : raw.slice(0, 300),
+  };
+}
+
 async function embed(env: Env, body: Record<string, unknown>): Promise<Response> {
   const inputs = textArray(body.inputs, MAX_INPUTS, MAX_INPUT_CHARS);
   if (!inputs) return refuse("EMBED_INPUT_INVALID");
@@ -92,8 +108,14 @@ async function embed(env: Env, body: Record<string, unknown>): Promise<Response>
   let result: unknown;
   try {
     result = await env.AI.run(EMBED_MODEL, { text: inputs });
-  } catch {
-    return refuse("EMBED_PROVIDER_FAILED", 502);
+  } catch (error) {
+    const failure = providerError(error, inputs);
+    console.error(JSON.stringify({
+      event: "embed_provider_failed", ...failure,
+      batchSize: inputs.length,
+      batchChars: inputs.reduce((sum, text) => sum + text.length, 0),
+    }));
+    return json({ code: "EMBED_PROVIDER_FAILED", providerCode: failure.providerCode }, 502);
   }
   const rows = (result as { data?: unknown })?.data;
   // Shape is checked, never assumed: an unexpected provider answer must not become vectors.
