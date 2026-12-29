@@ -1,4 +1,4 @@
--- Rollback for migration 20261229130000_v2_world_catalog.
+-- Rollback for migration 20261229010000_v2_world_catalog.
 --
 -- Not a migration: run by hand, after TAVONEL_WORLD_ROUTER is unset. Dropping the tables DELETES every World set and its
 -- members, so export them first if anyone still needs them. A missing table stops the rollback (no `if exists`).

@@ -6,8 +6,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 /* The World catalog tables: additive, re-applicable, closed to client roles, workspace-bound, reversible. */
 
 const sql = (path: string) => readFileSync(resolve(import.meta.dirname, "../../supabase", path), "utf8");
-const UP = sql("migrations/20261229130000_v2_world_catalog.sql");
-const DOWN = sql("drafts/rollback-20261229130000-v2-world-catalog.sql")
+const UP = sql("migrations/20261229010000_v2_world_catalog.sql");
+const DOWN = sql("drafts/rollback-20261229010000-v2-world-catalog.sql")
   .split(/\r?\n/).filter((line) => !line.startsWith("\\")).join("\n");
 const TABLES = ["world_catalog", "world_sets", "world_set_members"];
 const SET = "11111111-1111-4111-8111-111111111111";

@@ -1,4 +1,4 @@
--- World catalog and World sets (migration 20261229130000).
+-- World catalog and World sets (migration 20261229010000).
 --
 -- What it proves: the three tables have row level security on and no privilege for anon or authenticated; the service
 -- role can write them; a membership cannot name another workspace's set; deleting a set removes its members.

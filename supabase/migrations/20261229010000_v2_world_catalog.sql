@@ -2,7 +2,7 @@
 --
 -- NOT applied to the hosted project by this change. Applying it alone turns nothing on: no code reads or writes these
 -- tables yet, and the router stays behind TAVONEL_WORLD_ROUTER.
--- Rollback: supabase/drafts/rollback-20261229130000-v2-world-catalog.sql.
+-- Rollback: supabase/drafts/rollback-20261229010000-v2-world-catalog.sql.
 --
 -- ADDITIVE ONLY: three new tables. RLS is on with no policy and no client role holds a privilege, so only the service
 -- role reaches them; every server read must filter on workspace_key and on what the user may see.

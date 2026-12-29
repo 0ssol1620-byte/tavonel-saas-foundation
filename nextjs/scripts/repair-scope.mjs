@@ -4074,7 +4074,7 @@ export const V34_PROGRAM_PENDING_OWNERS = Object.freeze({});
 // and fixtures. Nothing imports the module yet, so its two suites and the pgTAP fixture are the whole surface. Exact paths.
 export const V2_WORLD_ROUTER_AFFECTED_PATHS = Object.freeze([
   'nextjs/lib/v2-world-router.migration.test.ts', 'nextjs/lib/v2-world-router.test.ts', 'nextjs/lib/v2-world-router.ts',
-  'supabase/drafts/rollback-20261229130000-v2-world-catalog.sql', 'supabase/migrations/20261229130000_v2_world_catalog.sql',
+  'supabase/drafts/rollback-20261229010000-v2-world-catalog.sql', 'supabase/migrations/20261229010000_v2_world_catalog.sql',
   'supabase/tests/v2_world_catalog.sql',
 ]);
 export const V2_WORLD_ROUTER_AFFECTED_UNIT_FILES = Object.freeze(['lib/v2-world-router.migration.test.ts', 'lib/v2-world-router.test.ts']);

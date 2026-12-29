@@ -60,11 +60,11 @@ function terms(text: string): string[] {
     .toLowerCase()
     .replace(/['’]s(?![\p{L}\p{N}])/gu, "")
     // `10-Q`, `10 Q` and `10Q` are one filing type; likewise 10-K, 8-K, 20-F and 6-K.
-    .replace(/(?<![\p{L}\p{N}])(10|20|8|6)[\s‐-―-]*([qkf])(?![a-z0-9])/gu, "$1$2")
-    .replace(/(?<![\p{L}\p{N}])fy[\s-]*(?=(?:19|20)\d\d(?!\d))/gu, "")
+    .replace(/(^|[^\p{L}\p{N}])(10|20|8|6)[\s‐-―-]*([qkf])(?![a-z0-9])/gu, "$1$2$3")
+    .replace(/(^|[^\p{L}\p{N}])fy[\s-]*(?=(?:19|20)\d\d(?!\d))/gu, "$1")
     .replace(/((?:19|20)\d\d)\s*년/gu, "$1 ")
-    .replace(/(?<!\d)([1-4])\s*분기/gu, " q$1 ")
-    .replace(/(?<![\p{L}\p{N}])([1-4])q(?![a-z0-9])/gu, "q$1");
+    .replace(/(^|\D)([1-4])\s*분기/gu, "$1 q$2 ")
+    .replace(/(^|[^\p{L}\p{N}])([1-4])q(?![a-z0-9])/gu, "$1q$2");
   const words = normalized.match(/[\p{L}\p{N}]+/gu) ?? [];
   return [...new Set(words.filter((word) => !STOPWORDS.has(word)))];
 }
