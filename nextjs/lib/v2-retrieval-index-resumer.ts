@@ -30,6 +30,8 @@ export const BUILD_LEASE_MS = 120_000;
 export const BUILD_IDLE_ABANDON_MS = 15 * 60_000;
 /** Consecutive turns that may fail to move the cursor before the build is failed. */
 export const BUILD_MAX_ATTEMPTS = 5;
+/** A further batch is started only if the slowest one of this turn, this much slower, would still fit. */
+export const BATCH_BUDGET_MARGIN = 1.25;
 
 /*
   The vector write of this path. A batch may be written again after a crash between the insert and
@@ -184,6 +186,11 @@ export type TurnResult =
 /**
  * Run at most MAX_BATCHES_PER_TURN batches of one build.
  *
+ * `deadline` (same clock as ports.now()) is when the turn must have returned; leave the runtime's hard
+ * timeout some room past it. Short of budget, the turn releases the lease at the stored cursor instead of
+ * being killed and leaving it to expire. The first batch always runs, so every turn can make progress and
+ * a single batch slower than the budget is still cut off.
+ *
  * `plan` is recomputed by the caller from the artifact each turn with buildPlanLimits(batchSize);
  * a plan that differs from the one in the cursor fails the build. A port that throws is left to
  * propagate: the lease expires and the turn is counted, because `attempts` is raised at claim time.
@@ -192,6 +199,7 @@ export async function runBuildTurn(
   ports: BuildPorts,
   plan: RetrievalIndexBatchPlan,
   owner: string,
+  deadline = Number.POSITIVE_INFINITY,
 ): Promise<TurnResult> {
   let current = await ports.load();
   if (!current) return { outcome: "not_found" };
@@ -239,7 +247,10 @@ export async function runBuildTurn(
   const slice = readBatchSlice(plan, current.cursor, MAX_BATCHES_PER_TURN);
   if (!slice.ok) return fail(slice.code);
 
+  let slowestBatchMs: number | null = null;
   for (const batch of slice.batches) {
+    const startedAt = ports.now();
+    if (slowestBatchMs !== null && startedAt + slowestBatchMs * BATCH_BUDGET_MARGIN > deadline) break;
     if (!(await renew())) return { outcome: "lease_lost" };
     const units = await ports.writeUnits(batch.unitIds);
     if (!units.ok) return stop(units);
@@ -251,6 +262,7 @@ export async function runBuildTurn(
     if (!after.ok || !(await commit({
       ...after.next, cursor, completedUnits: cursor.nextOffset, attempts: 0, errorCode: null,
     }))) return { outcome: "lease_lost" };
+    slowestBatchMs = Math.max(slowestBatchMs ?? 0, ports.now() - startedAt);
   }
 
   if (current.cursor.nextOffset < plan.totalUnits) {

@@ -69,8 +69,17 @@ function terms(text: string): string[] {
   return [...new Set(words.filter((word) => !STOPWORDS.has(word)))];
 }
 
+// One trailing Korean particle, longest first. Many nouns end in the same letters (`제주도`), see has().
+const PARTICLE = /(?:에서|으로|의|은|는|이|가|을|를|에|로|와|과|도|만)$/u;
+
 function has(words: readonly string[], term: string): boolean {
-  return words.some((word) => word === term || (UNSPACED_SCRIPT.test(term) && term.length > 1 && word.includes(term)));
+  if (words.some((word) => word === term || (UNSPACED_SCRIPT.test(term) && term.length > 1 && word.includes(term)))) {
+    return true;
+  }
+  const stem = term.replace(PARTICLE, "");
+  if (stem === term || stem.length < 2) return false;
+  // A two-letter stem must be a whole word: `제주도` must not find `제주항공`.
+  return words.some((word) => word === stem || (stem.length > 2 && word.includes(stem)));
 }
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
