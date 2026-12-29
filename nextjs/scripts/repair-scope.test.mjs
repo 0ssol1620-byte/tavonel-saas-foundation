@@ -4294,6 +4294,22 @@ test('affected retrieval-index-status admission: the index-state module selects 
   }
 });
 
+test('affected retrieval-index-batch-plan admission: the config, planner and suite select the owner and run the suite', () => {
+  const paths = ['nextjs/lib/large-world-config.ts', 'nextjs/lib/retrieval-index-batch-plan.test.ts', 'nextjs/lib/retrieval-index-batch-plan.ts'];
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-index-batch-plan'], path);
+  }
+  const map = affectedMap(paths.map(path => affectedRecord('A', [path], '000000', '100644')));
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles, map.databaseTests],
+    [[], [], ['retrieval-index-batch-plan'], ['lib/retrieval-index-batch-plan.test.ts'], [], []]);
+  for (const sibling of ['nextjs/lib/large-world-config.test.ts', 'nextjs/lib/retrieval-index-batch-plan.tsx',
+    'nextjs/lib/retrieval-index-batch-plan-extra.ts']) {
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 test('affected sotawire-measurement admission: the SOTA flag matrix suite selects the owner and runs itself', () => {
   const path = 'nextjs/lib/retrieval-sota-flag-matrix.test.ts';
   assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['sotawire-measurement']);
