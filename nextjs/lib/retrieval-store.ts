@@ -600,6 +600,75 @@ function toStoredUnit(row: Record<string, unknown>): StoredUnitRow | null {
   };
 }
 
+/** First-page section text of one indexed World, for a listing label. Documents in id order. */
+export type WorldHead = { documents: Array<{ documentId: string; text: string }>; complete: boolean };
+
+const WORLD_HEAD_ROWS = 200;
+
+/**
+ * Page 1 of every document in each World's latest completed compile run, quarantine-filtered.
+ * A World with no run for its active manifest, or whose read fails, is absent from the map.
+ */
+export async function loadWorldHeads(
+  workspaceKey: string,
+  worlds: ReadonlyArray<{ collectionId: string; manifestDigest: string }>,
+): Promise<Map<string, WorldHead>> {
+  const heads = new Map<string, WorldHead>();
+  const config = readSupabaseAdminConfig();
+  if (!config || worlds.length === 0 || !validScope(workspaceKey)
+    || worlds.some((world) => !validScope(workspaceKey, world.collectionId))) return heads;
+  const read = async (table: string, query: Record<string, string>) => {
+    const response = await supabaseAdminRequest(config, `/rest/v1/${table}?${new URLSearchParams(query)}`,
+      { signal: AbortSignal.timeout(5_000) });
+    const rows: unknown = response.ok ? await response.json() : null;
+    return Array.isArray(rows) ? rows as Array<Record<string, unknown>> : null;
+  };
+  try {
+    const [quarantined, runs] = await Promise.all([
+      loadQuarantinedUnitIds(workspaceKey),
+      read("foundation_retrieval_compile_runs", {
+        select: "run_id,collection_id,world_manifest_digest",
+        workspace_key: `eq.${workspaceKey}`,
+        collection_id: `in.(${worlds.map((world) => world.collectionId).join(",")})`,
+        status: "eq.completed",
+        order: "started_at.desc",
+        limit: "1000",
+      }),
+    ]);
+    if (!quarantined.ok || !runs) return heads;
+    await Promise.all(worlds.map(async (world) => {
+      const runId = String(runs.find((run) => run.collection_id === world.collectionId
+        && run.world_manifest_digest === world.manifestDigest)?.run_id ?? "");
+      if (!RUN_ID.test(runId)) return;
+      const rows = await read("foundation_retrieval_units", {
+        select: "unit_id,document_id,text,bbox1000",
+        workspace_key: `eq.${workspaceKey}`,
+        compile_run_id: `eq.${runId}`,
+        unit_type: "eq.section",
+        page_number1: "eq.1",
+        order: "document_id.asc,unit_id.asc",
+        limit: String(WORLD_HEAD_ROWS),
+      }).catch(() => null);
+      if (!rows) return;
+      // Reading order is top-to-bottom, left-to-right; unit ids are hashes and carry none.
+      const at = (row: Record<string, unknown>, index: number) => Number((row.bbox1000 as number[] | null)?.[index] ?? 0);
+      const texts = new Map<string, string[]>();
+      for (const row of [...rows].sort((a, b) => at(a, 1) - at(b, 1) || at(a, 0) - at(b, 0))) {
+        if (typeof row.document_id !== "string" || typeof row.text !== "string" || quarantined.value.has(String(row.unit_id))) continue;
+        texts.set(row.document_id, [...(texts.get(row.document_id) ?? []), row.text]);
+      }
+      heads.set(world.collectionId, {
+        documents: [...texts].map(([documentId, parts]) => ({ documentId, text: parts.join("\n") }))
+          .sort((a, b) => a.documentId.localeCompare(b.documentId)),
+        complete: rows.length < WORLD_HEAD_ROWS,
+      });
+    }));
+  } catch {
+    // A label is a convenience: the listing answers without one rather than failing.
+  }
+  return heads;
+}
+
 // ---- Unit quarantine (BACKLOG #23, option B) ---------------------------------------
 //
 // An operator can quarantine one deterministic unit_id (migration

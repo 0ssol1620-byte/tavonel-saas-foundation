@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getFoundationActiveWorld,
   getFoundationWorldVersion,
+  listFoundationActiveWorlds,
   listFoundationWorldVersions,
   promoteFoundationCandidate,
   rollbackFoundationWorld,
@@ -435,5 +436,31 @@ describe("Foundation exact World-version lookup", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("not json", { status: 200 })));
     await expect(getFoundationWorldVersion(workspaceKey, collectionId, worldStateId))
       .resolves.toEqual({ ok: false, code: "WORLD_STORE_READ_FAILED" });
+  });
+});
+
+describe("listFoundationActiveWorlds order", () => {
+  const id = (letter: string) => `collection-${letter.repeat(32)}`;
+  const at = "2026-12-29T07:10:00.123456+00:00";
+  const listed = (letter: string) => ({ collection_id: id(letter), manifest_digest: manifestDigest, revision: 1, updated_at: at });
+
+  it("asks for newest first and pages on the cursor World's own time", async () => {
+    configure();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify([{ updated_at: at }])))
+      .mockResolvedValueOnce(new Response(JSON.stringify([listed("c"), listed("a")])));
+    vi.stubGlobal("fetch", fetchMock);
+    const page = await listFoundationActiveWorlds(workspaceKey, { limit: 1, cursor: id("b") });
+    expect(page).toMatchObject({ ok: true, worlds: [{ collectionId: id("c") }], nextCursor: id("c") });
+    const query = new URL(String(fetchMock.mock.calls[1]![0])).searchParams;
+    expect(query.get("order")).toBe("updated_at.desc,collection_id.asc");
+    expect(query.get("or")).toBe(`(updated_at.lt."${at}",and(updated_at.eq."${at}",collection_id.gt.${id("b")}))`);
+  });
+
+  it("refuses a cursor that names no active World", async () => {
+    configure();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("[]")));
+    await expect(listFoundationActiveWorlds(workspaceKey, { cursor: id("b") }))
+      .resolves.toEqual({ ok: false, code: "WORLD_PAGE_CURSOR_INVALID" });
   });
 });

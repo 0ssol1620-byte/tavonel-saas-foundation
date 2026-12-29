@@ -4949,6 +4949,11 @@ export const AFFECTED_GROUPS = Object.freeze([
     /^(?:nextjs\/lib\/(?:v2-retrieval-index-resumer(?:\.test)?|retrieval-unit-id-collision\.test|retrieval-structure-order\.test)\.ts|supabase\/(?:migrations\/20261229160000_retrieval_index_build_state|tests\/retrieval_index_build_state|drafts\/rollback-20261229160000-retrieval-index-build-state)\.sql)$/,
     { unitFiles: ['lib/retrieval-structure-order.test.ts', 'lib/retrieval-unit-id-collision.test.ts', 'lib/tenant-key-contract.test.ts', 'lib/v2-retrieval-index-resumer.test.ts'], database: true,
       databaseTests: ['supabase/tests/retrieval_index_build_state.sql', 'supabase/tests/service_role_grant_matrix.sql'] }),
+  // World list naming and ordering (PR #764): two suite-only edits that had no owner. Each runs with the other; the
+  // modules they cover keep their own owners. No route, DB or browser lane. Never nativeReuse.
+  affectedGroup('world-list-suites',
+    /^nextjs\/lib\/(?:world-discovery-freshness|world-store)\.test\.ts$/,
+    { unitFiles: ['lib/world-discovery-freshness.test.ts', 'lib/world-store.test.ts'] }),
 // /api/v1/collections/compile delegation contract (2026-12-20, PR #500): one exact test path that pins the
   // v1 alias forwarding to the canonical compile route. Selects itself; no browser or DB lane. Never nativeReuse.
   affectedGroup('v1-compile-delegation', /^nextjs\/lib\/v1-compile-delegation\.test\.ts$/,

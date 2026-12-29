@@ -5,7 +5,10 @@ import {
   resolveBoundSnapshot,
   snapshotOf,
 } from "@/lib/consumer-context-api";
+import { checkConnectorSourceAccessForViewer } from "@/lib/connector-source-access";
+import { looksLikeInstructionContent } from "@/lib/document-content-trust";
 import { memberCollectionScopeRefusal } from "@/lib/member-source-scope";
+import { loadWorldHeads } from "@/lib/retrieval-store";
 import { authorizeFoundationRequest, type FoundationPrincipal } from "@/lib/developer-auth";
 import { COLLECTION_ID_PATTERN } from "@/lib/immutable-keys";
 import {
@@ -49,6 +52,51 @@ async function memberPage(principal: FoundationPrincipal, limit: number, cursor:
     after = listed.nextCursor;
   }
   return { ok: false as const, code: "MEMBER_SOURCE_SCOPE_UNAVAILABLE", status: 503 };
+}
+
+const SOURCE_NAMES_MAX = 3;
+const NAME_MAX = 80;
+
+/*
+  The server keeps no file names (they live in the uploader's browser, lib/document-names.ts) and a
+  World has no title, so a source is named from what its first page says: an SEC cover's registrant
+  and form, else the first line.
+*/
+function sourceName(text: string): string | null {
+  const cover = text.search(/\(\s*exact name of (the )?registrant/i);
+  const registrant = cover < 0 ? "" : (text.slice(0, cover).trim().split("\n").pop() ?? "")
+    .replace(/^.*commission file (number|no\.?)\s*:?\s*[\d-]*/i, "").trim();
+  const form = /\bform\s+(10-[kq]|8-k|20-f|40-f|s-[14])\b/i.exec(text)?.[1]?.toUpperCase();
+  const first = text.split("\n").map((line) => line.replace(/^[\s#*|>_-]+/, "").trim()).find((line) => line.length >= 4);
+  const name = registrant.length >= 2 && registrant.length <= NAME_MAX
+    ? `${registrant}${form ? ` — Form ${form}` : ""}`
+    : first;
+  const clean = name?.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim().slice(0, NAME_MAX);
+  return clean && !looksLikeInstructionContent(clean) ? clean : null;
+}
+
+/*
+  Adds `title`, `source_names` and `document_count` to a page. The words come out of documents, so
+  they need the scope that reads a World (`worlds:read`) and every source behind them readable by
+  this viewer; a row that fails either, or has no search index, is listed as before.
+*/
+async function withLabels<T extends { collectionId: string; manifestDigest: string }>(principal: FoundationPrincipal, worlds: T[]) {
+  if (!principal.scopes.includes("worlds:read")) return worlds;
+  const heads = await loadWorldHeads(principal.workspaceKey, worlds);
+  return Promise.all(worlds.map(async (world) => {
+    const head = heads.get(world.collectionId);
+    if (!head || head.documents.length === 0) return world;
+    const access = await checkConnectorSourceAccessForViewer(
+      principal.workspaceKey, head.documents.map((document) => document.documentId), principal.userId,
+    ).catch(() => null);
+    if (!access?.ok) return world;
+    const names = [...new Set(head.documents.flatMap((document) => sourceName(document.text) ?? []))].slice(0, SOURCE_NAMES_MAX);
+    return {
+      ...world,
+      ...(names.length > 0 ? { title: names.join(" · ").slice(0, 120), source_names: names } : {}),
+      ...(head.complete ? { document_count: head.documents.length } : {}),
+    };
+  }));
 }
 
 /*
@@ -124,7 +172,7 @@ export async function GET(request: Request) {
   return NextResponse.json(
     {
       code: "COLLECTIONS_LISTED",
-      collections: listed.worlds,
+      collections: await withLabels(auth.principal, listed.worlds),
       // `null` means this was the last page. A cursor is the last collection id on this page,
       // passed straight back as `?cursor=` -- no opaque offset, nothing to decode.
       page: { limit, cursor: cursor ?? null, nextCursor: listed.nextCursor },
