@@ -6,7 +6,9 @@ import { admitsDerivedCustomerData, DERIVED_DATA_REFUSED } from "./derived-data-
 import { compileRetrievalArtifacts } from "./retrieval-compile";
 import type { RetrievalProfile } from "./retrieval-profile";
 import { buildProductionRetrievalProfile, selectProductionRetrievalRuntime } from "./retrieval-runtime-config";
-import { createCompileRun, ensureRetrievalProfile, findLatestRun } from "./retrieval-store";
+import {
+  createCompileRun, ensureRetrievalProfile, findLatestRun, reclaimAbandonedCompileRuns,
+} from "./retrieval-store";
 
 /*
   The retrieval index's observable state, and the one place that puts it there.
@@ -177,6 +179,10 @@ export async function ensureRetrievalIndexForActiveWorld(
   if (!await admitsDerivedCustomerData(input.workspaceKey, collectionSourceDocumentIds(input.artifact as ReviewableCollectionArtifact) ?? [])) {
     return { ...base, status: "failed", errorClass: DERIVED_DATA_REFUSED };
   }
+
+  // A dead earlier compile's units would collide with this one's (see the store). Not a gate:
+  // if they could not be removed, the unit insert refuses and the run records that.
+  await reclaimAbandonedCompileRuns(input);
 
   const runtime = selectProductionRetrievalRuntime(input.workspaceKey);
   let result: Awaited<ReturnType<typeof compileRetrievalArtifacts>>;
