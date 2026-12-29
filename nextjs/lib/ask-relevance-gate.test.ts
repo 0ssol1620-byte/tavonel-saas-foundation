@@ -128,4 +128,54 @@ describe("Ask relevance floor", () => {
     expect(questionSupportedByEvidence("회사는 언제 설립되었나요?", evidence)).toBe(true);
     expect(questionSupportedByEvidence("초콜릿 케이크 굽는 방법 알려줘", evidence)).toBe(false);
   });
+
+  // Live 2026-12-29, over Apple's 10-Q: each of these came back GROUNDED_ANSWER with ten citations.
+  const APPLE = [
+    "Apple Inc. Form 10-Q for the quarterly period ended December 27, 2025.",
+    "I, Timothy D. Cook, Chief Executive Officer of Apple Inc., certify that I have reviewed this report. /s/ Tim Cook",
+    "Total net sales were $143,756 million in the first quarter of fiscal 2026.",
+    "As of December 27, 2025, the Company had total deferred revenue of $13.7 billion.",
+    "The Company's basic and diluted earnings per share reflect the fare value of a base period.",
+  ];
+  const apple = (question: string, rerankerScore?: number) => {
+    const packet = buildContextPacket(
+      APPLE.map((text, index) => ({
+        unitId: `a${index}`, text, claimIds: [], entityIds: [], sourceVersionId: "v1", evidenceIds: [`ev_${index}`],
+        pageNumber1: 1, bbox1000: null, authority: "unclassified", rerankerScore,
+      })),
+      { worldId: "w", worldVersion: "s", retrievalProfile: "p", question },
+    );
+    return answerFromContextPacket(packet, { collectionId: "c", manifestDigest: "m", relevanceFloor: true });
+  };
+
+  it.each([
+    "Apple의 2027 회계연도 1분기 예상 매출 가이던스와 CEO Tim Cook의 생년월일은?",
+    "Apple CEO Tim Cook의 생일은 언제인가요?",
+    "When was Tim Cook born?",
+    "서울 지하철 기본요금은 얼마인가요?",
+    "김철수의 생일은 언제야?",
+    "Apple의 구내식당 점심 메뉴는 뭐야?",
+    "초콜릿 케이크 굽는 방법 알려줘",
+    "What is the subway fare in Seoul?",
+  ])("abstains over an English filing: %s", (question) => {
+    // Unscored (reranker down, or the excerpt fallback) and weakly scored: neither may ground it.
+    // A Korean question does not get the same-language floor of 0.01 across languages.
+    const weak = /[가-힣]/.test(question) ? 0.02 : 0.00004;
+    for (const score of [undefined, weak]) {
+      expect(apple(question, score)).toMatchObject({ status: "abstained", reason: OFF_TOPIC_REASON, answer: "", citations: [] });
+    }
+  });
+
+  it.each([
+    "Apple의 총 순매출은 얼마였나요?",
+    "애플의 이연 수익은 얼마인가요?",
+    "이 보고서 내용 요약해줘",
+    "What were Apple's total net sales?",
+  ])("still grounds over an English filing: %s", (question) => {
+    expect(apple(question).status).toBe("grounded");
+  });
+
+  it("trusts a confident reranker on a Korean wording the bridge does not list", () => {
+    expect(apple("애플은 장사가 잘 되었나요?", 0.9).status).toBe("grounded");
+  });
 });
