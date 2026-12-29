@@ -4164,7 +4164,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // rides this owner rather than a new lane. No browser, database or CDR worker lane is selected: none
   // of these paths changes a route's HTML, a migration, or the quarantine worker.
   affectedGroup('retrieval-hosting',
-    /^(?:nextjs\/(?:docs\/runbooks\/[A-Za-z0-9_.-]+\.(?:md|json)|lib\/(?:document-content-trust|embedder-adapter|embedder-adapter-cloudflare|reranker-adapter|reranker-adapter-cloudflare|retrieval-profile|retrieval-runtime-config|retrieval-registry-cutover|prompt-injection)(?:\.test)?\.ts|scripts\/retrieval-health\.mjs)|quarantine-sidecar\/foundation-retrieval-gateway\/[A-Za-z0-9_./-]+)$/,
+    /^(?:nextjs\/(?:docs\/runbooks\/[A-Za-z0-9_.-]+\.(?:md|json)|lib\/(?:document-content-trust|embedder-adapter|embedder-adapter-cloudflare|reranker-adapter|reranker-adapter-cloudflare|retrieval-profile|retrieval-runtime-config|retrieval-registry-cutover|retrieval-model-provider-governance|prompt-injection)(?:\.test)?\.ts|scripts\/retrieval-health\.mjs)|quarantine-sidecar\/foundation-retrieval-gateway\/[A-Za-z0-9_./-]+)$/,
     { unitFiles: ['lib/document-content-trust.test.ts', 'lib/embedder-adapter-cloudflare.test.ts',
       'lib/reranker-adapter-cloudflare.test.ts', 'lib/retrieval-registry-cutover.test.ts',
       'lib/retrieval-runtime-config.test.ts', 'lib/prompt-injection.test.ts'] }),
