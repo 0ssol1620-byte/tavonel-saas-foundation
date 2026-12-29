@@ -4070,6 +4070,14 @@ export const V34_PROGRAM_PENDING_OWNERS = Object.freeze({});
 // D-4 and WO-AN-1: the program's pgTAP files run in the affected SQL fixture job whenever any SQL changes, not only in the full
 // rehearsal (round 7: WO-CAT-3's catalog_v2_offer_codes.sql joins the four). Fixtures that build a SQL-bearing head take this list, never
 // a copy of it.
+// v2 PR-B: the World catalog and router foundation (TAVONEL_WORLD_ROUTER, default off) with its migration, rollback draft
+// and fixtures. Nothing imports the module yet, so its two suites and the pgTAP fixture are the whole surface. Exact paths.
+export const V2_WORLD_ROUTER_AFFECTED_PATHS = Object.freeze([
+  'nextjs/lib/v2-world-router.migration.test.ts', 'nextjs/lib/v2-world-router.test.ts', 'nextjs/lib/v2-world-router.ts',
+  'supabase/drafts/rollback-20261229010000-v2-world-catalog.sql', 'supabase/migrations/20261229010000_v2_world_catalog.sql',
+  'supabase/tests/v2_world_catalog.sql',
+]);
+export const V2_WORLD_ROUTER_AFFECTED_UNIT_FILES = Object.freeze(['lib/v2-world-router.migration.test.ts', 'lib/v2-world-router.test.ts']);
 export const DATABASE_CONTRACT_DATABASE_TESTS = Object.freeze(['supabase/tests/agent_proposals.sql', 'supabase/tests/catalog_v2_offer_codes.sql', 'supabase/tests/foundation_page_meter.sql', 'supabase/tests/library_label_decisions.sql', 'supabase/tests/world_change_proposals.sql']);
 // s56 answer pages: the twelve routes, their share cards, the shared template and its content module. Product code, so never
 // nativeReuse; exact paths.
@@ -4772,6 +4780,8 @@ export const AFFECTED_GROUPS = Object.freeze([
   // The exact global Vitest config only: selector/static checks, distinct from the Home owner; its content must pass
   // vitestDiscoveryConfigFailures at head or the map fails closed.
   affectedGroup('shared-test-discovery', /^nextjs\/vitest\.config\.ts$/, { selector: true }),
+  affectedGroup('v2-world-router', new RegExp(`^(?:${exactPathAlternation(V2_WORLD_ROUTER_AFFECTED_PATHS)})$`),
+    { unitFiles: V2_WORLD_ROUTER_AFFECTED_UNIT_FILES, database: true, databaseTests: ['supabase/tests/v2_world_catalog.sql'] }),
   affectedGroup('database-contract', /^supabase\/(?:migrations|tests|drafts)\/[A-Za-z0-9_./-]+\.sql$/, { unitFiles: ['lib/pgtap-fixtures.test.ts'], database: true, databaseTests: DATABASE_CONTRACT_DATABASE_TESTS }),
   // WO-CN-04 (Connect route table and plan quote): two pure modules and their suites. route-table is pinned to the capability manifest
   // by its own test; plan-quote reuses the existing intake quote functions and computes no price. Unit-only: no browser, database, worker or
