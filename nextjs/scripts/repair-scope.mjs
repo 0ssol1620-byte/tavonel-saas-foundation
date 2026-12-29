@@ -4082,6 +4082,15 @@ export const ANSWER_VISUALS_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/answer
 // s56 audit S7: the AI ontology guide's article template content and its suite. Exact paths.
 export const GUIDE_ARTICLE_S56_AFFECTED_PATHS = Object.freeze(['lib/guide-article.test.ts', 'lib/guide-article.ts']);
 export const GUIDE_ARTICLE_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/answer-page-visuals.test.ts', 'lib/answer-pages.test.ts', 'lib/guide-article.test.ts']);
+// s56 Home lineage graph (the typed ontology band): its component, data, sheet and suite. home.tsx keeps its owner. Public copy; exact paths.
+export const ONTOLOGY_GRAPH_S56_AFFECTED_PATHS = Object.freeze([
+  'components/v34/ontology-graph/content.ts', 'components/v34/ontology-graph/lineage.ts', 'components/v34/ontology-graph/ontology-graph.module.css',
+  'components/v34/ontology-graph/ontology-graph.tsx', 'lib/v34/ontology-graph.test.ts',
+]);
+export const ONTOLOGY_GRAPH_S56_AFFECTED_UNIT_FILES = Object.freeze([
+  'lib/brand-copy.test.ts', 'lib/v34/css-containment.test.ts', 'lib/v34/home-page.test.ts', 'lib/v34/ontology-graph.test.ts',
+  'lib/v34/proof-surface-crawl.test.ts', 'lib/v34/route-design.test.ts',
+]);
 // s56 red-team PR-E: the /status MCP handshake check and the layout spec that lists the page's sections. Exact paths.
 export const STATUS_MCP_CHECK_AFFECTED_PATHS = Object.freeze(['e2e/status-layout.spec.ts', 'lib/mcp-endpoint-check.test.ts', 'lib/mcp-endpoint-check.ts']);
 export const STATUS_MCP_CHECK_AFFECTED_UNIT_FILES = Object.freeze(['lib/mcp-endpoint-check.test.ts', 'lib/status-probe.test.ts', 'lib/trust-page-answers.test.ts']);
@@ -4119,6 +4128,8 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ANSWER_VISUALS_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('guide-article-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(GUIDE_ARTICLE_S56_AFFECTED_PATHS)})$`),
     { unitFiles: GUIDE_ARTICLE_S56_AFFECTED_UNIT_FILES }),
+  affectedGroup('ontology-graph-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(ONTOLOGY_GRAPH_S56_AFFECTED_PATHS)})$`),
+    { unitFiles: ONTOLOGY_GRAPH_S56_AFFECTED_UNIT_FILES, browserFiles: HOME_LAUNCH_S56_AFFECTED_BROWSER_FILES }),
   affectedGroup('citation-checker-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(CITATION_CHECKER_S56_AFFECTED_PATHS)})$`),
     { unitFiles: CITATION_CHECKER_S56_AFFECTED_UNIT_FILES }),
   affectedGroup('tavonel-css-scope', /^nextjs\/(?:app\/tavonel-(?:public|docs|workspace|connect|pricing|trust|solutions|product|stories)\.css|lib\/(?:tavonel-css-scope|tavonel-sheets|ui-sweep-2026-09-22|taste-phase1)\.test?\.ts|lib\/tavonel-sheets\.ts|scripts\/launch-qa\/css-scope-coverage\.mjs)$/,

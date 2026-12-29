@@ -5,7 +5,7 @@ import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { createWorldAction } from "@/components/v34/ui/create-world";
 import { SELF_SERVE_CTA } from "@/lib/site-navigation";
-import { appleBridge, MEMORY_CHART, ONTOLOGY_GUIDE_HREF, PROOF_STRIP, TRIAL_NOTE, type ProofTile } from "@/lib/v34/home-benchmarks";
+import { MEMORY_CHART, ONTOLOGY_GUIDE_HREF, PROOF_STRIP, TRIAL_NOTE, type ProofTile } from "@/lib/v34/home-benchmarks";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
@@ -13,6 +13,8 @@ import { surfaceClass } from "@/components/v34/ui/surface";
 import { Tag } from "@/components/v34/ui/tag";
 import { HardCases } from "@/components/v34/hard-cases/hard-cases";
 import { PatentSheet, ProofStage } from "@/components/v34/proof-stage/proof-stage";
+import { ontologyGraph } from "@/components/v34/ontology-graph/content";
+import { OntologyGraph } from "@/components/v34/ontology-graph/ontology-graph";
 import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
 import {
   FILM_COPY, QUIET_PROOF, quietProofDuration, quietProofFile, quietProofFilm, quietProofHas, quietProofState,
@@ -101,26 +103,11 @@ function ProofNumbers() {
   );
 }
 
-/** Source document, typed node, typed relation, cited page: the four steps of one claim, as an ordered list. */
-function OntologyDiagram() {
-  const source = appleBridge().filings[0]!;
-  const titles = [source.name, ONTOLOGY.entity, ONTOLOGY.relation, `Page ${source.page}`];
+/** The typed ontology, drawn as a lineage from the filings to cited pages (components/v34/ontology-graph). */
+function OntologySection() {
   return (
     <Section id={ONTOLOGY.id} surface="deep" accent eyebrow={ONTOLOGY.eyebrow} title={ONTOLOGY.title} lead={ONTOLOGY.lead}>
-      <ol className={s.onto} data-ontology="">
-        {ONTOLOGY.steps.map((step, i) => (
-          <li key={step.label} className={s.ontoNode}>
-            <p className={s.ontoLabel}><span className={s.stepNo}>{ordinal(i)}</span>{step.label}</p>
-            <h3 className={s.ontoTitle}>{titles[i]}</h3>
-            <p className={s.ontoText}>{step.text}</p>
-            {"chips" in step ? (
-              <ul className={s.ontoChips}>
-                {step.chips.map((chip) => <li key={chip} className={s.ontoChip}>{chip}</li>)}
-              </ul>
-            ) : null}
-          </li>
-        ))}
-      </ol>
+      <OntologyGraph graph={ontologyGraph()} />
       <p className={s.corpusNote}>{ONTOLOGY.note}</p>
       <p className={s.footLinks}>
         <Link className={s.textLink} href={ONTOLOGY_GUIDE_HREF as Route} prefetch={false}>{ONTOLOGY.linkLabel}</Link>
@@ -223,7 +210,7 @@ export function HomeBody() {
         </div>
       </Section>
 
-      <OntologyDiagram />
+      <OntologySection />
 
       <Section surface="deep" accent eyebrow={CASES.eyebrow} title={CASES.title} lead={CASES.lead}>
         <ol className={s.cases}>

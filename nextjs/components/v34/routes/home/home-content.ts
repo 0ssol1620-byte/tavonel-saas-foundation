@@ -98,24 +98,15 @@ export const HARD_CASES = {
 } as const;
 
 /*
-  The typed ontology, as one claim drawn in four steps. Kinds and relation names are the built-in vocabulary
-  (lib/workflow-mcp-ontology.ts) and lib/v34/home-page.test.ts holds them to it. The document name and page
-  come from the proof trace's own source at render time.
+  The words around the typed ontology's lineage graph. The graph's nodes, relations, figures and pages are
+  in components/v34/ontology-graph/content.ts.
 */
 export const ONTOLOGY = {
   id: "ontology",
   eyebrow: "Typed ontology",
   title: "Every claim has a type, a relation and a page.",
   lead: "A compiled World keeps kinds of things, the named links between them and the evidence behind each claim.",
-  entity: "Apple · net sales",
-  relation: "supported_by",
-  steps: [
-    { label: "Source document", text: "A filing, spec or PDF, read as one exact version.", chips: ["Document"] },
-    { label: "Typed node", text: "The company is an Entity; the figure it states is a Claim.", chips: ["Entity", "Claim"] },
-    { label: "Typed relation", text: "The claim links to its Evidence. Other named links join claims and companies.", chips: ["mentions", "contradicts", "supplies"] },
-    { label: "Cited page and status", text: "The answer opens the exact page. A disagreement is flagged for a person, and missing evidence ends in an abstention.", chips: ["Cited", "Conflict", "Abstain"] },
-  ],
-  note: "Illustration built on a public filing. Which relations appear depends on what the compiler reads in your documents. In a pilot, MCP tools read the schema and save ontology drafts for a person to review.",
+  note: "Illustrative lineage built from the public Apple FY2025 filings shown above. Actual node/edge types depend on what Tavonel compiles from your documents. The amber and dashed paths show how a disagreement and a missing answer are handled; the net sales figures shown here agree. In a pilot, MCP tools read the schema and save ontology drafts for a person to review.",
   linkLabel: "How the ontology output works →",
 } as const;
 

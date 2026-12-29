@@ -88,8 +88,11 @@ import { scan, totalVisuals } from "../../scripts/check-proof-surface.mjs";
  * beside the 28-second loop, closed on arrival and opened by the visitor.
  * 58 -> 61 for the NASA R30 journal route: its two scanned-page crops and its cover drawing on /journal.
  * ProofSurface takes its provenance from the public corpus, which these two NASA pages are not part of.
+ * 61 -> 62 for the home lineage graph (components/v34/ontology-graph): one aria-hidden svg that draws the lines
+ * between nodes written in HTML. It is an explanatory diagram over filings, not a corpus artifact, so a
+ * ProofSurface digest would name a source it was not drawn from. Reviewer decision.
  */
-const ROUTE_CRAWL_BASELINE = 61;
+const ROUTE_CRAWL_BASELINE = 62;
 
 const DATES = { published: "2026-11-16", modified: "2026-11-17" };
 const STATUS = { activationPolicy: { ...activationPolicy } };
