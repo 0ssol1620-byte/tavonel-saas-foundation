@@ -4496,6 +4496,31 @@ test('affected P0 dark unification endpoints: the callback layout and change-inb
   }
 });
 
+test('affected v2-entity-registry admission: the modules, migration and fixture select the owner, its suites and its pgTAP file', () => {
+  const code = ['nextjs/lib/v2-entity-registry-config.ts', 'nextjs/lib/v2-entity-registry-migration.test.ts',
+    'nextjs/lib/v2-entity-resolution.test.ts', 'nextjs/lib/v2-entity-resolution.ts',
+    'nextjs/lib/v2-period-model.test.ts', 'nextjs/lib/v2-period-model.ts'];
+  const sql = ['supabase/drafts/rollback-20261229100000-v2-entity-registry.sql',
+    'supabase/migrations/20261229100000_v2_entity_registry.sql', 'supabase/tests/v2_entity_registry.sql'];
+  for (const path of [...code, ...sql]) {
+    assert.ok(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group).includes('v2-entity-registry'), path);
+  }
+  const map = affectedMap([...code, ...sql].map(path => affectedRecord('A', [path], '000000', '100644')));
+  assert.deepEqual([map.failures, map.unmappedPaths], [[], []]);
+  for (const suite of ['lib/v2-entity-registry-migration.test.ts', 'lib/v2-entity-resolution.test.ts', 'lib/v2-period-model.test.ts',
+    'lib/pgtap-fixtures.test.ts']) {
+    assert.ok(map.unitFiles.includes(suite), suite);
+  }
+  assert.ok(map.databaseTests.includes('supabase/tests/v2_entity_registry.sql'));
+  assert.deepEqual(map.browserFiles, []);
+  for (const sibling of ['nextjs/lib/v2-entity-registry.ts', 'nextjs/lib/v2-period-model.tsx',
+    'nextjs/lib/v2-entity-resolution-extra.ts']) {
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 test('affected retrieval-session-channels admission: the two migration suites select their owner and the SQL stays with database-contract', () => {
   const unitFiles = ['lib/retrieval-session-channels-fixture.test.ts', 'lib/retrieval-session-channels-migration.test.ts'];
   for (const path of ['nextjs/lib/retrieval-session-channels-migration.test.ts', 'nextjs/lib/retrieval-session-channels-fixture.test.ts']) {
