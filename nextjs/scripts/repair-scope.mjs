@@ -5069,6 +5069,12 @@ export const AFFECTED_GROUPS = Object.freeze([
     /^(?:nextjs\/lib\/v2-cross-world-(?:config|migration\.test|verdict(?:\.test)?)\.ts|supabase\/(?:migrations\/20261229070000_v2_cross_world_answers|tests\/v2_cross_world_answers|drafts\/rollback-20261229070000-v2-cross-world-answers)\.sql)$/,
     { unitFiles: ['lib/tenant-key-contract.test.ts', 'lib/v2-cross-world-migration.test.ts', 'lib/v2-cross-world-verdict.test.ts'],
       database: true, databaseTests: ['supabase/tests/v2_cross_world_answers.sql'] }),
+  // v2 wiring track 3 (2026-12-29): source and workspace deletion for the ten v2 tables, its rollback draft, fixtures and
+  // the grant matrix rows. SQL and one suite, no application code. No route or browser lane. Never nativeReuse.
+  affectedGroup('v2-deletion-sweep',
+    /^(?:nextjs\/lib\/v2-deletion-sweep-migration\.test\.ts|supabase\/(?:migrations\/20261229080000_v2_deletion_sweep|tests\/v2_deletion_sweep|drafts\/rollback-20261229080000-v2-deletion-sweep)\.sql)$/,
+    { unitFiles: ['lib/remote-mcp-audit-migration.test.ts', 'lib/tenant-key-contract.test.ts', 'lib/v2-deletion-sweep-migration.test.ts'],
+      database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql', 'supabase/tests/v2_deletion_sweep.sql'] }),
   // v35-library-eval: the 15 exact paths above select 7 direct suites and no browser suite.
   affectedGroup('v35-library-eval', new RegExp(`^(?:${exactPathAlternation(V35_LIBRARY_EVAL_AFFECTED_PATHS)})$`),
     { unitFiles: V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES }),

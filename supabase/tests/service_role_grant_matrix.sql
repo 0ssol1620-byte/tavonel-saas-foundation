@@ -19,7 +19,7 @@
 -- source_fingerprints and document_relations (20261104090500).
 
 begin;
-select plan(85);
+select plan(94);
 
 -- ---------------------------------------------------------------------------
 -- 1. Every table in public, in catalog order.
@@ -31,10 +31,14 @@ select table_privs_are('public', 'connector_source_suspensions', 'service_role',
 select table_privs_are('public', 'foundation_connector_page_snapshots', 'service_role', array['SELECT', 'INSERT']::text[]);
 select table_privs_are('public', 'foundation_connector_checkpoints', 'service_role', array['SELECT', 'INSERT', 'UPDATE']::text[]);
 select table_privs_are('public', 'credit_ledger_entries', 'service_role', array[]::text[]);
+-- v2 (20261229010000-070000): service role only. A saved cross-World answer is never updated.
+select table_privs_are('public', 'cross_world_answer_citations', 'service_role', array['SELECT', 'INSERT', 'DELETE']::text[]);
+select table_privs_are('public', 'cross_world_answers', 'service_role', array['SELECT', 'INSERT', 'DELETE']::text[]);
 select table_privs_are('public', 'customer_data_gate_receipts', 'service_role', array['SELECT', 'INSERT']::text[]);
 select table_privs_are('public', 'customer_data_release_decisions', 'service_role', array['SELECT', 'INSERT']::text[]);
 select table_privs_are('public', 'customer_data_workspace_decisions', 'service_role', array['SELECT', 'INSERT']::text[]);
 select table_privs_are('public', 'document_relations', 'service_role', array[]::text[]);
+select table_privs_are('public', 'document_tags', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
 select table_privs_are('public', 'documents', 'service_role', array[]::text[]);
 select table_privs_are('public', 'enterprise_audit_events', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
 select table_privs_are('public', 'enterprise_daily_metrics', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
@@ -98,6 +102,8 @@ select table_privs_are('public', 'paddle_customers', 'service_role', array[]::te
 select table_privs_are('public', 'paddle_subscriptions', 'service_role', array[]::text[]);
 select table_privs_are('public', 'plans', 'service_role', array[]::text[]);
 select table_privs_are('public', 'profiles', 'service_role', array[]::text[]);
+select table_privs_are('public', 'registry_entities', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
+select table_privs_are('public', 'registry_entity_keys', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
 -- Chunked retrieval-index build state (20261229050000): rows leave only by cascade from their compile run.
 select table_privs_are('public', 'retrieval_index_build_state', 'service_role', array['SELECT', 'INSERT', 'UPDATE']::text[]);
 select table_privs_are('public', 'sanitization_proofs', 'service_role', array[]::text[]);
@@ -109,6 +115,10 @@ select table_privs_are('public', 'sources', 'service_role', array['SELECT', 'INS
 select table_privs_are('public', 'workspace_entitlements', 'service_role', array[]::text[]);
 select table_privs_are('public', 'workspace_memberships', 'service_role', array[]::text[]);
 select table_privs_are('public', 'workspaces', 'service_role', array[]::text[]);
+select table_privs_are('public', 'world_catalog', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
+select table_privs_are('public', 'world_entity_links', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
+select table_privs_are('public', 'world_set_members', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
+select table_privs_are('public', 'world_sets', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
 -- W36-11 (20261208090000): the compile plan and ontology record tables are written by the two stores
 -- through the service role; answers are append-only for it, so UPDATE is not in its row.
 select table_privs_are('public', 'v36_compile_plans', 'service_role', array['SELECT', 'INSERT', 'UPDATE']::text[]);
