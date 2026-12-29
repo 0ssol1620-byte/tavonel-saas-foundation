@@ -4300,8 +4300,8 @@ test('affected retrieval-index-build-state admission: the resumer, its suites an
   for (const path of code) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-index-build-state'], path);
   }
-  const sql = ['supabase/drafts/rollback-20261229160000-retrieval-index-build-state.sql',
-    'supabase/migrations/20261229160000_retrieval_index_build_state.sql', 'supabase/tests/retrieval_index_build_state.sql'];
+  const sql = ['supabase/drafts/rollback-20261229050000-retrieval-index-build-state.sql',
+    'supabase/migrations/20261229050000_retrieval_index_build_state.sql', 'supabase/tests/retrieval_index_build_state.sql'];
   for (const path of sql) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group).sort(),
       ['database-contract', 'retrieval-index-build-state'], path);

@@ -1,4 +1,4 @@
--- The chunked retrieval-index build state (migration 20261229160000).
+-- The chunked retrieval-index build state (migration 20261229050000).
 begin;
 select plan(13);
 

@@ -10,7 +10,7 @@ import {
   access checks and the clock are all ports. Nothing in the product calls it yet, and whoever wires
   it must put it behind largeWorldCompileEnabled(). The inline build is untouched.
 
-  State lives in public.retrieval_index_build_state (migration 20261229160000). The compile run stays
+  State lives in public.retrieval_index_build_state (migration 20261229050000). The compile run stays
   `running`, so no query can read it, until every unit and vector is stored.
 
   Two rules make a turn safe to repeat or to run beside a stale one:
