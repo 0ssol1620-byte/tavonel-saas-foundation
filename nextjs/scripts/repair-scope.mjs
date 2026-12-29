@@ -4932,6 +4932,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-compile-temporal',
     /^nextjs\/lib\/retrieval-compile(?:\.test)?\.ts$/,
     { unitFiles: ['lib/derived-data-admission.test.ts', 'lib/retrieval-compile-wiring.test.ts', 'lib/retrieval-compile.test.ts', 'lib/retrieval-index-status.test.ts'] }),
+  // Retrieval index status (PR #760): the module that reads a World's index state and rebuilds it for the active
+  // World. It selects the suites that run the real module, directly or through a route; a suite that only mocks it is
+  // not listed. No route, DB or browser lane of its own. Never nativeReuse.
+  affectedGroup('retrieval-index-status',
+    /^nextjs\/lib\/retrieval-index-status\.ts$/,
+    { unitFiles: ['lib/derived-data-admission.test.ts', 'lib/kqu-meter.test.ts', 'lib/member-projection-routes.test.ts', 'lib/retrieval-compile-wiring.test.ts', 'lib/retrieval-index-status.test.ts', 'lib/sota-measurement-route.test.ts', 'lib/sota-rollout-routes.test.ts', 'lib/synthetic-customer-journey.test.ts', 'lib/world-activation-plan-gate.test.ts', 'lib/world-temporal-routes.test.ts'] }),
 // /api/v1/collections/compile delegation contract (2026-12-20, PR #500): one exact test path that pins the
   // v1 alias forwarding to the canonical compile route. Selects itself; no browser or DB lane. Never nativeReuse.
   affectedGroup('v1-compile-delegation', /^nextjs\/lib\/v1-compile-delegation\.test\.ts$/,

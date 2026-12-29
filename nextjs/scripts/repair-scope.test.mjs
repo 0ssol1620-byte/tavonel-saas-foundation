@@ -4279,6 +4279,21 @@ test('affected retrieval-compile-temporal admission: the compile orchestrator se
   }
 });
 
+test('affected retrieval-index-status admission: the index-state module selects the owner and the suites that run it', () => {
+  const unitFiles = ['lib/derived-data-admission.test.ts', 'lib/kqu-meter.test.ts', 'lib/member-projection-routes.test.ts', 'lib/retrieval-compile-wiring.test.ts', 'lib/retrieval-index-status.test.ts', 'lib/sota-measurement-route.test.ts', 'lib/sota-rollout-routes.test.ts', 'lib/synthetic-customer-journey.test.ts', 'lib/world-activation-plan-gate.test.ts', 'lib/world-temporal-routes.test.ts'];
+  const path = 'nextjs/lib/retrieval-index-status.ts';
+  assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-index-status']);
+  const map = affectedMap([affectedRecord('M', [path])]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles, map.databaseTests],
+    [[], [], ['retrieval-index-status'], [...unitFiles].sort(), [], []]);
+  for (const sibling of ['nextjs/lib/retrieval-index-status.ts.bak', 'nextjs/lib/retrieval-index-status.tsx',
+    'nextjs/lib/retrieval-index-status-extra.ts']) {
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 test('affected sotawire-measurement admission: the SOTA flag matrix suite selects the owner and runs itself', () => {
   const path = 'nextjs/lib/retrieval-sota-flag-matrix.test.ts';
   assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['sotawire-measurement']);
