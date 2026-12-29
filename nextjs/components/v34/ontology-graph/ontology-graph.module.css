@@ -3,6 +3,9 @@
   --v34-d-info (amber) the conflict strand, a dashed edge the abstain strand. A dimmed node changes to the
   muted ink rather than to opacity, so its words keep their contrast. Motion is state only.
 
+  Nodes and legend pills select, they are not calls to action: nodes take the art radius and pills no fill of
+  their own, so neither reads as a filled action (e2e/brand-tokens.spec.ts).
+
   Narrow first: tiers stack, two nodes to a phone row. From 1180px the four columns are placed on a stage of
   fixed height and the relations are drawn between them.
 */
@@ -44,9 +47,9 @@
   gap: 8px;
   min-height: 36px;
   padding: 0 12px;
-  border: 1px solid var(--v34-d-hair-16);
+  border: 1px solid var(--v34-d-control-border);
   border-radius: var(--v34-radius-pill);
-  background: var(--v34-d-panel);
+  background: transparent;
   color: var(--v34-d-ink-2);
   font: inherit;
   font-size: var(--v34-eyebrow);
@@ -55,7 +58,6 @@
 
 .pill[aria-pressed="true"] {
   border-color: var(--v34-lime);
-  background: var(--v34-d-panel);
   color: var(--v34-lime);
 }
 
@@ -152,8 +154,8 @@
   height: 100%;
   min-height: 76px;
   padding: 8px 10px;
-  border: 1px solid var(--v34-d-hair-16);
-  border-radius: var(--v34-radius-panel);
+  border: 1px solid var(--v34-d-control-border);
+  border-radius: var(--v34-radius-art);
   background: var(--v34-d-ground);
   color: var(--v34-d-ink);
   font: inherit;
@@ -193,7 +195,7 @@
 }
 
 .node[data-outcome="cited"] {
-  border-color: var(--v34-mint-hair);
+  border-color: var(--v34-focus);
 }
 
 .node[data-outcome="conflict"] {

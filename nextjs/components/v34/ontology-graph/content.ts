@@ -78,13 +78,13 @@ export function ontologyGraph(): OntologyGraphData {
         facts: [["Kind", "Company"], ["Named in", "The filings on the left"]],
       },
       {
-        id: "claim-exact", kind: "claim", type: "Claim · exact", title: tenK.figure, meta: "Stated in millions", tone: "plain", y: 80,
+        id: "claim-exact", kind: "claim", type: "Claim · exact", title: tenK.figure, figure: true, meta: "Stated in millions", tone: "plain", y: 80,
         status: "Exact figure, cited to its page",
         facts: [["Source", `${tenK.name}, page ${tenK.page}`], ["Region", region(tenK.bbox1000)], ["Note", tenK.note]],
         source: { href: tenK.href, label: `Open page ${tenK.page} →` },
       },
       {
-        id: "claim-rounded", kind: "claim", type: "Claim · rounded", title: proxy.figure, meta: "Rounded in prose", tone: "plain", y: 188,
+        id: "claim-rounded", kind: "claim", type: "Claim · rounded", title: proxy.figure, figure: true, meta: "Rounded in prose", tone: "plain", y: 188,
         status: "Rounds from the 10-K figure",
         facts: [["Source", `${proxy.name}, page ${proxy.page}`], ["Region", region(proxy.bbox1000)], ["Note", proxy.note]],
         source: { href: proxy.href, label: `Open page ${proxy.page} →` },

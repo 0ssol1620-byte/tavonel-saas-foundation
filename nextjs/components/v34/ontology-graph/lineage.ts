@@ -17,6 +17,8 @@ export interface GraphNode {
   /** The type badge drawn on the node. */
   readonly type: string;
   readonly title: string;
+  /** The title is a figure printed in a filing: each place it is drawn marks it as one. */
+  readonly figure?: boolean;
   readonly meta: string;
   readonly tone: Tone;
   /** Vertical centre in the wide drawing, in px. */

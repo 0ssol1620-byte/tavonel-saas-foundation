@@ -50,6 +50,7 @@ export function OntologyGraph({ graph }: { graph: OntologyGraphData }) {
 
   // Lit lines are drawn last, so a dim one never crosses over them.
   const edges = [...graph.edges].sort((a, b) => Number(edgeLit(a)) - Number(edgeLit(b)));
+  const titleOf = (n: GraphNode) => (n.figure ? <span data-filing-figure="">{n.title}</span> : n.title);
   const picked = node(selected);
   // A shared node sits on most of the graph: past the inspector's room it lists only its own relations.
   const strands = graph.edges.filter((e) => lineage(graph.edges, selected).edges.has(e));
@@ -122,7 +123,7 @@ export function OntologyGraph({ graph }: { graph: OntologyGraphData }) {
                         onBlur={() => setPreview(null)}
                       >
                         <span className={s.type}><span className={s.glyph} data-kind={n.kind} aria-hidden="true" />{n.type}</span>
-                        <span className={s.title}>{n.title}</span>
+                        <span className={s.title}>{titleOf(n)}</span>
                         <span className={s.meta}>{n.meta}</span>
                       </button>
                     </li>
@@ -137,7 +138,7 @@ export function OntologyGraph({ graph }: { graph: OntologyGraphData }) {
       <div id={inspectorId} className={s.inspector} role="region" aria-label="Inspector" data-inspector="" data-tone={picked.tone}>
         <div className={s.identity} aria-live="polite">
           <p className={s.inspectorType}>{picked.type}</p>
-          <p className={s.inspectorTitle}>{picked.title}</p>
+          <p className={s.inspectorTitle}>{titleOf(picked)}</p>
           <p className={s.status}>{picked.status}</p>
           <p className={s.links}>
             {picked.source ? <a className={s.link} href={picked.source.href}>{picked.source.label}</a> : null}
@@ -157,7 +158,7 @@ export function OntologyGraph({ graph }: { graph: OntologyGraphData }) {
           <ol className={s.trail}>
             {trail.map((edge) => (
               <li key={`${edge.from} ${edge.to}`} className={s.hop}>
-                {node(edge.from).title} <span className={s.relation} data-thread={edge.thread}>{edge.label} →</span> {node(edge.to).title}
+                {titleOf(node(edge.from))} <span className={s.relation} data-thread={edge.thread}>{edge.label} →</span> {titleOf(node(edge.to))}
               </li>
             ))}
           </ol>

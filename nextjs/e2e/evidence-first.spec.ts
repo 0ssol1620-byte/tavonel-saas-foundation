@@ -44,6 +44,10 @@ test("the landing makes no proof-shaped claim of its own", async ({ page }) => {
   // Dark-theme stage 1: the hero's art is the product film; the World canvas lives on /world.
   await expect(page.locator("[data-world-instrument]")).toHaveCount(0);
   await expect(page.locator(`[aria-labelledby="v34-title"] [data-film-state]`)).toHaveCount(1);
+  // The lineage graph marks each place it prints a filing figure; the mark admits the two Apple FY2025 ones only.
+  const marked = await page.locator("[data-filing-figure]").allTextContents();
+  expect(marked.length, "the graph marks its filing figures").toBeGreaterThan(0);
+  for (const figure of marked) expect(["$416,161M", "$416.2B"]).toContain(figure);
   const claims = await page.locator("main").evaluate(main => {
     const copy = main.cloneNode(true) as HTMLElement;
     // The figures the corpus computes, and the measured results with their counts (lib/v34/home-benchmarks.ts), are the places a number may be printed.
@@ -51,7 +55,7 @@ test("the landing makes no proof-shaped claim of its own", async ({ page }) => {
     // the claim words below are still refused inside the block.
     // PR #363: the compile window prints the corpus counts it was given (records, relationships, the
     // layer rows) as the evidence block's figures -- the same allowance the walkthrough already had.
-    copy.querySelectorAll("[data-world-instrument], dl, [aria-label=\"Record layers, source to change\"], [data-v34-walkthrough], [data-hero-window], [data-corpus-index], [data-proof-strip], [data-memory-chart], [data-hard-cases]").forEach(node => node.remove());
+    copy.querySelectorAll("[data-world-instrument], dl, [aria-label=\"Record layers, source to change\"], [data-v34-walkthrough], [data-hero-window], [data-corpus-index], [data-proof-strip], [data-memory-chart], [data-hard-cases], [data-ontology] [data-filing-figure]").forEach(node => node.remove());
     return copy.innerText;
   });
   expect(claims, "a figure printed outside the corpus").not.toMatch(/\b\d{1,3}(?:,\d{3})+\b|\d\s?%|[$€£₩]\s?\d/);
