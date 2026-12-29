@@ -1,5 +1,5 @@
 import { trustOf } from "./document-content-trust";
-import { DIFF_CARD_HTML, EVIDENCE_CARD_HTML } from "./remote-mcp-ui-html";
+import { COMPILE_PROGRESS_HTML, DIFF_CARD_HTML, EVIDENCE_CARD_HTML } from "./remote-mcp-ui-html";
 import { diffPairs, type DiffPair } from "./remote-mcp-ui-diff";
 import { obj, type Call, type Handle, type Json } from "./remote-mcp-stages";
 import type { WorldReadModel } from "./world-read-model";
@@ -7,7 +7,7 @@ import type { WorldReadModel } from "./world-read-model";
 /*
   MCP Apps (extension io.modelcontextprotocol/ui, specification 2026-01-26), behind TAVONEL_REMOTE_MCP_UI.
 
-  Two read-only HTML views at ui://tavonel/evidence and ui://tavonel/diff, the tools linked to them through
+  Three read-only HTML views at ui://tavonel/evidence, ui://tavonel/diff and ui://tavonel/compile-progress, the tools linked to them through
   `_meta.ui.resourceUri`, and the data a view draws in the result's `_meta["tavonel.com/card"]` (delivered to
   the view, not added to the model's context). `content` is what it was, so a host without UI reads the same
   answer. `structuredContent` is added only where it was missing and the text is one JSON object: a host that
@@ -17,6 +17,9 @@ import type { WorldReadModel } from "./world-read-model";
   (lib/remote-mcp-page-image.ts). Inline, so the host's default CSP (img-src data:) draws them and no URL to
   a workspace file exists.
 
+  get_compile_status (served only with TAVONEL_REMOTE_MCP_STAGE3_TOOLS) carries its status in
+  `_meta["tavonel.com/progress"]` instead of a card, and its view polls that same tool through the host.
+
   A card is an addition: whatever fails while building one, the tool's result is what it was.
   The views are static and hold no tenant data, so reading them needs no token.
 */
@@ -24,7 +27,9 @@ import type { WorldReadModel } from "./world-read-model";
 export const UI_MIME_TYPE = "text/html;profile=mcp-app";
 export const UI_EVIDENCE_URI = "ui://tavonel/evidence";
 export const UI_DIFF_URI = "ui://tavonel/diff";
+export const UI_PROGRESS_URI = "ui://tavonel/compile-progress";
 export const UI_CARD_META_KEY = "tavonel.com/card";
+export const UI_PROGRESS_META_KEY = "tavonel.com/progress";
 
 export const UI_TOOL_RESOURCES: Readonly<Record<string, string>> = {
   ask_world: UI_EVIDENCE_URI,
@@ -33,13 +38,18 @@ export const UI_TOOL_RESOURCES: Readonly<Record<string, string>> = {
   fetch: UI_EVIDENCE_URI,
   get_revision_diff: UI_DIFF_URI,
   compare_vintages: UI_DIFF_URI,
+  get_compile_status: UI_PROGRESS_URI,
 };
 
 const VIEWS = [
   { uri: UI_EVIDENCE_URI, name: "Evidence card", description: "A cited region: page, position on the page, source sha256 and a link to the page.", html: EVIDENCE_CARD_HTML },
   { uri: UI_DIFF_URI, name: "Revision diff card", description: "Before and after passages of two World revisions, with changed and rounded figures marked.", html: DIFF_CARD_HTML },
+  { uri: UI_PROGRESS_URI, name: "Compile progress", description: "One compile job's state, stage and document count, refreshed while it runs.", html: COMPILE_PROGRESS_HTML },
 ];
 const listed = () => VIEWS.map(({ uri, name, description }) => ({ uri, name, description, mimeType: UI_MIME_TYPE }));
+
+/** The fields of a get_compile_status answer the progress view draws; nothing the text answer does not hold. */
+const PROGRESS_FIELDS = ["job_id", "state", "terminal", "compilation_mode", "collection_id", "documents_total", "documents_ready", "blocked_count", "error_code", "created_at", "updated_at", "settled_at"];
 
 const ITEMS_MAX = 5;
 const EXCERPT_MAX = 600;
@@ -178,9 +188,12 @@ export function createUiFacade(input: { handle: Handle; call: Call; origin: stri
         if (content.length === 1) added = data;
       }
       if (!data) return answered;
-      const card = UI_TOOL_RESOURCES[name] === UI_DIFF_URI ? diffCard(data) : await cardFor(name, args, data);
+      const uri = UI_TOOL_RESOURCES[name];
+      const card = uri === UI_PROGRESS_URI ? Object.fromEntries(PROGRESS_FIELDS.filter((field) => field in data!).map((field) => [field, data![field]]))
+        : uri === UI_DIFF_URI ? diffCard(data) : await cardFor(name, args, data);
       if (!card) return answered;
-      return { ...reply, result: { ...result, ...(added ? { structuredContent: added } : {}), _meta: { ...(obj(result._meta) ?? {}), [UI_CARD_META_KEY]: card } } };
+      const key = uri === UI_PROGRESS_URI ? UI_PROGRESS_META_KEY : UI_CARD_META_KEY;
+      return { ...reply, result: { ...result, ...(added ? { structuredContent: added } : {}), _meta: { ...(obj(result._meta) ?? {}), [key]: card } } };
     } catch {
       return answered;
     }

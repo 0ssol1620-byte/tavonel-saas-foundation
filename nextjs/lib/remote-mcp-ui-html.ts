@@ -1,8 +1,10 @@
 /*
-  The two MCP Apps views (specification 2026-01-26), each one self-contained HTML document: no external
+  The MCP Apps views (specification 2026-01-26), each one self-contained HTML document: no external
   script, style, font or image (a page image arrives as a data: URL in the card), so the host's default CSP
   (connect-src 'none', img-src data:) is enough. The view speaks
-  JSON-RPC over postMessage to the host and renders only `_meta["tavonel.com/card"]` of the tool result.
+  JSON-RPC over postMessage to the host. The two cards render only `_meta["tavonel.com/card"]` of the tool
+  result. The compile progress view renders one job's status and, while the job is moving, asks the host to
+  call get_compile_status again (`tools/call`), which is the only thing any view asks the server to do.
 
   Everything drawn from a document is untrusted text: it is only ever set as a text node, never as markup.
   The script below carries no backtick and no "${" so it can sit inside a template literal as written.
@@ -36,9 +38,20 @@ const STYLE = [
   "mark.rounded{background:rgba(255,212,121,.2);outline:1px solid var(--amber)}",
   "mark.reformatted{border-bottom:1px dashed var(--muted)}",
   ".before mark.changed{background:rgba(255,154,154,.2);outline-color:var(--red)}",
+  ".stages{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:4px}",
+  ".stages li{border-top:4px solid var(--line);padding-top:4px;font-size:12px;color:var(--muted)}",
+  ".stages li.done{border-color:var(--mint);color:var(--text)}",
+  ".stages li.current{border-color:var(--mint);color:var(--mint);font-weight:600}",
+  ".stages li.unreported{border-top-style:dashed}",
+  ".stages li.failed{border-color:var(--red);color:var(--red);font-weight:600}",
+  "progress{width:100%;height:8px;accent-color:var(--mint)}",
+  ".world{overflow-wrap:anywhere}",
+  ".warn{color:var(--amber);font-size:12px}",
+  ".badge.bad{color:var(--red)}",
+  "button:disabled{opacity:.5;cursor:default}",
 ].join("\n");
 
-/* Shared by both views: the host handshake, safe DOM building, links and size reporting. */
+/* Shared by every view: the host handshake, safe DOM building, links and size reporting. A view defines show(result). */
 const BRIDGE = [
   "var root=document.getElementById('root'),pending={},nextId=1;",
   "function send(m){m.jsonrpc='2.0';window.parent.postMessage(m,'*');}",
@@ -50,13 +63,6 @@ const BRIDGE = [
   "function shortSha(v){var m=/^(?:sha256:)?([a-f0-9]{64})$/.exec(v||'');return m?m[1]:null;}",
   "function badge(label,v){var h=shortSha(v);if(!h)return null;var n=el('span','badge',label+' '+h.slice(0,8)+'\\u2026'+h.slice(-8));n.title='sha256:'+h;return n;}",
   "function status(text){root.replaceChildren(el('p','muted',text));}",
-  "function show(result){",
-  " if(!result)return;",
-  " if(result.isError){status('The tool did not return a result: '+((result.content&&result.content[0]&&result.content[0].text)||'TOOL_FAILED'));return;}",
-  " var card=result._meta&&result._meta['tavonel.com/card'];",
-  " if(!card){status('No card data came with this result. The full answer is in the text of the tool result.');return;}",
-  " render(card);",
-  "}",
   "window.addEventListener('message',function(event){",
   " if(event.source!==window.parent)return;var m=event.data;if(!m||m.jsonrpc!=='2.0')return;",
   " if(m.method===undefined){var p=pending[m.id];if(!p)return;delete pending[m.id];if(m.error)p.no(m.error);else p.ok(m.result);return;}",
@@ -69,6 +75,16 @@ const BRIDGE = [
   " var last='';new ResizeObserver(function(){var w=Math.ceil(document.body.scrollWidth),h=Math.ceil(document.body.scrollHeight),k=w+'x'+h;",
   "  if(k!==last){last=k;send({method:'ui/notifications/size-changed',params:{width:w,height:h}});}}).observe(document.body);",
   "}).catch(function(){status('This host did not complete the MCP Apps handshake.');});",
+].join("\n");
+
+const CARD_SHOW = [
+  "function show(result){",
+  " if(!result)return;",
+  " if(result.isError){status('The tool did not return a result: '+((result.content&&result.content[0]&&result.content[0].text)||'TOOL_FAILED'));return;}",
+  " var card=result._meta&&result._meta['tavonel.com/card'];",
+  " if(!card){status('No card data came with this result. The full answer is in the text of the tool result.');return;}",
+  " render(card);",
+  "}",
 ].join("\n");
 
 const EVIDENCE_VIEW = [
@@ -121,6 +137,95 @@ const DIFF_VIEW = [
   "}",
 ].join("\n");
 
+/*
+  Only what get_compile_status records is drawn. The stage comes from the job's state; a state that names no
+  stage (failed, cancelled, review_required, one this view does not know) marks none. Index building is not in
+  the status, so its stage always says so. The one quantity is documents read of documents total.
+
+  Polling: every 4s while the job is not terminal and not waiting in review_required, at most 450 times (30
+  minutes) before Refresh is needed; three failures in a row, a permanent refusal or a host without the
+  method stop it, and the elapsed clock then stops at the job's own last update.
+*/
+const PROGRESS_VIEW = [
+  "var STAGES=['Upload / Prepare','OCR / Parse','Compile World','Build Index','Ready'];",
+  "var STAGE_OF={draft:0,preflight:0,awaiting_confirmation:0,uploading:0,sanitizing:0,reading:1,structuring:2,resolving:2,building_world:2,ready:4};",
+  "var SAID={draft:'Drafting the job',preflight:'Checking the files',awaiting_confirmation:'Waiting for a person to confirm',uploading:'Uploading',sanitizing:'Preparing the files',",
+  " reading:'Reading documents (OCR / parse)',structuring:'Structuring',resolving:'Resolving',building_world:'Compiling the World',review_required:'Waiting for a person to review',",
+  " ready:'Ready',failed:'Failed',cancelled:'Cancelled'};",
+  "var POLL_MS=4000,MAX_POLLS=450,TIMEOUT_MS=15000;",
+  "var job=null,timer=null,clock=null,polls=0,failures=0,inflight=false,refused=false,halted='',closed=false,elapsedNode=null,refreshButton=null;",
+  "function terminal(){return job.terminal===true||job.state==='ready'||job.state==='failed'||job.state==='cancelled';}",
+  "function live(){return !!job&&!closed&&!refused&&!halted&&!terminal()&&job.state!=='review_required';}",
+  "function span(ms){var s=Math.max(0,Math.floor(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+'h ':'')+(h||m?m+'m ':'')+(s%60)+'s';}",
+  "function elapsed(){var from=Date.parse(job.created_at),to=job.settled_at?Date.parse(job.settled_at):live()?Date.now():Date.parse(job.updated_at);",
+  " return isFinite(from)&&isFinite(to)?'Elapsed '+span(to-from):'Elapsed not recorded';}",
+  "function stop(){clearTimeout(timer);clearInterval(clock);timer=clock=null;}",
+  "function schedule(ms){clearTimeout(timer);timer=null;if(!live())return;",
+  " if(polls>=MAX_POLLS){halted='Automatic refresh paused after 30 minutes. Press Refresh to read the status again.';render();return;}",
+  " timer=setTimeout(poll,ms);}",
+  "function render(){",
+  " var state=job.state,failed=state==='failed'||state==='cancelled',at=Object.prototype.hasOwnProperty.call(STAGE_OF,state)?STAGE_OF[state]:-1;",
+  " var head=add(el('header'),el('h1','','Tavonel compile progress'),el('span','badge'+(failed?' bad':''),state));",
+  " var bar=el('ol','stages');bar.setAttribute('aria-label','Compile stages');",
+  " STAGES.forEach(function(name,n){var cls='',label=name;",
+  "  if(n===3){cls='unreported';label=name+' (not reported)';}",
+  "  else if(n===4&&failed){cls='failed';label=state==='failed'?'Failed':'Cancelled';}",
+  "  else if(at>=0&&(n<at||at===4))cls='done';else if(n===at)cls='current';",
+  "  var item=el('li',cls,label);if(cls==='current')item.setAttribute('aria-current','step');add(bar,item);});",
+  " elapsedNode=el('span','muted',elapsed());",
+  " var body=add(el('article'),add(el('div','row'),el('strong','',Object.prototype.hasOwnProperty.call(SAID,state)?SAID[state]:state),elapsedNode),",
+  "  el('div','muted world','World '+(job.collection_id||'not recorded')+(job.compilation_mode?' \u00b7 '+job.compilation_mode:'')),bar);",
+  " var total=job.documents_total,ready=job.documents_ready;",
+  " if(total>0){var meter=el('progress');meter.max=total;meter.value=ready;meter.setAttribute('aria-label','Documents read');",
+  "  add(body,add(el('div'),el('div','','Documents read: '+ready+' of '+total),meter));}else add(body,el('div','muted','No document count is recorded.'));",
+  " if(job.blocked_count>0)add(body,el('div','warn','Blocked documents: '+job.blocked_count+(terminal()?'.':'. The job may be waiting for a person in Tavonel.')));",
+  " if(job.error_code)add(body,el('div','warn','Error code: '+job.error_code));",
+  " if(at<0&&(failed||state==='review_required'))add(body,el('div','muted','The status does not record which stage the job stopped at.'));",
+  " if(state==='ready')add(body,el('div','muted','The job is ready. World activation and the search index are not part of this status.'));",
+  " add(body,el('div','muted','Per-document and per-stage detail is not reported by get_compile_status.'),el('div','muted','Job '+job.job_id+' \u00b7 last updated '+job.updated_at));",
+  " var focused=refreshButton&&document.activeElement===refreshButton,foot=el('div','row');refreshButton=null;",
+  " if(refused)add(foot,el('span','muted','This host does not let this view refresh. This is the status at the last update; ask for get_compile_status again to see a newer one.'));",
+  " else{refreshButton=el('button','','Refresh');refreshButton.type='button';refreshButton.disabled=inflight;",
+  "  refreshButton.addEventListener('click',function(){polls=0;failures=0;halted='';poll();});",
+  "  add(foot,refreshButton,el('span','muted','Live status updates inside this UI \u2014 zero extra tokens for the model.'));}",
+  " root.replaceChildren(head,body);if(halted)add(root,el('div','warn',halted));add(root,foot);",
+  " if(focused&&refreshButton)refreshButton.focus();",
+  " if(live()){if(!clock)clock=setInterval(function(){if(live()&&elapsedNode)elapsedNode.textContent=elapsed();},1000);}else{clearInterval(clock);clock=null;}",
+  "}",
+  "function read(result){var d=result&&((result._meta&&result._meta['tavonel.com/progress'])||result.structuredContent);",
+  " return d&&typeof d.job_id==='string'&&typeof d.state==='string'?d:null;}",
+  "function said(result){return String((result&&result.content&&result.content[0]&&result.content[0].text)||'TOOL_FAILED');}",
+  "function show(result){",
+  " if(!result||closed)return;",
+  " if(result.isError){status('The tool did not return a result: '+said(result));return;}",
+  " var data=read(result);",
+  " if(!data){status('No job status came with this result. The full answer is in the text of the tool result.');return;}",
+  " job=data;render();schedule(POLL_MS);",
+  "}",
+  "function missed(text,wait){",
+  " failures++;",
+  " if(/^(NOT_FOUND|ACCESS_DENIED|AUTH_|API_SCOPE_REQUIRED|INPUT_INVALID)/.test(text))halted='Refresh stopped: '+text;",
+  " else if(failures>=3)halted='Refresh failed three times in a row. The status shown is the last one read.';",
+  " render();schedule(Math.max(wait*1000||0,POLL_MS*Math.pow(2,failures)));",
+  "}",
+  "function poll(){",
+  " if(inflight||closed||!job)return;clearTimeout(timer);timer=null;inflight=true;polls++;if(refreshButton)refreshButton.disabled=true;",
+  " var deadline;",
+  " Promise.race([request('tools/call',{name:'get_compile_status',arguments:{job_id:job.job_id}}),new Promise(function(ok,no){deadline=setTimeout(function(){no({code:0});},TIMEOUT_MS);})]).then(function(result){",
+  "  clearTimeout(deadline);inflight=false;if(closed)return;",
+  "  var data=result&&!result.isError?read(result):null,meta=result&&result._meta&&result._meta['tavonel/error'];",
+  "  if(!data){missed(said(result),meta&&meta.retry_after_seconds);return;}",
+  "  failures=0;halted='';job=data;render();schedule(POLL_MS);",
+  " },function(error){",
+  "  clearTimeout(deadline);inflight=false;if(closed)return;",
+  "  if(error&&error.code===-32601){refused=true;render();return;}",
+  "  missed('',0);",
+  " });",
+  "}",
+  "window.addEventListener('message',function(event){var m=event.data;if(event.source!==window.parent||!m||m.jsonrpc!=='2.0')return;",
+  " if(m.method==='ui/resource-teardown'||m.method==='ui/notifications/tool-cancelled'){closed=true;stop();}});",
+].join("\n");
+
 const page = (title: string, view: string) =>
   `<!doctype html>
 <html lang="en">
@@ -145,5 +250,6 @@ ${BRIDGE}
 </html>
 `;
 
-export const EVIDENCE_CARD_HTML = page("Tavonel evidence", EVIDENCE_VIEW);
-export const DIFF_CARD_HTML = page("Tavonel revision diff", DIFF_VIEW);
+export const EVIDENCE_CARD_HTML = page("Tavonel evidence", `${CARD_SHOW}\n${EVIDENCE_VIEW}`);
+export const DIFF_CARD_HTML = page("Tavonel revision diff", `${CARD_SHOW}\n${DIFF_VIEW}`);
+export const COMPILE_PROGRESS_HTML = page("Tavonel compile progress", PROGRESS_VIEW);
