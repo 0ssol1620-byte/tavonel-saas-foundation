@@ -251,8 +251,8 @@ export function guardWorldDispatch(worldIds: readonly string[], send: Dispatch, 
 
 /**
  * GET /api/v1/collections for a World-limited token: the route's own pages (so its auth, plan and member scope still apply) are
- * read until the granted Worlds are found, then cut to the caller's cursor and limit exactly as the route's bound list does
- * (ascending id, the cursor is the last id returned). A page cannot be dropped from, because its cursor would name a World that is
+ * read until the granted Worlds are found, then cut to the caller's cursor and limit in the route's own order
+ * (newest first, the cursor is the last id returned). A page cannot be dropped from, because its cursor would name a World that is
  * not granted. A scan that cannot finish in WORLD_SCAN_PAGES pages refuses (503) instead of answering with a partial list.
  */
 async function listGrantedWorlds(granted: ReadonlySet<string>, target: URL, init: RequestInit, send: Dispatch): Promise<Response> {
@@ -262,6 +262,7 @@ async function listGrantedWorlds(granted: ReadonlySet<string>, target: URL, init
   // Anything the route would refuse is the route's to refuse, in its own words.
   if (!Number.isInteger(limit) || limit < 1 || limit > WORLD_GRANT_MAX_WORLDS || (cursor !== null && !COLLECTION_ID_PATTERN.test(cursor))) return send(target.toString(), init);
   const kept: Array<Record<string, unknown>> = [];
+  const seen: string[] = [];
   let after: string | null = null;
   for (let page = 0; ; page++) {
     const next = new URL(target.toString());
@@ -273,13 +274,21 @@ async function listGrantedWorlds(granted: ReadonlySet<string>, target: URL, init
     const rows = isRecord(body) && Array.isArray(body.collections) ? body.collections : null;
     const pageInfo = isRecord(body) && isRecord(body.page) ? body.page : null;
     if (!rows || !pageInfo) return refused("WORLD_GRANT_UNAVAILABLE", 503);
-    for (const row of rows) if (isRecord(row) && typeof row.collectionId === "string" && granted.has(row.collectionId)) kept.push(row);
+    for (const row of rows) {
+      if (!isRecord(row) || typeof row.collectionId !== "string") continue;
+      seen.push(row.collectionId);
+      if (granted.has(row.collectionId)) kept.push(row);
+    }
     const more = typeof pageInfo.nextCursor === "string" ? pageInfo.nextCursor : null;
     if (more === null || kept.length >= granted.size) break;
     if (page + 1 >= WORLD_SCAN_PAGES) return refused("WORLD_GRANT_UNAVAILABLE", 503);
     after = more;
   }
-  const rest = kept.filter((row) => cursor === null || (row.collectionId as string) > cursor).sort((a, b) => ((a.collectionId as string) < (b.collectionId as string) ? -1 : 1));
+  // The cursor's place is its place in the route's order, granted or not. One the scan never reached is older than every
+  // granted World (or names nothing), so nothing follows it.
+  const from = cursor === null ? 0 : seen.indexOf(cursor) + 1;
+  const later = new Set(cursor !== null && from === 0 ? [] : seen.slice(from));
+  const rest = kept.filter((row) => cursor === null || later.has(row.collectionId as string));
   const slice = rest.slice(0, limit);
   return Response.json(
     { code: "COLLECTIONS_LISTED", collections: slice, page: { limit, cursor, nextCursor: rest.length > limit ? (slice[slice.length - 1]!.collectionId as string) : null } },

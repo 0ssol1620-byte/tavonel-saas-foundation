@@ -3,6 +3,7 @@ import {
   loadRetrievalEmbeddings,
   loadSectionChunksForDocument,
   loadSectionChunksOnPage,
+  loadWorldHeads,
   persistRetrievalEmbeddings,
   persistRetrievalUnits,
 } from "./retrieval-store";
@@ -441,5 +442,42 @@ describe("persistRetrievalEmbeddings batching", () => {
     expect(posts().length).toBeGreaterThan(1);
     for (const call of posts()) expect(call.bodyBytes).toBeLessThanOrEqual(MAX_BATCH_BYTES);
     expect(postedIds()).toHaveLength(100);
+  });
+});
+
+describe("loadWorldHeads", () => {
+  const collectionId = "collection-" + "b".repeat(32);
+  const manifestDigest = "sha256:" + "1".repeat(64);
+
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://fixture.supabase.co");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", `sb_secret_${"x".repeat(40)}`);
+  });
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+  it("reads page one of the active manifest's run, in reading order, without quarantined units", async () => {
+    const row = (unitId: string, text: string, y: number) => ({ unit_id: unitId, document_id: "doc-1", text, bbox1000: [0, y, 10, y + 1] });
+    const fetchMock = vi.fn(async (input: unknown) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("quarantines")) return Response.json([{ unit_id: "u-bad" }]);
+      if (url.pathname.endsWith("compile_runs")) {
+        return Response.json([
+          { run_id: "retrieval-run-" + "f".repeat(32), collection_id: collectionId, world_manifest_digest: "sha256:" + "2".repeat(64) },
+          { run_id: RUN, collection_id: collectionId, world_manifest_digest: manifestDigest },
+        ]);
+      }
+      expect(url.searchParams.get("compile_run_id")).toBe(`eq.${RUN}`);
+      expect(url.searchParams.get("workspace_key")).toBe(`eq.${WORKSPACE}`);
+      expect(url.searchParams.get("page_number1")).toBe("eq.1");
+      return Response.json([row("u-2", "second", 500), row("u-bad", "withheld", 100), row("u-1", "first", 10)]);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const heads = await loadWorldHeads(WORKSPACE, [{ collectionId, manifestDigest }]);
+    expect(heads.get(collectionId)).toEqual({ documents: [{ documentId: "doc-1", text: "first\nsecond" }], complete: true });
+  });
+
+  it("answers empty, not an error, when the store fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("down"); }));
+    expect((await loadWorldHeads(WORKSPACE, [{ collectionId, manifestDigest }])).size).toBe(0);
   });
 });

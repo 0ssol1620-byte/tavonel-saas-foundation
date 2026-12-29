@@ -51,6 +51,12 @@ function applyFilters(href: string, rows: Row[]) {
       const value = predicate.slice(3);
       filtered = filtered.filter((row) => String(row[column] ?? "") === value);
     }
+    // The listing's keyset: older than the cursor World, or as old and after it by id.
+    const keyset = column === "or" && /^\(updated_at\.lt\."([^"]+)",and\(updated_at\.eq\."[^"]+",collection_id\.gt\.([^)]+)\)\)$/.exec(part.slice(3));
+    if (keyset) {
+      const [, at, id] = keyset;
+      filtered = filtered.filter((row) => String(row.updated_at) < at! || (String(row.updated_at) === at && String(row.collection_id) > id!));
+    }
     if (predicate.startsWith("gt.")) {
       const value = predicate.slice(3);
       filtered = filtered.filter((row) => String(row[column] ?? "") > value);
