@@ -97,6 +97,8 @@ export const remoteMcpStage3ToolsEnabled = (env: Env = process.env): boolean => 
 export const remoteMcpResourcesEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_RESOURCES === "true";
 /** MCP Apps (lib/remote-mcp-ui.ts): exactly "true" serves the ui://tavonel views, links their tools and adds card data to those results. Any other value is off. */
 export const remoteMcpUiEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_UI === "true";
+/** With the UI flag, exactly "true" also puts the cited page's image in an evidence card (lib/remote-mcp-page-image.ts). Any other value is off. */
+export const remoteMcpUiPageImagesEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_UI_PAGE_IMAGES === "true";
 /** WO-MCP-3H: exactly "true" persists one audit row per /api/mcp POST (lib/remote-mcp-audit-store.ts). The log line is always written. */
 export const remoteMcpAuditTableEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_AUDIT_TABLE === "true";
 

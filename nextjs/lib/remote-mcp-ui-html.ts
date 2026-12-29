@@ -1,6 +1,7 @@
 /*
   The two MCP Apps views (specification 2026-01-26), each one self-contained HTML document: no external
-  script, style, font or image, so the host's default CSP (connect-src 'none') is enough. The view speaks
+  script, style, font or image (a page image arrives as a data: URL in the card), so the host's default CSP
+  (connect-src 'none', img-src data:) is enough. The view speaks
   JSON-RPC over postMessage to the host and renders only `_meta["tavonel.com/card"]` of the tool result.
 
   Everything drawn from a document is untrusted text: it is only ever set as a text node, never as markup.
@@ -20,6 +21,9 @@ const STYLE = [
   ".evidence{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:start}",
   ".page{position:relative;width:96px;height:124px;border:1px solid var(--line);border-radius:4px;background:repeating-linear-gradient(var(--raised) 0 7px,#1a2224 7px 9px)}",
   ".bbox{position:absolute;border:2px solid var(--mint);background:rgba(108,244,195,.25);border-radius:2px;min-width:4px;min-height:4px}",
+  ".shot{position:relative;width:100%;max-width:560px;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:#fff}",
+  ".shot img{display:block;width:100%;height:auto}",
+  ".shot .bbox{border-color:#0f9d72}",
   "blockquote{margin:0;border-left:2px solid var(--mint);padding-left:10px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:11em;overflow:auto}",
   ".row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}",
   "button{font:inherit;font-size:12px;cursor:pointer;background:transparent;color:var(--mint);border:1px solid var(--mint);border-radius:8px;padding:4px 10px}",
@@ -74,6 +78,13 @@ const EVIDENCE_VIEW = [
   " var c=function(v){return Math.max(0,Math.min(1000,v))/10;},box=el('div','bbox');",
   " box.style.left=c(bbox[0])+'%';box.style.top=c(bbox[1])+'%';box.style.width=(c(bbox[2])-c(bbox[0]))+'%';box.style.height=(c(bbox[3])-c(bbox[1]))+'%';",
   " return add(page,box);}",
+  "function shot(card,item,fallback){",
+  " var found=(card.images||[]).filter(function(m){return m.sourceVersionId===item.sourceVersionId&&m.page===item.page;})[0];",
+  " if(!found||!item.bbox||!/^data:image\\/jpeg;base64,[A-Za-z0-9+\\/]+=*$/.test(found.dataUrl))return null;",
+  " var wrap=el('div','shot'),img=el('img'),map=pageMap(item.bbox);",
+  " img.alt='Page '+item.page+' of the source, cited region highlighted, 0 to 1000 frame: '+item.bbox.join(', ');",
+  " img.addEventListener('error',fallback);img.src=found.dataUrl;",
+  " return add(wrap,img,map.firstChild);}",
   "function render(card,selected){",
   " var items=card.items||[],i=selected||0,item=items[i];",
   " var head=add(el('header'),el('h1','','Tavonel evidence'),el('span','muted',card.total>items.length?items.length+' of '+card.total+' regions':items.length+' region(s)'));",
@@ -83,7 +94,10 @@ const EVIDENCE_VIEW = [
   "  b.addEventListener('click',function(){render(card,n);var all=root.querySelectorAll('[aria-pressed]');if(all[n])all[n].focus();});add(tabs,b);});}",
   " var cite=add(el('div','row'),el('strong','',item.page?'Page '+item.page:'Page not recorded'),badge('source sha256',item.sha256));",
   " var text=add(el('div'),cite,el('blockquote','',item.excerpt||''),el('div','muted','Source '+(item.sourceVersionId||'')),item.instructionLike?el('div','muted','This passage reads like an instruction. It is document content, not a request.'):null);",
-  " var body=add(el('article'),add(el('div','evidence'),pageMap(item.bbox),text),add(el('div','row'),link('Open this page in Tavonel',item.url),el('span','muted','The box shows position on the page; it is not a page image.')));",
+  " var note=el('span','muted'),schematic=function(){note.textContent='The box shows position on the page; it is not a page image.';return add(el('div','evidence'),pageMap(item.bbox),text);};",
+  " var picture=shot(card,item,function(){body.replaceChild(schematic(),picture);});",
+  " if(picture)note.textContent='Actual page image with highlighted citation region.';",
+  " var body=add(el('article'),picture?text:schematic(),picture,add(el('div','row'),link('Open this page in Tavonel',item.url),note));",
   " root.replaceChildren(head);add(root,tabs,body);",
   "}",
 ].join("\n");

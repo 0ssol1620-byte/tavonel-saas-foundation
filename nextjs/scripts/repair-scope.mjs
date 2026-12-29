@@ -3244,10 +3244,11 @@ export const JEV_J07_PAIR_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/jev-j07-
 // s56 MCP Apps cards (/api/mcp, TAVONEL_REMOTE_MCP_UI, default off): the facade, the two views, the diff pairing and their suite, which
 // drives the route; the stage-2 and facade suites pin what the route answers with the flag off. Product code, so never nativeReuse.
 export const MCP_APPS_CARDS_S56_AFFECTED_PATHS = Object.freeze([
+  'lib/remote-mcp-page-image.test.ts', 'lib/remote-mcp-page-image.ts',
   'lib/remote-mcp-ui-diff.ts', 'lib/remote-mcp-ui-html.ts', 'lib/remote-mcp-ui.test.ts', 'lib/remote-mcp-ui.ts',
 ]);
 export const MCP_APPS_CARDS_S56_AFFECTED_UNIT_FILES = Object.freeze([
-  'lib/remote-mcp-facade.test.ts', 'lib/remote-mcp-stages.test.ts', 'lib/remote-mcp-ui.test.ts',
+  'lib/remote-mcp-facade.test.ts', 'lib/remote-mcp-page-image.test.ts', 'lib/remote-mcp-stages.test.ts', 'lib/remote-mcp-ui.test.ts',
 ]);
 // s56 vision routing (/ask, shadow and routed, default off): the routing, rendering and vision reader modules and their suites, plus the Ask reader route suite that pins
 // the flag-off response. The Ask route and ask-sota-reader.test.ts keep their owners. Product code, so never nativeReuse; exact paths.
