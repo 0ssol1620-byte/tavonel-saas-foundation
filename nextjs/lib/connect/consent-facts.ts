@@ -51,7 +51,7 @@ export const CONSENT_FACTS: Readonly<Record<string, readonly ConsentFactBinding[
   "QUOTE_CONSENT.sends": [
     { kind: "built", file: "nextjs/lib/intake-approval.ts", line: 95, contains: "typeof entry.originalFilename !== \"string\"" },
     { kind: "built", file: "nextjs/app/api/v1/uploads/quote/route.ts", line: 107, contains: "const qualified = validateQualifiedDocumentInput({ originalFilename: entry.originalFilename" },
-    { kind: "built", file: "shared/qualifiedDocumentInputs.ts", line: 131, contains: "lowerFilename.endsWith(extension)" },
+    { kind: "built", file: "shared/qualifiedDocumentInputs.ts", line: 137, contains: "lowerFilename.endsWith(extension)" },
     { kind: "committed", file: "docs/adr/0013-connect-world-lifecycle.md", line: 73, contains: "The quote step sends a neutral name, never the real one." },
     { kind: "built", file: "nextjs/lib/intake-approval.ts", line: 96, contains: "typeof entry.contentSha256 !== \"string\"" },
     { kind: "built", file: "nextjs/lib/intake-approval.ts", line: 97, contains: "typeof entry.byteLength !== \"number\"" },

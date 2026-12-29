@@ -180,10 +180,17 @@ PostgREST overload). `contentDigest` includes the anchor only when present, as v
 
 Rollback at any stage is turning the gate off; the added columns stay, unused.
 
+A Product-only step landed between PR2 and the rows above: the billing helper, the CDR worker's
+identity allowlist for `/v1/sanitize-text` (only with `TAVONEL_CDR_NATIVE_TEXT="1"`), and the intake
+check for `.md`, `.txt`, `.csv` and `.json` behind `NATIVE_TEXT_INPUTS_LIVE = false`
+(`shared/nativeTextInputs.ts`). `.jsonl` stays out of intake. The worker still does not call the
+route and no manifest row exists, so the gate must stay off.
+
 ## Open decisions (founder)
 
-1. Billing. Page metering (ADR 0005) has no unit for a text source, and `page_count` drives credit
-   estimates. Proposal to decide on: a fixed number of characters per standard page.
+1. Billing. **Decided:** 3,000 Unicode code points of the normalized artifact are one standard
+   page, `Math.ceil(codePoints / 3000)`, minimum 1 (`shared/textBilling.ts`). No settlement or
+   reservation calls it yet.
 2. The locator kind additions to the frozen USKC enums.
 3. Whether `.txt`/`.csv` should ship earlier through the existing PDF route (`TEXT_INPUTS_LIVE`) or
    wait for the native route.

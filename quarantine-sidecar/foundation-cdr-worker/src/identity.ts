@@ -16,10 +16,13 @@ export class CdrIdentityError extends RetryableError {
 }
 
 export async function cdrAuthorization(target: string, secret: string | undefined,
-  fetcher: typeof fetch, now = new Date(), requestId = crypto.randomUUID()): Promise<string | undefined> {
+  fetcher: typeof fetch, now = new Date(), requestId = crypto.randomUUID(),
+  { nativeText }: { nativeText?: string } = {}): Promise<string | undefined> {
   const privateTarget = target === `${PRIVATE_CDR_ORIGIN}/v1/disarm` || target === `${PRIVATE_CDR_ORIGIN}/health`
     // The D2 shadow's second read of the same source (text-layer-shadow.ts), same origin and gate.
-    || target === `${PRIVATE_CDR_ORIGIN}/v1/text-layer`;
+    || target === `${PRIVATE_CDR_ORIGIN}/v1/text-layer`
+    // Native text sources: only when the caller passes TAVONEL_CDR_NATIVE_TEXT="1". Unset is off.
+    || (nativeText === "1" && target === `${PRIVATE_CDR_ORIGIN}/v1/sanitize-text`);
   if (!secret && !target.startsWith(PRIVATE_CDR_ORIGIN)) return undefined; // Existing synthetic lane only.
   if (!privateTarget || !hmacSecretIsConfigured(secret)) throw new RetryableError("CDR identity configuration is invalid");
   let stage: CdrIdentityError["stage"] = "request";
