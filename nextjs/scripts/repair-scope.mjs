@@ -4970,6 +4970,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('world-list-suites',
     /^nextjs\/lib\/(?:world-discovery-freshness|world-store)\.test\.ts$/,
     { unitFiles: ['lib/world-discovery-freshness.test.ts', 'lib/world-store.test.ts'] }),
+  // Compile job discovery and adaptive polling helpers (v2): a pure, unwired module plus its one suite, which pins
+  // them to the store's states and the remote get_compile_status limit. No runtime importer, so no route, DB or
+  // browser lane. Never nativeReuse.
+  affectedGroup('v2-compile-jobs-ux',
+    /^nextjs\/lib\/v2-compile-jobs-ux(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/v2-compile-jobs-ux.test.ts'] }),
 // /api/v1/collections/compile delegation contract (2026-12-20, PR #500): one exact test path that pins the
   // v1 alias forwarding to the canonical compile route. Selects itself; no browser or DB lane. Never nativeReuse.
   affectedGroup('v1-compile-delegation', /^nextjs\/lib\/v1-compile-delegation\.test\.ts$/,
