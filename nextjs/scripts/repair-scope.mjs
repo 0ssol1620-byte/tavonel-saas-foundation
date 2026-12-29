@@ -4938,6 +4938,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-index-status',
     /^nextjs\/lib\/retrieval-index-status\.ts$/,
     { unitFiles: ['lib/derived-data-admission.test.ts', 'lib/kqu-meter.test.ts', 'lib/member-projection-routes.test.ts', 'lib/retrieval-compile-wiring.test.ts', 'lib/retrieval-index-status.test.ts', 'lib/sota-measurement-route.test.ts', 'lib/sota-rollout-routes.test.ts', 'lib/synthetic-customer-journey.test.ts', 'lib/world-activation-plan-gate.test.ts', 'lib/world-temporal-routes.test.ts'] }),
+  // Large-World index batch planner (PR #762): the off, unwired config and planner plus their one suite. No runtime
+  // importer yet, so no route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-index-batch-plan',
+    /^nextjs\/lib\/(?:large-world-config|retrieval-index-batch-plan(?:\.test)?)\.ts$/,
+    { unitFiles: ['lib/retrieval-index-batch-plan.test.ts'] }),
 // /api/v1/collections/compile delegation contract (2026-12-20, PR #500): one exact test path that pins the
   // v1 alias forwarding to the canonical compile route. Selects itself; no browser or DB lane. Never nativeReuse.
   affectedGroup('v1-compile-delegation', /^nextjs\/lib\/v1-compile-delegation\.test\.ts$/,
