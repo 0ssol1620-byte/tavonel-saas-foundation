@@ -37,7 +37,11 @@ export type EmbedderReceipt = {
 
 export type EmbedderResult =
   | { status: "ok"; vectors: number[][]; receipt: EmbedderReceipt }
-  | { status: "error"; reason: string; receipt: EmbedderReceipt };
+  /** `providerCode` is the upstream model provider's numeric error code, when a hosted backend reports one. */
+  | { status: "error"; reason: string; receipt: EmbedderReceipt; providerCode?: number };
+
+/** Workers AI: the batch is larger than the model's context window. Resending it cannot succeed. */
+export const PROVIDER_CODE_CONTEXT_OVERFLOW = 8007;
 
 export type EmbedderInvokeOptions = {
   instruction?: string;
@@ -59,7 +63,7 @@ export function digestOf(value: unknown): string {
 
 export type ProfileEmbeddingFailure =
   | { kind: "profile_mismatch"; reason: string }
-  | { kind: "provider_error"; reason: string }
+  | { kind: "provider_error"; reason: string; providerCode?: number }
   | { kind: "runtime_dimension_mismatch"; reason: string };
 
 export type ProfileEmbeddingResult =
@@ -89,7 +93,11 @@ export async function embedDocumentsForProfile(
     instruction: profile.embedding.documentInstruction,
   });
   if (result.status === "error") {
-    return { status: "error", failure: { kind: "provider_error", reason: result.reason }, receipt: result.receipt };
+    return {
+      status: "error",
+      failure: { kind: "provider_error", reason: result.reason, providerCode: result.providerCode },
+      receipt: result.receipt,
+    };
   }
   const badVector = result.vectors.find((vector) => vector.length !== profile.embedding.dimension);
   if (badVector) {

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { EmbedderAdapter, EmbedderResult } from "./embedder-adapter";
+import { PROVIDER_CODE_CONTEXT_OVERFLOW, type EmbedderAdapter, type EmbedderResult } from "./embedder-adapter";
 import type { RerankerAdapter, RerankerResult } from "./reranker-adapter";
 import { runGovernedModelProviderCall } from "./model-provider-dispatch";
 
@@ -24,6 +24,11 @@ function circuitOutcome(result: EmbedderResult | RerankerResult) {
   if (/HTTP (401|403)\b/.test(result.reason)) {
     return { kind: "failure" as const, scope: "provider_account" as const,
       code: "PROVIDER_ACCOUNT_REJECTED" };
+  }
+  // An oversized batch says nothing about the provider's health, and must not count against its circuit.
+  if ("providerCode" in result && result.providerCode === PROVIDER_CODE_CONTEXT_OVERFLOW) {
+    return { kind: "failure" as const, scope: "semantic_document" as const,
+      code: "PROVIDER_REQUEST_REJECTED" };
   }
   if (/HTTP 4\d\d\b/.test(result.reason) && !/HTTP (408|429)\b/.test(result.reason)) {
     return { kind: "failure" as const, scope: "semantic_document" as const,

@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type { CollectionCandidateArtifact } from "./collection-compiler";
-import { embedDocumentsForProfile, type EmbedderAdapter } from "./embedder-adapter";
+import {
+  embedDocumentsForProfile, PROVIDER_CODE_CONTEXT_OVERFLOW, type EmbedderAdapter, type ProfileEmbeddingResult,
+} from "./embedder-adapter";
 import { checkUserTurnCompanion, type RetrievalProfile } from "./retrieval-profile";
 import { projectUnitText } from "./retrieval-text-projection";
 import { compileRetrievalUnits, type RetrievalUnit } from "./retrieval-units";
@@ -92,6 +94,11 @@ function newRunId(): string {
 // unit would be pathologically slow on a real corpus; a bounded batch also keeps a single
 // failure from discarding an entire collection's work.
 const EMBED_BATCH = 32;
+// A batch is also bounded by size: 32 dense units overflowed bge-m3's 60,000-token context on
+// Workers AI (error 8007). The token counts it reported were exact multiples of 32, i.e. every
+// input appears to be padded to the longest one, so "count x longest" is bounded as well as the sum.
+const EMBED_BATCH_CHARS = 10_000;
+const EMBED_BATCH_PADDED_CHARS = 60_000;
 
 export async function compileRetrievalArtifacts(input: RetrievalCompileInput): Promise<RetrievalCompileResult> {
   const degradations: string[] = [];
@@ -315,35 +322,88 @@ async function embedUnits(
 ): Promise<EmbedUnitsResult> {
   const vectors: Array<{ unitId: string; embedding: number[] }> = [];
 
-  for (let offset = 0; offset < units.length; offset += EMBED_BATCH) {
-    const batch = units.slice(offset, offset + EMBED_BATCH);
-    const result = await embedDocumentsForProfile(
-      embedder,
-      profile,
-      batch.map((unit) => unit.text),
-    );
-    if (result.status === "error") {
-      // profile_mismatch and runtime_dimension_mismatch are integrity failures (an
-      // incompatible embedding space must never be written); provider_error is availability.
-      // Both stop the run, but they are reported distinctly so an operator can tell a
-      // misconfiguration from an outage.
-      const code =
-        result.failure.kind === "provider_error"
-          ? "RETRIEVAL_COMPILE_EMBEDDING_PROVIDER_FAILED"
-          : "RETRIEVAL_COMPILE_EMBEDDING_INCOMPATIBLE";
-      return { ok: false, code, reason: result.failure.reason };
+  for (const batch of embedBatches(units)) {
+    // Sequential, so vectors stay in unit order.
+    for (const { part, result } of await embedSplittingOnOverflow(embedder, profile, batch)) {
+      if (result.status === "error") {
+        // profile_mismatch and runtime_dimension_mismatch are integrity failures (an
+        // incompatible embedding space must never be written); provider_error is availability.
+        // Both stop the run, but they are reported distinctly so an operator can tell a
+        // misconfiguration from an outage.
+        const code =
+          result.failure.kind === "provider_error"
+            ? "RETRIEVAL_COMPILE_EMBEDDING_PROVIDER_FAILED"
+            : "RETRIEVAL_COMPILE_EMBEDDING_INCOMPATIBLE";
+        const oversized = result.failure.kind === "provider_error"
+          && result.failure.providerCode === PROVIDER_CODE_CONTEXT_OVERFLOW;
+        const reason = oversized
+          ? `one unit alone exceeds the embedding model's context window (provider code ${PROVIDER_CODE_CONTEXT_OVERFLOW})`
+          : result.failure.reason;
+        return { ok: false, code, reason };
+      }
+      if (result.vectors.length !== part.length) {
+        return {
+          ok: false,
+          code: "RETRIEVAL_COMPILE_EMBEDDING_PROVIDER_FAILED",
+          reason: `embedder returned ${result.vectors.length} vectors for ${part.length} units`,
+        };
+      }
+      part.forEach((unit, index) => {
+        vectors.push({ unitId: unit.unitId, embedding: result.vectors[index] });
+      });
     }
-    if (result.vectors.length !== batch.length) {
-      return {
-        ok: false,
-        code: "RETRIEVAL_COMPILE_EMBEDDING_PROVIDER_FAILED",
-        reason: `embedder returned ${result.vectors.length} vectors for ${batch.length} units`,
-      };
-    }
-    batch.forEach((unit, index) => {
-      vectors.push({ unitId: unit.unitId, embedding: result.vectors[index] });
-    });
   }
 
   return { ok: true, vectors };
+}
+
+type EmbedUnit = { unitId: string; text: string };
+
+// Consecutive units, at most EMBED_BATCH of them and within both size budgets. A unit that is over
+// a budget by itself travels alone.
+function embedBatches(units: EmbedUnit[]): EmbedUnit[][] {
+  const batches: EmbedUnit[][] = [];
+  let batch: EmbedUnit[] = [];
+  let chars = 0;
+  let longest = 0;
+  for (const unit of units) {
+    const length = unit.text.length;
+    if (
+      batch.length > 0 && (
+        batch.length === EMBED_BATCH
+        || chars + length > EMBED_BATCH_CHARS
+        || (batch.length + 1) * Math.max(longest, length) > EMBED_BATCH_PADDED_CHARS
+      )
+    ) {
+      batches.push(batch);
+      batch = [];
+      chars = 0;
+      longest = 0;
+    }
+    batch.push(unit);
+    chars += length;
+    longest = Math.max(longest, length);
+  }
+  if (batch.length > 0) batches.push(batch);
+  return batches;
+}
+
+// Characters only estimate tokens, so the provider may still refuse a batch as too large. That batch
+// is halved until it fits; the recursion ends at a single unit, whose refusal is returned as it is.
+// Parts come back in unit order, and nothing after a failed part is sent.
+async function embedSplittingOnOverflow(
+  embedder: EmbedderAdapter,
+  profile: RetrievalProfile,
+  part: EmbedUnit[],
+): Promise<Array<{ part: EmbedUnit[]; result: ProfileEmbeddingResult }>> {
+  const result = await embedDocumentsForProfile(embedder, profile, part.map((unit) => unit.text));
+  const overflow = result.status === "error"
+    && result.failure.kind === "provider_error"
+    && result.failure.providerCode === PROVIDER_CODE_CONTEXT_OVERFLOW;
+  if (!overflow || part.length === 1) return [{ part, result }];
+
+  const middle = Math.ceil(part.length / 2);
+  const first = await embedSplittingOnOverflow(embedder, profile, part.slice(0, middle));
+  if (first.some((item) => item.result.status === "error")) return first;
+  return [...first, ...await embedSplittingOnOverflow(embedder, profile, part.slice(middle))];
 }
