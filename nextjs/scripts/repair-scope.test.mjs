@@ -4350,6 +4350,22 @@ test('affected retrieval-hosting admission: the provider governance module selec
   assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path + '.bak')).map(owner => owner.group), []);
 });
 
+test('affected v2-store-adapters admission: the two repositories, their plumbing and suite select the owner', () => {
+  const paths = ['nextjs/lib/v2-entity-registry-store.ts', 'nextjs/lib/v2-postgrest.ts', 'nextjs/lib/v2-store-adapters.test.ts',
+    'nextjs/lib/v2-world-catalog-store.ts'];
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['v2-store-adapters'], path);
+  }
+  const map = affectedMap(paths.map(path => affectedRecord('A', [path], '000000', '100644')));
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles, map.databaseTests],
+    [[], [], ['v2-store-adapters'], ['lib/tenant-key-contract.test.ts', 'lib/v2-store-adapters.test.ts'], [], []]);
+  for (const sibling of ['nextjs/lib/v2-postgrest.test.ts', 'nextjs/lib/v2-world-catalog-store.tsx']) {
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 test('affected v2-compile-jobs-ux admission: the module and suite select the owner and run the suite', () => {
   const paths = ['nextjs/lib/v2-compile-jobs-ux.test.ts', 'nextjs/lib/v2-compile-jobs-ux.ts'];
   for (const path of paths) {

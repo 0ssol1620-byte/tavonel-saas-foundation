@@ -5075,6 +5075,11 @@ export const AFFECTED_GROUPS = Object.freeze([
     /^(?:nextjs\/lib\/v2-deletion-sweep-migration\.test\.ts|supabase\/(?:migrations\/20261229080000_v2_deletion_sweep|tests\/v2_deletion_sweep|drafts\/rollback-20261229080000-v2-deletion-sweep)\.sql)$/,
     { unitFiles: ['lib/remote-mcp-audit-migration.test.ts', 'lib/tenant-key-contract.test.ts', 'lib/v2-deletion-sweep-migration.test.ts'],
       database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql', 'supabase/tests/v2_deletion_sweep.sql'] }),
+  // v2 wiring track 4 (2026-12-29): the PostgREST repositories for the World catalog and entity registry, behind
+  // their flags and imported by no route. One suite covers both and checks their requests against the migrations.
+  affectedGroup('v2-store-adapters',
+    /^nextjs\/lib\/v2-(?:postgrest|entity-registry-store|world-catalog-store|store-adapters\.test)\.ts$/,
+    { unitFiles: ['lib/tenant-key-contract.test.ts', 'lib/v2-store-adapters.test.ts'] }),
   // v35-library-eval: the 15 exact paths above select 7 direct suites and no browser suite.
   affectedGroup('v35-library-eval', new RegExp(`^(?:${exactPathAlternation(V35_LIBRARY_EVAL_AFFECTED_PATHS)})$`),
     { unitFiles: V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES }),

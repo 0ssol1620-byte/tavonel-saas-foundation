@@ -6,6 +6,7 @@ import {
   snapshotOf,
 } from "@/lib/consumer-context-api";
 import { checkConnectorSourceAccessForViewer } from "@/lib/connector-source-access";
+import { admitsDerivedCustomerData } from "@/lib/derived-data-admission";
 import { looksLikeInstructionContent } from "@/lib/document-content-trust";
 import { memberCollectionScopeRefusal } from "@/lib/member-source-scope";
 import { loadWorldHeads } from "@/lib/retrieval-store";
@@ -78,7 +79,8 @@ function sourceName(text: string): string | null {
 /*
   Adds `title`, `source_names` and `document_count` to a page. The words come out of documents, so
   they need the scope that reads a World (`worlds:read`) and every source behind them readable by
-  this viewer; a row that fails either, or has no search index, is listed as before.
+  this viewer; a row that fails either, or has no search index, is listed as before. While the
+  customer-data gate refuses those sources, the row keeps its count and carries none of the words.
 */
 async function withLabels<T extends { collectionId: string; manifestDigest: string }>(principal: FoundationPrincipal, worlds: T[]) {
   if (!principal.scopes.includes("worlds:read")) return worlds;
@@ -90,7 +92,13 @@ async function withLabels<T extends { collectionId: string; manifestDigest: stri
       principal.workspaceKey, head.documents.map((document) => document.documentId), principal.userId,
     ).catch(() => null);
     if (!access?.ok) return world;
-    const names = [...new Set(head.documents.flatMap((document) => sourceName(document.text) ?? []))].slice(0, SOURCE_NAMES_MAX);
+    // The same gate that refuses search and ask: a first line is customer data too. An error refuses.
+    const admitted = await admitsDerivedCustomerData(
+      principal.workspaceKey, head.documents.map((document) => document.documentId),
+    ).catch(() => false);
+    const names = admitted
+      ? [...new Set(head.documents.flatMap((document) => sourceName(document.text) ?? []))].slice(0, SOURCE_NAMES_MAX)
+      : [];
     return {
       ...world,
       ...(names.length > 0 ? { title: names.join(" · ").slice(0, 120), source_names: names } : {}),
