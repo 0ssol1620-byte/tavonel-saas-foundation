@@ -18,6 +18,7 @@ const EV = `ev_${"b".repeat(32)}`;
 type Json = Record<string, unknown>;
 const hoisted = vi.hoisted(() => ({
   models: new Map<string, Record<string, unknown>>(), active: "", lensStatus: 200, citations: [] as unknown[],
+  job: null as Record<string, unknown> | null,
   refused: new Map<string, string>(), reads: [] as Array<{ world: string; manifest: string | null; authorization: string | null }>,
 }));
 const mocks = vi.hoisted(() => ({ authenticateKey: vi.fn(), worldGrant: vi.fn(), toolCall: vi.fn(async () => null), timing: vi.fn(async () => "not_recorded") }));
@@ -41,14 +42,17 @@ vi.mock("../app/api/v1/world/[id]/[lens]/route", () => ({
     ? Response.json({ code: "API_RATE_LIMITED" }, { status: hoisted.lensStatus })
     : Response.json({ code: "OK", world: { manifestDigest: hoisted.active }, evidence: (hoisted.models.get(hoisted.active) as { evidence: unknown[] }).evidence }),
 }));
+vi.mock("../app/api/compile-jobs/[jobId]/route", () => ({
+  GET: async () => hoisted.job ? Response.json({ code: "OK", job: hoisted.job }) : Response.json({ code: "COMPILE_JOB_NOT_FOUND" }, { status: 404 }),
+}));
 vi.mock("../app/api/v1/collections/[id]/ask/route", () => ({
   POST: async () => Response.json({ code: "GROUNDED_ANSWER", answer: "Revenue was $1.2B.", citations: hoisted.citations, retrievalPath: "compiled-retrieval-v1", activeWorld: { manifestDigest: hoisted.active } }),
 }));
 
 import { POST as mcp } from "../app/api/mcp/route";
 import { compareFigures, markDiff } from "./remote-mcp-ui-diff";
-import { DIFF_CARD_HTML, EVIDENCE_CARD_HTML } from "./remote-mcp-ui-html";
-import { UI_CARD_META_KEY, UI_MIME_TYPE, UI_TOOL_RESOURCES } from "./remote-mcp-ui";
+import { COMPILE_PROGRESS_HTML, DIFF_CARD_HTML, EVIDENCE_CARD_HTML } from "./remote-mcp-ui-html";
+import { UI_CARD_META_KEY, UI_MIME_TYPE, UI_PROGRESS_META_KEY, UI_TOOL_RESOURCES } from "./remote-mcp-ui";
 
 const read = <T,>(value: T) => ({ state: "read" as const, value });
 const region = (id: string, excerpt: string, extra: Json = {}) => ({
@@ -59,6 +63,12 @@ const model = (digest: string, evidence: unknown[]) => ({
   world: { id: WORLD, manifestDigest: digest, status: "active", revision: read(2) },
   freshness: {}, objects: [], relations: [], evidence, files: [],
   history: [{ version: "v2", manifestDigest: D2, status: "active", activatedAt: read("2026-07-01T00:00:00.000Z"), activationCount: read(1) }],
+});
+
+const job = (extra: Json = {}): Json => ({
+  jobId: "job-1", workspaceKey: A, createdByUserId: "user-secret-1", authorizationRevision: 9, documentIds: ["doc-secret-1", "doc-secret-2"],
+  state: "reading", compilationMode: "document_batch", collectionId: WORLD, errorCode: null, blocked: [], documentsTotal: 2, documentsReady: 1,
+  createdAt: "2026-07-01T00:00:00.000Z", updatedAt: "2026-07-01T00:01:00.000Z", settledAt: null, ...extra,
 });
 
 async function rpc(method: string, params?: Json, token: string | null = "tvnl_live_a") {
@@ -82,6 +92,8 @@ beforeEach(() => {
   vi.stubEnv("TAVONEL_REMOTE_MCP_COHORT", A);
   vi.stubEnv("TAVONEL_REMOTE_MCP_UI", "true");
   vi.stubEnv("TAVONEL_REMOTE_MCP_STAGE2_TOOLS", "true");
+  vi.stubEnv("TAVONEL_REMOTE_MCP_STAGE3_TOOLS", "true");
+  hoisted.job = job();
   vi.spyOn(console, "info").mockImplementation(() => {});
   mocks.authenticateKey.mockResolvedValue({ ok: true, principal: { kind: "api-key", keyId: "key-a", workspaceKey: A, userId: "u-1", scopes: ["ask:read", "collections:download", "collections:read", "documents:read", "worlds:read"], authorizationRevision: 1 } });
   hoisted.lensStatus = 200;
@@ -111,12 +123,12 @@ describe("flag off", () => {
 });
 
 describe("the views", () => {
-  it("serves both without a token, with the MCP Apps mime type", async () => {
+  it("serves all three without a token, with the MCP Apps mime type", async () => {
     const capabilities = (await rpc("initialize", { protocolVersion: "2025-06-18" }, null)).result!.capabilities as Json;
     expect(capabilities.resources).toEqual({});
     expect(capabilities.extensions).toEqual({ "io.modelcontextprotocol/ui": { mimeTypes: [UI_MIME_TYPE] } });
     const list = (await rpc("resources/list", undefined, null)).result!.resources as Json[];
-    expect(list.map((entry) => [entry.uri, entry.mimeType])).toEqual([["ui://tavonel/evidence", UI_MIME_TYPE], ["ui://tavonel/diff", UI_MIME_TYPE]]);
+    expect(list.map((entry) => [entry.uri, entry.mimeType])).toEqual([["ui://tavonel/evidence", UI_MIME_TYPE], ["ui://tavonel/diff", UI_MIME_TYPE], ["ui://tavonel/compile-progress", UI_MIME_TYPE]]);
     for (const entry of list) {
       const contents = (await rpc("resources/read", { uri: entry.uri as string }, null)).result!.contents as Json[];
       expect(contents[0]).toMatchObject({ uri: entry.uri, mimeType: "text/html;profile=mcp-app", _meta: { ui: { prefersBorder: true } } });
@@ -132,13 +144,14 @@ describe("the views", () => {
 
   it("links each card tool, and only those", async () => {
     const linked = Object.fromEntries((await tools()).flatMap((entry) => (entry._meta?.ui ? [[entry.name, entry._meta.ui.resourceUri]] : [])));
-    // fetch and get_source_span are served only with their own flags on.
-    const { fetch: _fetch, get_source_span: _span, ...expected } = UI_TOOL_RESOURCES;
+    // fetch is served only with its own flag on.
+    const { fetch: _fetch, ...expected } = UI_TOOL_RESOURCES;
     expect(linked).toEqual(expected);
   });
 
   it("is self-contained and never writes document text as markup", () => {
-    for (const html of [EVIDENCE_CARD_HTML, DIFF_CARD_HTML]) {
+    for (const html of [EVIDENCE_CARD_HTML, DIFF_CARD_HTML, COMPILE_PROGRESS_HTML]) {
+      expect(html).not.toMatch(/https?:\/\/|\bfetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|tvnl_|Bearer |TAVONEL_/);
       expect(html).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|<link|<script\s+src|@import|url\(/);
       expect(html).toContain("#6cf4c3");
       expect(html).toContain("ui/notifications/initialized");
@@ -194,6 +207,174 @@ describe("card data", () => {
     const result = await tool("get_revision_diff", { world_id: WORLD, from: D1, to: `sha256:${"7".repeat(64)}` });
     expect(result.isError).toBe(true);
     expect(result._meta?.[UI_CARD_META_KEY]).toBeUndefined();
+  });
+});
+
+describe("compile progress", () => {
+  const status = () => tool("get_compile_status", { job_id: "job-1" });
+  const progress = (result: Result) => result._meta?.[UI_PROGRESS_META_KEY] as Json | undefined;
+
+  it.each([
+    ["running", {}, false],
+    ["completed", { state: "ready", documentsReady: 2, settledAt: "2026-07-01T00:02:00.000Z" }, true],
+    ["failed", { state: "failed", errorCode: "OCR_FAILED", settledAt: "2026-07-01T00:02:00.000Z" }, true],
+  ])("adds only recorded fields to a %s job, leaving the answer what it was", async (_name, extra, terminal) => {
+    hoisted.job = job(extra);
+    const on = await status();
+    vi.stubEnv("TAVONEL_REMOTE_MCP_UI", "false");
+    const off = await status();
+    expect(off._meta).toBeUndefined();
+    expect(on.content).toEqual(off.content);
+    expect(on.structuredContent).toEqual(off.structuredContent);
+    const { budget: _budget, ...recorded } = off.structuredContent!;
+    expect(progress(on)).toEqual(recorded);
+    expect(progress(on)!.terminal).toBe(terminal);
+    expect(card(on)).toBeUndefined();
+    expect(JSON.stringify(on)).not.toMatch(/secret|percent|authorizationRevision|workspaceKey/);
+  });
+
+  it("adds nothing to a failed call, and links no tool while the stage-3 tools are off", async () => {
+    hoisted.job = null;
+    const failed = await status();
+    expect(failed.isError).toBe(true);
+    expect(progress(failed)).toBeUndefined();
+    vi.stubEnv("TAVONEL_REMOTE_MCP_STAGE3_TOOLS", "false");
+    expect((await tools()).some((entry) => entry.name === "get_compile_status")).toBe(false);
+  });
+});
+
+/*
+  The view's script run against a stand-in DOM and host: what it asks the host for and when it stops. How a
+  real host draws it is not proved here.
+*/
+describe("compile progress view", () => {
+  type Node = { text: string; children: Node[]; className: string; disabled?: boolean; click?: () => void } & Record<string, unknown>;
+  const element = (tag: string, text = ""): Node => {
+    const node: Node = {
+      tag, text, children: [], className: "",
+      set textContent(value: string) { node.text = value; node.children = []; },
+      get textContent() { return node.text + node.children.map((child) => child.textContent as string).join(" "); },
+      appendChild(child: Node) { node.children.push(child); return child; },
+      replaceChildren(...next: Node[]) { node.children = next; },
+      setAttribute() {}, focus() {},
+      addEventListener(type: string, listener: () => void) { if (type === "click") node.click = listener; },
+    };
+    return node;
+  };
+  const data = (extra: Json = {}): Json => ({
+    job_id: "job-1", state: "reading", terminal: false, compilation_mode: null, collection_id: WORLD, documents_total: 2, documents_ready: 1,
+    blocked_count: 0, error_code: null, created_at: "2026-07-01T00:00:00.000Z", updated_at: "2026-07-01T00:01:00.000Z", settled_at: null, ...extra,
+  });
+  const answered = (extra: Json = {}) => ({ result: { content: [{ type: "text", text: "{}" }], structuredContent: data(extra) } });
+
+  type Message = { id?: number; method?: string; params?: Json };
+  async function open(reply: (call: number) => Json | null, first: Json = data()) {
+    const sent: Message[] = [], listeners: Array<(event: unknown) => void> = [];
+    const root = element("main");
+    let calls = 0;
+    const parent = {
+      postMessage(message: Message) {
+        sent.push(message);
+        if (message.id === undefined || !message.method) return;
+        const body = message.method === "tools/call" ? reply(++calls) : { result: {} };
+        if (body) queueMicrotask(() => deliver({ id: message.id, ...body }));
+      },
+    };
+    const deliver = (message: Json) => { for (const listener of listeners) listener({ source: parent, data: { jsonrpc: "2.0", ...message } }); };
+    const script = COMPILE_PROGRESS_HTML.slice(COMPILE_PROGRESS_HTML.indexOf("<script>") + 8, COMPILE_PROGRESS_HTML.indexOf("</script>"));
+    new Function("window", "document", "ResizeObserver", script)(
+      { parent, addEventListener: (_type: string, listener: (event: unknown) => void) => listeners.push(listener) },
+      { getElementById: () => root, createElement: (tag: string) => element(tag), createTextNode: (text: string) => element("#text", text), body: { scrollWidth: 1, scrollHeight: 1 } },
+      class { observe() {} },
+    );
+    deliver({ method: "ui/notifications/tool-result", params: { content: [], _meta: { [UI_PROGRESS_META_KEY]: first } } });
+    await vi.advanceTimersByTimeAsync(0);
+    const find = (match: (node: Node) => boolean, node: Node = root): Node | undefined => (match(node) ? node : node.children.map((child) => find(match, child)).find(Boolean));
+    return {
+      deliver,
+      polls: () => sent.filter((message) => message.method === "tools/call"),
+      text: () => root.textContent as string,
+      stage: (className: string) => find((node) => node.tag === "li" && node.className === className)?.textContent,
+      refresh: () => find((node) => node.tag === "button"),
+    };
+  }
+  beforeEach(() => vi.useFakeTimers({ now: Date.parse("2026-07-01T00:01:30.000Z") }));
+  afterEach(() => vi.useRealTimers());
+
+  it("polls only get_compile_status every 4s and stops at a terminal state", async () => {
+    const view = await open((call) => (call === 1 ? answered() : answered({ state: "ready", terminal: true, documents_ready: 2, settled_at: "2026-07-01T00:02:00.000Z" })));
+    expect(view.stage("current")).toBe("OCR / Parse");
+    expect(view.text()).toContain("Documents read: 1 of 2");
+    expect(view.text()).toContain("Live status updates inside this UI — zero extra tokens for the model.");
+    expect(view.text()).not.toContain("%");
+    await vi.advanceTimersByTimeAsync(3_999);
+    expect(view.polls()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(view.polls().map((message) => message.params)).toEqual(Array(2).fill({ name: "get_compile_status", arguments: { job_id: "job-1" } }));
+    expect(view.text()).toContain("Documents read: 2 of 2");
+    expect(view.text()).toContain("Elapsed 2m 0s");
+    expect(view.stage("unreported")).toBe("Build Index (not reported)");
+  });
+
+  it.each(["ready", "failed", "cancelled", "review_required"])("does not poll a job already %s", async (state) => {
+    const view = await open(() => answered(), data({ state, terminal: state !== "review_required" }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(view.polls()).toHaveLength(0);
+    expect(view.stage("current")).toBeUndefined();
+  });
+
+  it("marks no stage on a failed job and still refreshes by hand", async () => {
+    const view = await open(() => answered(), data({ state: "failed", terminal: true, error_code: "OCR_FAILED" }));
+    expect(view.stage("failed")).toBe("Failed");
+    expect(view.stage("done")).toBeUndefined();
+    expect(view.text()).toContain("Error code: OCR_FAILED");
+    view.refresh()!.click!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(view.polls()).toHaveLength(1);
+  });
+
+  it("renders statically, with a stopped clock, when the host refuses tools/call", async () => {
+    const view = await open(() => ({ error: { code: -32601, message: "Method not found" } }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(view.polls()).toHaveLength(1);
+    expect(view.refresh()).toBeUndefined();
+    expect(view.text()).toContain("does not let this view refresh");
+    expect(view.text()).not.toContain("Live status updates");
+    expect(view.text()).toContain("Elapsed 1m 0s");
+  });
+
+  it.each([
+    ["a permanent refusal", () => ({ result: { isError: true, content: [{ type: "text", text: "NOT_FOUND: no such compile job" }] } }), 1],
+    ["repeated errors", () => ({ error: { code: -32000, message: "busy" } }), 3],
+    ["a host that never answers", () => null, 3],
+  ])("stops polling after %s", async (_name, reply, expected) => {
+    const view = await open(reply);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(view.polls()).toHaveLength(expected);
+    expect(view.text()).toContain("Documents read: 1 of 2");
+  });
+
+  it("waits out a rate limit's retry_after", async () => {
+    const view = await open((call) => (call === 1
+      ? { result: { isError: true, content: [{ type: "text", text: "API_ERROR_429: API_RATE_LIMITED" }], _meta: { "tavonel/error": { retry_after_seconds: 30 } } } }
+      : answered()));
+    await vi.advanceTimersByTimeAsync(4_000 + 29_000);
+    expect(view.polls()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(view.polls()).toHaveLength(2);
+  });
+
+  it("pauses after 450 polls and stops at teardown", async () => {
+    const view = await open(() => answered());
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(view.polls()).toHaveLength(450);
+    expect(view.text()).toContain("paused after 30 minutes");
+    view.refresh()!.click!();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(view.polls()).toHaveLength(452);
+    view.deliver({ id: 99, method: "ui/resource-teardown", params: {} });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(view.polls()).toHaveLength(452);
   });
 });
 
