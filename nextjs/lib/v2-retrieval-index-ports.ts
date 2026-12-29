@@ -177,12 +177,12 @@ export function createRetrievalBuild(input: RetrievalBuildInput) {
       }
       return { ok: true, runId };
     },
-    /** One worker turn. `owner` must be unique to the turn. */
-    async turn(runId: string, owner: string): Promise<TurnResult> {
+    /** One worker turn. `owner` must be unique to the turn; `deadline` is as for runBuildTurn. */
+    async turn(runId: string, owner: string, deadline?: number): Promise<TurnResult> {
       const build = ports(runId);
       const state = await build.load();
       if (!state) return { outcome: "not_found" };
-      return runBuildTurn(build, plan(state.batchSize), owner);
+      return runBuildTurn(build, plan(state.batchSize), owner, deadline);
     },
   };
 }
