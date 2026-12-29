@@ -29,6 +29,9 @@ const { authorize, listWorlds, manifestStatus, readModel, activeWorld, pilot, en
     productAccess: vi.fn(),
   }));
 const { worldHeads } = vi.hoisted(() => ({ worldHeads: vi.fn() }));
+// The gate's own decision is pinned in derived-data-admission.test.ts; here only what the list does with it.
+const { admits } = vi.hoisted(() => ({ admits: vi.fn(async () => true) }));
+vi.mock("@/lib/derived-data-admission", () => ({ admitsDerivedCustomerData: admits, derivedCustomerDataRefusal: async () => null }));
 vi.mock("@/lib/retrieval-store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./retrieval-store")>()),
   loadWorldHeads: worldHeads,
@@ -195,6 +198,20 @@ describe("GET /v1/collections labels", () => {
     sourceAccess.mockResolvedValueOnce({ ok: false, code: "CONNECTOR_SOURCE_ACCESS_DENIED" });
     expect(await row()).toEqual(bare);
     expect(sourceAccess).toHaveBeenCalledWith(WORKSPACE, ["doc-0"], USER);
+  });
+
+  // The workspace whose search answers 403 CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE must not read its
+  // documents' first lines here either. The list itself still answers 200.
+  it("keeps the row but none of the document words while the customer-data gate refuses or errors", async () => {
+    worldHeads.mockResolvedValue(head(COVER));
+    admits.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("origin unreadable"));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await listCollections(request("/api/v1/collections"));
+      expect(response.status).toBe(200);
+      expect((await response.json()).collections).toEqual([{ ...bare, document_count: 1 }]);
+    }
+    expect(admits).toHaveBeenCalledWith(WORKSPACE, ["doc-0"]);
+    expect(await row()).toMatchObject({ title: "Apple Inc. — Form 10-Q" });
   });
 });
 
