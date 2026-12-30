@@ -177,6 +177,59 @@ describe("chunked build ports", () => {
   });
 });
 
+describe("turn deadline", () => {
+  const T0 = Date.parse("2026-12-30T00:00:00.000Z");
+
+  /** One unit a batch, each taking 10 s of a clock only the embedder moves. */
+  async function slowBuild(limits: { runtimeLimitMs?: number } = {}) {
+    const db = database();
+    const clock = { now: T0 };
+    const embedded: string[] = [];
+    const slow = {
+      ...embedder,
+      embedDocuments: async (texts: string[]) => {
+        clock.now += 10_000;
+        embedded.push(...texts);
+        return embedder.embedDocuments(texts);
+      },
+    } as unknown as EmbedderAdapter;
+    /** A new function invocation: the build is recreated and its budget starts again. */
+    const invoke = (extra: { invocationStartedAt?: number } = {}) =>
+      createRetrievalBuild({ ...input(), embedder: slow, now: () => clock.now, ...limits, ...extra })!;
+    const start = await invoke().start(1);
+    if (!start.ok) throw new Error(start.code);
+    return { db, clock, embedded, invoke, runId: start.runId };
+  }
+
+  it("yields at the cursor under the default 60 s limit and resumes without repeating a unit", async () => {
+    const { db, embedded, invoke, runId } = await slowBuild();
+    // 52 s of budget: a fifth batch, expected to take 12.5 s from 40 s on, is not started.
+    expect(await invoke().turn(runId, "turn-1")).toEqual({ outcome: "progress", completedUnits: 4, totalUnits: UNITS });
+    expect(db.tables.retrieval_index_build_state[0]).toMatchObject({
+      state: "building", completed_units: 4, lease_owner: null, lease_expires_at: null, attempts: 0, error_code: null,
+    });
+    expect(db.tables.foundation_retrieval_compile_runs[0].status).toBe("running");
+    // At once, with no lease left to wait out.
+    expect(await invoke().turn(runId, "turn-2")).toEqual({ outcome: "ready", unitCount: UNITS });
+    expect(new Set(embedded).size).toBe(UNITS);
+    expect(embedded).toHaveLength(UNITS);
+    expect(db.tables.foundation_retrieval_units).toHaveLength(UNITS);
+    expect(db.tables.foundation_retrieval_embeddings).toHaveLength(UNITS);
+  });
+
+  it("gives a longer-lived caller the whole build in one turn", async () => {
+    const { invoke, runId } = await slowBuild({ runtimeLimitMs: 300_000 });
+    expect(await invoke().turn(runId, "turn-1")).toEqual({ outcome: "ready", unitCount: UNITS });
+  });
+
+  it("counts the time the invocation spent before the turn", async () => {
+    const { clock, invoke, runId } = await slowBuild({ runtimeLimitMs: 300_000 });
+    // 270 s of budget, 250 s of it already gone.
+    const build = invoke({ invocationStartedAt: clock.now - 250_000 });
+    expect(await build.turn(runId, "turn-1")).toEqual({ outcome: "progress", completedUnits: 1, totalUnits: UNITS });
+  });
+});
+
 describe("reclaim of a chunked build", () => {
   it("leaves an old run whose build was touched recently", async () => {
     const db = database();

@@ -5,6 +5,7 @@ import { collectionSourceDocumentIds } from "./collection-source-access";
 import { checkConnectorSourceAccessForViewer } from "./connector-source-access";
 import { derivedCustomerDataRefusal } from "./derived-data-admission";
 import type { EmbedderAdapter } from "./embedder-adapter";
+import { WORKER_MAX_DURATION_MS, WORKER_SETTLEMENT_RESERVE_MS } from "./execution-budget";
 import { largeWorldCompileEnabled, RETRIEVAL_BUILD_BATCH_LIMITS } from "./large-world-config";
 import { embedUnits } from "./retrieval-compile";
 import { planRetrievalIndexBatches } from "./retrieval-index-batch-plan";
@@ -42,6 +43,13 @@ export type RetrievalBuildInput = {
   embedder: EmbedderAdapter;
   actorUserId: string;
   now?: () => number;
+  /**
+   * The calling function's `maxDuration`, in ms. Defaults to the job worker's 60 s, the shortest a turn
+   * is planned to run in: too small only ends a turn early, too large gets it killed.
+   */
+  runtimeLimitMs?: number;
+  /** When that function's clock started, on the `now` clock. Defaults to this call. */
+  invocationStartedAt?: number;
 };
 
 export type StartResult = { ok: true; runId: string } | { ok: false; code: string };
@@ -52,6 +60,11 @@ export function createRetrievalBuild(input: RetrievalBuildInput) {
 
   const { workspaceKey, collectionId, profile } = input;
   const now = input.now ?? Date.now;
+  // Taken before the recompile below, which spends the same function's time.
+  const startedAt = input.invocationStartedAt ?? now();
+  const limitMs = input.runtimeLimitMs ?? WORKER_MAX_DURATION_MS;
+  // Kept back for the turn's end: the last state write, or counting the rows and completing the run.
+  const turnDeadline = startedAt + limitMs - Math.max(WORKER_SETTLEMENT_RESERVE_MS, limitMs / 10);
   // The same compile options as the inline build, so both store the same unit text.
   const compiled = compileRetrievalUnits(input.artifact, profile.views, {
     temporalNormalization: { annotateText: true },
@@ -177,8 +190,11 @@ export function createRetrievalBuild(input: RetrievalBuildInput) {
       }
       return { ok: true, runId };
     },
-    /** One worker turn. `owner` must be unique to the turn; `deadline` is as for runBuildTurn. */
-    async turn(runId: string, owner: string, deadline?: number): Promise<TurnResult> {
+    /**
+     * One worker turn. `owner` must be unique to the turn; `deadline` is as for runBuildTurn and
+     * defaults to the one derived from runtimeLimitMs. Create the build once per invocation.
+     */
+    async turn(runId: string, owner: string, deadline: number = turnDeadline): Promise<TurnResult> {
       const build = ports(runId);
       const state = await build.load();
       if (!state) return { outcome: "not_found" };
