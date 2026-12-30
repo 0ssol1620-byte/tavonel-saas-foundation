@@ -180,7 +180,7 @@ const MAX_TEXT_SIDECAR_BYTES = 64 * 1024;
  * receipt all say the same thing. The sibling keys are derived from the text key, never supplied.
  */
 export async function getWorkspaceSanitizedText(env: R2SignerEnv, workspaceId: string, key: string): Promise<
-  { ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false; code: string }
+  { ok: true; bytes: Uint8Array<ArrayBuffer>; format?: unknown } | { ok: false; code: string }
 > {
   if (env.bucket !== FOUNDATION_R2_BUCKET) return { ok: false, code: "BUCKET_NOT_FOUNDATION" };
   const parts = parseSanitizedTextKey(workspaceId, key);
@@ -223,7 +223,8 @@ export async function getWorkspaceSanitizedText(env: R2SignerEnv, workspaceId: s
   } catch {
     return mismatch;
   }
-  return text;
+  // The manifest's format, unchecked: the compile holds it to the intake list.
+  return { ...text, format: manifest.format };
 }
 
 async function signedS3PutJson(

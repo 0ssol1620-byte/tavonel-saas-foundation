@@ -11500,8 +11500,8 @@ test('affected v2-deletion-sweep admission: the migration, drafts, fixtures and 
 });
 
 test('affected native-source-anchor-s56 owner: the intake gate and text billing run their suite', () => {
-  const suites = ['lib/document-source-route.test.ts', 'lib/documents-route.test.ts', 'lib/immutable-keys.test.ts', 'lib/native-text-artifact-access.test.ts', 'lib/native-text-artifact-skip.test.ts', 'lib/native-text-intake-billing.test.ts', 'lib/qualified-input.test.ts', 'lib/source-anchor.test.ts', 'lib/text-source-fixtures.test.ts', 'lib/text-source-intake.test.ts'];
-  for (const path of ['shared/nativeTextInputs.ts', 'shared/textBilling.ts', 'nextjs/lib/native-text-artifact-access.test.ts', 'nextjs/lib/native-text-intake-billing.test.ts', 'nextjs/lib/immutable-keys.ts']) {
+  const suites = ['lib/document-source-route.test.ts', 'lib/documents-route.test.ts', 'lib/immutable-keys.test.ts', 'lib/native-text-artifact-access.test.ts', 'lib/native-text-artifact-skip.test.ts', 'lib/native-text-compile-input.test.ts', 'lib/native-text-intake-billing.test.ts', 'lib/qualified-input.test.ts', 'lib/source-anchor.test.ts', 'lib/text-source-fixtures.test.ts', 'lib/text-source-intake.test.ts'];
+  for (const path of ['shared/nativeTextInputs.ts', 'shared/textBilling.ts', 'nextjs/lib/native-text-artifact-access.test.ts', 'nextjs/lib/native-text-intake-billing.test.ts', 'nextjs/lib/native-text-compile-input.ts', 'nextjs/lib/immutable-keys.ts']) {
     const map = affectedMap([affectedRecord('A', [path], '000000')]);
     assert.deepEqual([map.failures, map.groups, map.unmappedPaths, [...map.unitFiles].sort()], [[], ['native-source-anchor-s56'], [], suites], path);
   }

@@ -33,7 +33,8 @@ import { readCustomerSourceAuthorization, type SourceAuthorizationResult } from 
 import { readCustomerSourceScope } from "./customer-source-scope";
 import { appendServiceAuditEvent } from "./enterprise-store";
 import { checkCurrentSourceVersions, collectionCandidateKey, groupImmutableDocuments, selectCurrentDocumentVersions } from "./immutable-keys";
-import { getWorkspaceCollectionCandidate, getWorkspaceOcrJson, listImmutableWorkspaceObjects, MAX_DERIVED_JSON_BYTES, putSerializedCollectionCandidate, serializeCollectionCandidate, type JsonSizeLimit } from "./r2-objects";
+import { prepareNativeTextCompileInput } from "./native-text-compile-input";
+import { getWorkspaceCollectionCandidate, getWorkspaceOcrJson, getWorkspaceSanitizedText, listImmutableWorkspaceObjects, MAX_DERIVED_JSON_BYTES, putSerializedCollectionCandidate, serializeCollectionCandidate, type JsonSizeLimit } from "./r2-objects";
 import { readR2SignerEnv } from "./r2-synthetic-canary";
 import { getFoundationActiveWorld } from "./world-store";
 import { detectExactDuplicatesAtIntake, type ExactDuplicateNote } from "./source-dedup";
@@ -114,7 +115,7 @@ export type CollectionCompileRun =
  */
 export type CompileDocumentDefect = {
   documentId: string;
-  code: "OCR_BINDING_INVALID" | "OCR_REGIONS_REQUIRED" | "JSON_TOO_LARGE" | "COMPILE_INPUT_TOO_LARGE";
+  code: "OCR_BINDING_INVALID" | "OCR_REGIONS_REQUIRED" | "JSON_TOO_LARGE" | "COMPILE_INPUT_TOO_LARGE" | "NATIVE_TEXT_SOURCE_UNQUALIFIED";
   sizeLimit?: JsonSizeLimit;
 };
 
@@ -256,6 +257,39 @@ export async function runCollectionCompile(
   }
 }
 
+/*
+  The native text path up to the Core boundary (ADR-native-text-source-anchors §4). Each source is
+  read and held to its own rules, so a defective one is named now. The Core request requires an OCR
+  object and a page per region, so a sound one is refused here too, before any dispatch or charge.
+*/
+async function refuseNativeTextCompile(
+  signer: NonNullable<ReturnType<typeof readR2SignerEnv>>,
+  workspaceId: string,
+  documents: readonly DocumentListItem[],
+): Promise<CollectionCompileRun> {
+  const defects: CompileDocumentDefect[] = [];
+  // Only what the answer names is kept: the texts themselves are dropped one by one.
+  const prepared: { documentId: string; format: string; lineCount: number; pageCount: number }[] = [];
+  for (const { documentId, versionKey, nativeText } of documents) {
+    const read = await getWorkspaceSanitizedText(signer, workspaceId, nativeText!.key);
+    if (!read.ok && read.code === "SOURCE_READ_FAILED") {
+      return { ok: false, status: 503, code: read.code, payload: { documentIds: [documentId] }, retryAfterSeconds: 5 };
+    }
+    const result = read.ok
+      ? await prepareNativeTextCompileInput({ documentId, versionKey, format: read.format, bytes: read.bytes })
+      : null;
+    if (!result?.ok) {
+      defects.push({ documentId, code: "NATIVE_TEXT_SOURCE_UNQUALIFIED" });
+      continue;
+    }
+    const { format, lineCount, pageCount } = result.input;
+    prepared.push({ documentId, format, lineCount, pageCount });
+  }
+  if (defects.length > 0) return { ok: false, status: 422, code: "COMPILE_DOCUMENT_DEFECTS", payload: { defects } };
+  return { ok: false, status: 503, code: "NATIVE_TEXT_CORE_CONTRACT_UNAVAILABLE",
+    payload: { documentIds: prepared.map((item) => item.documentId), documents: prepared } };
+}
+
 async function compileOnce(
   workspaceId: string,
   documentIds: readonly string[],
@@ -337,11 +371,16 @@ async function compileOnce(
   }
   const documents = current.documents;
   shadow.listed = documents;
-  // Core takes no text artifact yet (ADR §4). Refused by name: a retry would wait for an OCR
-  // result that is never written. Listed only with the native text gate on.
-  const nativeTextIds = documentIds.filter((id) => documents.some((item) => item.documentId === id && item.nativeText));
-  if (nativeTextIds.length > 0) {
-    return { ok: false, status: 409, code: "NATIVE_TEXT_COMPILE_UNSUPPORTED", payload: { documentIds: nativeTextIds } };
+  // Listed only with the native text gate on. Never waits for OCR: no result is ever written for text.
+  const nativeTexts = documentIds.flatMap((id) => documents.filter((item) => item.documentId === id && item.nativeText));
+  if (nativeTexts.length > 0) {
+    if (compileJobAuthorityEnabled()) {
+      const beforeText = await authorizeCompileJobSourceAccess({ jobId: compileJobId!, workspaceKey: workspaceId,
+        documentIds, phase: "before_source_read" });
+      if (!beforeText.ok) return { ok: false, status: beforeText.code === "COMPILE_JOB_AUTHORITY_DENIED" ? 403 : 503,
+        code: beforeText.code, payload: {} };
+    }
+    return refuseNativeTextCompile(signer, workspaceId, nativeTexts);
   }
   const selected = documentIds.map((id) => documents.find((item) => item.documentId === id && item.hasOcrJson));
   if (selected.some((item) => !item?.sanitizedKey || !item.ocrJsonKey)) {

@@ -70,6 +70,8 @@ function compileFixture(options = {}) {
       getWorkspaceOcrJson: async () => { activity.push("ocr-read"); return { ok: true, json: { schemaVersion: "tavonel.ocr_result.v2", text: "DO_NOT_RECORD_BODY", inputSha256: INPUT, regions: [] } }; },
       serializeCollectionCandidate: value => ({ ok: true, body: Buffer.from(JSON.stringify(value)) }),
       putSerializedCollectionCandidate: async () => { activity.push("persist"); return { ok: true, status: "written", bytes: 10 }; } },
+    // Loaded by the compile, never reached here: these sources are PDFs.
+    "./native-text-compile-input": {},
     "./r2-synthetic-canary": { readR2SignerEnv: () => ({ secretAccessKey: "DO_NOT_RECORD_TOKEN" }) },
     "./world-store": {},
     // B1 annotation as it behaves with TAVONEL_SOURCE_DEDUP_MODE unset (process.env is {} here): no store call, no note.
