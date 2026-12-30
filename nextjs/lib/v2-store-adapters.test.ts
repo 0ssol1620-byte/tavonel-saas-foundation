@@ -224,3 +224,57 @@ describe("v2 store adapters: contract with the migrations", () => {
     }
   });
 });
+
+describe("v2 World catalog adapter: lifecycle writes", () => {
+  const SET = ENTITY;
+  const THIRD = `collection-${"d".repeat(32)}`;
+
+  it("creates a set under the id the caller names, and leaves the default to the database", async () => {
+    await catalog.createWorldSet(WORKSPACE, { name: "group 1", worldSetId: SET }, store());
+    expect(written()[0]!.body).toEqual({ workspace_key: WORKSPACE, world_set_id: SET, name: "group 1", description: "" });
+    await catalog.createWorldSet(WORKSPACE, { name: "mine" }, store());
+    expect(written()[0]!.body).not.toHaveProperty("world_set_id");
+    expect(await catalog.createWorldSet(WORKSPACE, { name: "x", worldSetId: "" }, store()))
+      .toEqual({ ok: false, code: "V2_STORE_INPUT_INVALID" });
+    expect(calls).toEqual([]);
+    const taken = store({}, () => new Response('{"code":"23505"}', { status: 409 }));
+    expect(await catalog.createWorldSet(WORKSPACE, { name: "x", worldSetId: SET }, taken))
+      .toEqual({ ok: false, code: "V2_STORE_CONFLICT" });
+  });
+
+  it("deletes one catalog row or one set inside the workspace, and says whether it was there", async () => {
+    expect(await catalog.deleteWorldCatalogEntry(WORKSPACE, COLLECTION, store())).toEqual({ ok: true, value: { removed: true } });
+    expect([written()[0]!.method, written()[0]!.table]).toEqual(["DELETE", "world_catalog"]);
+    expect(Object.fromEntries(written()[0]!.query)).toEqual({ workspace_key: `eq.${WORKSPACE}`, collection_id: `eq.${COLLECTION}` });
+    expect(await catalog.deleteWorldSet(WORKSPACE, SET, store({}, () => []))).toEqual({ ok: true, value: { removed: false } });
+    expect([written()[0]!.method, written()[0]!.table]).toEqual(["DELETE", "world_sets"]);
+    expect(Object.fromEntries(written()[0]!.query)).toEqual({ workspace_key: `eq.${WORKSPACE}`, world_set_id: `eq.${SET}` });
+    const invalid = { ok: false, code: "V2_STORE_INPUT_INVALID" };
+    expect(await catalog.deleteWorldCatalogEntry(WORKSPACE, "x),(y", store())).toEqual(invalid);
+    expect(await catalog.deleteWorldSet(WORKSPACE, "not-a-uuid", store())).toEqual(invalid);
+    expect(calls).toEqual([]);
+    expect(await catalog.deleteWorldSet(WORKSPACE, SET, { ...store(), env: {} })).toEqual({ ok: false, code: "V2_STORE_DISABLED" });
+  });
+
+  it("syncs members by adding the missing before removing the extra, and writes nothing when they match", async () => {
+    const members = () => ({ world_set_members: [{ collection_id: COLLECTION }, { collection_id: OTHER }] });
+    expect(await catalog.syncWorldSetMembers(WORKSPACE, SET, [OTHER, THIRD, THIRD], store(members())))
+      .toEqual({ ok: true, value: { added: [THIRD], removed: [COLLECTION] } });
+    expect(written().map((call) => call.method)).toEqual(["POST", "DELETE"]);
+    expect(written()[0]!.body).toEqual({ workspace_key: WORKSPACE, world_set_id: SET, collection_id: THIRD });
+    expect(written()[1]!.query.get("collection_id")).toBe(`eq.${COLLECTION}`);
+    expect(await catalog.syncWorldSetMembers(WORKSPACE, SET, [COLLECTION, OTHER], store(members())))
+      .toEqual({ ok: true, value: { added: [], removed: [] } });
+    expect(written()).toEqual([]);
+  });
+
+  it("stops a sync at the first refusal, before anything is removed", async () => {
+    const members = { world_set_members: [{ collection_id: COLLECTION }] };
+    const gone = store(members, () => new Response('{"code":"23503"}', { status: 409 }));
+    expect(await catalog.syncWorldSetMembers(WORKSPACE, SET, [OTHER], gone)).toEqual({ ok: false, code: "V2_STORE_CONFLICT" });
+    expect(written().map((call) => call.method)).toEqual(["POST"]);
+    expect(await catalog.syncWorldSetMembers(WORKSPACE, SET, [OTHER, "nope"], store(members)))
+      .toEqual({ ok: false, code: "V2_STORE_INPUT_INVALID" });
+    expect(calls).toEqual([]);
+  });
+});

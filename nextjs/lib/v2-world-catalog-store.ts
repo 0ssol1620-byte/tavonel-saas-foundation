@@ -2,11 +2,11 @@
   Supabase/PostgREST repository for the v2 World catalog and World sets (migration 20261229010000).
 
   Every function refuses with V2_STORE_DISABLED, before any I/O, unless TAVONEL_WORLD_ROUTER is exactly `true`.
-  Nothing imports this module yet.
+  No route or job runner calls it yet.
 
   Workspace isolation is enforced here; which Worlds a member may see is the CALLER's, so `searchWorldCatalog` makes
   the caller say it. Catalog text is derived from documents: a route serving it also owes the derived customer-data
-  gate (`derived-data-admission.ts`). Before a route writes through this: deletion has to sweep these tables.
+  gate (`derived-data-admission.ts`). Deletion sweeps these tables (20261229080000).
 */
 
 import { COLLECTION_ID_PATTERN } from "./immutable-keys";
@@ -112,9 +112,25 @@ export async function searchWorldCatalog(
   return { ok: true, value: findWorlds(rows, query) };
 }
 
+/** Removes the catalog row only: memberships are the set's, and a member with no row is simply not listed. */
+export async function deleteWorldCatalogEntry(
+  workspaceKey: string,
+  collectionId: string,
+  options: V2StoreOptions = {},
+): Promise<V2Result<{ removed: boolean }>> {
+  const request = open(workspaceKey, options);
+  if (!request.ok) return request;
+  if (!COLLECTION_ID_PATTERN.test(collectionId)) return fail("V2_STORE_INPUT_INVALID");
+  const removed = await change<CatalogRow>(request.value, "DELETE", "world_catalog", {
+    workspace_key: `eq.${workspaceKey}`, collection_id: `eq.${collectionId}`,
+  });
+  return removed.ok ? { ok: true, value: { removed: removed.value.length > 0 } } : removed;
+}
+
+/** `worldSetId` lets a derived set (corpus_reduce) be addressed again; an id already in use is V2_STORE_CONFLICT. */
 export async function createWorldSet(
   workspaceKey: string,
-  input: { name: string; description?: string },
+  input: { name: string; description?: string; worldSetId?: string },
   options: V2StoreOptions = {},
 ): Promise<V2Result<WorldSet>> {
   const request = open(workspaceKey, options);
@@ -122,7 +138,11 @@ export async function createWorldSet(
   const name = input.name.trim();
   const description = input.description?.trim() ?? "";
   if (name.length < 1 || name.length > 200 || description.length > 2000) return fail("V2_STORE_INPUT_INVALID");
-  const written = await insert<SetRow>(request.value, "world_sets", { workspace_key: workspaceKey, name, description });
+  const { worldSetId } = input;
+  if (worldSetId !== undefined && !UUID_PATTERN.test(worldSetId)) return fail("V2_STORE_INPUT_INVALID");
+  const written = await insert<SetRow>(request.value, "world_sets", {
+    workspace_key: workspaceKey, name, description, ...(worldSetId === undefined ? {} : { world_set_id: worldSetId }),
+  });
   if (!written.ok) return written;
   return written.value[0] ? { ok: true, value: toSet(written.value[0]) } : fail("V2_STORE_FAILED");
 }
@@ -143,6 +163,20 @@ function openMember(workspaceKey: string, worldSetId: string, collectionId: stri
     return fail("V2_STORE_INPUT_INVALID");
   }
   return request;
+}
+
+/** Its members go with it (cascade). Removing a set that is not there is not an error. */
+export async function deleteWorldSet(
+  workspaceKey: string,
+  worldSetId: string,
+  options: V2StoreOptions = {},
+): Promise<V2Result<{ removed: boolean }>> {
+  const request = openMember(workspaceKey, worldSetId, null, options);
+  if (!request.ok) return request;
+  const removed = await change<SetRow>(request.value, "DELETE", "world_sets", {
+    workspace_key: `eq.${workspaceKey}`, world_set_id: `eq.${worldSetId}`,
+  });
+  return removed.ok ? { ok: true, value: { removed: removed.value.length > 0 } } : removed;
 }
 
 /** Idempotent. A set of another workspace (or none) is V2_STORE_CONFLICT, from the composite foreign key. */
@@ -186,4 +220,35 @@ export async function listWorldSetMembers(
     workspace_key: `eq.${workspaceKey}`, world_set_id: `eq.${worldSetId}`, select: "collection_id", order: "collection_id.asc",
   });
   return rows.ok ? { ok: true, value: rows.value.map((row) => row.collection_id) } : rows;
+}
+
+/**
+ * Makes the set's members exactly `collectionIds`. Adds before it removes, so the set is never emptied on the way.
+ * Not atomic: after a failure, running it again finishes the job.
+ */
+export async function syncWorldSetMembers(
+  workspaceKey: string,
+  worldSetId: string,
+  collectionIds: readonly string[],
+  options: V2StoreOptions = {},
+): Promise<V2Result<{ added: string[]; removed: string[] }>> {
+  const request = openMember(workspaceKey, worldSetId, null, options);
+  if (!request.ok) return request;
+  const wanted = new Set(collectionIds);
+  // Every id is checked before the first write.
+  if (![...wanted].every((id) => COLLECTION_ID_PATTERN.test(id))) return fail("V2_STORE_INPUT_INVALID");
+  const current = await listWorldSetMembers(workspaceKey, worldSetId, options);
+  if (!current.ok) return current;
+  const have = new Set(current.value);
+  const added = [...wanted].filter((id) => !have.has(id));
+  const removed = current.value.filter((id) => !wanted.has(id));
+  for (const collectionId of added) {
+    const written = await addWorldSetMember(workspaceKey, worldSetId, collectionId, options);
+    if (!written.ok) return written;
+  }
+  for (const collectionId of removed) {
+    const gone = await removeWorldSetMember(workspaceKey, worldSetId, collectionId, options);
+    if (!gone.ok) return gone;
+  }
+  return { ok: true, value: { added, removed } };
 }
