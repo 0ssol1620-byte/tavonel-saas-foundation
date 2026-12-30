@@ -4367,13 +4367,14 @@ test('affected v2-store-adapters admission: the two repositories, their plumbing
 });
 
 test('affected v2-corpus-reduce admission: the planner and suite select the owner and run the suite', () => {
-  const paths = ['nextjs/lib/v2-corpus-reduce.test.ts', 'nextjs/lib/v2-corpus-reduce.ts'];
+  const paths = ['nextjs/lib/v2-corpus-reduce-dispatch.test.ts', 'nextjs/lib/v2-corpus-reduce-dispatch.ts',
+    'nextjs/lib/v2-corpus-reduce.test.ts', 'nextjs/lib/v2-corpus-reduce.ts'];
   for (const path of paths) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['v2-corpus-reduce'], path);
   }
   const map = affectedMap(paths.map(path => affectedRecord('A', [path], '000000', '100644')));
   assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles, map.databaseTests],
-    [[], [], ['v2-corpus-reduce'], ['lib/v2-corpus-reduce.test.ts'], [], []]);
+    [[], [], ['v2-corpus-reduce'], ['lib/compile-job-idempotency.test.ts', 'lib/v2-corpus-reduce-dispatch.test.ts', 'lib/v2-corpus-reduce.test.ts'], [], []]);
   const sibling = 'nextjs/lib/v2-corpus-reduce.tsx';
   const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
   assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]]);
