@@ -921,6 +921,14 @@
       "credential": "oauth:authorization-code+pkce",
       "note": "Remote MCP token endpoint (G11), 404 while off. Mints a developer key holding only the granted read scopes, expiring with the token, through the authorization-revision-checked key RPC."
     },
+    "app/api/mcp/oauth/revoke/route.ts": {
+      "type": "F-oauth-token",
+      "methods": [
+        "POST"
+      ],
+      "credential": "oauth:client-id+token",
+      "note": "RFC 7009 revocation for the remote MCP by the client the token was issued to, 404 while TAVONEL_REMOTE_MCP_ENABLED or TAVONEL_REMOTE_MCP_REVOCATION_ENABLED is off. Only revokes keys behind the presented token; answers 200 for an unknown or foreign token (no oracle)."
+    },
     "app/api/v1/ingest/device/start/route.ts": {
       "type": "P-public",
       "methods": [
@@ -1270,6 +1278,7 @@
       "app/api/internal/sli/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/mcp/oauth/authorize/route.ts": "OAuth for the remote MCP; issues credentials, returns no source content.",
       "app/api/mcp/oauth/register/route.ts": "OAuth for the remote MCP; issues credentials, returns no source content.",
+      "app/api/mcp/oauth/revoke/route.ts": "OAuth revocation for the remote MCP; returns no source content.",
       "app/api/mcp/oauth/token/route.ts": "OAuth for the remote MCP; issues credentials, returns no source content.",
       "app/api/openapi/route.ts": "Public API description; no tenant data.",
       "app/api/operations/p0/admission/route.ts": "Operator console; no customer source content.",

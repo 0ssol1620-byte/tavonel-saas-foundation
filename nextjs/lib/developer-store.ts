@@ -259,6 +259,39 @@ export async function getRemoteMcpKey(workspaceKey: string, userId: string, keyI
   }
 }
 
+/**
+ * The unrevoked MCP key behind a token presented for revocation, expired included (its refresh token is still live).
+ * Unlike authenticateDeveloperApiKey, a store that cannot answer is `ok: false`, never "no such key".
+ */
+export async function findRemoteMcpKeyByToken(token: string) {
+  const match = API_KEY_PATTERN.exec(token);
+  if (!match || tokenForm(match[1] as TokenForm).storedKind !== "mcp") return { ok: true as const, key: null };
+  const config = readSupabaseAdminConfig();
+  if (!config) return { ok: false as const, code: "DEVELOPER_STORE_NOT_CONFIGURED" };
+  const query = new URLSearchParams({
+    select: "key_id,workspace_key,created_by,name,authorization_revision",
+    key_prefix: `eq.${match[2]}`,
+    token_sha256: `eq.${await tokenSha256(token)}`,
+    token_kind: "eq.mcp",
+    revoked_at: "is.null",
+    limit: "1",
+  });
+  try {
+    const response = await supabaseAdminRequest(config, `/rest/v1/foundation_api_keys?${query}`);
+    if (!response.ok) return { ok: false as const, code: "DEVELOPER_STORE_READ_FAILED" };
+    const rows: unknown = await response.json();
+    if (!Array.isArray(rows)) return { ok: false as const, code: "DEVELOPER_STORE_BINDING_INVALID" };
+    const row = rows[0] as Record<string, unknown> | undefined;
+    if (!row) return { ok: true as const, key: null };
+    if (typeof row.key_id !== "string" || typeof row.workspace_key !== "string" || typeof row.created_by !== "string" || typeof row.name !== "string" || !Number.isSafeInteger(row.authorization_revision)) {
+      return { ok: false as const, code: "DEVELOPER_STORE_BINDING_INVALID" };
+    }
+    return { ok: true as const, key: { keyId: row.key_id, workspaceKey: row.workspace_key, userId: row.created_by, name: row.name, authorizationRevision: Number(row.authorization_revision) } };
+  } catch {
+    return { ok: false as const, code: "DEVELOPER_STORE_READ_FAILED" };
+  }
+}
+
 export async function createDeveloperApiKey(input: { workspaceKey: string; userId: string; authorizationRevision: number; name: string; scopes: DeveloperScope[]; expiresAt: string | null; audience?: "api" | "mcp" }) {
   const config = readSupabaseAdminConfig();
   if (!config) return { ok: false as const, code: "DEVELOPER_STORE_NOT_CONFIGURED" };

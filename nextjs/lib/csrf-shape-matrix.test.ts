@@ -6,6 +6,7 @@ import { POST as compile } from "../app/api/collections/compile/route";
 import { POST as contact } from "../app/api/contact/route";
 import { OPTIONS as registerPreflight } from "../app/api/mcp/oauth/register/route";
 import { OPTIONS as tokenPreflight } from "../app/api/mcp/oauth/token/route";
+import { OPTIONS as revokePreflight } from "../app/api/mcp/oauth/revoke/route";
 
 /*
   Blueprint 2026-09-08 §34's test matrix, run against the two shapes this surface actually has.
@@ -144,9 +145,9 @@ describe("the CORS preflight rows of the §34 matrix", () => {
   }
 
   // CORS preflight for public OAuth endpoints, flag TAVONEL_REMOTE_MCP_CORS, no credentials.
-  const PREFLIGHT_ALLOWLIST = ["app/api/mcp/oauth/register/route.ts", "app/api/mcp/oauth/token/route.ts"];
+  const PREFLIGHT_ALLOWLIST = ["app/api/mcp/oauth/register/route.ts", "app/api/mcp/oauth/revoke/route.ts", "app/api/mcp/oauth/token/route.ts"];
 
-  it("exports no OPTIONS handler anywhere except the exact allowlist of two public OAuth routes", () => {
+  it("exports no OPTIONS handler anywhere except the exact allowlist of three public OAuth routes", () => {
     const withOptions = apiRoutes(join(nextjsRoot, "app/api"))
       .filter((path) => OPTIONS_EXPORT.test(readFileSync(path, "utf8")))
       .map((path) => relative(nextjsRoot, path).split(sep).join("/"))
@@ -154,9 +155,11 @@ describe("the CORS preflight rows of the §34 matrix", () => {
     expect(withOptions).toEqual(PREFLIGHT_ALLOWLIST);
   });
 
-  describe("the two allowlisted preflight handlers", () => {
+  describe("the three allowlisted preflight handlers", () => {
+    // revoke is served only with its own flag on as well.
+    beforeEach(() => { vi.stubEnv("TAVONEL_REMOTE_MCP_REVOCATION_ENABLED", "true"); });
     afterEach(() => { vi.unstubAllEnvs(); });
-    const handlers = [["register", registerPreflight], ["token", tokenPreflight]] as const;
+    const handlers = [["register", registerPreflight], ["token", tokenPreflight], ["revoke", revokePreflight]] as const;
 
     for (const [name, handler] of handlers) {
       it(`${name}: 404 while the remote MCP is off`, () => {
