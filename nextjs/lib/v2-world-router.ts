@@ -8,6 +8,8 @@
   change what comes out.
 */
 
+import { BM25_STOP_WORDS } from "./lexical-tokens";
+
 /** Off unless the value is exactly `true`; unset, `false`, `1` and typos all keep today's behaviour. */
 export function worldRouterEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.TAVONEL_WORLD_ROUTER === "true";
@@ -22,6 +24,8 @@ export interface WorldCatalogEntry {
   periodSummary: string;
   docCount: number;
   updatedAt: string;
+  /** Words from the sources beyond the name (keywords, tags, summary). Matched by `query` only, and never returned. */
+  topicSummary?: string;
 }
 
 export interface FindWorldsRequest {
@@ -50,7 +54,7 @@ export const FIND_WORLDS_DEFAULT_LIMIT = 5;
 export const FIND_WORLDS_MAX_LIMIT = 20;
 
 const STOPWORDS = new Set(["a", "an", "and", "for", "form", "of", "the"]);
-const WEIGHT = { title: 3, issuer: 2, period: 1 } as const;
+const WEIGHT = { title: 3, issuer: 2, period: 1, topic: 1 } as const;
 // Hangul, kana and Han words carry suffixes without a space (`애플의`), so these match inside a word.
 const UNSPACED_SCRIPT = /[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 
@@ -107,6 +111,10 @@ export function findWorlds(catalog: readonly WorldCatalogEntry[], request: FindW
     const title = terms(row.title);
     const issuer = terms(row.issuerSummary);
     const periods = terms(row.periodSummary);
+    const topics = terms(row.topicSummary ?? "");
+    // Page words are many and loose, so they count only when they hold every subject word of the query.
+    const subjects = (queryTerms ?? []).filter((term) => !BM25_STOP_WORDS.has(term));
+    const onTopic = subjects.length > 0 && subjects.every((term) => [title, issuer, topics].some((words) => has(words, term)));
 
     const entityFields = role === "issuer" ? [issuer] : [issuer, title];
     if (entityTerms && !entityTerms.every((term) => entityFields.some((words) => has(words, term)))) continue;
@@ -118,7 +126,8 @@ export function findWorlds(catalog: readonly WorldCatalogEntry[], request: FindW
     const all = new Set([...(queryTerms ?? []), ...(entityTerms ?? []), ...(periodTerms ?? [])]);
     for (const term of all) {
       const weight =
-        (has(title, term) ? WEIGHT.title : 0) + (has(issuer, term) ? WEIGHT.issuer : 0) + (has(periods, term) ? WEIGHT.period : 0);
+        (has(title, term) ? WEIGHT.title : 0) + (has(issuer, term) ? WEIGHT.issuer : 0) + (has(periods, term) ? WEIGHT.period : 0)
+        + (onTopic && subjects.includes(term) && has(topics, term) ? WEIGHT.topic : 0);
       if (!weight) continue;
       score += weight;
       matched.add(term);

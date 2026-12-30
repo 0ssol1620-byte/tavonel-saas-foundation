@@ -11,8 +11,13 @@
   - a derived number (ratio, product, sum, difference) is declared in `proposedDerivations`. Prose is not parsed, so an
     undeclared figure written by a later synthesis step is not caught here.
 
+  Whether a region bears on the question at all is offTopicWorlds, run by the caller before the table.
+
   Called by the ask_across_worlds remote MCP tool (lib/remote-mcp-v2-tools.ts), behind TAVONEL_CROSS_WORLD_ASK.
 */
+
+import { CROSS_SCRIPT_RERANKER_SCORE, questionSupportedByEvidence } from "./ask-relevance-gate";
+import { bm25Tokens } from "./lexical-tokens";
 
 /** Start value, uncalibrated. The fan_out_count CHECK in migration 20261229070000 holds the same number. */
 export const MAX_CROSS_WORLD_FANOUT = 8;
@@ -46,6 +51,8 @@ export type Evidence = Readonly<{
   period: Period | null;
   /** A later filing restated this one. It is still shown. */
   superseded?: boolean;
+  /** False when the caller found the region does not bear on the question (offTopicWorlds). It is then set aside. */
+  onTopic?: boolean;
 }>;
 
 export type WorldFailure = "timeout" | "forbidden" | "conflict" | "error" | "stale" | "index_incomplete" | "not_searched";
@@ -93,6 +100,7 @@ export type VerdictCode =
   | "VALUE_NOT_COMPARABLE"
   | "LINK_UNCONFIRMED"
   | "CITATION_INVALID"
+  | "EVIDENCE_OFF_TOPIC"
   | "STALE"
   | "INDEX_INCOMPLETE"
   | "WORLD_UNAVAILABLE"
@@ -128,6 +136,57 @@ export type CrossWorldVerdict = Readonly<{
   pendingLinkWorldIds: readonly string[];
   disambiguationCandidates: readonly string[];
 }>;
+
+/** What one searched World cited, as text: its labels and region texts. */
+export type WorldTopic = Readonly<{
+  worldId: string;
+  labels: readonly string[];
+  regions: readonly Readonly<{ text: string; rerankerScore?: number | null }>[];
+}>;
+
+// Capitalised words that do not name a subject a region has to repeat.
+const NOT_A_SUBJECT: ReadonlySet<string> = new Set(["us", "usa", "uk", "fy", "ceo", "cfo", "yoy", "qoq"]);
+
+/** Latin proper nouns and acronyms in the question. The first word is one only when it is all capitals. */
+function namedTerms(question: string): string[] {
+  const words = question.normalize("NFKC").replace(/['’]s\b/g, "").match(/[\p{L}\p{N}]+/gu) ?? [];
+  return [...new Set(words.filter((word, index) => word.length > 1
+    && /^\p{Script=Latin}+$/u.test(word)
+    && (/^\p{Lu}+$/u.test(word) || (index > 0 && /^\p{Lu}/u.test(word)))
+    && !NOT_A_SUBJECT.has(word.toLowerCase())
+    && bm25Tokens(word).length > 0))];
+}
+
+/** A word is held as written (plural or not); an acronym also when its words are spelled out: ECB, European Central Bank. */
+function holds(text: string, name: string): boolean {
+  if (new RegExp(`(?<![\\p{L}\\p{N}])${name}(?:s|es)?(?![\\p{L}\\p{N}])`, "iu").test(text)) return true;
+  if (!/^[A-Z]{2,6}$/.test(name)) return false;
+  const spelled = [...name].map((letter) => `[${letter}${letter.toLowerCase()}][A-Za-z]+`);
+  return new RegExp(`\\b${spelled.join("[\\s-]+(?:(?:of|the|and|for)[\\s-]+)?")}\\b`).test(text);
+}
+
+/**
+ * The Worlds whose cited regions do not bear on the question. Stricter than one World's own Ask floor, which trusts a
+ * low reranker score to admit: retrieval always returns neighbours, and several Worlds side by side would present them
+ * as answers. A World passes when
+ *   - its text passes Ask's lexical floor (ask-relevance-gate.ts); only a reranker score at the cross-script bar counts;
+ *   - every name in the question occurs in some World asked, and this World holds at least one of them.
+ * ponytail: lexical. A paraphrase with no shared word is refused, and an off-topic question written in lower case
+ * with the evidence's own words still passes; a calibrated relevance model is the upgrade.
+ */
+export function offTopicWorlds(question: string, worlds: readonly WorldTopic[]): Set<string> {
+  const names = namedTerms(question);
+  const texts = worlds.map((world) => [...world.labels, ...world.regions.map((region) => region.text)].join("\n"));
+  const unheld = names.some((name) => !texts.some((text) => holds(text, name)));
+  return new Set(worlds.filter((world, index) => {
+    if (unheld || (names.length > 0 && !names.some((name) => holds(texts[index]!, name)))) return true;
+    const trusted = (score: number | null | undefined) => ((score ?? 0) >= CROSS_SCRIPT_RERANKER_SCORE ? score : null);
+    return !questionSupportedByEvidence(question, [
+      ...world.regions.map((region) => ({ text: region.text, rerankerScore: trusted(region.rerankerScore) })),
+      ...world.labels.map((text) => ({ text })),
+    ]);
+  }).map((world) => world.worldId));
+}
 
 /** Run before searching: duplicates collapse, and more than the ceiling is refused rather than truncated. */
 export function planFanout(worldIds: readonly string[]): { ok: boolean; worldIds: string[] } {
@@ -302,6 +361,7 @@ export function crossWorldVerdict(input: CrossWorldInput): CrossWorldVerdict {
       let reason: VerdictCode | null = null;
       if (!item.citationId || !item.regionId || !item.worldRevisionId || !item.indexBuildId
         || !bare(item.documentSha256) || !bare(item.regionTextSha256)) reason = "CITATION_INVALID";
+      else if (item.onTopic === false) reason = "EVIDENCE_OFF_TOPIC";
       else if (item.link !== "confirmed") {
         reason = "LINK_UNCONFIRMED";
         pendingLinks.add(worldId);
@@ -311,7 +371,7 @@ export function crossWorldVerdict(input: CrossWorldInput): CrossWorldVerdict {
         excluded = true;
       } else usable.push(item);
     }
-    return { worldId, status: result.evidence.length ? "evidence" as const : "not_found" as const };
+    return { worldId, status: result.evidence.some((item) => item.onTopic !== false) ? "evidence" as const : "not_found" as const };
   });
 
   if (incomplete) codes.add("incomplete_coverage");

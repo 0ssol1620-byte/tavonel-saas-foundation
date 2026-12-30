@@ -193,6 +193,14 @@ describe("find_worlds", () => {
     expect((other.worlds as Json[]).map((entry) => entry.world_id)).toEqual([FOREIGN]);
   });
 
+  it("finds a topic its name does not say, among the caller's Worlds only", async () => {
+    hoisted.worlds.set(A, [{ ...world(W1, "FHFA"), keywords: ["new", "home", "sales", "rose"] }, world(W2, "FEDERAL RESERVE press release")]);
+    hoisted.worlds.set(B, [{ ...world(FOREIGN, "Census"), keywords: ["new", "home", "sales"] }]);
+    const out = ok(V2_TOOL_DEFINITIONS.findWorlds, await tool("find_worlds", { query: "new home sales" }));
+    expect((out.worlds as Json[]).map((entry) => entry.world_id)).toEqual([W1]);
+    expect(JSON.stringify(out)).not.toContain("rose");
+  });
+
   it("refuses arguments it does not take, a workspace among them", async () => {
     expect(errorText(await tool("find_worlds", { workspace: B }))).toMatch(/^INPUT_INVALID/);
   });
@@ -212,6 +220,33 @@ describe("ask_across_worlds", () => {
     expect((out.evidence as Json[]).map((entry) => [entry.world_id, entry.document_sha256, entry.excerpt])).toEqual([
       [W1, `sha256:${"a".repeat(64)}`, "Revenue was 36."], [W2, `sha256:${"b".repeat(64)}`, "Revenue was 36.00."],
     ]);
+  });
+
+  // Live 2026-12-30: each World's Ask grounded unrelated questions, and the tool set them side by side.
+  it.each([
+    "What was the ECB interest rate decision?",
+    "Who won the 2022 World Cup?",
+    "who won the 2022 world cup",
+  ])("abstains on an off-topic question although every World cited something: %s", async (question) => {
+    for (const [worldId, n] of [[W1, "a"], [W2, "b"]] as const) {
+      answered(worldId, n, "The Federal Reserve held the interest rate after its policy decision for the world economy.");
+      // A reranker score high enough for one World's own floor does not admit it here.
+      const citations = hoisted.answers.get(worldId) as unknown as { body: { citations: Json[] } };
+      citations.body.citations[0]!.retrieval = { rerankerScore: 0.2 };
+    }
+    const out = ok(V2_TOOL_DEFINITIONS.askAcrossWorlds, await tool("ask_across_worlds", { question, world_ids: [W1, W2] }));
+    expect([out.verdict, out.evidence, out.claims]).toEqual(["abstained", [], []]);
+    expect(out.codes).toEqual(["EVIDENCE_OFF_TOPIC", "missing_evidence"]);
+    expect((out.worlds as Json[]).map((entry) => entry.status)).toEqual(["not_found", "not_found"]);
+  });
+
+  it("keeps the World that bears on the question and leaves the other out", async () => {
+    answered(W1, "a", "Apple revenue was 36.");
+    answered(W2, "b", "Deliveries of wafers rose.");
+    const out = ok(V2_TOOL_DEFINITIONS.askAcrossWorlds, await ask([W1, W2]));
+    expect([out.verdict, out.label]).toEqual(["answered", "single-world"]);
+    expect((out.evidence as Json[]).map((entry) => entry.world_id)).toEqual([W1]);
+    expect(out.codes).toContain("EVIDENCE_OFF_TOPIC");
   });
 
   it("answers from one World as single-world", async () => {

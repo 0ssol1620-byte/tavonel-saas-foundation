@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  crossWorldVerdict,
+  crossWorldVerdict, offTopicWorlds,
   MAX_CROSS_WORLD_FANOUT,
   planFanout,
   revalidateCitation,
@@ -297,5 +297,27 @@ describe("input the verdict will not accept", () => {
     const b = found("w2", ev("b", "w2", { value: "90" }));
     const reversed = found("w1", ev("c", "w1", { metric: "margin" }), ev("a", "w1"));
     expect(run([b, reversed])).toEqual(run([a, b]));
+  });
+});
+
+describe("offTopicWorlds", () => {
+  const world = (worldId: string, text: string, rerankerScore: number | null = null, labels: string[] = []) =>
+    ({ worldId, labels, regions: [{ text, rerankerScore }] });
+  const off = (question: string, ...worlds: ReturnType<typeof world>[]) => [...offTopicWorlds(question, worlds)];
+  const FED = "The Federal Open Market Committee decided to hold the interest rate.";
+
+  it("refuses a name no World holds, whatever the shared words and the reranker say", () => {
+    expect(off("What was the ECB interest rate decision?", world("w1", FED, 0.9))).toEqual(["w1"]);
+    expect(off("Who won the 2022 World Cup?", world("w1", "The world economy grew in 2022.", 0.02))).toEqual(["w1"]);
+  });
+
+  it("reads an acronym the source spells out, and a name the label carries", () => {
+    expect(off("What did the FOMC decide on the interest rate?", world("w1", FED))).toEqual([]);
+    expect(off("What was Apple's revenue?", world("w1", "The Company's revenue rose.", null, ["Apple Inc. — Form 10-K"]))).toEqual([]);
+  });
+
+  it("judges each World on its own once every name is held somewhere", () => {
+    expect(off("Compare Apple and NVIDIA revenue",
+      world("w1", "Apple revenue rose."), world("w2", "NVIDIA revenue rose."), world("w3", "Revenue rose."))).toEqual(["w3"]);
   });
 });
