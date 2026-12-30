@@ -137,11 +137,14 @@ export type CrossWorldVerdict = Readonly<{
   disambiguationCandidates: readonly string[];
 }>;
 
-/** What one searched World cited, as text: its labels and region texts. */
+/**
+ * What one searched World returned, as text: its labels and region texts. `context` marks a retrieved region the answer
+ * does not cite.
+ */
 export type WorldTopic = Readonly<{
   worldId: string;
   labels: readonly string[];
-  regions: readonly Readonly<{ text: string; rerankerScore?: number | null }>[];
+  regions: readonly Readonly<{ text: string; rerankerScore?: number | null; context?: boolean }>[];
 }>;
 
 // Capitalised words that do not name a subject a region has to repeat.
@@ -183,7 +186,8 @@ function contentTerms(question: string): string[] {
  * The Worlds whose cited regions do not bear on the question. Stricter than one World's own Ask floor, which trusts a
  * low reranker score to admit: retrieval always returns neighbours, and several Worlds side by side would present them
  * as answers.
- *   - Every name in the question must occur in some World asked, or none of them answers.
+ *   - Every name in the question must occur in a label or cited region of some World asked, or none of them answers.
+ *     An uncited region does not count: a passing mention there would let an answer that never shows the name through.
  *   - A "who won" question needs a region that states a winner.
  *   - A World then passes on Ask's lexical floor (ask-relevance-gate.ts; only a reranker score at the cross-script bar
  *     counts) if it holds one of the names, or the question has none.
@@ -196,7 +200,9 @@ export function offTopicWorlds(question: string, worlds: readonly WorldTopic[]):
   const names = namedTerms(question);
   const terms = contentTerms(question);
   const texts = worlds.map((world) => [...world.labels, ...world.regions.map((region) => region.text)].join("\n"));
-  const unheld = names.some((name) => !texts.some((text) => holds(text, name)));
+  const shown = worlds.map((world) =>
+    [...world.labels, ...world.regions.filter((region) => !region.context).map((region) => region.text)].join("\n"));
+  const unheld = names.some((name) => !shown.some((text) => holds(text, name)));
   const trusted = (score: number | null | undefined) => ((score ?? 0) >= CROSS_SCRIPT_RERANKER_SCORE ? score : null);
   return new Set(worlds.filter((world, index) => {
     const text = texts[index]!;

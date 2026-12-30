@@ -217,10 +217,10 @@ export function createV2ToolsFacade(input: { handle: Handle; call: Call; princip
       if (obj(lens.world)?.manifestDigest !== digest) return none("stale");
       const rows = lens.evidence as Json[];
       const excerpts = new Map<string, Excerpt>();
-      // Full unit texts when the answer carries its packet; the cited window and region otherwise.
+      // The cited window and region, plus the packet's full unit texts (marked: the answer does not cite them as such).
       const packetItems = obj(answer.contextPacket)?.items;
       const regions: Array<WorldTopic["regions"][number]> = (Array.isArray(packetItems) ? packetItems : [])
-        .map((item) => ({ text: text(obj(item)?.text) }));
+        .map((item) => ({ text: text(obj(item)?.text), context: true }));
       const evidence: Evidence[] = answer.citations.slice(0, CITATIONS_PER_WORLD).map((raw, index) => {
         const citation = obj(raw) ?? {};
         const cited = typeof citation.excerpt === "string" ? citation.excerpt : "";
