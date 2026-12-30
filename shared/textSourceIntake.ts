@@ -8,11 +8,11 @@
  * `shared/qualifiedDocumentInputs.ts` alone), and it is not a sanitizer proof: it runs no malware
  * scan, which stays the CDR's job and has to happen before these bytes are parsed.
  */
-import { textSourceInputs } from "./nativeTextInputs";
+import { MAX_NATIVE_TEXT_SOURCE_BYTES, textSourceInputs } from "./nativeTextInputs";
 import { normalizeDocumentMimeType, validateQualifiedDocumentInput } from "./qualifiedDocumentInputs";
 
 export const SANITIZED_TEXT_SCHEMA = "tavonel.sanitized_text.v1" as const;
-export const MAX_TEXT_SOURCE_BYTES = 5 * 1024 * 1024;
+export const MAX_TEXT_SOURCE_BYTES = MAX_NATIVE_TEXT_SOURCE_BYTES;
 /** Deepest object/array nesting accepted, so both implementations refuse at the same place. */
 export const MAX_TEXT_SOURCE_JSON_DEPTH = 256;
 

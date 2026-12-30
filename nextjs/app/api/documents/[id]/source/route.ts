@@ -3,7 +3,7 @@ import { authorizeFoundationProduct } from "@/lib/billing-product-access";
 import { resolveActingWorkspace, revalidateActingWorkspace } from "@/lib/acting-workspace";
 import { getRequestUser } from "@/lib/foundation-pilot";
 import { DOCUMENT_ID_PATTERN, groupImmutableDocuments, selectCurrentDocumentVersions } from "@/lib/immutable-keys";
-import { getWorkspaceSanitizedPdf, listImmutableWorkspaceObjects } from "@/lib/r2-objects";
+import { getWorkspaceSanitizedPdf, getWorkspaceSanitizedText, listImmutableWorkspaceObjects } from "@/lib/r2-objects";
 import { readR2SignerEnv } from "@/lib/r2-synthetic-canary";
 import { checkConnectorSourceAccessForViewer } from "@/lib/connector-source-access";
 import { acquireWorkspaceOperation } from "@/lib/workspace-operation-guard";
@@ -28,21 +28,25 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (!listed.ok) return NextResponse.json({ code: listed.code }, { status: 503 });
   const version = new URL(request.url).searchParams.get("version");
   const candidates = groupImmutableDocuments(access.membership.workspaceId, listed.objects)
-    .filter((item) => item.documentId === id && item.sanitizedKey);
+    .filter((item) => item.documentId === id && (item.sanitizedKey || item.nativeText));
   const selected = selectCurrentDocumentVersions(candidates);
   if (!version && selected.ambiguousDocumentIds.includes(id)) {
     return NextResponse.json({ code: "SOURCE_VERSION_AMBIGUOUS" }, { status: 409, headers: { "Cache-Control": "no-store" } });
   }
   const match = (version ? candidates.find((item) => item.versionKey === version) : selected.documents[0]) ?? null;
-  if (!match?.sanitizedKey) return NextResponse.json({ code: "NOT_FOUND" }, { status: 404 });
+  const textKey = match?.nativeText?.key ?? null;
+  if (!match || !(match.sanitizedKey || textKey)) return NextResponse.json({ code: "NOT_FOUND" }, { status: 404 });
   const sourceAccess = await checkConnectorSourceAccessForViewer(access.membership.workspaceId, [id], user.id);
   if (!sourceAccess.ok) return NextResponse.json({ code: sourceAccess.code }, {
     status: sourceAccess.code === "CONNECTOR_SOURCE_ACCESS_DENIED" ? 403 : 503,
     headers: { "Cache-Control": "no-store" },
   });
-  if (new URL(request.url).searchParams.get("format") !== "pdf") {
-    const readUrl = `/api/documents/${encodeURIComponent(id)}/source?version=${encodeURIComponent(match.versionKey)}&format=pdf`;
-    return NextResponse.json({ code: "OK", documentId: id, versionKey: match.versionKey, readUrl, requiresAuthorization: true }, { headers: { "Cache-Control": "no-store" } });
+  // A native text source has no PDF and is served as plain text; `format` names which one is asked for.
+  const format = textKey ? "text" : "pdf";
+  if (new URL(request.url).searchParams.get("format") !== format) {
+    const readUrl = `/api/documents/${encodeURIComponent(id)}/source?version=${encodeURIComponent(match.versionKey)}&format=${format}`;
+    return NextResponse.json({ code: "OK", documentId: id, versionKey: match.versionKey, readUrl, requiresAuthorization: true,
+      ...(textKey ? { format } : {}) }, { headers: { "Cache-Control": "no-store" } });
   }
   const lease = await acquireWorkspaceOperation("export", access.membership.workspaceId);
   if (!lease.ok) return NextResponse.json({ code: lease.code }, {
@@ -52,7 +56,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   let releasePromise: Promise<void> | null = null;
   const release = () => releasePromise ??= lease.replay ? Promise.resolve() : lease.release();
   try {
-    const source = await getWorkspaceSanitizedPdf(signer, access.membership.workspaceId, match.sanitizedKey);
+    const source = textKey
+      ? await getWorkspaceSanitizedText(signer, access.membership.workspaceId, textKey)
+      : await getWorkspaceSanitizedPdf(signer, access.membership.workspaceId, match.sanitizedKey!);
     if (!source.ok) return NextResponse.json({ code: source.code }, { status: 503, headers: { "Cache-Control": "no-store" } });
     const currentUser = await getRequestUser(request);
     if (!currentUser || currentUser.id !== user.id) return NextResponse.json({ code: "AUTH_REQUIRED" }, { status: 401 });
@@ -78,7 +84,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       },
       async cancel() { offset = source.bytes.byteLength; await release(); },
     });
-    const response = new Response(body, { headers: { "Content-Type": "application/pdf",
+    const response = new Response(body, { headers: { "Content-Type": textKey ? "text/plain; charset=utf-8" : "application/pdf",
       "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline" } });
     streaming = true;
     return response;

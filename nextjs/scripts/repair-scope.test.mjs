@@ -8475,6 +8475,7 @@ function assertUxProgramEndpoint(path) {
 test('affected UX program head: the reviewed package.json postimage is pinned and each new browser suite has exactly one reviewed project row', () => {
   assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/package.json'], '503372824d7b1fac3687107a5cc4dc5ac90207966a83b2fc63286f75996c0ffa');
   assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/pnpm-lock.yaml'], '070a620358cdac877406074a5ee714b38300ebe8f21482f955add73aed5adc7b');
+  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/tsconfig.json'], '1ab3bfe917e060929e0c2466651439af055c5e582b21e8d0b2b7713976e2031e');
   const runner = readFileSync(fileURLToPath(new URL('./run-repair-check.mjs', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
   for (const row of ["['e2e/templates.spec.ts', ['1440']],", "['e2e/type-scale.spec.ts', ['1440']],", "['e2e/site-alignment.spec.ts', ['1440']],", "['e2e/brand-tokens.spec.ts', ['1440']],", "['e2e/benchmarks.spec.ts', ['1440']],", "['e2e/film-line-stability.spec.ts', ['390']],", "['e2e/specimen-strip.spec.ts', ['390']],", "['e2e/self-serve-journey.spec.ts', ['audit']],"]) {
     assert.equal(runner.split('\n').filter(line => line.trim() === row).length, 1, row);
@@ -11475,8 +11476,8 @@ test('affected v2-deletion-sweep admission: the migration, drafts, fixtures and 
 });
 
 test('affected native-source-anchor-s56 owner: the intake gate and text billing run their suite', () => {
-  const suites = ['lib/native-text-artifact-skip.test.ts', 'lib/native-text-intake-billing.test.ts', 'lib/source-anchor.test.ts', 'lib/text-source-fixtures.test.ts', 'lib/text-source-intake.test.ts'];
-  for (const path of ['shared/nativeTextInputs.ts', 'shared/textBilling.ts', 'nextjs/lib/native-text-intake-billing.test.ts']) {
+  const suites = ['lib/document-source-route.test.ts', 'lib/documents-route.test.ts', 'lib/immutable-keys.test.ts', 'lib/native-text-artifact-access.test.ts', 'lib/native-text-artifact-skip.test.ts', 'lib/native-text-intake-billing.test.ts', 'lib/qualified-input.test.ts', 'lib/source-anchor.test.ts', 'lib/text-source-fixtures.test.ts', 'lib/text-source-intake.test.ts'];
+  for (const path of ['shared/nativeTextInputs.ts', 'shared/textBilling.ts', 'nextjs/lib/native-text-artifact-access.test.ts', 'nextjs/lib/native-text-intake-billing.test.ts', 'nextjs/lib/immutable-keys.ts']) {
     const map = affectedMap([affectedRecord('A', [path], '000000')]);
     assert.deepEqual([map.failures, map.groups, map.unmappedPaths, [...map.unitFiles].sort()], [[], ['native-source-anchor-s56'], [], suites], path);
   }

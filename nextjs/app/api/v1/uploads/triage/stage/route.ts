@@ -6,6 +6,7 @@ import { readBoundedJson } from "@/lib/enterprise-http";
 import { canAdmitCustomerSource } from "@/lib/customer-data-admission";
 import { createFoundationIntakeTriageStage } from "@/lib/compute-reservation";
 import { validateQualifiedDocumentInput } from "@/lib/qualified-input";
+import { exceedsNativeTextCeiling } from "../../../../../../../shared/qualifiedDocumentInputs";
 import { FOUNDATION_TRIAL_INTAKE_MAX_BYTES } from "@/lib/r2-presign";
 import { presignFoundationTriageStagingPut } from "@/lib/r2-presign";
 import { readR2SignerEnv, FOUNDATION_TRIAGE_MAX_SOURCE_BYTES } from "@/lib/r2-synthetic-canary";
@@ -71,6 +72,10 @@ export async function POST(request: Request) {
     const qualified = validateQualifiedDocumentInput({ originalFilename, declaredMimeType });
     if (!qualified.valid) {
       errors.push({ index, relativePath, code: qualified.code, disposition: "exclude_before_upload" });
+      continue;
+    }
+    if (exceedsNativeTextCeiling(qualified.normalizedMimeType, requestedBytes)) {
+      errors.push({ index, relativePath, code: "SOURCE_EXCEEDS_PROCESSING_CEILING", disposition: "exclude_before_upload" });
       continue;
     }
     if (auth.principal.accessSource === "trial" && requestedBytes > FOUNDATION_TRIAL_INTAKE_MAX_BYTES) {

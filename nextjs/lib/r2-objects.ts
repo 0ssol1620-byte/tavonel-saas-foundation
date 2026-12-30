@@ -8,9 +8,11 @@ import {
   isKeyInsideWorkspacePrefix,
   isOcrReviewKey,
   isOcrJsonKey,
+  parseSanitizedTextKey,
   type ImmutableObjectMeta,
 } from "./immutable-keys";
 import { OCR_JSON_MAX_BYTES } from "../../shared/intakeCeiling";
+import { MAX_NATIVE_TEXT_SOURCE_BYTES } from "../../shared/nativeTextInputs";
 
 /*
   The read bound for one ocr.json, equal to the worker's write bound for it.
@@ -169,6 +171,59 @@ export async function getWorkspaceSanitizedPdf(env: R2SignerEnv, workspaceId: st
   if (!body.ok) return body;
   if (createHash("sha256").update(body.bytes).digest("hex") !== digest) return { ok: false, code: "SOURCE_DIGEST_MISMATCH" };
   return body;
+}
+
+const MAX_TEXT_SIDECAR_BYTES = 64 * 1024;
+
+/**
+ * The bytes of one `sanitized.utf8`, returned only when its own name, its manifest and its CDR
+ * receipt all say the same thing. The sibling keys are derived from the text key, never supplied.
+ */
+export async function getWorkspaceSanitizedText(env: R2SignerEnv, workspaceId: string, key: string): Promise<
+  { ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false; code: string }
+> {
+  if (env.bucket !== FOUNDATION_R2_BUCKET) return { ok: false, code: "BUCKET_NOT_FOUNDATION" };
+  const parts = parseSanitizedTextKey(workspaceId, key);
+  if (!parts) return { ok: false, code: "KEY_NOT_QUALIFIED" };
+  const directory = key.slice(0, -"/sanitized.utf8".length);
+  const read = async (objectKey: string, maximumBytes: number) => {
+    const uri = `/${env.bucket}/${objectKey.split("/").map(encodeURIComponent).join("/")}`;
+    const response = await signedS3Get(env, uri, "");
+    if (!response.ok) return { ok: false as const, code: response.status === 404 ? "NOT_FOUND" : "SOURCE_READ_FAILED" };
+    return readBoundedSourceBody(response, maximumBytes);
+  };
+  const text = await read(key, MAX_NATIVE_TEXT_SOURCE_BYTES);
+  if (!text.ok) return text;
+  if (createHash("sha256").update(text.bytes).digest("hex") !== parts.versionKey) {
+    return { ok: false, code: "SOURCE_DIGEST_MISMATCH" };
+  }
+  const mismatch = { ok: false as const, code: "TEXT_EVIDENCE_MISMATCH" };
+  const sidecars: Record<string, unknown>[] = [];
+  for (const name of ["text-manifest.json", "cdr-receipt.json"]) {
+    const sidecar = await read(`${directory}/${name}`, MAX_TEXT_SIDECAR_BYTES);
+    if (!sidecar.ok) return sidecar;
+    try {
+      const value: unknown = JSON.parse(Buffer.from(sidecar.bytes).toString("utf8"));
+      if (!value || typeof value !== "object") return mismatch;
+      sidecars.push(value as Record<string, unknown>);
+    } catch {
+      return mismatch;
+    }
+  }
+  const [manifest, receipt] = sidecars as [Record<string, unknown>, Record<string, unknown>];
+  const digest = `sha256:${parts.versionKey}`;
+  if (manifest.schema !== "tavonel.sanitized_text.v1" || manifest.sha256 !== digest
+    || manifest.byteLength !== text.bytes.byteLength
+    || receipt.schemaVersion !== "tavonel.cdr_receipt.v1" || receipt.status !== "clean"
+    || receipt.immutableKey !== key || receipt.outputSha256 !== digest
+    || receipt.sourceKey !== `quarantine/${workspaceId}/${parts.documentId}/source`
+    || typeof receipt.inputSha256 !== "string" || receipt.inputSha256 !== manifest.sourceSha256) return mismatch;
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(text.bytes);
+  } catch {
+    return mismatch;
+  }
+  return text;
 }
 
 async function signedS3PutJson(

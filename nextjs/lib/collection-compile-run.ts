@@ -337,6 +337,12 @@ async function compileOnce(
   }
   const documents = current.documents;
   shadow.listed = documents;
+  // Core takes no text artifact yet (ADR §4). Refused by name: a retry would wait for an OCR
+  // result that is never written. Listed only with the native text gate on.
+  const nativeTextIds = documentIds.filter((id) => documents.some((item) => item.documentId === id && item.nativeText));
+  if (nativeTextIds.length > 0) {
+    return { ok: false, status: 409, code: "NATIVE_TEXT_COMPILE_UNSUPPORTED", payload: { documentIds: nativeTextIds } };
+  }
   const selected = documentIds.map((id) => documents.find((item) => item.documentId === id && item.hasOcrJson));
   if (selected.some((item) => !item?.sanitizedKey || !item.ocrJsonKey)) {
     return { ok: false, status: 409, code: "OCR_NOT_READY", payload: {}, retryAfterSeconds: 5 };

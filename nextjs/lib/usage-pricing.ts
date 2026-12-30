@@ -1,4 +1,5 @@
 import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
+import { exceedsNativeTextCeiling } from "../../shared/qualifiedDocumentInputs";
 
 export const PROCESSING_UNIT_USD = 0.01;
 export const STANDARD_UNITS_PER_PAGE = 4;
@@ -245,6 +246,8 @@ export function quoteIntakeFile(claim: IntakeFileClaim):
   | { ok: false; code: "INTAKE_QUOTE_INVALID" | "SOURCE_EXCEEDS_PROCESSING_CEILING" } {
   if (!Number.isSafeInteger(claim.bytes) || claim.bytes < 1) return { ok: false, code: "INTAKE_QUOTE_INVALID" };
   const mimeType = claim.mimeType.toLowerCase();
+  // Off with the native text gate. A connected agent's plan is quoted here and has no route check.
+  if (exceedsNativeTextCeiling(mimeType, claim.bytes)) return { ok: false, code: "SOURCE_EXCEEDS_PROCESSING_CEILING" };
   const basis = claim.claimedBasis && Object.hasOwn(CLAIM_BASIS_FITS, claim.claimedBasis)
     && CLAIM_BASIS_FITS[claim.claimedBasis](mimeType) ? claim.claimedBasis : null;
   const estimate = estimateBillablePages({

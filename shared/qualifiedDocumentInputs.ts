@@ -1,5 +1,5 @@
 import { CAPABILITY_MANIFEST, deriveUploadWhitelist } from "./capabilityManifest";
-import { NATIVE_TEXT_INPUTS_LIVE, nativeTextExtension, type ShippedNativeTextMime } from "./nativeTextInputs";
+import { MAX_NATIVE_TEXT_SOURCE_BYTES, NATIVE_TEXT_INPUTS_LIVE, nativeTextExtension, type ShippedNativeTextMime } from "./nativeTextInputs";
 import type { CapabilityStatusAcceptedAtUpload } from "./uskcEnums";
 
 /*
@@ -140,3 +140,20 @@ export function validateQualifiedDocumentInput({
   // The composed name, not the one that arrived: what is stored must be what was validated.
   return { valid: true, normalizedMimeType: qualifiedMimeType, originalFilename: filename };
 }
+
+/** True when the native text path is on and a native text source is above its own ceiling. */
+export function exceedsNativeTextCeiling(
+  mimeType: string,
+  byteLength: number,
+  { nativeTextLive = NATIVE_TEXT_INPUTS_LIVE }: { nativeTextLive?: boolean } = {},
+): boolean {
+  return nativeTextLive
+    && nativeTextExtension(normalizeDocumentMimeType(mimeType)) !== null
+    && byteLength > MAX_NATIVE_TEXT_SOURCE_BYTES;
+}
+
+/** The body every intake route answers with for that refusal. */
+export const NATIVE_TEXT_CEILING_REFUSAL = {
+  maxBytes: MAX_NATIVE_TEXT_SOURCE_BYTES,
+  limit: "Text sources (.md, .txt, .csv, .json) can be at most 5 MiB each.",
+} as const;

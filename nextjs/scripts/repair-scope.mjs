@@ -3154,9 +3154,12 @@ export const PUBLIC_MARKETING_AFFECTED_BROWSER_FILES = Object.freeze([
 // s56 vision reader: both pins re-pinned for two dependency adds, "@anthropic-ai/sdk" ^1.25.0 (the Ask vision reader) and
 // "@napi-rs/canvas" ^1.0.8 (already locked as pdfjs-dist's optional canvas; now direct, for server rendering). The lockfile
 // gains the SDK and its own dependencies; no existing version moves, no script or engine change.
+// s56 PR4b: tsconfig.json pinned after review of one compiler option, "allowImportingTsExtensions": true (noEmit project; lets
+// lib/immutable-keys.ts name shared/nativeTextInputs.ts so Node's native ESM loads it). Any later tsconfig edit needs a re-pin.
 export const MARKETING_TOOLING_POSTIMAGES = Object.freeze({
   "nextjs/package.json": "503372824d7b1fac3687107a5cc4dc5ac90207966a83b2fc63286f75996c0ffa",
-  "nextjs/pnpm-lock.yaml": "070a620358cdac877406074a5ee714b38300ebe8f21482f955add73aed5adc7b"
+  "nextjs/pnpm-lock.yaml": "070a620358cdac877406074a5ee714b38300ebe8f21482f955add73aed5adc7b",
+  "nextjs/tsconfig.json": "1ab3bfe917e060929e0c2466651439af055c5e582b21e8d0b2b7713976e2031e"
 });
 // Shared test discovery: the exact global Vitest config, edited by the product author. A change is admitted only when every
 // existing include survives, the additions are the registered mobile-view suite and the five PR suites that the repair-only
@@ -4126,8 +4129,8 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: STATUS_MCP_CHECK_AFFECTED_UNIT_FILES, browserFiles: ['e2e/status-layout.spec.ts'] }),
   // s56 native source anchors PR1: the ADR, the two unwired shared contracts and their suites. shared/ is outside nextjs/, so the
   // suites live in nextjs/lib. No product path imports these yet; product code all the same, so never nativeReuse.
-  affectedGroup('native-source-anchor-s56', /^(?:docs\/adr\/ADR-native-text-source-anchors\.md|shared\/(?:sourceAnchor|textSourceIntake|nativeTextInputs|textBilling|qualifiedDocumentInputs)\.ts|shared\/textSourceFixtures\.json|shared\/(?:documentProcessing|tenantDomain)\.ts|nextjs\/lib\/(?:source-anchor|text-source-intake|text-source-fixtures|native-text-artifact-skip|native-text-intake-billing)\.test\.ts)$/,
-    { unitFiles: ['lib/native-text-artifact-skip.test.ts', 'lib/native-text-intake-billing.test.ts', 'lib/source-anchor.test.ts', 'lib/text-source-fixtures.test.ts', 'lib/text-source-intake.test.ts'] }),
+  affectedGroup('native-source-anchor-s56', /^(?:docs\/adr\/ADR-native-text-source-anchors\.md|shared\/(?:sourceAnchor|textSourceIntake|nativeTextInputs|textBilling|qualifiedDocumentInputs)\.ts|shared\/textSourceFixtures\.json|shared\/(?:documentProcessing|tenantDomain)\.ts|nextjs\/lib\/(?:source-anchor|text-source-intake|text-source-fixtures|native-text-artifact-access|native-text-artifact-skip|native-text-intake-billing)\.test\.ts|nextjs\/lib\/immutable-keys(?:\.test)?\.ts)$/,
+    { unitFiles: ['lib/document-source-route.test.ts', 'lib/documents-route.test.ts', 'lib/immutable-keys.test.ts', 'lib/native-text-artifact-access.test.ts', 'lib/native-text-artifact-skip.test.ts', 'lib/native-text-intake-billing.test.ts', 'lib/qualified-input.test.ts', 'lib/source-anchor.test.ts', 'lib/text-source-fixtures.test.ts', 'lib/text-source-intake.test.ts'] }),
   // s56 PR-TRUTH: the capability grid module, its suite, and the other suites that read it. Product copy, so never nativeReuse.
   affectedGroup('capability-grid-s56', /^nextjs\/lib\/capabilities(?:\.test)?\.ts$/,
     { unitFiles: ['lib/brand-copy.test.ts', 'lib/capabilities.test.ts', 'lib/compiler-contract.test.ts', 'lib/v34/routes-capabilities.test.ts'] }),
