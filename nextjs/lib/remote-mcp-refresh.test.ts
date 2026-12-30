@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   listKeys: vi.fn(),
   getKey: vi.fn(),
   revokeKey: vi.fn(),
+  findByToken: vi.fn(),
   database: null as null | ((path: string) => Response),
   actual: {} as Record<string, unknown>,
   session: vi.fn(),
@@ -46,6 +47,7 @@ vi.mock("@/lib/developer-store", async (importOriginal) => {
     listRecentRemoteMcpKeys: mocks.listKeys,
     getRemoteMcpKey: mocks.getKey,
     revokeDeveloperApiKey: mocks.revokeKey,
+    findRemoteMcpKeyByToken: mocks.findByToken,
   };
 });
 vi.mock("@/lib/self-service-trial", async (importOriginal) => ({
@@ -61,6 +63,7 @@ import * as developerStore from "./developer-store";
 import { POST as register } from "../app/api/mcp/oauth/register/route";
 import { POST as authorizeRoute } from "../app/api/mcp/oauth/authorize/route";
 import { POST as token } from "../app/api/mcp/oauth/token/route";
+import { OPTIONS as revokePreflight, POST as revocation } from "../app/api/mcp/oauth/revoke/route";
 import { GET as authorizationServer } from "../app/.well-known/oauth-authorization-server/route";
 
 const VERIFIER = "remote-mcp-pkce-verifier-0123456789-abcdefghij";
@@ -567,5 +570,192 @@ describe("registration and consent follow the refresh flag", () => {
     expect(script).toContain('("refresh_token" in (flow.token.json ?? {})) === refreshOn');
     expect(script).toContain('grants.includes("refresh_token") === refreshOn');
     expect(script).not.toContain('!("refresh_token" in');
+  });
+});
+
+/* The revoke RPC takes only an unrevoked row, under a row lock: a second revoke of one key is api_key_not_found. */
+function revokeAsTheRpcDoes() {
+  mocks.revokeKey.mockImplementation(async (_w: string, _u: string, _a: number, keyId: string) => {
+    if (revisionStale) return { ok: false, code: "AUTHORIZATION_CHANGED_RETRY" };
+    const row = rows.find((entry) => entry.keyId === keyId && !entry.revokedAt);
+    if (!row) return { ok: false, code: "API_KEY_NOT_FOUND" };
+    row.revokedAt = new Date().toISOString();
+    return { ok: true };
+  });
+  // A read is a snapshot: what one request read does not change under it when another revokes.
+  mocks.getKey.mockImplementation(async (_w: string, _u: string, keyId: string) => {
+    const row = rows.find((entry) => entry.keyId === keyId);
+    return { ok: true, key: row ? { ...row } : null };
+  });
+}
+
+describe("refresh single use (TAVONEL_REMOTE_MCP_REFRESH_SINGLE_USE)", () => {
+  const twice = async () => {
+    revokeAsTheRpcDoes();
+    const id = await client();
+    const first = await connect(id);
+    const answers = await Promise.all([refresh(id, first.refresh_token!), refresh(id, first.refresh_token!)]);
+    return { id, first, statuses: answers.map((answer) => answer.status).sort(), bodies: await Promise.all(answers.map(json)) };
+  };
+
+  it("off: two presentations at once both mint, which is the gap the flag closes", async () => {
+    const { statuses } = await twice();
+    expect(statuses).toEqual([200, 200]);
+    expect(mocks.createKey).toHaveBeenCalledTimes(3);
+  });
+
+  it("on: two presentations at once mint one key, and the winner keeps its connection", async () => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_REFRESH_SINGLE_USE", "true");
+    const { id, statuses, bodies } = await twice();
+    expect(statuses).toEqual([200, 400]);
+    expect(bodies.find((body) => body.error)?.error).toBe("invalid_grant");
+    expect(mocks.createKey).toHaveBeenCalledTimes(2);
+    expect(live().map((row) => row.keyId)).toEqual(["key-2"]);
+    const winner = bodies.find((body) => body.refresh_token)!;
+    expect((await json(await refresh(id, winner.refresh_token!))).access_token).toBeTruthy();
+  });
+
+  it("on: rotation and later reuse behave as before", async () => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_REFRESH_SINGLE_USE", "true");
+    revokeAsTheRpcDoes();
+    const id = await client();
+    const first = await connect(id);
+    const second = await json(await refresh(id, first.refresh_token!));
+    expect(live().map((row) => row.keyId)).toEqual(["key-2"]);
+    expect((await json(await refresh(id, first.refresh_token!))).error).toBe("invalid_grant");
+    expect(live()).toEqual([]);
+    expect((await json(await refresh(id, second.refresh_token!))).error).toBe("invalid_grant");
+  });
+
+  it("on: a changed authorization revision mints nothing and leaves the old key", async () => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_REFRESH_SINGLE_USE", "true");
+    revokeAsTheRpcDoes();
+    const id = await client();
+    const first = await connect(id);
+    revisionStale = true;
+    expect((await json(await refresh(id, first.refresh_token!))).error).toBe("invalid_grant");
+    expect(mocks.createKey).toHaveBeenCalledTimes(1);
+    expect(live().map((row) => row.keyId)).toEqual(["key-1"]);
+  });
+
+  it("on: a store that cannot revoke is 503 and mints nothing", async () => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_REFRESH_SINGLE_USE", "true");
+    const id = await client();
+    const first = await connect(id);
+    mocks.revokeKey.mockResolvedValue({ ok: false, code: "API_KEY_REVOKE_FAILED" });
+    expect((await refresh(id, first.refresh_token!)).status).toBe(503);
+    expect(mocks.createKey).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("revocation endpoint (TAVONEL_REMOTE_MCP_REVOCATION_ENABLED)", () => {
+  const revoke = (fields: Record<string, string>) => revocation(new Request(`${ORIGIN}/api/mcp/oauth/revoke`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(fields).toString(),
+  }));
+  const metadata = async () => await (await authorizationServer(new Request(`${ORIGIN}/.well-known/oauth-authorization-server`))).json() as Record<string, unknown>;
+  let byToken: Map<string, string>;
+  const connected = async (name?: string) => {
+    const id = await client(name);
+    const out = await connect(id);
+    byToken.set(out.access_token!, rows.at(-1)!.keyId);
+    return { id, access: out.access_token!, refresh: out.refresh_token! };
+  };
+
+  beforeEach(() => {
+    byToken = new Map();
+    vi.stubEnv("TAVONEL_REMOTE_MCP_REVOCATION_ENABLED", "true");
+    revokeAsTheRpcDoes();
+    mocks.findByToken.mockImplementation(async (value: string) => {
+      const row = rows.find((entry) => entry.keyId === byToken.get(value) && !entry.revokedAt);
+      return { ok: true, key: row ? { keyId: row.keyId, workspaceKey: MINE, userId: USER, name: row.name, authorizationRevision: 4 } : null };
+    });
+  });
+
+  it("off: 404 for POST and OPTIONS, and the metadata names no endpoint", async () => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_REVOCATION_ENABLED", "");
+    expect((await revoke({ token: "x", client_id: "y" })).status).toBe(404);
+    expect(revokePreflight().status).toBe(404);
+    expect(Object.keys(await metadata()).filter((name) => name.startsWith("revocation"))).toEqual([]);
+  });
+
+  it("on: the metadata names the endpoint", async () => {
+    expect(await metadata()).toMatchObject({ revocation_endpoint: `${ORIGIN}/api/mcp/oauth/revoke`, revocation_endpoint_auth_methods_supported: ["none"] });
+  });
+
+  it("a refresh token ends its family, not another client's, and can no longer refresh", async () => {
+    const a = await connected();
+    await connected("Other");
+    const response = await revoke({ token: a.refresh, client_id: a.id });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(live().map((row) => row.keyId)).toEqual(["key-2"]);
+    expect((await json(await refresh(a.id, a.refresh))).error).toBe("invalid_grant");
+    expect(mocks.createKey).toHaveBeenCalledTimes(2);
+  });
+
+  it("a rotated-out refresh token still ends the live key of its family", async () => {
+    const a = await connected();
+    await refresh(a.id, a.refresh);
+    expect((await revoke({ token: a.refresh, client_id: a.id })).status).toBe(200);
+    expect(live()).toEqual([]);
+  });
+
+  it("an access token ends its own key, and the refresh token bound to it", async () => {
+    const a = await connected();
+    expect((await revoke({ token: a.access, client_id: a.id })).status).toBe(200);
+    expect(live()).toEqual([]);
+    expect((await json(await refresh(a.id, a.refresh))).error).toBe("invalid_grant");
+  });
+
+  it("another client's token, a tampered one and an expired one are 200 and change nothing", async () => {
+    const a = await connected();
+    const b = await connected("Other");
+    for (const value of [a.refresh, a.access, `${a.refresh.slice(0, -4)}AAAA`, "tvmcp_refresh_nonsense"]) {
+      expect((await revoke({ token: value, client_id: b.id })).status).toBe(200);
+    }
+    vi.setSystemTime(Date.now() + (developerStore.REMOTE_MCP_REFRESH_TTL_SECONDS + 1) * 1000);
+    expect((await revoke({ token: a.refresh, client_id: a.id })).status).toBe(200);
+    expect(mocks.revokeKey).not.toHaveBeenCalled();
+    expect(live()).toHaveLength(2);
+  });
+
+  it("answers 503, never 200, when the token may still be live", async () => {
+    const a = await connected();
+    mocks.revokeKey.mockResolvedValueOnce({ ok: false, code: "API_KEY_REVOKE_FAILED" });
+    expect((await revoke({ token: a.refresh, client_id: a.id })).status).toBe(503);
+    mocks.listKeys.mockResolvedValueOnce({ ok: false, code: "DEVELOPER_STORE_READ_FAILED" });
+    expect((await revoke({ token: a.refresh, client_id: a.id })).status).toBe(503);
+    mocks.findByToken.mockResolvedValueOnce({ ok: false, code: "DEVELOPER_STORE_READ_FAILED" });
+    expect((await revoke({ token: a.access, client_id: a.id })).status).toBe(503);
+    expect(live()).toHaveLength(1);
+  });
+
+  it("is not gated by the cohort, and needs both parameters", async () => {
+    const a = await connected();
+    expect((await revoke({ token: a.refresh })).status).toBe(400);
+    vi.stubEnv("TAVONEL_REMOTE_MCP_COHORT", "pilot-other");
+    expect((await revoke({ token: a.refresh, client_id: a.id })).status).toBe(200);
+    expect(live()).toEqual([]);
+  });
+});
+
+describe("findRemoteMcpKeyByToken", () => {
+  const find = (value: string) => (mocks.actual.findRemoteMcpKeyByToken as typeof developerStore.findRemoteMcpKeyByToken)(value);
+  const value = `tvnl_mcp_${"p".repeat(12)}_${"s".repeat(43)}`;
+
+  it("looks the token up by hash among unrevoked MCP keys, never by plaintext", async () => {
+    fetchSeen.length = 0;
+    expect(await find(value)).toEqual({ ok: true, key: null });
+    const query = fetchSeen[0].searchParams;
+    expect(query.get("token_sha256")).toBe(`eq.${createHash("sha256").update(value).digest("hex")}`);
+    expect([query.get("token_kind"), query.get("revoked_at"), query.get("expires_at")]).toEqual(["eq.mcp", "is.null", null]);
+    expect(fetchSeen[0].toString()).not.toContain("s".repeat(43));
+  });
+
+  it("says it cannot know when the store cannot answer", async () => {
+    mocks.database = () => new Response("", { status: 500 });
+    expect(await find(value)).toEqual({ ok: false, code: "DEVELOPER_STORE_READ_FAILED" });
   });
 });

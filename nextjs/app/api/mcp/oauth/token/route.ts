@@ -20,6 +20,7 @@ import {
   prefetchCimdClient,
   remoteMcpCorsHeaders,
   remoteMcpRefreshEnabled,
+  remoteMcpRefreshSingleUseEnabled,
   remoteMcpCohortRefusal,
   remoteMcpEnabled,
   remoteMcpSealingKey,
@@ -55,6 +56,9 @@ const oauthError = (status: number, error: string, error_description: string, re
   that token's family (every key rotated from the same code). Off, a client re-authorizes when the token expires. A second redemption of one code revokes the keys the first one minted (OAuth 2.1
   §4.1.3) and is refused. A reconnect revokes the same member's earlier keys for the same client
   (review R1 M6), so a connector holds one live key, not one per hour.
+
+  TAVONEL_REMOTE_MCP_REFRESH_SINGLE_USE=true (off by default): a refresh revokes the old key BEFORE minting. The revoke RPC
+  locks the row and only takes an unrevoked one, so of two requests presenting one token at once exactly one mints.
 
   The token is a `tvnl_mcp_` key: usable through /api/mcp only (lib/remote-mcp-dispatch.ts).
 */
@@ -204,6 +208,19 @@ async function exchange(request: Request): Promise<Response> {
     }
   }
 
+  // Single use: the old key is spent here, after every check and read that can refuse and just before the mint.
+  const claimed = refreshKeyId !== undefined && remoteMcpRefreshSingleUseEnabled();
+  if (claimed) {
+    const claim = await revokeDeveloperApiKey(grant.workspaceKey, grant.userId, grant.authorizationRevision, refreshKeyId);
+    if (!claim.ok) {
+      // Another request spent it first: refused, and nothing else is revoked, so the request that won keeps its connection.
+      if (claim.code === "API_KEY_NOT_FOUND") return oauthError(400, "invalid_grant", "The refresh token was already used.");
+      return claim.code === "AUTHORIZATION_CHANGED_RETRY"
+        ? oauthError(400, "invalid_grant", "The workspace authorization changed since consent.")
+        : oauthError(503, "temporarily_unavailable", claim.code);
+    }
+  }
+
   const minted = await createDeveloperApiKey({
     workspaceKey: grant.workspaceKey,
     userId: grant.userId,
@@ -232,7 +249,7 @@ async function exchange(request: Request): Promise<Response> {
   }
   // The new key first, then the old ones: a failed revoke leaves an old key to its expiry (≤ 1 h), said in the log.
   let unrevoked = 0;
-  for (const keyId of toRevoke) {
+  for (const keyId of claimed ? toRevoke.filter((id) => id !== refreshKeyId) : toRevoke) {
     const revoked = await revokeDeveloperApiKey(grant.workspaceKey, grant.userId, grant.authorizationRevision, keyId);
     if (!revoked.ok) unrevoked += 1;
   }

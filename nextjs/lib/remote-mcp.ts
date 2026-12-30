@@ -115,6 +115,15 @@ export const remoteMcpOutputSchemasEnabled = (env: Env = process.env): boolean =
 export const remoteMcpTableLayoutEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_TABLE_LAYOUT === "true";
 
 /**
+ * Exactly "true" spends the old key before a refresh mints its successor, so one refresh token mints at most once even when
+ * two requests present it together. Off (the default) a refresh mints first and revokes after, and concurrent presentations can
+ * both mint. The cost when on: a mint that fails after the old key is spent ends the connection, and the client consents again.
+ */
+export const remoteMcpRefreshSingleUseEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_REFRESH_SINGLE_USE === "true";
+/** Exactly "true" serves POST /api/mcp/oauth/revoke (RFC 7009) and advertises it. Off, the route is 404 and the metadata is unchanged. */
+export const remoteMcpRevocationEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_REVOCATION_ENABLED === "true";
+
+/**
  * WO-MCP-STAGES: CORS for browser-based MCP clients (an in-browser inspector discovers and registers
  * from a page on another origin). Exactly "true" turns it on; any other value is off and no header
  * is added. Two kinds, the narrowest that works:
@@ -228,6 +237,7 @@ export function remoteMcpUrls(origin: string) {
     authorization: `${origin}/oauth/authorize`,
     token: `${origin}/api/mcp/oauth/token`,
     registration: `${origin}/api/mcp/oauth/register`,
+    revocation: `${origin}/api/mcp/oauth/revoke`,
   };
 }
 
@@ -255,6 +265,9 @@ export type RemoteMcpAuthorizationServerMetadata = {
   /** offline_access is listed only while the refresh flag is on, the one case where it means anything (P1). */
   scopes_supported: Array<DeveloperScope | "offline_access">;
   authorization_response_iss_parameter_supported: true;
+  /** Both only while TAVONEL_REMOTE_MCP_REVOCATION_ENABLED is on. */
+  revocation_endpoint?: string;
+  revocation_endpoint_auth_methods_supported?: ["none"];
   /** Only while TAVONEL_REMOTE_MCP_CIMD_ENABLED is on (P2). */
   client_id_metadata_document_supported?: true;
 };
@@ -318,6 +331,7 @@ export function authorizationServerMetadata(origin: string, env: Env = process.e
     token_endpoint_auth_methods_supported: ["none"],
     scopes_supported: remoteMcpRefreshEnabled(env) ? [...REMOTE_MCP_SCOPES, OFFLINE_ACCESS] : [...REMOTE_MCP_SCOPES],
     authorization_response_iss_parameter_supported: true,
+    ...(remoteMcpRevocationEnabled(env) ? { revocation_endpoint: urls.revocation, revocation_endpoint_auth_methods_supported: ["none"] as ["none"] } : {}),
     ...(remoteMcpCimdEnabled(env) ? { client_id_metadata_document_supported: true as const } : {}),
   };
 }
@@ -721,6 +735,18 @@ export function checkRefreshRequest(form: URLSearchParams, key: Buffer, now = Da
     refreshKeyId: claims.k,
     grant: { userId: claims.u, workspaceKey: claims.w, authorizationRevision: Number(claims.a), scopes: [...new Set(scopes)], clientName: client.n, clientId, codeId: claims.j, ...(worldIds ? { worldIds } : {}) },
   };
+}
+
+/**
+ * The grant behind a refresh token presented for revocation: null for anything this server did not seal as one, an expired
+ * one, or one sealed to another client. No registration lookup: the sealed client hash is the binding.
+ */
+export function openRefreshForRevocation(token: string, clientId: string, key: Buffer, now = Date.now()) {
+  const claims = token.startsWith(REFRESH_PREFIX) ? unseal("refresh", token.slice(REFRESH_PREFIX.length), key) : null;
+  if (!claims || claims.v !== 1 || typeof claims.exp !== "number" || typeof claims.c !== "string" || typeof claims.u !== "string"
+    || typeof claims.w !== "string" || typeof claims.j !== "string" || typeof claims.k !== "string" || !Number.isSafeInteger(claims.a)) return null;
+  if (claims.exp <= Math.floor(now / 1000) || !sameText(claims.c, sha256(clientId))) return null;
+  return { userId: claims.u, workspaceKey: claims.w, authorizationRevision: Number(claims.a), codeId: claims.j, keyId: claims.k };
 }
 
 /**
