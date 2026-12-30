@@ -4,10 +4,19 @@
 
   A workspace may have WORKSPACE_RUNNABLE_COMPILE_LIMIT compiles moving at once and a large corpus has hundreds of
   shards, so a runner asks again as jobs settle. Each batch item is one
-  enqueueCompileJob({ documentIds, buildKey }) call, which enforces the limit itself; this only avoids asking past it.
+  enqueueCompileJob({ documentIds, buildKey }) call, which enforces the limit itself. A corpus build stops
+  RESERVE_INTERACTIVE_SLOTS short of it; the enqueue cap does not know that, so two runners counting at once can
+  overshoot into the reserve.
 */
 import { WORKSPACE_RUNNABLE_COMPILE_LIMIT } from "./compile-job-store";
 import { corpusReduceEnabled, type CorpusPlan } from "./v2-corpus-reduce";
+
+/** Slots a corpus build leaves free, so it cannot starve the compiles a customer starts by hand. */
+export const RESERVE_INTERACTIVE_SLOTS = 4;
+
+/** What a corpus build may still enqueue beside `runnableCount` jobs of any origin. */
+export const freeCorpusSlots = (runnableCount: number): number =>
+  Math.max(0, WORKSPACE_RUNNABLE_COMPILE_LIMIT - RESERVE_INTERACTIVE_SLOTS - runnableCount);
 
 export type ShardEnqueue = { shardKey: string; buildKey: string; documentIds: string[] };
 
@@ -43,6 +52,6 @@ export function planShardEnqueue(
       pending.push({ shardKey, buildKey, documentIds: shard.documents.map((doc) => doc.documentId) });
     }
   }
-  const free = Math.max(0, WORKSPACE_RUNNABLE_COMPILE_LIMIT - runnableCount);
+  const free = freeCorpusSlots(runnableCount);
   return { batch: pending.slice(0, free), remaining: pending.slice(free), rejected };
 }

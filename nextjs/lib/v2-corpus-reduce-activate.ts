@@ -1,9 +1,11 @@
 /*
   Publishes one compiled corpus_reduce revision through the activate_v2_corpus_reduce_plan RPC (migration
-  20261230030000), in one transaction. TAVONEL_CORPUS_REDUCE; no route or job runner calls this yet.
+  20261230030000), in one transaction. TAVONEL_CORPUS_REDUCE; no route or cron calls this yet.
 
   It takes the runner's CorpusActivation. The retired ids in it are not sent: the database derives them from the
   stored plan's run.active, in the same transaction.
+
+  It is the runner's activate port: createCorpusReducePorts binds it by default.
 
   Success returns the plan row's new version. The RPC has already recorded run.active and status `ready`, so a caller
   must not save over `planVersion` again.

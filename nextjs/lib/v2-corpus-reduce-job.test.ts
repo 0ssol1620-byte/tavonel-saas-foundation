@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { listCorpusReduceCandidates, runCorpusReduceJob, type CorpusJobPorts } from "./v2-corpus-reduce-job";
+import {
+  CORPUS_SYNC_STATUSES, listCorpusReduceCandidates, runCorpusReduceJob, type CorpusJobPorts,
+} from "./v2-corpus-reduce-job";
 import type { CorpusRunnerPorts } from "./v2-corpus-reduce-runner";
 
 const env = { TAVONEL_CORPUS_REDUCE: "true" } as unknown as NodeJS.ProcessEnv;
@@ -78,5 +80,7 @@ describe("corpus_reduce job", () => {
     expect(await listCorpusReduceCandidates({ env: { TAVONEL_CORPUS_REDUCE: "true" }, request }))
       .toEqual({ ok: true, value: [{ workspaceKey: "pilot-abc", corpusId: "corpus-0" }] });
     expect(new URL(paths[0], "http://db").searchParams.get("status")).toBe("in.(planned,building)");
+    await listCorpusReduceCandidates({ env: { TAVONEL_CORPUS_REDUCE: "true" }, request }, CORPUS_SYNC_STATUSES);
+    expect(new URL(paths.at(-1)!, "http://db").searchParams.get("status")).toBe("in.(planned,building,ready,failed,invalidated)");
   });
 });

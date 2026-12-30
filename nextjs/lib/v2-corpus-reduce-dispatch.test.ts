@@ -5,7 +5,7 @@ import {
   applyCorpusDelta, buildCorpusManifest, corpusWorldSetId, planCorpusReduce, projectCorpusWorlds,
   removedCorpusWorldSetIds, type CorpusDocument, type CorpusPlan,
 } from "./v2-corpus-reduce";
-import { planShardEnqueue } from "./v2-corpus-reduce-dispatch";
+import { planShardEnqueue, RESERVE_INTERACTIVE_SLOTS } from "./v2-corpus-reduce-dispatch";
 
 const ON = { env: { TAVONEL_CORPUS_REDUCE: "true" } as unknown as NodeJS.ProcessEnv };
 const OFF = { env: {} as NodeJS.ProcessEnv };
@@ -60,7 +60,7 @@ describe("shard enqueue dispatch", () => {
     for (;;) {
       const next = planShardEnqueue({ plan: large, submittedBuildKeys: submitted, runnableCount: 0 }, ON);
       if (next.batch.length === 0) break;
-      expect(next.batch.length).toBeLessThanOrEqual(22);
+      expect(next.batch.length).toBeLessThanOrEqual(22 - RESERVE_INTERACTIVE_SLOTS);
       expect(next.batch.length + next.remaining.length).toBe(840 - submitted.size);
       for (const item of next.batch) {
         submitted.add(item.buildKey);
@@ -73,7 +73,7 @@ describe("shard enqueue dispatch", () => {
   it("counts compiles already running", () => {
     const sizes = (runnableCount: number) =>
       planShardEnqueue({ plan: large, submittedBuildKeys: none, runnableCount }, ON).batch.length;
-    expect([sizes(0), sizes(20), sizes(22), sizes(500)]).toEqual([22, 2, 0, 0]);
+    expect([sizes(0), sizes(16), sizes(18), sizes(22), sizes(500)]).toEqual([18, 2, 0, 0, 0]);
     for (const bad of [-1, 1.5, Number.NaN, undefined as unknown as number]) {
       expect(() => sizes(bad)).toThrow("invalid_runnable_count");
     }

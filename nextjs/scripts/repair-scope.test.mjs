@@ -4378,7 +4378,7 @@ test('affected v2-corpus-reduce admission: the planner and suite select the owne
   }
   const map = affectedMap(paths.map(path => affectedRecord('A', [path], '000000', '100644')));
   assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles, map.databaseTests],
-    [[], [], ['v2-corpus-reduce'], ['lib/compile-job-idempotency.test.ts', 'lib/v2-corpus-reduce-dispatch.test.ts', 'lib/v2-corpus-reduce-job.test.ts', 'lib/v2-corpus-reduce-planner-sync.test.ts', 'lib/v2-corpus-reduce-ports.test.ts', 'lib/v2-corpus-reduce-runner.test.ts', 'lib/v2-corpus-reduce.test.ts'], [], []]);
+    [[], [], ['v2-corpus-reduce'], ['lib/compile-job-idempotency.test.ts', 'lib/v2-corpus-reduce-activate.test.ts', 'lib/v2-corpus-reduce-dispatch.test.ts', 'lib/v2-corpus-reduce-job.test.ts', 'lib/v2-corpus-reduce-planner-sync.test.ts', 'lib/v2-corpus-reduce-ports.test.ts', 'lib/v2-corpus-reduce-runner.test.ts', 'lib/v2-corpus-reduce.test.ts'], [], []]);
   const sibling = 'nextjs/lib/v2-corpus-reduce.tsx';
   const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
   assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]]);
@@ -4413,7 +4413,7 @@ test('affected v2-corpus-reduce-activate admission: the wrapper, migration, draf
   const map = affectedMap(paths.map(path => affectedRecord('A', [path], '000000', '100644')));
   assert.deepEqual([map.failures, map.unmappedPaths, map.browserFiles], [[], [], []]);
   for (const suite of ['lib/pgtap-fixtures.test.ts', 'lib/remote-mcp-audit-migration.test.ts', 'lib/tenant-key-contract.test.ts',
-    'lib/v2-corpus-reduce-activate.test.ts']) assert.ok(map.unitFiles.includes(suite), suite);
+    'lib/v2-corpus-reduce-activate.test.ts', 'lib/v2-corpus-reduce-ports.test.ts']) assert.ok(map.unitFiles.includes(suite), suite);
   assert.ok(map.databaseTests.includes('supabase/tests/service_role_grant_matrix.sql'));
   const sibling = 'nextjs/lib/v2-corpus-reduce-activate.tsx';
   const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);

@@ -1,16 +1,18 @@
 /*
   The corpus_reduce ports bound to the existing store and compile queue, for one workspace and corpus
-  (TAVONEL_CORPUS_REDUCE). Activation is passed in: publishing a revision atomically needs its own database function.
-  No route or job runner calls this yet.
+  (TAVONEL_CORPUS_REDUCE). Activation defaults to the atomic RPC (activateCorpusReducePlan).
+  No route or cron calls this yet.
 */
-import {
-  enqueueCompileJob, readCompileJob, SCHEDULER_EXCLUDED_STATES, WORKSPACE_RUNNABLE_COMPILE_LIMIT,
-} from "./compile-job-store";
+import { enqueueCompileJob, readCompileJob, SCHEDULER_EXCLUDED_STATES } from "./compile-job-store";
 import { corpusReduceEnabled } from "./v2-corpus-reduce";
+import { activateCorpusReducePlan } from "./v2-corpus-reduce-activate";
+import { freeCorpusSlots } from "./v2-corpus-reduce-dispatch";
 import type { CorpusRunnerPorts } from "./v2-corpus-reduce-runner";
 import { loadCorpusReducePlan, saveCorpusReducePlan } from "./v2-corpus-reduce-store";
 import type { CorpusSyncPorts } from "./v2-corpus-reduce-planner-sync";
 import { fail, selectAll, v2Transport, validWorkspace, type V2Result, type V2StoreOptions } from "./v2-postgrest";
+
+export { RESERVE_INTERACTIVE_SLOTS } from "./v2-corpus-reduce-dispatch";
 
 /** The member a shard's compile job is created for; the worker authorizes the sources against it. */
 export type CorpusCompileActor = {
@@ -41,10 +43,10 @@ export async function countRunnable(workspaceKey: string, options: V2StoreOption
   return rows.ok ? rows.value.length : null;
 }
 
-/** Compiles the workspace can still take. Unreadable is none. */
+/** Compiles a corpus build may still add, short of the interactive reserve. Unreadable is none. */
 export async function freeCompileSlots(workspaceKey: string, options: V2StoreOptions = {}): Promise<number> {
   const runnable = await countRunnable(workspaceKey, options);
-  return runnable === null ? 0 : Math.max(0, WORKSPACE_RUNNABLE_COMPILE_LIMIT - runnable);
+  return runnable === null ? 0 : freeCorpusSlots(runnable);
 }
 
 /**
@@ -84,11 +86,14 @@ export function createCorpusReducePorts(input: {
   workspaceKey: string;
   corpusId: string;
   actor: CorpusCompileActor;
-  activate: CorpusRunnerPorts["activate"];
+  /** For tests; the default is the atomic RPC, over the same `options`. */
+  activate?: CorpusRunnerPorts["activate"];
   now?: () => number;
   options?: V2StoreOptions;
 }): CorpusRunnerPorts {
-  const { workspaceKey, corpusId, actor, activate, now = Date.now, options = {} } = input;
+  const { workspaceKey, corpusId, actor, now = Date.now, options = {} } = input;
+  const activate: CorpusRunnerPorts["activate"] = input.activate
+    ?? ((activation) => activateCorpusReducePlan(workspaceKey, corpusId, activation, options));
   return {
     load: () => loadCorpusReducePlan(workspaceKey, corpusId, options),
     async save(write) {
