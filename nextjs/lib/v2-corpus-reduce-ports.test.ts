@@ -1,0 +1,108 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const queue = vi.hoisted(() => ({ enqueue: vi.fn(), read: vi.fn() }));
+vi.mock("./compile-job-store", async (original) => ({
+  ...await original<typeof import("./compile-job-store")>(),
+  enqueueCompileJob: queue.enqueue,
+  readCompileJob: queue.read,
+}));
+
+import { WORKSPACE_RUNNABLE_COMPILE_LIMIT } from "./compile-job-store";
+import { planCorpusReduce } from "./v2-corpus-reduce";
+import { countRunnable, createCorpusReducePorts, freeCompileSlots, readCorpusTombstones } from "./v2-corpus-reduce-ports";
+import { runCorpusReduceTurn } from "./v2-corpus-reduce-runner";
+
+const env = { TAVONEL_CORPUS_REDUCE: "true" };
+const actor = { createdByUserId: "11111111-1111-4111-8111-111111111111", authorizationRevision: 3, connectorViewerEnabled: false };
+
+/** PostgREST that serves `tables` one page at a time and records the queries. */
+function rest(tables: Record<string, unknown[]>) {
+  const paths: string[] = [];
+  const request = async (path: string) => {
+    paths.push(path);
+    const url = new URL(path, "http://db");
+    const rows = tables[url.pathname.split("/").pop()!];
+    if (!rows) return new Response("down", { status: 500 });
+    return new Response(JSON.stringify(rows.slice(Number(url.searchParams.get("offset")))));
+  };
+  return { request, paths, options: { env, request } };
+}
+const jobs = (n: number) => Array.from({ length: n }, (_, i) => ({ job_id: `cjob-${i}` }));
+
+beforeEach(() => {
+  queue.enqueue.mockReset().mockResolvedValue({ ok: true, value: { jobId: "cjob-new", state: "preflight", created: true } });
+  queue.read.mockReset();
+});
+
+describe("corpus_reduce capacity", () => {
+  it("counts every holding job of the workspace, whatever created it", async () => {
+    const db = rest({ foundation_compile_jobs: jobs(20) });
+    expect(await countRunnable("pilot-abc", db.options)).toBe(20);
+    const query = new URL(db.paths[0], "http://db").searchParams;
+    expect(query.get("workspace_key")).toBe("eq.pilot-abc");
+    expect(query.get("state")).toMatch(/^not\.in\.\(.*review_required.*\)$/);
+    expect(query.get("corpus_id")).toBeNull();
+    expect(await freeCompileSlots("pilot-abc", db.options)).toBe(WORKSPACE_RUNNABLE_COMPILE_LIMIT - 20);
+  });
+
+  it("answers null and no free slot when unreadable or off", async () => {
+    const db = rest({});
+    expect(await countRunnable("pilot-abc", db.options)).toBeNull();
+    expect(await freeCompileSlots("pilot-abc", db.options)).toBe(0);
+    const off = rest({ foundation_compile_jobs: [] });
+    expect(await countRunnable("pilot-abc", { env: {}, request: off.request })).toBeNull();
+    expect(off.paths).toEqual([]);
+  });
+
+  it.each([[20, 2], [22, 0], [30, 0]])("enqueues only up to the limit of 22 with %i already running", async (running, expected) => {
+    expect(WORKSPACE_RUNNABLE_COMPILE_LIMIT).toBe(22);
+    const plan = planCorpusReduce({
+      workspaceKey: "pilot-abc", corpusId: "corpus-test",
+      documents: Array.from({ length: 60 }, (_, i) => ({
+        documentId: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, documentSha256: "a".repeat(64),
+        regionCount: 1, inputBytes: 10,
+      })),
+    }, { env: env as unknown as NodeJS.ProcessEnv });
+    const row = { corpus_id: "corpus-test", version: 1, plan, digest: plan.root.digest, shard_count: plan.shards.length, status: "planned", updated_at: "" };
+    const db = rest({ foundation_compile_jobs: jobs(running), v2_corpus_reduce_plans: [row] });
+    const ports = createCorpusReducePorts({
+      workspaceKey: "pilot-abc", corpusId: "corpus-test", actor, options: db.options,
+      activate: async () => ({ ok: true }),
+    });
+    // The save is not what is under test.
+    ports.save = async () => ({ ok: true, value: { version: 2 } });
+    expect(await runCorpusReduceTurn(ports, { env: env as unknown as NodeJS.ProcessEnv }))
+      .toMatchObject({ outcome: "progress", enqueued: expected });
+    expect(queue.enqueue).toHaveBeenCalledTimes(expected);
+    if (expected) {
+      expect(queue.enqueue.mock.calls[0][0]).toMatchObject({ ...actor, workspaceKey: "pilot-abc", buildKey: plan.shards[0].buildKey });
+    }
+  });
+
+  it("refuses to save another corpus's plan through bound ports", async () => {
+    const db = rest({ v2_corpus_reduce_plans: [] });
+    const ports = createCorpusReducePorts({
+      workspaceKey: "pilot-abc", corpusId: "corpus-test", actor, options: db.options, activate: async () => ({ ok: true }),
+    });
+    const plan = planCorpusReduce({ workspaceKey: "pilot-abc", corpusId: "corpus-other", documents: [] },
+      { env: env as unknown as NodeJS.ProcessEnv });
+    expect(await ports.save({ plan, status: "planned", expectedVersion: 0 })).toEqual({ ok: false, code: "V2_STORE_INPUT_INVALID" });
+    expect(db.paths).toEqual([]);
+  });
+});
+
+describe("corpus_reduce tombstones", () => {
+  it("names upload documents, connector sources and the documents bound to them", async () => {
+    const db = rest({
+      source_deletion_tombstones: [{ source_id: "doc-upload", document_id: "doc-upload" }, { source_id: "src-gone", document_id: null }],
+      connector_document_bindings: [{ source_id: "src-gone", document_id: "doc-bound" }, { source_id: "src-live", document_id: "doc-live" }],
+    });
+    const result = await readCorpusTombstones("pilot-abc", db.options);
+    expect(result.ok && [...result.value].sort()).toEqual(["doc-bound", "doc-upload", "src-gone"]);
+  });
+
+  it("refuses rather than answering a partial set", async () => {
+    const db = rest({ source_deletion_tombstones: [{ source_id: "src-gone", document_id: null }] });
+    expect(await readCorpusTombstones("pilot-abc", db.options)).toEqual({ ok: false, code: "V2_STORE_FAILED" });
+  });
+});
