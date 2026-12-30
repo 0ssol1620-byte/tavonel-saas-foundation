@@ -9,6 +9,7 @@ import { COMPILE_MAX_DOCUMENTS, CORPUS_MAX_DOCUMENTS } from "./compile-limits";
 import { googleDriveAclMaxAgeSeconds } from "./connector-source-access";
 import { compileJobAuthorityEnabled } from "./compile-job-authority";
 import type { CoreReasonToken } from "./core-runtime-v2";
+import { corpusReduceEnabled } from "./v2-corpus-reduce";
 
 /*
   The application's view of durable compile orchestration (migration 0038).
@@ -170,6 +171,8 @@ export type CompileJobResult<T> = { ok: true; value: T } | { ok: false; code: Co
 
 const WORKSPACE_KEY = /^pilot-[A-Za-z0-9]{1,16}$/;
 const COMPILE_JOB_ID = /^cjob-[a-f0-9]{32}$/;
+/** `CorpusShard.buildKey`. */
+const CORPUS_BUILD_KEY = /^build-[a-f0-9]{32}$/;
 /** The machine-code shape the job row's own `error_code` check enforces (0038:62). */
 const ERROR_CODE = /^[A-Z][A-Z0-9_]{2,63}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -219,12 +222,16 @@ export function compileIdempotencyKey(
   workspaceKey: string,
   documentIds: readonly string[],
   slot?: { corpusId: string; batchIndex: number },
+  /* A corpus_reduce shard's content identity (CorpusShard.buildKey): same ids, changed content, another job. */
+  buildKey?: string,
 ) {
   const canonical = [...new Set(documentIds)].sort().join("\n");
   const identity = slot
     ? `corpus-part\n${workspaceKey}\n${slot.corpusId}\n${slot.batchIndex}\n${canonical}`
     : `standalone\n${workspaceKey}\n${canonical}`;
-  return createHash("sha256").update(`compile-identity/2\n${identity}`).digest("hex");
+  // Its own namespace; without a buildKey the string, and so every stored key, is what it was.
+  const content = buildKey === undefined ? "" : `build\n${buildKey}\n`;
+  return createHash("sha256").update(`compile-identity/2\n${content}${identity}`).digest("hex");
 }
 
 /**
@@ -421,6 +428,8 @@ export async function enqueueCompileJob(input: {
   rerunOfJobId?: string;
   /* Set only by the job ledger's creation from an approved plan. Never with a corpus or a re-run. */
   approvedPlan?: true;
+  /* A corpus_reduce shard build (TAVONEL_CORPUS_REDUCE). Never with a re-run, an approved plan or a global collection. */
+  buildKey?: string;
 }): Promise<CompileJobResult<{ jobId: string; state: CompileState; created: boolean }>> {
   if (!WORKSPACE_KEY.test(input.workspaceKey)) return fail("COMPILE_JOB_SCOPE_INVALID");
   if (!UUID.test(input.createdByUserId)) return fail("COMPILE_JOB_SCOPE_INVALID");
@@ -438,11 +447,14 @@ export async function enqueueCompileJob(input: {
 
   if (input.rerunOfJobId !== undefined && (input.corpus || input.globalCollection || !COMPILE_JOB_ID.test(input.rerunOfJobId))) return fail("COMPILE_JOB_SCOPE_INVALID");
   if (input.approvedPlan && (input.corpus || input.globalCollection || input.rerunOfJobId !== undefined)) return fail("COMPILE_JOB_SCOPE_INVALID");
+  // Refused, never ignored: dropping the buildKey would answer with the job of the shard's older content.
+  if (input.buildKey !== undefined && (!corpusReduceEnabled() || !CORPUS_BUILD_KEY.test(input.buildKey)
+    || input.rerunOfJobId !== undefined || input.approvedPlan || input.globalCollection)) return fail("COMPILE_JOB_SCOPE_INVALID");
   const idempotencyKey = input.approvedPlan
     ? compileApprovedPlanIdempotencyKey(input.workspaceKey, documentIds)
     : input.rerunOfJobId !== undefined
       ? compileRerunIdempotencyKey(input.workspaceKey, documentIds, input.rerunOfJobId)
-      : compileIdempotencyKey(input.workspaceKey, documentIds, slot);
+      : compileIdempotencyKey(input.workspaceKey, documentIds, slot, input.buildKey);
 
   const capacity = await workspaceCompileCapacity(input.workspaceKey, idempotencyKey);
   if (!capacity.ok) return capacity;

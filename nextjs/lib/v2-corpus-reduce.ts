@@ -157,6 +157,38 @@ function uniqueDocuments(documents: readonly CorpusDocument[]): Map<string, Plan
   return byId;
 }
 
+export type CorpusManifest = {
+  /** Live documents, ordered by id. */
+  documents: PlannedDocument[];
+  /** Left out because they are tombstoned: pass these to applyCorpusDelta as `remove`. */
+  tombstonedDocumentIds: string[];
+  /** Same live documents in any order, same digest. */
+  digest: string;
+};
+
+/**
+ * The corpus manifest from document metadata. `tombstonedIds` is required, so a caller whose tombstone read failed
+ * cannot skip the filter by omission. An id in it drops a document whose documentId or sourceId it names (any case):
+ * the deletion sweep (20261230020000) matches source_deletion_tombstones.source_id and its document ids alike.
+ * A live document with incomplete metadata throws; it is never silently left out.
+ */
+export function buildCorpusManifest(
+  input: { documents: readonly CorpusDocument[]; tombstonedIds: ReadonlySet<string> },
+  options: Env = {},
+): CorpusManifest {
+  requireEnabled(options);
+  if (!(input.tombstonedIds instanceof Set)) throw new TypeError("invalid_corpus_tombstones");
+  const dead = new Set([...input.tombstonedIds].map((id) => id.trim().toLowerCase()));
+  const isDead = (id: unknown): boolean => typeof id === "string" && dead.has(id.trim().toLowerCase());
+  // Collected by documentId, so one tombstoned entry also drops another entry of the same document.
+  const tombstoned = new Set(input.documents
+    .filter((doc) => isDead(doc.documentId) || isDead(doc.sourceId))
+    .map((doc) => doc.documentId));
+  const live = input.documents.filter((doc) => !tombstoned.has(doc.documentId));
+  const documents = [...uniqueDocuments(live).values()].sort((a, b) => compare(a.documentId, b.documentId));
+  return { documents, tombstonedDocumentIds: [...tombstoned].sort(compare), digest: digestOf(documents) };
+}
+
 type Draft = { slot: number; sourceId: string | null; issuer: string | null; documents: PlannedDocument[]; regions: number; bytes: number };
 
 const fits = (budget: ShardBudget, documents: number, regions: number, bytes: number): boolean =>
@@ -387,8 +419,9 @@ export type CorpusProjection = {
   unboundShardKeys: string[];
 };
 
-function uuidFrom(key: string): string {
-  const hex = digestOf(["world-set", key]);
+/** The world_set a level-1 node is written as (world_sets is keyed by workspace and this id). */
+export function corpusWorldSetId(nodeKey: string): string {
+  const hex = digestOf(["world-set", nodeKey]);
   const variant = ((parseInt(hex[16], 16) & 3) | 8).toString(16);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20)}`;
 }
@@ -428,10 +461,26 @@ export function projectCorpusWorlds(
   const worldSets = plan.nodes
     .filter((node) => node.level === 1)
     .map((node) => ({
-      worldSetId: uuidFrom(node.nodeKey),
+      worldSetId: corpusWorldSetId(node.nodeKey),
       nodeKey: node.nodeKey,
       name: `${plan.corpusId.slice(0, 150)} group ${node.index + 1}`,
       collectionIds: node.childKeys.flatMap((key) => bound.get(key) ?? []),
     }));
   return { catalog, worldSets, unboundShardKeys };
+}
+
+/**
+ * World sets of level-1 nodes that `previous` had and `next` does not: the ones projection cleanup deletes.
+ * Both plans must be the same corpus of the same workspace. An invalidated (emptied) stored plan has no nodes to
+ * diff, so sets written from it have to be found another way.
+ */
+export function removedCorpusWorldSetIds(previous: CorpusPlan, next: CorpusPlan, options: Env = {}): string[] {
+  requireEnabled(options);
+  if (previous.workspaceKey !== next.workspaceKey || previous.corpusId !== next.corpusId) {
+    throw new TypeError("corpus_plan_mismatch");
+  }
+  const kept = new Set(next.nodes.filter((node) => node.level === 1).map((node) => node.nodeKey));
+  return previous.nodes
+    .filter((node) => node.level === 1 && !kept.has(node.nodeKey))
+    .map((node) => corpusWorldSetId(node.nodeKey));
 }

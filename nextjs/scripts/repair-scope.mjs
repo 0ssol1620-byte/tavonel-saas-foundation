@@ -5088,9 +5088,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('v2-store-adapters',
     /^nextjs\/lib\/v2-(?:postgrest|entity-registry-store|world-catalog-store|store-adapters\.test)\.ts$/,
     { unitFiles: ['lib/tenant-key-contract.test.ts', 'lib/v2-store-adapters.test.ts'] }),
-  // s56 PR4 (2026-12-30): the sharded-corpus planner behind TAVONEL_CORPUS_REDUCE. Pure and imported by no route.
-  affectedGroup('v2-corpus-reduce', /^nextjs\/lib\/v2-corpus-reduce(?:\.test)?\.ts$/,
-    { unitFiles: ['lib/v2-corpus-reduce.test.ts'] }),
+  // s56 PR4 (2026-12-30): the sharded-corpus planner and shard enqueue dispatcher behind TAVONEL_CORPUS_REDUCE. Pure and
+  // called by no route; compile-job-store reads only the flag, and its buildKey identity is covered by the two compile suites.
+  affectedGroup('v2-corpus-reduce', /^nextjs\/lib\/v2-corpus-reduce(?:-dispatch)?(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/compile-job-idempotency.test.ts', 'lib/v2-corpus-reduce-dispatch.test.ts', 'lib/v2-corpus-reduce.test.ts'] }),
   // s56 (2026-12-30): the stored corpus_reduce plan (repository, migration, rollback draft, fixtures and grant matrix row),
   // behind TAVONEL_CORPUS_REDUCE and imported by no route. No browser lane. Never nativeReuse.
   affectedGroup('v2-corpus-reduce-store',
