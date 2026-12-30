@@ -144,3 +144,23 @@ describe("normalizeScopeFilter", () => {
     }
   });
 });
+
+describe("topic words", () => {
+  const row = (collectionId: string, title: string, topicSummary?: string) => ({
+    workspaceKey: "pilot-alpha", collectionId, title, issuerSummary: title, periodSummary: "", docCount: 1,
+    updatedAt: "2026-01-01T00:00:00Z", topicSummary,
+  });
+  const catalog = [row("fhfa", "FHFA", "monthly new home sales rose"), row("fed", "FEDERAL RESERVE press release", "new rate")];
+  const ids = (query: string) => findWorlds(catalog, { query }).map((match) => match.collectionId);
+
+  it("finds a World by words its name does not say, only when it holds all of them", () => {
+    expect(ids("new home sales")).toEqual(["fhfa"]);
+    expect(ids("what are the new home sales?")).toEqual(["fhfa"]);
+    expect(ids("new car sales")).toEqual([]);
+  });
+
+  it("does not let topic words stand in for an entity or appear in the result", () => {
+    expect(findWorlds(catalog, { entity: "sales" })).toEqual([]);
+    expect(findWorlds(catalog, { query: "home sales" })[0]).not.toHaveProperty("topicSummary");
+  });
+});
