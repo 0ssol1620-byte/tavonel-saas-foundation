@@ -66,6 +66,8 @@ create trigger source_deletion_receipts_clear_v2_corpus_plans
   for each row execute function public.sweep_v2_corpus_plans_on_derived_purge();
 
 -- 20261229080000's body with v2_corpus_reduce_plans added to the list; the workspace-delete trigger calls it.
+-- predecessor-hash: public.delete_v2_data_for_workspace fa9344a05f1411e8499cea4f01200fe98179b52cc87d080ddbf85a933d636887
+-- predecessor: public.delete_v2_data_for_workspace 20261229080000
 create or replace function public.delete_v2_data_for_workspace(p_workspace_key text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
