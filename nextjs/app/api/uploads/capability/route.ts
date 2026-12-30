@@ -8,6 +8,7 @@ import { reserveUploadCompute } from "@/lib/compute-reservation-fit";
 import { canAdmitCustomerSource } from "@/lib/customer-data-admission";
 import { releaseFoundationIntake, reserveFoundationIntake } from "@/lib/intake-admission";
 import { validateQualifiedDocumentInput } from "@/lib/qualified-input";
+import { exceedsNativeTextCeiling, NATIVE_TEXT_CEILING_REFUSAL } from "../../../../../shared/qualifiedDocumentInputs";
 import {
   FOUNDATION_INTAKE_MAX_BYTES,
   FOUNDATION_TRIAL_INTAKE_MAX_BYTES,
@@ -88,6 +89,9 @@ export async function POST(request: Request) {
   const qualified = validateQualifiedDocumentInput({ originalFilename, declaredMimeType });
   if (!qualified.valid) {
     return NextResponse.json({ code: qualified.code }, { status: 400, headers: NO_STORE });
+  }
+  if (exceedsNativeTextCeiling(qualified.normalizedMimeType, requestedBytes)) {
+    return NextResponse.json({ code: "SOURCE_EXCEEDS_PROCESSING_CEILING", ...NATIVE_TEXT_CEILING_REFUSAL }, { status: 413, headers: NO_STORE });
   }
   // A signed PUT URL admits bytes and reserves compute. Check before issuing either.
   const workspaceId = auth.principal.workspaceKey;

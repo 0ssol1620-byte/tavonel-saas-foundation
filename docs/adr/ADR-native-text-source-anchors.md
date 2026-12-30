@@ -193,6 +193,13 @@ the four MIME types to `/v1/sanitize-text`, stores `sanitized.utf8`, `text-manif
 No manifest row exists, and nothing lists, compiles or displays a `sanitized.utf8`, so the gate must
 stay off.
 
+A third Product-only step adds the runtime half that needs no Core change, all behind
+`NATIVE_TEXT_INPUTS_LIVE`: intake holds the four formats to 5 MiB; a `sanitized.utf8` with its
+manifest and CDR receipt is listed as `nativeText` (never as `sanitizedKey`);
+`/api/documents/[id]/source` serves it as `text/plain` after checking its digest, manifest and
+receipt; and a compile that selects one is refused with `NATIVE_TEXT_COMPILE_UNSUPPORTED`. Still
+missing from the PR 4 row: the migration, compile wiring, viewer, citations and MCP.
+
 Live rollout, in order. Each step is off again by reverting that step alone.
 
 1. Founder: build and qualify the CDR image, then deploy it with `TAVONEL_CDR_NATIVE_TEXT: "1"`

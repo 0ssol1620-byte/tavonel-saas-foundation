@@ -13,9 +13,12 @@ export const textSourceInputs = {
 /**
  * Off: the upload whitelist is the capability manifest alone. The CDR worker sends these formats to
  * `/v1/sanitize-text` only with TAVONEL_CDR_NATIVE_TEXT="1". Do not turn this on until the live
- * rollout checklist in the ADR is done: nothing compiles or displays a `sanitized.utf8` yet.
+ * rollout checklist in the ADR is done: nothing compiles a `sanitized.utf8` or shows it in the UI yet.
  */
 export const NATIVE_TEXT_INPUTS_LIVE = false;
+
+/** The native text ceiling: intake, the CDR sanitizer and the site's reader all stop here. */
+export const MAX_NATIVE_TEXT_SOURCE_BYTES = 5 * 1024 * 1024;
 
 /** `.jsonl` is parsed by the sanitizer but is not part of intake yet. */
 export const nativeTextIntakeFormats = ["md", "txt", "csv", "json"] as const;

@@ -13,7 +13,7 @@ import {
 } from "@/lib/intake-approval";
 import { readReadyUploadTriage } from "@/lib/intake-triage-server";
 import { INTAKE_TRIAGE_ROLLOUT_ENABLED } from "@/lib/intake-triage-rollout";
-import { validateQualifiedDocumentInput } from "@/lib/qualified-input";
+import { validateQualifiedDocumentInput } from "@/lib/qualified-input"; import { exceedsNativeTextCeiling, NATIVE_TEXT_CEILING_REFUSAL } from "../../../../../../shared/qualifiedDocumentInputs";
 import {
   FOUNDATION_INTAKE_MAX_BYTES,
   FOUNDATION_TRIAL_INTAKE_MAX_BYTES,
@@ -108,6 +108,9 @@ export async function POST(request: Request) {
     if (!qualified.valid) return refuse(qualified.code, 400, { index });
     // Quoted under the type the capability would be signed for, as approval does.
     if (qualified.normalizedMimeType !== entry.mimeType) return refuse("INTAKE_APPROVAL_MIME_NOT_NORMALIZED", 400, { index });
+    if (exceedsNativeTextCeiling(entry.mimeType, entry.byteLength)) {
+      return refuse("SOURCE_EXCEEDS_PROCESSING_CEILING", 413, { index, ...NATIVE_TEXT_CEILING_REFUSAL });
+    }
     if (entry.byteLength > FOUNDATION_INTAKE_MAX_BYTES) {
       return refuse("SOURCE_EXCEEDS_PROCESSING_CEILING", 413, {
         index,

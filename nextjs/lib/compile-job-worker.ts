@@ -200,6 +200,10 @@ function classify(
       result.ready.push(documentId);
       continue;
     }
+    if (document.nativeText) {
+      result.blocked.push({ documentId, kind: "input", reason: "NATIVE_TEXT_COMPILE_UNSUPPORTED" });
+      continue;
+    }
     if (document.processingState === "operator_review") {
       // The reader produced a review package instead of a result. That is a real outcome
       // rather than a delay, and it is the customer's to decide on.

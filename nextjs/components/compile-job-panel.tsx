@@ -68,6 +68,7 @@ const BLOCKER_COPY: Record<string, string> = {
   DOCUMENT_NEVER_ARRIVED: "never finished uploading",
   READING_DID_NOT_FINISH: "did not finish being read",
   READING_NEEDS_OPERATOR_REVIEW: "needs operator review before it can be read",
+  NATIVE_TEXT_COMPILE_UNSUPPORTED: "is a text file, which cannot be compiled yet",
 };
 
 const SETTLED: readonly CompileState[] = ["ready", "failed", "cancelled"];
