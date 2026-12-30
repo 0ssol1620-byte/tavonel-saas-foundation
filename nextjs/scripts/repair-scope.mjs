@@ -3154,9 +3154,12 @@ export const PUBLIC_MARKETING_AFFECTED_BROWSER_FILES = Object.freeze([
 // s56 vision reader: both pins re-pinned for two dependency adds, "@anthropic-ai/sdk" ^1.25.0 (the Ask vision reader) and
 // "@napi-rs/canvas" ^1.0.8 (already locked as pdfjs-dist's optional canvas; now direct, for server rendering). The lockfile
 // gains the SDK and its own dependencies; no existing version moves, no script or engine change.
+// s56 PR4b: tsconfig.json pinned after review of one compiler option, "allowImportingTsExtensions": true (noEmit project; lets
+// lib/immutable-keys.ts name shared/nativeTextInputs.ts so Node's native ESM loads it). Any later tsconfig edit needs a re-pin.
 export const MARKETING_TOOLING_POSTIMAGES = Object.freeze({
   "nextjs/package.json": "503372824d7b1fac3687107a5cc4dc5ac90207966a83b2fc63286f75996c0ffa",
-  "nextjs/pnpm-lock.yaml": "070a620358cdac877406074a5ee714b38300ebe8f21482f955add73aed5adc7b"
+  "nextjs/pnpm-lock.yaml": "070a620358cdac877406074a5ee714b38300ebe8f21482f955add73aed5adc7b",
+  "nextjs/tsconfig.json": "1ab3bfe917e060929e0c2466651439af055c5e582b21e8d0b2b7713976e2031e"
 });
 // Shared test discovery: the exact global Vitest config, edited by the product author. A change is admitted only when every
 // existing include survives, the additions are the registered mobile-view suite and the five PR suites that the repair-only
