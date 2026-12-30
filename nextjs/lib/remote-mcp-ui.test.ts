@@ -18,7 +18,7 @@ const EV = `ev_${"b".repeat(32)}`;
 type Json = Record<string, unknown>;
 const hoisted = vi.hoisted(() => ({
   models: new Map<string, Record<string, unknown>>(), active: "", lensStatus: 200, citations: [] as unknown[],
-  job: null as Record<string, unknown> | null,
+  job: null as Record<string, unknown> | null, vintages: new Map<string, string>(),
   refused: new Map<string, string>(), reads: [] as Array<{ world: string; manifest: string | null; authorization: string | null }>,
 }));
 const mocks = vi.hoisted(() => ({ authenticateKey: vi.fn(), worldGrant: vi.fn(), toolCall: vi.fn(async () => null), timing: vi.fn(async () => "not_recorded") }));
@@ -38,9 +38,13 @@ vi.mock("../app/api/v1/world/[id]/route", () => ({
   },
 }));
 vi.mock("../app/api/v1/world/[id]/[lens]/route", () => ({
-  GET: async () => hoisted.lensStatus !== 200
-    ? Response.json({ code: "API_RATE_LIMITED" }, { status: hoisted.lensStatus })
-    : Response.json({ code: "OK", world: { manifestDigest: hoisted.active }, evidence: (hoisted.models.get(hoisted.active) as { evidence: unknown[] }).evidence }),
+  GET: async (request: Request) => {
+    if (hoisted.lensStatus !== 200) return Response.json({ code: "API_RATE_LIMITED" }, { status: hoisted.lensStatus });
+    // A known_at read answers with the revision of that month, when a test recorded one.
+    const month = new URL(request.url).searchParams.get("known_at")?.slice(0, 7);
+    const digest = (month ? hoisted.vintages.get(month) : undefined) ?? hoisted.active;
+    return Response.json({ code: "OK", world: { manifestDigest: digest }, evidence: (hoisted.models.get(digest) as { evidence: unknown[] }).evidence });
+  },
 }));
 vi.mock("../app/api/compile-jobs/[jobId]/route", () => ({
   GET: async () => hoisted.job ? Response.json({ code: "OK", job: hoisted.job }) : Response.json({ code: "COMPILE_JOB_NOT_FOUND" }, { status: 404 }),
@@ -52,7 +56,7 @@ vi.mock("../app/api/v1/collections/[id]/ask/route", () => ({
 import { POST as mcp } from "../app/api/mcp/route";
 import { compareFigures, markDiff } from "./remote-mcp-ui-diff";
 import { COMPILE_PROGRESS_HTML, DIFF_CARD_HTML, EVIDENCE_CARD_HTML } from "./remote-mcp-ui-html";
-import { UI_CARD_META_KEY, UI_MIME_TYPE, UI_PROGRESS_META_KEY, UI_TOOL_RESOURCES } from "./remote-mcp-ui";
+import { UI_CARD_META_KEY, UI_DIFF_URI, UI_MIME_TYPE, UI_PROGRESS_META_KEY, UI_TOOL_RESOURCES } from "./remote-mcp-ui";
 
 const read = <T,>(value: T) => ({ state: "read" as const, value });
 const region = (id: string, excerpt: string, extra: Json = {}) => ({
@@ -99,6 +103,7 @@ beforeEach(() => {
   hoisted.lensStatus = 200;
   hoisted.refused = new Map();
   hoisted.reads = [];
+  hoisted.vintages = new Map();
   hoisted.active = D2;
   hoisted.citations = [{ evidenceId: EV, sourceVersionId: "dv_1", unitId: "u", pageNumber1: 4, bbox1000: [100, 200, 900, 260], excerpt: "Total revenue was $1.2B." }];
   hoisted.models = new Map([
@@ -243,24 +248,27 @@ describe("compile progress", () => {
   });
 });
 
+/* A stand-in DOM node, enough for the views' scripts. */
+type Node = { text: string; children: Node[]; className: string; disabled?: boolean; click?: () => void } & Record<string, unknown>;
+const element = (tag: string, text = ""): Node => {
+  const node: Node = {
+    tag, text, children: [], className: "",
+    set textContent(value: string) { node.text = value; node.children = []; },
+    get textContent() { return node.text + node.children.map((child) => child.textContent as string).join(" "); },
+    appendChild(child: Node) { node.children.push(child); return child; },
+    replaceChildren(...next: Node[]) { node.children = next; },
+    setAttribute() {}, focus() {},
+    addEventListener(type: string, listener: () => void) { if (type === "click") node.click = listener; },
+  };
+  return node;
+};
+const viewScript = (html: string) => html.slice(html.indexOf("<script>") + 8, html.indexOf("</script>"));
+
 /*
   The view's script run against a stand-in DOM and host: what it asks the host for and when it stops. How a
   real host draws it is not proved here.
 */
 describe("compile progress view", () => {
-  type Node = { text: string; children: Node[]; className: string; disabled?: boolean; click?: () => void } & Record<string, unknown>;
-  const element = (tag: string, text = ""): Node => {
-    const node: Node = {
-      tag, text, children: [], className: "",
-      set textContent(value: string) { node.text = value; node.children = []; },
-      get textContent() { return node.text + node.children.map((child) => child.textContent as string).join(" "); },
-      appendChild(child: Node) { node.children.push(child); return child; },
-      replaceChildren(...next: Node[]) { node.children = next; },
-      setAttribute() {}, focus() {},
-      addEventListener(type: string, listener: () => void) { if (type === "click") node.click = listener; },
-    };
-    return node;
-  };
   const data = (extra: Json = {}): Json => ({
     job_id: "job-1", state: "reading", terminal: false, compilation_mode: null, collection_id: WORLD, documents_total: 2, documents_ready: 1,
     blocked_count: 0, error_code: null, created_at: "2026-07-01T00:00:00.000Z", updated_at: "2026-07-01T00:01:00.000Z", settled_at: null, ...extra,
@@ -281,8 +289,7 @@ describe("compile progress view", () => {
       },
     };
     const deliver = (message: Json) => { for (const listener of listeners) listener({ source: parent, data: { jsonrpc: "2.0", ...message } }); };
-    const script = COMPILE_PROGRESS_HTML.slice(COMPILE_PROGRESS_HTML.indexOf("<script>") + 8, COMPILE_PROGRESS_HTML.indexOf("</script>"));
-    new Function("window", "document", "ResizeObserver", script)(
+    new Function("window", "document", "ResizeObserver", viewScript(COMPILE_PROGRESS_HTML))(
       { parent, addEventListener: (_type: string, listener: (event: unknown) => void) => listeners.push(listener) },
       { getElementById: () => root, createElement: (tag: string) => element(tag), createTextNode: (text: string) => element("#text", text), body: { scrollWidth: 1, scrollHeight: 1 } },
       class { observe() {} },
@@ -375,6 +382,57 @@ describe("compile progress view", () => {
     view.deliver({ id: 99, method: "ui/resource-teardown", params: {} });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(view.polls()).toHaveLength(452);
+  });
+});
+
+/* The whole path a host takes, for each tool linked to the diff view: the link, the view it names, the result it draws. */
+describe("diff view, from tools/list to the drawn card", () => {
+  const CALLS: Array<[string, Json]> = [
+    ["get_revision_diff", { world_id: WORLD, from: D1, to: D2 }],
+    ["compare_vintages", { world_id: WORLD, known_at_from: "2026-05-01T00:00:00Z", known_at_to: "2026-07-02T00:00:00Z" }],
+  ];
+  beforeEach(() => { hoisted.vintages = new Map([["2026-05", D1], ["2026-07", D2]]); });
+
+  /** Runs a served view as a host would, hands it one tool result and returns what it drew. */
+  function draw(html: string, result: Result): string {
+    const listeners: Array<(event: unknown) => void> = [], root = element("main"), parent = { postMessage() {} };
+    new Function("window", "document", "ResizeObserver", viewScript(html))(
+      { parent, addEventListener: (_type: string, listener: (event: unknown) => void) => listeners.push(listener) },
+      { getElementById: () => root, createElement: (tag: string) => element(tag), createTextNode: (text: string) => element("#text", text) },
+      class { observe() {} },
+    );
+    for (const listener of listeners) listener({ source: parent, data: { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: result } });
+    return root.textContent as string;
+  }
+
+  it("is what the diff tools, and no other tool, are linked to", () => {
+    expect(Object.keys(UI_TOOL_RESOURCES).filter((name) => UI_TOOL_RESOURCES[name] === UI_DIFF_URI)).toEqual(CALLS.map(([name]) => name));
+  });
+
+  it.each(CALLS)("draws %s's pairs in the view its tools/list entry names", async (name, args) => {
+    const uri = (await tools()).find((entry) => entry.name === name)!._meta!.ui!.resourceUri;
+    expect(uri).toBe(UI_DIFF_URI);
+    const [view] = (await rpc("resources/read", { uri }, null)).result!.contents as Array<{ uri: string; text: string }>;
+    expect(view!.uri).toBe(uri);
+    const drawn = draw(view!.text, await tool(name, args));
+    expect(drawn).toContain("Tavonel revision diff");
+    expect(drawn).toContain("Page 4");
+    expect(drawn).toContain("consistent with rounding");
+    expect(drawn).toContain("$1,161M");
+    expect(drawn).toContain("$1.2B");
+  });
+
+  it.each(CALLS)("leaves %s's tools/list entry and model-visible answer as they were, but for _meta", async (name, args) => {
+    const listed = async () => (await tools()).find((entry) => entry.name === name)!;
+    const on = { entry: await listed(), result: await tool(name, args) };
+    vi.stubEnv("TAVONEL_REMOTE_MCP_UI", "false");
+    const off = { entry: await listed(), result: await tool(name, args) };
+    const { _meta, ...entry } = on.entry;
+    expect(entry).toEqual(off.entry);
+    expect(on.result.isError).toBe(false);
+    expect(on.result.content).toEqual(off.result.content);
+    expect(on.result.structuredContent).toEqual(off.result.structuredContent);
+    expect(JSON.stringify([on.result.content, on.result.structuredContent])).not.toContain("1,161");
   });
 });
 
