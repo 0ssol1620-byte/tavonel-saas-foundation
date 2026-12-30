@@ -16,7 +16,7 @@
   Called by the ask_across_worlds remote MCP tool (lib/remote-mcp-v2-tools.ts), behind TAVONEL_CROSS_WORLD_ASK.
 */
 
-import { CROSS_SCRIPT_RERANKER_SCORE, questionSupportedByEvidence } from "./ask-relevance-gate";
+import { ASKING_WORDS, CROSS_SCRIPT_RERANKER_SCORE, questionSupportedByEvidence } from "./ask-relevance-gate";
 import { bm25Tokens } from "./lexical-tokens";
 
 /** Start value, uncalibrated. The fan_out_count CHECK in migration 20261229070000 holds the same number. */
@@ -157,34 +157,55 @@ function namedTerms(question: string): string[] {
     && bm25Tokens(word).length > 0))];
 }
 
-/** A word is held as written (plural or not); an acronym also when its words are spelled out: ECB, European Central Bank. */
+/**
+ * A word is held as written (plural or not); an acronym also when its words are spelled out as a capitalised name:
+ * ECB, European Central Bank. Lower-case runs do not count, or "estimates can be" would be the ECB.
+ */
 function holds(text: string, name: string): boolean {
   // The leading boundary is consumed, not looked behind: Safari before 16.4 cannot parse a lookbehind.
   if (new RegExp(`(?:^|[^\\p{L}\\p{N}])${name}(?:s|es)?(?![\\p{L}\\p{N}])`, "iu").test(text)) return true;
   if (!/^[A-Z]{2,6}$/.test(name)) return false;
-  const spelled = [...name].map((letter) => `[${letter}${letter.toLowerCase()}][A-Za-z]+`);
+  const spelled = [...name].map((letter) => `${letter}[A-Za-z]+`);
   return new RegExp(`\\b${spelled.join("[\\s-]+(?:(?:of|the|and|for)[\\s-]+)?")}\\b`).test(text);
+}
+
+// "Who won" is answered only by a region that names a winner; a mention of the event is not one. "won't" is not "won".
+const ASKS_WINNER = /\bwho\s+(?:has\s+)?(?:won|wins|will\s+win)\b/i;
+const STATES_WINNER = /\b(?:won(?!['’]t)|wins?|winners?|champions?|defeated|beat)\b/i;
+
+/** Question words that name a subject or an attribute of it, as opposed to asking for one. */
+function contentTerms(question: string): string[] {
+  return [...new Set(bm25Tokens(question.normalize("NFKC").replace(/['’]s\b/g, "")))]
+    .filter((term) => !/\p{N}/u.test(term) && !ASKING_WORDS.has(term));
 }
 
 /**
  * The Worlds whose cited regions do not bear on the question. Stricter than one World's own Ask floor, which trusts a
  * low reranker score to admit: retrieval always returns neighbours, and several Worlds side by side would present them
- * as answers. A World passes when
- *   - its text passes Ask's lexical floor (ask-relevance-gate.ts); only a reranker score at the cross-script bar counts;
- *   - every name in the question occurs in some World asked, and this World holds at least one of them.
- * ponytail: lexical. A paraphrase with no shared word is refused, and an off-topic question written in lower case
- * with the evidence's own words still passes; a calibrated relevance model is the upgrade.
+ * as answers.
+ *   - Every name in the question must occur in some World asked, or none of them answers.
+ *   - A "who won" question needs a region that states a winner.
+ *   - A World then passes on Ask's lexical floor (ask-relevance-gate.ts; only a reranker score at the cross-script bar
+ *     counts) if it holds one of the names, or the question has none.
+ *   - A question with names may span Worlds, each answering one part: a World also passes on two of its content words.
+ * ponytail: lexical. A paraphrase with no shared word is refused; an off-topic question written in lower case with the
+ * evidence's own words still passes, as does another company's World sharing two words with a question about one; a
+ * calibrated relevance model is the upgrade.
  */
 export function offTopicWorlds(question: string, worlds: readonly WorldTopic[]): Set<string> {
   const names = namedTerms(question);
+  const terms = contentTerms(question);
   const texts = worlds.map((world) => [...world.labels, ...world.regions.map((region) => region.text)].join("\n"));
   const unheld = names.some((name) => !texts.some((text) => holds(text, name)));
+  const trusted = (score: number | null | undefined) => ((score ?? 0) >= CROSS_SCRIPT_RERANKER_SCORE ? score : null);
   return new Set(worlds.filter((world, index) => {
-    if (unheld || (names.length > 0 && !names.some((name) => holds(texts[index]!, name)))) return true;
-    const trusted = (score: number | null | undefined) => ((score ?? 0) >= CROSS_SCRIPT_RERANKER_SCORE ? score : null);
+    const text = texts[index]!;
+    if (unheld || (ASKS_WINNER.test(question) && !STATES_WINNER.test(text))) return true;
+    if (names.length > 0 && terms.filter((term) => holds(text, term)).length >= 2) return false;
+    if (names.length > 0 && !names.some((name) => holds(text, name))) return true;
     return !questionSupportedByEvidence(question, [
       ...world.regions.map((region) => ({ text: region.text, rerankerScore: trusted(region.rerankerScore) })),
-      ...world.labels.map((text) => ({ text })),
+      ...world.labels.map((label) => ({ text: label })),
     ]);
   }).map((world) => world.worldId));
 }

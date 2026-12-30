@@ -41,7 +41,7 @@ export const MIN_TERM_COVERAGE = 0.5;
 export const CROSS_SCRIPT_RERANKER_SCORE = 0.5;
 
 /* Words that ask for something without naming what: they match or miss regardless of the subject. */
-const ASKING_WORDS: ReadonlySet<string> = new Set([
+export const ASKING_WORDS: ReadonlySet<string> = new Set([
   "answer", "best", "current", "describe", "explain", "find", "give", "good", "know", "list", "make",
   "many", "much", "please", "say", "show", "summarize", "summary", "tell", "today", "want", "way",
   "알려줘", "알려주세요", "설명", "인가요", "뭐야", "언제", "며칠", "얼마", "얼마야", "얼마인가요",
