@@ -20,8 +20,9 @@ const answer = (body: object, status: number) => NextResponse.json(body, { statu
   The corpus_reduce cron. Cross-tenant by design like the jobs worker, so it takes the same two infrastructure secrets
   and is closed when neither is set. With TAVONEL_CORPUS_REDUCE unset -- production -- it is a 404 and reads nothing.
 
+  A plain tick also plans a few corpora that have no plan yet or a settled one that changed (runCorpusReduceTick).
   ?mode=sync also re-reads each corpus's documents and re-plans what changed. A POST body {workspaceKey, corpusId}
-  with mode=sync takes that one corpus, which is how a corpus gets its first plan.
+  with mode=sync takes that one corpus, without waiting for a tick to reach it.
 */
 async function run(request: Request) {
   if (!corpusReduceEnabled()) return answer({ code: "CORPUS_REDUCE_DISABLED" }, 404);

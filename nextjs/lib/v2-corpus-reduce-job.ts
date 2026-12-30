@@ -26,8 +26,8 @@ export const CORPUS_SYNC_STATUSES: readonly CorpusPlanStatus[] = [...CORPUS_BUIL
 
 /**
  * Stored corpora in one of `statuses` (CORPUS_BUILD_STATUSES unless given; pass CORPUS_SYNC_STATUSES to also sync
- * settled and invalidated ones), in a stable order. A corpus with no row yet is not here: its first
- * syncCorpusPlan call comes from whatever knows its documents.
+ * settled and invalidated ones), in a stable order. A corpus with no row yet is not here: see
+ * v2-corpus-reduce-discovery.
  */
 export async function listCorpusReduceCandidates(
   options: V2StoreOptions = {},

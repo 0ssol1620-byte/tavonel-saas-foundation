@@ -180,3 +180,95 @@ describe("corpus_reduce tick", () => {
     }));
   });
 });
+
+describe("corpus_reduce plain tick auto-sync", () => {
+  type Plan = { corpus_id: string; workspace_key: string; status: string; version: number; [column: string]: unknown };
+  let plans: Plan[];
+  let writes: string[];
+
+  beforeEach(() => {
+    plans = [];
+    writes = [];
+    // Enough of PostgREST for the filters these reads use. Part 0 of the one corpus compile is always there.
+    supabaseAdminRequest.mockImplementation(async (_config: unknown, path: string, init?: RequestInit) => {
+      const url = new URL(path, "https://db.test");
+      const table = url.pathname.split("/").at(-1)!;
+      const offset = Number(url.searchParams.get("offset") ?? "0");
+      const matches = (row: Record<string, unknown>) => [...url.searchParams].every(([column, filter]) => {
+        if (["select", "order", "limit", "offset", "on_conflict"].includes(column)) return true;
+        const value = String(row[column]);
+        if (filter.startsWith("eq.")) return value === filter.slice(3);
+        if (filter.startsWith("gte.")) return value >= filter.slice(4);
+        if (filter.startsWith("in.(")) return filter.slice(4, -1).split(",").includes(value);
+        return true;
+      });
+      if (table === "v2_corpus_reduce_plans" && (init?.method === "POST" || init?.method === "PATCH")) {
+        writes.push(init.method);
+        const written = JSON.parse(String(init.body));
+        if (init.method === "POST") plans.push(written);
+        else Object.assign(plans.find(matches)!, written);
+        return new Response(JSON.stringify([written]));
+      }
+      const rows = table === "v2_corpus_reduce_plans" ? plans.filter(matches)
+        : table === "foundation_compile_jobs" && url.searchParams.has("batch_index")
+          ? [{ workspace_key: WORKSPACE, corpus_id: CORPUS, batch_index: 0 }].filter(matches)
+          : tables[table] ?? [];
+      return new Response(JSON.stringify(offset > 0 ? [] : rows));
+    });
+  });
+
+  const autoSync = async () => {
+    const result = await runCorpusReduceTick();
+    if (result.outcome !== "ran" || result.autoSync?.outcome !== "ran") throw new Error(JSON.stringify(result));
+    return result.autoSync.corpora;
+  };
+
+  it("writes the first plan of an unplanned corpus and enqueues nothing yet", async () => {
+    expect(await autoSync()).toEqual([{ ...candidate, reason: "enroll", sync: "planned" }]);
+    expect(plans).toMatchObject([{ corpus_id: CORPUS, status: "planned", version: 1 }]);
+    expect(enqueueCompileJob).not.toHaveBeenCalled();
+  });
+
+  it("re-plans an invalidated row, and a ready or failed one only when its documents changed", async () => {
+    plans = [{ workspace_key: WORKSPACE, corpus_id: CORPUS, status: "invalidated", version: 4, plan: null }];
+    expect(await autoSync()).toEqual([{ ...candidate, reason: "resync", sync: "planned" }]);
+    expect(plans[0]).toMatchObject({ status: "planned", version: 5 });
+
+    for (const status of ["ready", "failed"]) {
+      plans[0]!.status = status;
+      tables.source_deletion_tombstones = [];
+      writes = [];
+      expect(await autoSync()).toEqual([{ ...candidate, reason: "resync", sync: "unchanged" }]);
+      expect(writes).toEqual([]);
+    }
+
+    tables.source_deletion_tombstones = [{ source_id: DOCS[1], document_id: DOCS[1] }];
+    expect(await autoSync()).toEqual([{ ...candidate, reason: "resync", sync: "planned" }]);
+    expect(plans[0]).toMatchObject({ status: "planned", version: 6 });
+  });
+
+  it("writes nothing without an owner", async () => {
+    tables.foundation_workspace_members = [];
+    expect(await autoSync()).toEqual([{ ...candidate, reason: "enroll", sync: "skipped" }]);
+    expect(readCorpusParts).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+  });
+
+  it("writes nothing when the tombstones cannot be read", async () => {
+    const answer = supabaseAdminRequest.getMockImplementation()!;
+    supabaseAdminRequest.mockImplementation(async (config: unknown, path: string, init?: RequestInit) =>
+      path.includes("source_deletion_tombstones") ? new Response("no", { status: 500 }) : answer(config, path, init));
+    expect(await autoSync()).toEqual([{ ...candidate, reason: "enroll", sync: "store_error" }]);
+    expect(writes).toEqual([]);
+    expect(enqueueCompileJob).not.toHaveBeenCalled();
+  });
+
+  it("does not look for corpora in a sync tick or past the deadline", async () => {
+    expect(await runCorpusReduceTick({ mode: "sync" })).toEqual({ outcome: "ran", corpora: [] });
+    expect(await runCorpusReduceTick({ mode: "sync", only: candidate })).not.toHaveProperty("autoSync");
+    supabaseAdminRequest.mockClear();
+    expect(await runCorpusReduceTick({ deadline: 0 }))
+      .toEqual({ outcome: "ran", corpora: [], autoSync: { outcome: "ran", corpora: [] } });
+    expect(supabaseAdminRequest.mock.calls.some(([, path]) => String(path).includes("foundation_compile_jobs"))).toBe(false);
+  });
+});

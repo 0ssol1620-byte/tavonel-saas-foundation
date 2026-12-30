@@ -23,6 +23,7 @@ import { getWorkspaceOcrJson, listImmutableWorkspaceObjects } from "./r2-objects
 import { readR2SignerEnv } from "./r2-synthetic-canary";
 import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin";
 import { corpusReduceEnabled, type CorpusDocument } from "./v2-corpus-reduce";
+import { listCorpusAutoSyncCandidates, type AutoSyncCandidate } from "./v2-corpus-reduce-discovery";
 import {
   CORPUS_BUILD_STATUSES, CORPUS_SYNC_STATUSES, listCorpusReduceCandidates, runCorpusReduceJob,
   type CorpusCandidate, type CorpusJobPorts, type CorpusJobResult,
@@ -30,6 +31,7 @@ import {
 import {
   createCorpusReducePorts, createCorpusSyncPorts, readCorpusTombstones, type CorpusCompileActor,
 } from "./v2-corpus-reduce-ports";
+import { syncCorpusPlan, type CorpusSyncResult } from "./v2-corpus-reduce-planner-sync";
 import { fail, validWorkspace, type V2Result } from "./v2-postgrest";
 import { getWorkspaceMembership } from "./workspace-membership";
 
@@ -162,6 +164,51 @@ export async function readCorpusDocuments(
   return { ok: true, value: documents };
 }
 
+export type CorpusAutoSyncResult =
+  | { outcome: "store_error"; errorCode: string }
+  | {
+    outcome: "ran";
+    corpora: (AutoSyncCandidate & { sync: CorpusSyncResult["outcome"] | "skipped" | "error" })[];
+  };
+
+/**
+ * Plans the few corpora listCorpusAutoSyncCandidates names. It only writes plans: no shard is enqueued and no runner
+ * turn taken, so a refused read (owner, tombstones, documents) leaves the corpus exactly as it was. A `planned` row it
+ * writes is built by the next tick. No new corpus starts at or after `deadline`.
+ */
+async function autoSyncCorpora(deadline = Number.POSITIVE_INFINITY): Promise<CorpusAutoSyncResult> {
+  const corpora: Extract<CorpusAutoSyncResult, { outcome: "ran" }>["corpora"] = [];
+  if (Date.now() >= deadline) return { outcome: "ran", corpora };
+  const listed = await listCorpusAutoSyncCandidates();
+  if (!listed.ok) {
+    console.error(JSON.stringify({ event: "corpus_reduce_discovery_failed", code: listed.code }));
+    return { outcome: "store_error", errorCode: listed.code };
+  }
+  for (const found of listed.value) {
+    if (Date.now() >= deadline) break;
+    const candidate = { workspaceKey: found.workspaceKey, corpusId: found.corpusId };
+    const report: (typeof corpora)[number] = { ...found, sync: "skipped" };
+    corpora.push(report);
+    // One corpus that throws must not stop the others.
+    try {
+      // A plan nobody can be named to build is not written.
+      if (!await resolveCorpusCompileActor(candidate.workspaceKey)) {
+        skipped(candidate, "CORPUS_ACTOR_UNRESOLVED");
+        continue;
+      }
+      report.sync = (await syncCorpusPlan(
+        createCorpusSyncPorts({ ...candidate, readDocuments: () => readCorpusDocuments(candidate, { deadline }) }),
+        candidate,
+      )).outcome;
+    } catch (error) {
+      report.sync = "error";
+      console.error(JSON.stringify({ event: "corpus_reduce_auto_sync_failed",
+        message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
+    }
+  }
+  return { outcome: "ran", corpora };
+}
+
 export function createCorpusReduceJobPorts(
   input: { mode?: CorpusTickMode; only?: CorpusCandidate; deadline?: number } = {},
 ): CorpusJobPorts {
@@ -188,12 +235,15 @@ export function createCorpusReduceJobPorts(
 }
 
 /**
- * One bounded tick. `only` names a single corpus and is how a corpus with no stored plan yet gets its first one
- * (with mode `sync`): the candidate list holds stored plans only.
+ * One bounded tick. `only` names a single corpus (with mode `sync`), and mode `sync` alone re-plans every stored row
+ * in its window. A plain build tick then spends what is left of the budget on a few corpora that need a first plan or
+ * a new one (`autoSync`).
  */
 export async function runCorpusReduceTick(
   input: { mode?: CorpusTickMode; only?: CorpusCandidate; deadline?: number } = {},
-): Promise<CorpusJobResult> {
+): Promise<CorpusJobResult & { autoSync?: CorpusAutoSyncResult }> {
   if (!corpusReduceEnabled()) return { outcome: "disabled" };
-  return runCorpusReduceJob(createCorpusReduceJobPorts(input), { deadline: input.deadline });
+  const result = await runCorpusReduceJob(createCorpusReduceJobPorts(input), { deadline: input.deadline });
+  if (result.outcome !== "ran" || input.only || input.mode === "sync") return result;
+  return { ...result, autoSync: await autoSyncCorpora(input.deadline) };
 }
