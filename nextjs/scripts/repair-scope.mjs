@@ -5088,6 +5088,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   // s56 PR4 (2026-12-30): the sharded-corpus planner behind TAVONEL_CORPUS_REDUCE. Pure and imported by no route.
   affectedGroup('v2-corpus-reduce', /^nextjs\/lib\/v2-corpus-reduce(?:\.test)?\.ts$/,
     { unitFiles: ['lib/v2-corpus-reduce.test.ts'] }),
+  // s56 (2026-12-30): the stored corpus_reduce plan (repository, migration, rollback draft, fixtures and grant matrix row),
+  // behind TAVONEL_CORPUS_REDUCE and imported by no route. No browser lane. Never nativeReuse.
+  affectedGroup('v2-corpus-reduce-store',
+    /^(?:nextjs\/lib\/v2-corpus-reduce-store(?:\.test)?\.ts|supabase\/(?:migrations\/20261230020000_v2_corpus_reduce_plans|tests\/v2_corpus_reduce_plans|drafts\/rollback-20261230020000-v2-corpus-reduce-plans)\.sql)$/,
+    { unitFiles: ['lib/remote-mcp-audit-migration.test.ts', 'lib/tenant-key-contract.test.ts', 'lib/v2-corpus-reduce-store.test.ts'],
+      database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql', 'supabase/tests/v2_corpus_reduce_plans.sql'] }),
   // v35-library-eval: the 15 exact paths above select 7 direct suites and no browser suite.
   affectedGroup('v35-library-eval', new RegExp(`^(?:${exactPathAlternation(V35_LIBRARY_EVAL_AFFECTED_PATHS)})$`),
     { unitFiles: V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES }),

@@ -19,7 +19,7 @@
 -- source_fingerprints and document_relations (20261104090500).
 
 begin;
-select plan(94);
+select plan(95);
 
 -- ---------------------------------------------------------------------------
 -- 1. Every table in public, in catalog order.
@@ -119,6 +119,8 @@ select table_privs_are('public', 'world_catalog', 'service_role', array['SELECT'
 select table_privs_are('public', 'world_entity_links', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
 select table_privs_are('public', 'world_set_members', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
 select table_privs_are('public', 'world_sets', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
+-- v2 corpus_reduce plans (20261230020000): only the deletion sweeps remove a plan.
+select table_privs_are('public', 'v2_corpus_reduce_plans', 'service_role', array['SELECT', 'INSERT', 'UPDATE']::text[]);
 -- W36-11 (20261208090000): the compile plan and ontology record tables are written by the two stores
 -- through the service role; answers are append-only for it, so UPDATE is not in its row.
 select table_privs_are('public', 'v36_compile_plans', 'service_role', array['SELECT', 'INSERT', 'UPDATE']::text[]);

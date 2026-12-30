@@ -4379,6 +4379,25 @@ test('affected v2-corpus-reduce admission: the planner and suite select the owne
   assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]]);
 });
 
+test('affected v2-corpus-reduce-store admission: the repository, migration, draft, fixtures and suite select the owner', () => {
+  const paths = ['nextjs/lib/v2-corpus-reduce-store.test.ts', 'nextjs/lib/v2-corpus-reduce-store.ts',
+    'supabase/drafts/rollback-20261230020000-v2-corpus-reduce-plans.sql',
+    'supabase/migrations/20261230020000_v2_corpus_reduce_plans.sql', 'supabase/tests/v2_corpus_reduce_plans.sql'];
+  for (const path of paths) {
+    assert.ok(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group).includes('v2-corpus-reduce-store'), path);
+  }
+  const map = affectedMap(paths.map(path => affectedRecord('A', [path], '000000', '100644')));
+  assert.deepEqual([map.failures, map.unmappedPaths, map.browserFiles], [[], [], []]);
+  for (const suite of ['lib/pgtap-fixtures.test.ts', 'lib/remote-mcp-audit-migration.test.ts', 'lib/tenant-key-contract.test.ts',
+    'lib/v2-corpus-reduce-store.test.ts']) assert.ok(map.unitFiles.includes(suite), suite);
+  for (const fixture of ['supabase/tests/service_role_grant_matrix.sql', 'supabase/tests/v2_corpus_reduce_plans.sql']) {
+    assert.ok(map.databaseTests.includes(fixture), fixture);
+  }
+  const sibling = 'nextjs/lib/v2-corpus-reduce-store.tsx';
+  const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+  assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]]);
+});
+
 test('affected v2-compile-jobs-ux admission: the module and suite select the owner and run the suite', () => {
   const paths = ['nextjs/lib/v2-compile-jobs-ux.test.ts', 'nextjs/lib/v2-compile-jobs-ux.ts'];
   for (const path of paths) {
