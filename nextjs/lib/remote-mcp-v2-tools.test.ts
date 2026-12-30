@@ -240,6 +240,23 @@ describe("ask_across_worlds", () => {
     expect((out.worlds as Json[]).map((entry) => entry.status)).toEqual(["not_found", "not_found"]);
   });
 
+  it("sets side by side the Worlds that each answer one part of the question", async () => {
+    answered(W1, "a", "The CPI and PCE price index rose, and the FOMC held the interest rate.");
+    answered(W2, "b", "New home sales rose last month.");
+    const question = "How do PCE, CPI and the FOMC rate decision compare with new home sales?";
+    const out = ok(V2_TOOL_DEFINITIONS.askAcrossWorlds, await tool("ask_across_worlds", { question, world_ids: [W1, W2] }));
+    expect([out.verdict, out.label]).toEqual(["juxtaposed", "cross-world"]);
+    expect((out.evidence as Json[]).map((entry) => entry.world_id)).toEqual([W1, W2]);
+  });
+
+  it.each(["What was the ECB rate decision?", "Who won the 2022 World Cup?"])(
+    "abstains although one World's words come close: %s", async (question) => {
+      answered(W1, "a", "These estimates can be revised. Hotel prices rose during the World Cup.");
+      answered(W2, "b", "The interest rate decision moved new home sales.");
+      const out = ok(V2_TOOL_DEFINITIONS.askAcrossWorlds, await tool("ask_across_worlds", { question, world_ids: [W1, W2] }));
+      expect([out.verdict, out.evidence]).toEqual(["abstained", []]);
+    });
+
   it("keeps the World that bears on the question and leaves the other out", async () => {
     answered(W1, "a", "Apple revenue was 36.");
     answered(W2, "b", "Deliveries of wafers rose.");

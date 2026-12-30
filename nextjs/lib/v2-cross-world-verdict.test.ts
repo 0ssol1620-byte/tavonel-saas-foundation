@@ -320,4 +320,29 @@ describe("offTopicWorlds", () => {
     expect(off("Compare Apple and NVIDIA revenue",
       world("w1", "Apple revenue rose."), world("w2", "NVIDIA revenue rose."), world("w3", "Revenue rose."))).toEqual(["w3"]);
   });
+
+  // Live 2026-12-30: a labor World and a housing World. The wording below stands in for theirs, which was not captured.
+  const labor = world("labor", "The Consumer Price Index (CPI) and personal consumption expenditures (PCE) price index rose. "
+    + "The Federal Open Market Committee (FOMC) held the interest rate. These estimates can be revised. "
+    + "Hotel prices rose during the World Cup, a decision travellers won't like.", 0.9);
+  const housing = world("housing", "Sales of new single-family homes, known as new home sales, rose last month.");
+
+  it("keeps each World that answers one part of a question spanning both", () => {
+    for (const question of [
+      "How do PCE, CPI and the FOMC rate decision compare with new home sales?",
+      "What do PCE, CPI and FOMC say, and what happened to new home sales?",
+    ]) expect(off(question, labor, housing), question).toEqual([]);
+  });
+
+  it("still leaves out a World that shares at most one word with such a question", () => {
+    expect(off("What do CPI and FOMC say about new vehicles?", labor, housing)).toEqual(["housing"]);
+    expect(off("What was Apple's revenue?", world("w1", "Apple revenue rose."), world("w2", "NVIDIA revenue rose.")))
+      .toEqual(["w2"]);
+  });
+
+  it("does not read lower-case words as an acronym, or a mention of an event as its winner", () => {
+    expect(off("What was the ECB rate decision?", labor, housing)).toEqual(["labor", "housing"]);
+    expect(off("Who won the 2022 World Cup?", labor, housing)).toEqual(["labor", "housing"]);
+    expect(off("Who won the 2022 World Cup?", world("w1", "Argentina won the 2022 World Cup."))).toEqual([]);
+  });
 });
