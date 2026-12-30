@@ -9,7 +9,9 @@ vi.mock("./compile-job-store", async (original) => ({
 
 import { WORKSPACE_RUNNABLE_COMPILE_LIMIT } from "./compile-job-store";
 import { planCorpusReduce } from "./v2-corpus-reduce";
-import { countRunnable, createCorpusReducePorts, freeCompileSlots, readCorpusTombstones } from "./v2-corpus-reduce-ports";
+import {
+  countRunnable, createCorpusReducePorts, freeCompileSlots, readCorpusTombstones, RESERVE_INTERACTIVE_SLOTS,
+} from "./v2-corpus-reduce-ports";
 import { runCorpusReduceTurn } from "./v2-corpus-reduce-runner";
 
 const env = { TAVONEL_CORPUS_REDUCE: "true" };
@@ -42,8 +44,15 @@ describe("corpus_reduce capacity", () => {
     expect(query.get("workspace_key")).toBe("eq.pilot-abc");
     expect(query.get("state")).toMatch(/^not\.in\.\(.*review_required.*\)$/);
     expect(query.get("corpus_id")).toBeNull();
-    expect(await freeCompileSlots("pilot-abc", db.options)).toBe(WORKSPACE_RUNNABLE_COMPILE_LIMIT - 20);
+    expect(await freeCompileSlots("pilot-abc", db.options)).toBe(0);
   });
+
+  it.each([[0, 18], [17, 1], [18, 0], [22, 0]])(
+    "keeps the interactive reserve free of corpus builds with %i running", async (running, free) => {
+      expect([WORKSPACE_RUNNABLE_COMPILE_LIMIT, RESERVE_INTERACTIVE_SLOTS]).toEqual([22, 4]);
+      const db = rest({ foundation_compile_jobs: jobs(running) });
+      expect(await freeCompileSlots("pilot-abc", db.options)).toBe(free);
+    });
 
   it("answers null and no free slot when unreadable or off", async () => {
     const db = rest({});
@@ -54,7 +63,7 @@ describe("corpus_reduce capacity", () => {
     expect(off.paths).toEqual([]);
   });
 
-  it.each([[20, 2], [22, 0], [30, 0]])("enqueues only up to the limit of 22 with %i already running", async (running, expected) => {
+  it.each([[16, 2], [18, 0], [30, 0]])("enqueues only up to 18 of the 22 slots with %i already running", async (running, expected) => {
     expect(WORKSPACE_RUNNABLE_COMPILE_LIMIT).toBe(22);
     const plan = planCorpusReduce({
       workspaceKey: "pilot-abc", corpusId: "corpus-test",
@@ -67,7 +76,7 @@ describe("corpus_reduce capacity", () => {
     const db = rest({ foundation_compile_jobs: jobs(running), v2_corpus_reduce_plans: [row] });
     const ports = createCorpusReducePorts({
       workspaceKey: "pilot-abc", corpusId: "corpus-test", actor, options: db.options,
-      activate: async () => ({ ok: true }),
+      activate: async () => ({ ok: true, version: 2 }),
     });
     // The save is not what is under test.
     ports.save = async () => ({ ok: true, value: { version: 2 } });
@@ -82,7 +91,7 @@ describe("corpus_reduce capacity", () => {
   it("refuses to save another corpus's plan through bound ports", async () => {
     const db = rest({ v2_corpus_reduce_plans: [] });
     const ports = createCorpusReducePorts({
-      workspaceKey: "pilot-abc", corpusId: "corpus-test", actor, options: db.options, activate: async () => ({ ok: true }),
+      workspaceKey: "pilot-abc", corpusId: "corpus-test", actor, options: db.options, activate: async () => ({ ok: true, version: 1 }),
     });
     const plan = planCorpusReduce({ workspaceKey: "pilot-abc", corpusId: "corpus-other", documents: [] },
       { env: env as unknown as NodeJS.ProcessEnv });

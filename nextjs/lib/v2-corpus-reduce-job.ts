@@ -5,6 +5,7 @@
 import { corpusReduceEnabled } from "./v2-corpus-reduce";
 import { syncCorpusPlan, type CorpusSyncPorts, type CorpusSyncResult } from "./v2-corpus-reduce-planner-sync";
 import { runCorpusReduceTurn, type CorpusRunnerPorts, type CorpusTurnResult } from "./v2-corpus-reduce-runner";
+import type { StoredCorpusPlan } from "./v2-corpus-reduce-store";
 import { fail, selectAll, v2Transport, type V2Result, type V2StoreOptions } from "./v2-postgrest";
 
 export const MAX_CORPORA_PER_TICK = 4;
@@ -12,13 +13,25 @@ export const MAX_TURNS_PER_CORPUS = 3;
 
 export type CorpusCandidate = { workspaceKey: string; corpusId: string };
 
+export type CorpusPlanStatus = StoredCorpusPlan["status"];
+
+/** Rows a runner turn can move. The default of listCorpusReduceCandidates. */
+export const CORPUS_BUILD_STATUSES: readonly CorpusPlanStatus[] = ["planned", "building"];
+
 /**
- * Stored corpora in one of `statuses`, in a stable order. A corpus with no row yet is not here: its first
+ * Every row syncCorpusPlan may have to plan again: a `ready` or `failed` corpus whose documents changed, and one a
+ * source deletion `invalidated`. A tick listing these needs `sync` ports from `open`, or those three do not move.
+ */
+export const CORPUS_SYNC_STATUSES: readonly CorpusPlanStatus[] = [...CORPUS_BUILD_STATUSES, "ready", "failed", "invalidated"];
+
+/**
+ * Stored corpora in one of `statuses` (CORPUS_BUILD_STATUSES unless given; pass CORPUS_SYNC_STATUSES to also sync
+ * settled and invalidated ones), in a stable order. A corpus with no row yet is not here: its first
  * syncCorpusPlan call comes from whatever knows its documents.
  */
 export async function listCorpusReduceCandidates(
   options: V2StoreOptions = {},
-  statuses: readonly ("planned" | "building" | "ready" | "failed" | "invalidated")[] = ["planned", "building"],
+  statuses: readonly CorpusPlanStatus[] = CORPUS_BUILD_STATUSES,
 ): Promise<V2Result<CorpusCandidate[]>> {
   if (!corpusReduceEnabled((options.env ?? process.env) as NodeJS.ProcessEnv)) return fail("V2_STORE_DISABLED");
   const request = v2Transport(options);

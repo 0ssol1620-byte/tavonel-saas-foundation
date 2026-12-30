@@ -56,8 +56,14 @@ function harness(shards: number) {
     },
     activate: async (input) => {
       if (!state.activateOk) return { ok: false, code: "ACTIVATE_DOWN" };
+      // The port's contract, as the RPC keeps it: CAS on planVersion, then run.active and `ready` in one write.
+      if (input.planVersion !== row.version) return { ok: false, code: "V2_STORE_CONFLICT" };
       activations.push(input);
-      return { ok: true };
+      const { revision, projection } = input;
+      const active = { revision, worldSetIds: projection.worldSets.map((set) => set.worldSetId),
+        collectionIds: projection.catalog.map((entry) => entry.collectionId) };
+      row = { ...row, version: row.version + 1, status: "ready", plan: { ...row.plan!, run: { ...row.plan!.run!, active } } };
+      return { ok: true, version: row.version };
     },
     now: () => state.clock,
   };
@@ -88,7 +94,10 @@ describe("corpus_reduce runner", () => {
     const h = harness(20);
     expect(await h.turn()).toMatchObject({ outcome: "progress", enqueued: 8 });
     expect(await h.turn()).toMatchObject({ outcome: "progress", enqueued: 8 });
-    expect(await h.turn()).toMatchObject({ outcome: "progress", enqueued: 4, counts: { pending: 0, enqueued: 20 } });
+    // 18 of the 22 slots: the rest is the interactive reserve.
+    expect(await h.turn()).toMatchObject({ outcome: "progress", enqueued: 2, counts: { pending: 2, enqueued: 18 } });
+    h.settle();
+    expect(await h.turn()).toMatchObject({ outcome: "progress", enqueued: 2, counts: { pending: 0, compiled: 18 } });
     const last = h.plan().shards.at(-1)!.buildKey;
     h.settle("ready", (key) => key !== last);
     h.jobs.get(last)!.state = "reading";
@@ -98,13 +107,17 @@ describe("corpus_reduce runner", () => {
 
     Object.assign(h.jobs.get(last)!, { state: "ready", collectionId: `collection-${"a".repeat(32)}` });
     const revision = h.plan().root.digest;
-    expect(await h.turn()).toEqual({ outcome: "active", revision });
+    const { saves, clock } = h.state;
+    const before = h.row().version;
+    expect(await h.turn()).toEqual({ outcome: "active", revision, version: before + 2 });
+    // One save for the last shard seen compiled; the activation is its own write and nothing is saved after it.
+    expect([h.state.saves - saves, h.row().version, h.state.clock]).toEqual([1, before + 2, clock]);
     expect(h.activations).toHaveLength(1);
     expect(h.activations[0]!.projection.unboundShardKeys).toEqual([]);
     expect(h.activations[0]!.projection.catalog).toHaveLength(20);
     expect(h.row().status).toBe("ready");
     const version = h.row().version;
-    expect(await h.turn()).toEqual({ outcome: "active", revision });
+    expect(await h.turn()).toEqual({ outcome: "active", revision, version });
     expect([h.activations.length, h.row().version, h.jobs.size]).toEqual([1, version, 20]);
   });
 

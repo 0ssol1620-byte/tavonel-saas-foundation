@@ -50,10 +50,11 @@ export type CorpusRunnerPorts = {
   /** readCompileJob for this workspace. */
   readJob(jobId: string): Promise<CompileJobResult<Pick<CompileJob, "state" | "collectionId" | "errorCode">>>;
   /**
-   * Publish one complete revision. Must be all or nothing to readers, and safe to repeat: it is called again when
-   * the turn could not record that it succeeded.
+   * Publish one complete revision and, in the same write, record it as the plan's run.active with status `ready`,
+   * refusing if the row is no longer at planVersion. Success returns the row's new version; the turn saves nothing
+   * after it. Must be all or nothing, and safe to repeat: after a lost answer the next turn finds the row `ready`.
    */
-  activate(input: CorpusActivation): Promise<{ ok: true } | { ok: false; code: string }>;
+  activate(input: CorpusActivation): Promise<{ ok: true; version: number } | { ok: false; code: string }>;
   now(): number;
 };
 
@@ -68,7 +69,8 @@ export type CorpusTurnResult =
   /** Nothing left to move, and at least one shard is dead-lettered. Not activated. */
   | { outcome: "blocked"; counts: ShardCounts }
   | { outcome: "activation_failed"; errorCode: string }
-  | { outcome: "active"; revision: string };
+  /** `version`: the plan row's, after activation. */
+  | { outcome: "active"; revision: string; version: number };
 
 export type CorpusTurnOptions = {
   env?: NodeJS.ProcessEnv;
@@ -131,7 +133,7 @@ export async function runCorpusReduceTurn(
   const { plan } = stored;
   const revision = plan.root.digest;
   const active = plan.run?.active;
-  if (stored.status === "ready" && active?.revision === revision) return { outcome: "active", revision };
+  if (stored.status === "ready" && active?.revision === revision) return { outcome: "active", revision, version: stored.version };
 
   // Entries of content the plan no longer holds are dropped here.
   const runs = new Map<string, ShardRun>();
@@ -193,17 +195,12 @@ export async function runCorpusReduceTurn(
   const status: CorpusPlanWriteStatus = blocked ? "failed" : "building";
 
   let version = stored.version;
-  const save = async (toSave: CorpusPlan, as: CorpusPlanWriteStatus): Promise<CorpusTurnResult | null> => {
-    const saved = await ports.save({ plan: toSave, status: as, expectedVersion: version });
-    if (saved.ok) {
-      version = saved.value.version;
-      return null;
-    }
-    return saved.code === "V2_STORE_CONFLICT" ? { outcome: "conflict" } : { outcome: "store_error", errorCode: saved.code };
-  };
   if (changed || status !== stored.status) {
-    const refused = await save(next, status);
-    if (refused) return refused;
+    const saved = await ports.save({ plan: next, status, expectedVersion: version });
+    if (!saved.ok) {
+      return saved.code === "V2_STORE_CONFLICT" ? { outcome: "conflict" } : { outcome: "store_error", errorCode: saved.code };
+    }
+    version = saved.value.version;
   }
   if (blocked) return { outcome: "blocked", counts };
   if (!whole || expired()) return { outcome: "progress", counts, enqueued };
@@ -224,6 +221,5 @@ export async function runCorpusReduceTurn(
     retiredCollectionIds: (active?.collectionIds ?? []).filter((id) => !collectionIds.includes(id)),
   });
   if (!activated.ok) return { outcome: "activation_failed", errorCode: activated.code };
-  const refused = await save({ ...next, run: { ...next.run!, active: { revision, worldSetIds, collectionIds } } }, "ready");
-  return refused ?? { outcome: "active", revision };
+  return { outcome: "active", revision, version: activated.version };
 }

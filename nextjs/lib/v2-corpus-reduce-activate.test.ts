@@ -5,7 +5,8 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { activateCorpusReducePlan } from "./v2-corpus-reduce-activate";
 import { planCorpusReduce, projectCorpusWorlds, type CorpusDocument, type CorpusPlan } from "./v2-corpus-reduce";
-import { runCorpusReduceTurn, type CorpusActivation, type CorpusRunnerPorts } from "./v2-corpus-reduce-runner";
+import { createCorpusReducePorts } from "./v2-corpus-reduce-ports";
+import { runCorpusReduceTurn, type CorpusActivation } from "./v2-corpus-reduce-runner";
 import { loadCorpusReducePlan, saveCorpusReducePlan } from "./v2-corpus-reduce-store";
 
 /*
@@ -252,23 +253,19 @@ describe("v2 corpus_reduce activation", () => {
       .toEqual({ ok: false, code: "V2_STORE_INPUT_INVALID" });
   });
 
-  /* The runner still saves run.active itself after activate(). That save now loses to the RPC's version bump. */
-  it("works as the runner's activate port: the turn that activates reports conflict, the next one active", async () => {
+  it("works as the runner's default activate port: the turn that activates answers active at once", async () => {
     const { plan } = compiled(planFor("filings", 3), 1);
     await save(plan, 0);
-    const unused = async (): Promise<never> => { throw new Error("no compile work is left"); };
-    const ports: CorpusRunnerPorts = {
-      load: () => loadCorpusReducePlan(WS, "filings", options),
-      save: (input) => saveCorpusReducePlan(WS, input, options),
-      countRunnable: async () => 0,
-      enqueue: unused,
-      readJob: unused,
-      activate: (input) => activateCorpusReducePlan(WS, "filings", input, options),
-      now: () => Date.parse(NOW),
-    };
+    const ports = createCorpusReducePorts({
+      workspaceKey: WS, corpusId: "filings", options, now: () => Date.parse(NOW),
+      actor: { createdByUserId: docId(0), authorizationRevision: 1, connectorViewerEnabled: false },
+    });
+    ports.countRunnable = async () => 0; // the compile job table is a stub here
     const env = ON as unknown as NodeJS.ProcessEnv;
-    expect(await runCorpusReduceTurn(ports, { env })).toEqual({ outcome: "conflict" });
-    expect(await runCorpusReduceTurn(ports, { env })).toEqual({ outcome: "active", revision: plan.root.digest });
+    const active = { outcome: "active", revision: plan.root.digest, version: 2 };
+    expect(await runCorpusReduceTurn(ports, { env })).toEqual(active);
+    expect([(await load("filings")).version, (await load("filings")).status]).toEqual([2, "ready"]);
+    expect(await runCorpusReduceTurn(ports, { env })).toEqual(active);
     expect(await catalog()).toHaveLength(plan.shards.length);
   });
 
