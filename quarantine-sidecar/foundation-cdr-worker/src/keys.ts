@@ -172,7 +172,7 @@ export function ocrReviewSiblingKey(immutablePdfKey: string): string {
 }
 
 /*
-  Native text artifacts (docs/adr/ADR-native-text-source-anchors.md §2). Nothing calls these yet.
+  Native text artifacts (docs/adr/ADR-native-text-source-anchors.md §2). Used only when TAVONEL_CDR_NATIVE_TEXT is "1".
   They are separate from the `sanitized.pdf` functions above, which keep refusing a text key: that
   refusal is what keeps segmentation, OCR dispatch and progress away from a text artifact.
 */

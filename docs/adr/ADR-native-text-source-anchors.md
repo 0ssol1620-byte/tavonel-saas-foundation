@@ -183,14 +183,35 @@ Rollback at any stage is turning the gate off; the added columns stay, unused.
 A Product-only step landed between PR2 and the rows above: the billing helper, the CDR worker's
 identity allowlist for `/v1/sanitize-text` (only with `TAVONEL_CDR_NATIVE_TEXT="1"`), and the intake
 check for `.md`, `.txt`, `.csv` and `.json` behind `NATIVE_TEXT_INPUTS_LIVE = false`
-(`shared/nativeTextInputs.ts`). `.jsonl` stays out of intake. The worker still does not call the
-route and no manifest row exists, so the gate must stay off.
+(`shared/nativeTextInputs.ts`). `.jsonl` stays out of intake.
+
+A second Product-only step wires the CDR worker: with its own `TAVONEL_CDR_NATIVE_TEXT="1"` it sends
+the four MIME types to `/v1/sanitize-text`, stores `sanitized.utf8`, `text-manifest.json` and
+`cdr-receipt.json`, and settles with `pages = textBillingPages(artifact)` and reason
+`NATIVE_TEXT_SANITIZED`. The page count prices the read only for workspaces in
+`TAVONEL_PAGE_METER_COHORT`; every other workspace pays the flat per-document charge, as for a PDF.
+No manifest row exists, and nothing lists, compiles or displays a `sanitized.utf8`, so the gate must
+stay off.
+
+Live rollout, in order. Each step is off again by reverting that step alone.
+
+1. Founder: build and qualify the CDR image, then deploy it with `TAVONEL_CDR_NATIVE_TEXT: "1"`
+   (`quarantine-sidecar/cdr-cloudrun/service.yaml`, and the pin in `tests/test_text_source.py`).
+2. Ship the PR 4 row above: migration, document listing, compile wiring, viewer, citations, MCP.
+3. Add `"TAVONEL_CDR_NATIVE_TEXT": "1"` to `vars` in `foundation-cdr-worker/wrangler.jsonc` and deploy
+   the worker. The CDR goes first: a worker ahead of it retries on 404 and then dead-letters.
+4. Decide `TAVONEL_PAGE_METER_COHORT` (Vercel). Reservations hold the processing ceiling (200
+   pages) for a text file, and a charge is capped at that hold, so text above 600,000 code points is
+   under-billed until intake counts it.
+5. Add the manifest rows (after the locator-kind enum change), then set
+   `NATIVE_TEXT_INPUTS_LIVE = true` (`shared/nativeTextInputs.ts`, a code change and a site deploy).
+6. Round-trip one live fixture per format and check its ledger row.
 
 ## Open decisions (founder)
 
 1. Billing. **Decided:** 3,000 Unicode code points of the normalized artifact are one standard
-   page, `Math.ceil(codePoints / 3000)`, minimum 1 (`shared/textBilling.ts`). No settlement or
-   reservation calls it yet.
+   page, `Math.ceil(codePoints / 3000)`, minimum 1 (`shared/textBilling.ts`). The CDR worker meters
+   with it behind its flag; no reservation calls it.
 2. The locator kind additions to the frozen USKC enums.
 3. Whether `.txt`/`.csv` should ship earlier through the existing PDF route (`TEXT_INPUTS_LIVE`) or
    wait for the native route.

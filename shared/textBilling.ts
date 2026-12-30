@@ -3,7 +3,8 @@
  * one standard page, rounded up, at least one. The artifact is `parseTextSource`'s canonical text
  * (BOM removed, LF newlines), so line endings and encoding marks are never billed.
  *
- * No settlement or reservation calls this yet.
+ * The CDR worker meters a native text read with this (sanitize.ts) only when TAVONEL_CDR_NATIVE_TEXT
+ * is "1". No reservation calls it: intake holds the processing ceiling for an uncounted format.
  */
 export const TEXT_CODE_POINTS_PER_PAGE = 3_000;
 

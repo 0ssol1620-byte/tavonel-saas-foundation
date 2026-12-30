@@ -11465,3 +11465,8 @@ test('affected v2-mcp-tools owner: the facade and its suite select their suites 
   const sibling = 'nextjs/lib/remote-mcp-v2-tool.ts';
   assert.ok(!AFFECTED_GROUPS.find(owner => owner.group === 'v2-mcp-tools').match.test(sibling));
 });
+
+test('affected ocr-worker owner: the native text route and its suite run the CDR worker checks', () => {
+  const added = affectedMap([affectedRecord('A', ['quarantine-sidecar/foundation-cdr-worker/src/native-text.test.ts'], '000000')]);
+  assert.deepEqual([added.failures, added.groups, added.unmappedPaths, added.runCdrWorkerChecks], [[], ['ocr-worker'], [], true]);
+});
