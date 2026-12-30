@@ -11,9 +11,9 @@ export const textSourceInputs = {
 } as const;
 
 /**
- * Off: the upload whitelist is the capability manifest alone. Do not turn this on until the CDR
- * worker sends these formats to `/v1/sanitize-text`; today it sends everything to `/v1/disarm`,
- * which refuses markdown and JSON.
+ * Off: the upload whitelist is the capability manifest alone. The CDR worker sends these formats to
+ * `/v1/sanitize-text` only with TAVONEL_CDR_NATIVE_TEXT="1". Do not turn this on until the live
+ * rollout checklist in the ADR is done: nothing compiles or displays a `sanitized.utf8` yet.
  */
 export const NATIVE_TEXT_INPUTS_LIVE = false;
 

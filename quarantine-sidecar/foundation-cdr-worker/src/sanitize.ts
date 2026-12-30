@@ -1,3 +1,5 @@
+import { nativeTextExtension, textSourceInputs } from "../../../shared/nativeTextInputs";
+import { textBillingPages } from "../../../shared/textBilling";
 import type { FailureClass } from "../../../shared/uskcEnums";
 import { PermanentReject, RetryableError } from "./errors";
 import { cdrAuthorization } from "./identity";
@@ -21,6 +23,9 @@ import {
   segmentPlanKey,
   segmentRangePrefix,
   sourcePartFromR2Object,
+  textArtifactKey,
+  textCdrReceiptSiblingKey,
+  textManifestSiblingKey,
 } from "./keys";
 import {
   OCR_FAILURE_CATEGORY,
@@ -82,6 +87,8 @@ export type SanitizeEnv = {
   TAVONEL_INTAKE_CEILING_STAGE?: string;
   /** D2 text-layer shadow (text-layer-shadow.ts): "1" on, unset or "0" off. */
   FOUNDATION_CDR_TEXT_LAYER_FIRST?: string;
+  /** "1" and nothing else: .md, .txt, .csv and .json go to `/v1/sanitize-text`. Unset: off. */
+  TAVONEL_CDR_NATIVE_TEXT?: string;
   /** Segmented sources (`sourceSegmentPages`): unset off, else "80" (pages per CDR request). */
   FOUNDATION_SOURCE_SEGMENT_PAGES?: string;
   /** Producer on the consumer's own queue: a segmented source continues as a new message. */
@@ -215,6 +222,8 @@ type CdrBinding = {
   keyFor: (outputSha256: string) => string;
   /** The prefix a reusable earlier output is listed under. */
   listPrefix: string;
+  /** Set for a native text source: the stored object is `sanitized.utf8`, not a PDF. */
+  text?: true;
   /** Set for one range of a segmented source; its receipt must name the same range. */
   pageRange?: { start0: number; end0: number; sourcePages: number };
 };
@@ -227,13 +236,17 @@ function receiptRangeMatches(record: Record<string, unknown>, range: CdrBinding[
     && record.sourcePages === range.sourcePages;
 }
 
+function receiptKeyFor(immutableKey: string): string {
+  return immutableKey.endsWith("/sanitized.utf8") ? textCdrReceiptSiblingKey(immutableKey) : cdrReceiptSiblingKey(immutableKey);
+}
+
 /** Validate what is actually persisted, including a concurrent create-once winner. */
 async function verifiedImmutable(
   bucket: R2BucketLike,
   immutableKey: string,
   binding: CdrBinding,
 ): Promise<{ immutableKey: string; outputSha256: string } | null> {
-  const receipt = await bucket.get(cdrReceiptSiblingKey(immutableKey));
+  const receipt = await bucket.get(receiptKeyFor(immutableKey));
   if (!receipt || receipt.size < 1 || receipt.size > MAX_RECEIPT_BYTES) return null;
   const receiptBytes = await receipt.arrayBuffer();
   if (receiptBytes.byteLength !== receipt.size) return null;
@@ -274,7 +287,7 @@ async function reusableImmutable(
     return null;
   }
   for (const object of listed.objects) {
-    if (!object.key.endsWith("/sanitized.pdf")) continue;
+    if (!object.key.endsWith(binding.text ? "/sanitized.utf8" : "/sanitized.pdf")) continue;
     const verified = await verifiedImmutable(bucket, object.key, binding);
     if (verified) return verified;
   }
@@ -375,7 +388,7 @@ export const CDR_DETAIL_FAILURE_CLASS: Record<string, FailureClass> = {
   "CDR image source could not be normalized safely": "CORRUPT_SOURCE",
   "CDR source digest does not match the uploaded body": "RECEIPT_MISMATCH",
   "CDR request has already been consumed": "RECEIPT_MISMATCH",
-  // `/v1/sanitize-text` (cdr-cloudrun/text_source.py REFUSAL_DETAIL). This worker does not call it yet.
+  // `/v1/sanitize-text` (cdr-cloudrun/text_source.py REFUSAL_DETAIL), called when TAVONEL_CDR_NATIVE_TEXT is "1".
   "CDR text source format is not qualified": "UNSUPPORTED_FORMAT",
   "CDR text source exceeds the size limit": "PARSER_OOM",
   "CDR text source is empty": "CORRUPT_SOURCE",
@@ -615,10 +628,12 @@ export async function sanitizeObject(
   }
 
   const inputSha256 = await sha256DigestHeader(bytes);
+  const nativeText = nativeTextSource(env, object);
+  const cdrUrl = nativeText ? nativeTextCdrUrl(env.TAVONEL_CDR_URL) : env.TAVONEL_CDR_URL;
   // This binds configured routing, not scanner/image qualification. A runtime-policy change
   // at the same URL must also change the provider identity before rollout.
   const targetSha256 = await sha256DigestHeader(new TextEncoder().encode(JSON.stringify([
-    env.FOUNDATION_R2_BUCKET, env.TAVONEL_CDR_PROVIDER, env.TAVONEL_CDR_URL,
+    env.FOUNDATION_R2_BUCKET, env.TAVONEL_CDR_PROVIDER, cdrUrl,
   ])));
   const binding: CdrBinding = {
     parts, maxSanitizedBytes, sourceKey: objectKey, inputSha256, provider: env.TAVONEL_CDR_PROVIDER, targetSha256,
@@ -629,6 +644,18 @@ export async function sanitizeObject(
     env, object, bytes, inputSha256, observed: { observedBytes: bytes.byteLength, declaredBytes },
     stage, maxSanitizedBytes, fetcher, now, newRequestId,
   };
+  if (nativeText) {
+    if (nativeText.extension === null) {
+      throw refuse("UNSUPPORTED_FORMAT", "JSON Lines is not a qualified intake format", ctx.observed);
+    }
+    return sanitizeNativeText(ctx, {
+      ...binding,
+      text: true,
+      // The canonical artifact is the source minus a BOM and CRs, so it is never longer.
+      maxSanitizedBytes: bytes.byteLength,
+      keyFor: (outputSha256) => textArtifactKey(parts.workspaceId, parts.documentId, outputSha256),
+    }, cdrUrl, nativeText.extension);
+  }
   const reused = await reusableImmutable(env.FOUNDATION_QUARANTINE, binding);
   const segmentPages = sourceSegmentPages(env);
   if (!reused && segmentPages !== null && SEGMENTABLE_MIMES.has(sourcePartFromR2Object(object).contentType)) {
@@ -678,7 +705,7 @@ type StoredImmutable = { immutableKey: string; outputSha256: string; cdrReceiptS
  * signature and the CDR's replay guard (`cdr-cloudrun/app.py` PAGE_RANGE_REQUEST_ID).
  */
 async function requestDisarm(ctx: DisarmContext, pageRange: [number, number] | null): Promise<Disarmed> {
-  const { env, object, bytes, inputSha256, observed, fetcher } = ctx;
+  const { env, object, bytes, inputSha256, observed } = ctx;
   const { filename, contentType } = sourcePartFromR2Object(object);
   const timestamp = ctx.now().toISOString();
   const requestId = pageRange ? `${ctx.newRequestId()}_p${pageRange[0]}_${pageRange[1]}` : ctx.newRequestId();
@@ -686,47 +713,7 @@ async function requestDisarm(ctx: DisarmContext, pageRange: [number, number] | n
     throw new RetryableError("CDR request id is invalid");
   }
 
-  const signature = await cdrRequestSignature(env.TAVONEL_CDR_HMAC as string, timestamp, requestId, inputSha256);
-  const form = new FormData();
-  form.append("source", new Blob([bytes], { type: contentType }), filename);
-
-  let response: Response;
-  try {
-    const authorization = await cdrAuthorization(env.TAVONEL_CDR_URL, env.FOUNDATION_CDR_IDENTITY_HMAC, fetcher);
-    response = await fetcher(env.TAVONEL_CDR_URL, {
-      method: "POST",
-      headers: {
-        ...(authorization ? { authorization } : {}),
-        "x-tavonel-input-sha256": inputSha256,
-        "x-tavonel-cdr-timestamp": timestamp,
-        "x-tavonel-cdr-request-id": requestId,
-        "x-tavonel-cdr-signature": signature,
-      },
-      body: form,
-      redirect: "manual",
-      // 280 s (was 110; 60 before #434): a 40+ MiB sanitized PDF is rendered (two-pass ladder, 91-109 s for cand-053)
-      // and then downloaded inside this one abort; the Cloud Run request timeout is 300 s (20 s above). Pinned to
-      // ceiling-stage-1b-measure.mjs CUSTOMER_PATH_CDR_ABORT_SECONDS and service.yaml timeoutSeconds.
-      signal: AbortSignal.timeout(280_000),
-    });
-  } catch {
-    throw new RetryableError("synthetic CDR request failed");
-  }
-
-  if (response.status >= 500) {
-    throw new RetryableError("synthetic CDR returned a server error");
-  }
-  // 401/403 is the worker failing to authenticate, not a verdict on the document. Refusing the
-  // customer's source for our own misconfiguration is the operational-versus-semantic confusion
-  // this lane exists to remove, so it retries and eventually dead-letters instead.
-  if (response.status === 401 || response.status === 403) {
-    throw new RetryableError("synthetic CDR did not accept this worker's credentials");
-  }
-  // 408/429 say the CDR could not take the request now (it runs one per instance), nothing about the bytes.
-  if (response.status === 408 || response.status === 429) {
-    await response.body?.cancel();
-    throw new RetryableError(`synthetic CDR was busy or timed out (${response.status})`, CDR_BUSY_RETRY_DELAY_S);
-  }
+  const response = await postToCdr(ctx, env.TAVONEL_CDR_URL, { timestamp, requestId }, { bytes, contentType, filename });
   if (response.status !== 200) {
     // A CDR that answers ranges says so on every refusal (cdr-cloudrun/app.py CDR_RANGES_HEADER).
     // One that predates ranges reads the whole source and refuses past 80 pages: that is our
@@ -779,6 +766,201 @@ async function requestDisarm(ctx: DisarmContext, pageRange: [number, number] | n
     throw refuse("RECEIPT_MISMATCH", "synthetic CDR output digest did not match the PDF body", observed);
   }
   return { sanitized, outputSha256: outputDigest, requestId, timestamp, range };
+}
+
+/**
+ * The signed POST both CDR routes share. Returns only an answer about the source: a transport
+ * failure, a server error, an authentication failure and a busy CDR are all retried.
+ */
+async function postToCdr(
+  ctx: DisarmContext,
+  url: string,
+  { timestamp, requestId }: { timestamp: string; requestId: string },
+  source: { bytes: ArrayBuffer; contentType: string; filename: string },
+): Promise<Response> {
+  const { env, inputSha256, fetcher } = ctx;
+  const signature = await cdrRequestSignature(env.TAVONEL_CDR_HMAC as string, timestamp, requestId, inputSha256);
+  const form = new FormData();
+  form.append("source", new Blob([source.bytes], { type: source.contentType }), source.filename);
+
+  let response: Response;
+  try {
+    const authorization = await cdrAuthorization(url, env.FOUNDATION_CDR_IDENTITY_HMAC, fetcher, undefined, undefined,
+      { nativeText: env.TAVONEL_CDR_NATIVE_TEXT });
+    response = await fetcher(url, {
+      method: "POST",
+      headers: {
+        ...(authorization ? { authorization } : {}),
+        "x-tavonel-input-sha256": inputSha256,
+        "x-tavonel-cdr-timestamp": timestamp,
+        "x-tavonel-cdr-request-id": requestId,
+        "x-tavonel-cdr-signature": signature,
+      },
+      body: form,
+      redirect: "manual",
+      // 280 s (was 110; 60 before #434): a 40+ MiB sanitized PDF is rendered (two-pass ladder, 91-109 s for cand-053)
+      // and then downloaded inside this one abort; the Cloud Run request timeout is 300 s (20 s above). Pinned to
+      // ceiling-stage-1b-measure.mjs CUSTOMER_PATH_CDR_ABORT_SECONDS and service.yaml timeoutSeconds.
+      signal: AbortSignal.timeout(280_000),
+    });
+  } catch {
+    throw new RetryableError("synthetic CDR request failed");
+  }
+
+  if (response.status >= 500) {
+    throw new RetryableError("synthetic CDR returned a server error");
+  }
+  // 401/403 is the worker failing to authenticate, not a verdict on the document. Refusing the
+  // customer's source for our own misconfiguration is the operational-versus-semantic confusion
+  // this lane exists to remove, so it retries and eventually dead-letters instead.
+  if (response.status === 401 || response.status === 403) {
+    throw new RetryableError("synthetic CDR did not accept this worker's credentials");
+  }
+  // 408/429 say the CDR could not take the request now (it runs one per instance), nothing about the bytes.
+  if (response.status === 408 || response.status === 429) {
+    await response.body?.cancel();
+    throw new RetryableError(`synthetic CDR was busy or timed out (${response.status})`, CDR_BUSY_RETRY_DELAY_S);
+  }
+  return response;
+}
+
+/*
+  Native text sources (docs/adr/ADR-native-text-source-anchors.md §2). No PDF, no OCR: the CDR
+  answers the canonical UTF-8 text, and the read is charged by its code points (shared/textBilling.ts).
+*/
+
+/** Null: the PDF route. A null extension is JSON Lines, which intake does not accept. */
+function nativeTextSource(env: SanitizeEnv, object: R2ObjectLike): { extension: string | null } | null {
+  if (env.TAVONEL_CDR_NATIVE_TEXT !== "1") return null;
+  const mime = sourcePartFromR2Object(object).contentType.toLowerCase();
+  const extension = nativeTextExtension(mime);
+  if (extension !== null) return { extension };
+  return (textSourceInputs.jsonl.mimeTypes as readonly string[]).includes(mime) ? { extension: null } : null;
+}
+
+function nativeTextCdrUrl(disarmUrl: string): string {
+  if (!disarmUrl.endsWith("/v1/disarm")) {
+    throw new RetryableError("native text needs TAVONEL_CDR_URL to end in /v1/disarm");
+  }
+  return `${disarmUrl.slice(0, -"/v1/disarm".length)}/v1/sanitize-text`;
+}
+
+type CleanText = { canonical: ArrayBuffer; outputSha256: string; manifest: Record<string, unknown>; requestId: string; timestamp: string };
+
+async function requestSanitizedText(ctx: DisarmContext, url: string, extension: string): Promise<CleanText> {
+  const { object, bytes, inputSha256, observed } = ctx;
+  const { filename, contentType } = sourcePartFromR2Object(object);
+  const timestamp = ctx.now().toISOString();
+  const requestId = ctx.newRequestId();
+  if (!REQUEST_ID_PATTERN.test(requestId)) {
+    throw new RetryableError("CDR request id is invalid");
+  }
+  // An object with no filename metadata comes back as `source.bin`; the CDR binds extension to MIME.
+  const response = await postToCdr(ctx, url, { timestamp, requestId },
+    { bytes, contentType, filename: filename === "source.bin" ? `source${extension}` : filename });
+
+  // 404/405 is a CDR revision with TAVONEL_CDR_NATIVE_TEXT off: our deploy order, not the document.
+  if (response.status === 404 || response.status === 405) {
+    await response.body?.cancel();
+    throw new RetryableError("CDR does not serve /v1/sanitize-text; enable it on the CDR before the worker");
+  }
+  if (response.status !== 200) {
+    const detail = await safeCdrRejectDetail(response);
+    throw refuse(
+      cdrRefusalFailureClass(response.status, detail),
+      `synthetic CDR rejected the source (${response.status})${detail ? `: ${detail}` : ""}`,
+      observed,
+    );
+  }
+
+  const responseType = (response.headers.get("content-type") || "").toLowerCase();
+  if (response.headers.get("x-tavonel-cdr-status") !== "clean" || !responseType.startsWith("text/plain")) {
+    throw refuse("CORRUPT_SOURCE", "synthetic CDR did not return clean text", observed);
+  }
+  if (response.headers.get("x-tavonel-input-sha256") !== inputSha256) {
+    throw refuse("RECEIPT_MISMATCH", "synthetic CDR input digest did not match", observed);
+  }
+  const canonical = await boundedResponseBytes(response, bytes.byteLength);
+  const outputSha256 = `sha256:${await sha256Hex(canonical)}`;
+  let manifest: Record<string, unknown> | null = null;
+  try {
+    manifest = JSON.parse(response.headers.get("x-tavonel-text-manifest") ?? "") as Record<string, unknown>;
+  } catch {
+    manifest = null;
+  }
+  if (response.headers.get("x-tavonel-cdr-output-sha256") !== outputSha256
+    || manifest?.schema !== "tavonel.sanitized_text.v1" || manifest.sha256 !== outputSha256
+    || manifest.sourceSha256 !== inputSha256 || manifest.byteLength !== canonical.byteLength) {
+    throw refuse("RECEIPT_MISMATCH", "synthetic CDR text manifest did not match the body", observed);
+  }
+  return { canonical, outputSha256, manifest, requestId, timestamp };
+}
+
+/** Artifact, then manifest, then receipt: the receipt is what makes a redelivery reuse the rest. */
+async function storeSanitizedText(env: SanitizeEnv, binding: CdrBinding, clean: CleanText): Promise<StoredImmutable> {
+  const bucket = env.FOUNDATION_QUARANTINE;
+  const immutableKey = binding.keyFor(clean.outputSha256);
+  try {
+    await bucket.put(immutableKey, new Uint8Array(clean.canonical), {
+      httpMetadata: { contentType: "text/plain; charset=utf-8" },
+      customMetadata: { stage: "immutable-approved" },
+      onlyIf: { etagDoesNotMatch: "*" },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (!/precondition|already exists|conflict/iu.test(message)) {
+      throw new RetryableError("immutable text write failed");
+    }
+  }
+  if (await putCreateOnceJson(bucket, textManifestSiblingKey(immutableKey), clean.manifest) === "failed") {
+    throw new RetryableError("text manifest write failed");
+  }
+  const cdrReceiptStatus = await putCreateOnceJson(bucket, textCdrReceiptSiblingKey(immutableKey), {
+    schemaVersion: CDR_RECEIPT_SCHEMA,
+    status: "clean",
+    sourceKey: binding.sourceKey,
+    immutableKey,
+    inputSha256: binding.inputSha256,
+    outputSha256: clean.outputSha256,
+    provider: binding.provider,
+    targetSha256: binding.targetSha256,
+    requestId: clean.requestId,
+    occurredAt: clean.timestamp,
+    candidatePromotion: false,
+  });
+  const persisted = await verifiedImmutable(bucket, immutableKey, binding);
+  if (cdrReceiptStatus === "failed" || !persisted || persisted.outputSha256 !== clean.outputSha256) {
+    throw new RetryableError("persisted CDR evidence conflicts or is incomplete; operator review required");
+  }
+  return { immutableKey, outputSha256: clean.outputSha256, cdrReceiptStatus };
+}
+
+async function sanitizeNativeText(
+  ctx: DisarmContext,
+  binding: CdrBinding,
+  url: string,
+  extension: string,
+): Promise<SanitizeResult> {
+  const bucket = ctx.env.FOUNDATION_QUARANTINE;
+  const reused = await reusableImmutable(bucket, binding);
+  const stored: StoredImmutable = reused
+    ? { ...reused, cdrReceiptStatus: "exists" }
+    : await storeSanitizedText(ctx.env, binding, await requestSanitizedText(ctx, url, extension));
+  // Billed from the stored bytes, so a redelivery meters exactly what the first delivery did.
+  const artifact = await bucket.get(stored.immutableKey);
+  if (!artifact) throw new RetryableError("immutable text is not yet readable");
+  // `ignoreBOM`: the CDR already removed the file's BOM, so any U+FEFF left is content.
+  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await artifact.arrayBuffer());
+  return resultFor(ctx, binding.sourceKey, stored, {
+    ocr: {
+      status: reused ? "exists" : "written",
+      key: stored.immutableKey,
+      outputSha256: stored.outputSha256,
+      observedPageCount: textBillingPages(text),
+      computeCredits: 2,
+    },
+    recorded: false,
+  });
 }
 
 /**
@@ -953,7 +1135,7 @@ function resultFor(ctx: DisarmContext, sourceKey: string, stored: StoredImmutabl
     outputSha256: stored.outputSha256,
     status: "clean",
     ocr: read.ocr,
-    cdrReceipt: { key: cdrReceiptSiblingKey(stored.immutableKey), status: stored.cdrReceiptStatus },
+    cdrReceipt: { key: receiptKeyFor(stored.immutableKey), status: stored.cdrReceiptStatus },
     ...(read.ocrReview ? { ocrReview: read.ocrReview } : {}),
   };
 }

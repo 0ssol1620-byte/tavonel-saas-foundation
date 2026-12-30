@@ -28,6 +28,8 @@ export interface Env {
   FOUNDATION_CDR_TEXT_LAYER_FIRST?: string;
   /** "1" and nothing else: warm the CDR and OCR services when a workspace's first source is queued (prewarm.ts). Unset: off. */
   TAVONEL_CDR_PREWARM?: string;
+  /** "1" and nothing else: .md, .txt, .csv and .json go to `/v1/sanitize-text` (sanitize.ts). Unset: off. */
+  TAVONEL_CDR_NATIVE_TEXT?: string;
   /** Segmented sources (sanitize.ts sourceSegmentPages). Unset: off. */
   FOUNDATION_SOURCE_SEGMENT_PAGES?: string;
   /** Producer bound to this consumer's own queue (wrangler.jsonc); a segmented source continues on it. */
@@ -89,7 +91,10 @@ async function settleSanitized(env: Env, objectKey: string, result: SanitizeResu
   const outcome = result.ocr.computeCredits === 0
     ? "released"
     : result.ocr.status === "failed" || uncounted ? "operator_review" : "settled";
-  const completedRead = env.FOUNDATION_COMPLETED_READ_ENABLED === "true" && outcome === "settled"
+  // A native text source has no sanitized PDF or ocr.json, so there is no completed read to prove.
+  const nativeText = result.immutableKey.endsWith("/sanitized.utf8");
+  const completedReadRequired = env.FOUNDATION_COMPLETED_READ_ENABLED === "true" && outcome === "settled" && !nativeText;
+  const completedRead = completedReadRequired
     ? parseCompletedReadFacts({
       schemaVersion: COMPLETED_READ_SCHEMA,
       workspaceKey: objectKey.split("/")[1], documentId: objectKey.split("/")[2],
@@ -99,7 +104,7 @@ async function settleSanitized(env: Env, objectKey: string, result: SanitizeResu
       observedPageCount: result.ocr.observedPageCount,
       readerRevision: result.ocr.readerRevision, readerBindingSha256: result.ocr.readerBindingSha256,
     }) : null;
-  if (env.FOUNDATION_COMPLETED_READ_ENABLED === "true" && outcome === "settled"
+  if (completedReadRequired
     && (!completedRead || result.ocr.inputSha256 !== result.outputSha256)) {
     throw new RetryableError("completed read facts are incomplete or conflicting");
   }
@@ -109,7 +114,8 @@ async function settleSanitized(env: Env, objectKey: string, result: SanitizeResu
     outcome,
     result.ocr.computeCredits,
     uncounted ? "PAGE_COUNT_UNKNOWN"
-      : result.ocr.reasonCode ?? (outcome === "settled" ? "OCR_COMPLETED" : "GPU_NOT_DISPATCHED"),
+      : result.ocr.reasonCode ?? (outcome !== "settled" ? "GPU_NOT_DISPATCHED"
+        : nativeText ? "NATIVE_TEXT_SANITIZED" : "OCR_COMPLETED"),
     fetcher,
     undefined,
     undefined,
@@ -289,7 +295,9 @@ export async function handleQueue(
       // Captured before settlement and ACK: a fresh champion write only (a redelivery that finds
       // "exists" never spends again). The leg gets this key, a string; the PDF is not held across
       // settlement (25 MiB) but re-read from its immutable, content-addressed object after the ACK.
-      const shadowKey = result.ocr.status === "written" ? result.immutableKey : null;
+      // The Jev leg reads PDF pages; a native text artifact has none.
+      const shadowKey = result.ocr.status === "written" && result.immutableKey.endsWith("/sanitized.pdf")
+        ? result.immutableKey : null;
       await settleSanitized(env, objectKey, result, fetcher);
       message.ack();
       /*

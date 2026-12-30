@@ -52,6 +52,8 @@ async function needsOperator(bucket: R2Bucket, workspaceId: string, documentId: 
   const manifest = segmentManifestKey(workspaceId, documentId);
   for (const { key } of listed.objects) {
     if (key === manifest) return true;
+    // A sanitized native text is a finished read: it has no ocr.json.
+    if (key.endsWith("/sanitized.utf8")) return true;
     // A segmented source's ranges are never shown without the manifest, so their ocr.json alone is not a reading.
     if (key.endsWith("/ocr.json") && !key.startsWith(`${prefix}segments/`)) return true;
     // Unreadable or missing disposition counts as parked: only an explicit release is one.
