@@ -5,7 +5,7 @@
   and a rebuild over an invalidated row, plan from scratch; otherwise the difference to the stored plan is applied, so
   only the shards that changed are compiled again. Nothing is compiled or published here.
 
-  There is no corpus membership table yet, so both reads are ports. No route or job runner calls this yet.
+  There is no corpus membership table yet, so both reads are ports.
 */
 import {
   applyCorpusDelta, buildCorpusManifest, corpusReduceEnabled, planCorpusReduce,

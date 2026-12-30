@@ -297,6 +297,15 @@
       "credential": "bearer:shared-secret",
       "note": "FOUNDATION_WORKER_SECRET / CRON_SECRET through the shared constant-time helper, closed when unset. Cross-tenant by design; answers CHANGE_NOTIFY_DISABLED and reads nothing while TAVONEL_CHANGE_NOTIFY_ENABLED is unset."
     },
+    "app/api/internal/corpus-reduce-tick/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "credential": "bearer:shared-secret",
+      "note": "FOUNDATION_WORKER_SECRET / CRON_SECRET through the shared constant-time helper, closed when unset. Cross-tenant by design; 404 and reads nothing unless TAVONEL_CORPUS_REDUCE is true."
+    },
     "app/api/internal/deletions/attest/route.ts": {
       "type": "A-bearer",
       "methods": [
@@ -1244,6 +1253,7 @@
       "app/api/internal/billing/settle/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/cdr/identity/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/change-notify/run/route.ts": "Signed internal service route; no user principal and no response content for a member.",
+      "app/api/internal/corpus-reduce-tick/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/deletions/attest/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/deletions/retention/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/deletions/run/route.ts": "Signed internal service route; no user principal and no response content for a member.",

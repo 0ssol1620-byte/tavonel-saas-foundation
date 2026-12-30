@@ -1,7 +1,7 @@
 /*
   The corpus_reduce ports bound to the existing store and compile queue, for one workspace and corpus
   (TAVONEL_CORPUS_REDUCE). Activation defaults to the atomic RPC (activateCorpusReducePlan).
-  No route or cron calls this yet.
+  v2-corpus-reduce-runtime builds them for the cron route.
 */
 import { enqueueCompileJob, readCompileJob, SCHEDULER_EXCLUDED_STATES } from "./compile-job-store";
 import { corpusReduceEnabled } from "./v2-corpus-reduce";
@@ -109,7 +109,7 @@ export function createCorpusReducePorts(input: {
   };
 }
 
-/** `readDocuments` is passed in: nothing stores corpus membership or shard metadata yet. */
+/** `readDocuments` is passed in: see readCorpusDocuments in v2-corpus-reduce-runtime. */
 export function createCorpusSyncPorts(input: {
   workspaceKey: string;
   corpusId: string;
