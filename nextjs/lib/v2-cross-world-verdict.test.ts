@@ -345,4 +345,22 @@ describe("offTopicWorlds", () => {
     expect(off("Who won the 2022 World Cup?", labor, housing)).toEqual(["labor", "housing"]);
     expect(off("Who won the 2022 World Cup?", world("w1", "Argentina won the 2022 World Cup."))).toEqual([]);
   });
+
+  // Live 2026-12-30 on 9a92ff186: the four excerpts the ECB question was answered with.
+  const FED_EXCERPTS = [
+    "The Federal Reserve has made the following decisions ... Federal Open Market Committee in its statement on December 9, 2026:",
+    "The Committee decided to raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent, ...",
+    "Meanwhile, the labor force participation rate has moved down since reaching its recent peak in 2023, ...",
+    "- The Board of Governors of the Federal Reserve System voted unanimously to raise the interest rate paid on reserve balances to 4.15 percent, effective December 10, 2026.",
+  ].map((text) => ({ text, rerankerScore: 0.9 }));
+
+  it("abstains on the ECB question answered with Federal Reserve excerpts, even if uncited text mentions the ECB", () => {
+    // The uncited mention stands in for the packet text, which was not captured.
+    for (const uncited of [[], [{ text: "The ECB also met.", context: true }]]) {
+      const fed = { worldId: "fed", labels: [], regions: [...uncited, ...FED_EXCERPTS] };
+      expect([...offTopicWorlds("What was the ECB rate decision?", [fed])]).toEqual(["fed"]);
+      const out = run([found("fed", ev("a", "fed", { onTopic: false }))]);
+      expect([out.verdict, out.label]).toEqual(["abstained", null]);
+    }
+  });
 });

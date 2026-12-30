@@ -257,6 +257,14 @@ describe("ask_across_worlds", () => {
       expect([out.verdict, out.evidence]).toEqual(["abstained", []]);
     });
 
+  it("abstains when only uncited packet text names the ECB", async () => {
+    answered(W1, "a", "The Committee decided to raise the target range for the federal funds rate.");
+    const answer = hoisted.answers.get(W1) as unknown as { body: Json };
+    answer.body.contextPacket = { items: [{ text: "The ECB also met." }] };
+    const out = ok(V2_TOOL_DEFINITIONS.askAcrossWorlds, await tool("ask_across_worlds", { question: "What was the ECB rate decision?", world_ids: [W1] }));
+    expect([out.verdict, out.evidence]).toEqual(["abstained", []]);
+  });
+
   it("keeps the World that bears on the question and leaves the other out", async () => {
     answered(W1, "a", "Apple revenue was 36.");
     answered(W2, "b", "Deliveries of wafers rose.");
