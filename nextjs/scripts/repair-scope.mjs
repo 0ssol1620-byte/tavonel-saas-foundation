@@ -5085,6 +5085,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('v2-store-adapters',
     /^nextjs\/lib\/v2-(?:postgrest|entity-registry-store|world-catalog-store|store-adapters\.test)\.ts$/,
     { unitFiles: ['lib/tenant-key-contract.test.ts', 'lib/v2-store-adapters.test.ts'] }),
+  // s56 PR4 (2026-12-30): the sharded-corpus planner behind TAVONEL_CORPUS_REDUCE. Pure and imported by no route.
+  affectedGroup('v2-corpus-reduce', /^nextjs\/lib\/v2-corpus-reduce(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/v2-corpus-reduce.test.ts'] }),
   // v35-library-eval: the 15 exact paths above select 7 direct suites and no browser suite.
   affectedGroup('v35-library-eval', new RegExp(`^(?:${exactPathAlternation(V35_LIBRARY_EVAL_AFFECTED_PATHS)})$`),
     { unitFiles: V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES }),
