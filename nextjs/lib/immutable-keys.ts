@@ -1,4 +1,4 @@
-import { MAX_NATIVE_TEXT_SOURCE_BYTES, NATIVE_TEXT_INPUTS_LIVE } from "../../shared/nativeTextInputs";
+import { MAX_NATIVE_TEXT_SOURCE_BYTES, NATIVE_TEXT_INPUTS_LIVE } from "../../shared/nativeTextInputs.ts";
 
 /**
  * A workspace this deployment minted for a drill and nothing else.
