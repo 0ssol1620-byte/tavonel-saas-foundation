@@ -159,7 +159,8 @@ function namedTerms(question: string): string[] {
 
 /** A word is held as written (plural or not); an acronym also when its words are spelled out: ECB, European Central Bank. */
 function holds(text: string, name: string): boolean {
-  if (new RegExp(`(?<![\\p{L}\\p{N}])${name}(?:s|es)?(?![\\p{L}\\p{N}])`, "iu").test(text)) return true;
+  // The leading boundary is consumed, not looked behind: Safari before 16.4 cannot parse a lookbehind.
+  if (new RegExp(`(?:^|[^\\p{L}\\p{N}])${name}(?:s|es)?(?![\\p{L}\\p{N}])`, "iu").test(text)) return true;
   if (!/^[A-Z]{2,6}$/.test(name)) return false;
   const spelled = [...name].map((letter) => `[${letter}${letter.toLowerCase()}][A-Za-z]+`);
   return new RegExp(`\\b${spelled.join("[\\s-]+(?:(?:of|the|and|for)[\\s-]+)?")}\\b`).test(text);
