@@ -2568,7 +2568,7 @@ export const CHANGE_NOTIFY_AFFECTED_UNIT_FILES = Object.freeze([
 export const CHANGE_NOTIFY_AFFECTED_BROWSER_FILES = Object.freeze(['e2e/change-notify-docs.spec.ts']);
 // G11 remote MCP (codex/p4-remote-mcp-20261019, DECISION-REGISTER S6-09/S6-10): the switch-gated endpoint, its OAuth routes and
 // well-known metadata, the consent page, the shared module and its suite, the route classification entries and the browser spec.
-// Exactly these twelve paths select the sixteen suites that read them -- the module suite, the stdio bridge suite whose table the
+// Exactly these thirteen paths select the sixteen suites that read them -- the module suite, the stdio bridge suite whose table the
 // endpoint imports, the tenant-isolation probe of the routes it dispatches to, the posture lock, and the suites that walk app/ or
 // read the classification (route classification, CSRF matrix, route surface, canonical and page metadata, SEO, copy trust, output
 // escaping, prohibited phrases, funnel events, workspace tenancy, brand copy) -- and the remote MCP browser suite in launch-chromium.
@@ -2579,6 +2579,7 @@ export const REMOTE_MCP_AFFECTED_PATHS = Object.freeze([
   'app/.well-known/oauth-protected-resource/[[...resource]]/route.ts',
   'app/api/mcp/oauth/authorize/route.ts',
   'app/api/mcp/oauth/register/route.ts',
+  'app/api/mcp/oauth/revoke/route.ts',
   'app/api/mcp/oauth/token/route.ts',
   'app/api/mcp/route.ts',
   'app/oauth/authorize/layout.tsx',
