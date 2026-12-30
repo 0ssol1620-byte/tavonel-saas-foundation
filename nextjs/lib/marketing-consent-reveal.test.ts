@@ -30,6 +30,11 @@ describe("MarketingConsent first paint and placement", () => {
     expect(css, "no second placement takes it back into flow").not.toMatch(/position: (relative|static|sticky)/);
   });
 
+  it("brings the footer control back above a reopened bar, on narrow screens only", () => {
+    const component = readFileSync(resolve(import.meta.dirname, "../components/marketing-consent.tsx"), "utf8");
+    expect(component).toMatch(/if \(!editing \|\| !window\.matchMedia\("\(max-width: 899\.98px\)"\)\.matches\) return;\s+document\.querySelector\(`\[\$\{CONSENT_ANCHOR_ATTRIBUTE\}\]`\)\?\.scrollIntoView\(\{ block: "nearest" \}\);\s+\}, \[editing\]\);/);
+  });
+
   it("puts the footer separator outside the link's pair, so a grid row can drop it", () => {
     const html = renderToStaticMarkup(createElement(MarketingConsentLink));
     expect(html).toMatch(/^<span class="site-footer-legal-sep" aria-hidden="true">·<\/span><span class="site-footer-legal-pair"><button/);

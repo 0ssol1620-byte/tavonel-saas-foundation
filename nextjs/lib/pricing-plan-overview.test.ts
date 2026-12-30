@@ -52,7 +52,17 @@ describe("pricing plan overview", () => {
     expect(html).not.toContain("View plan details");
   });
 
-  it("keeps the gated evaluation wording, the access note under the plans, and ships no unapproved plan-scope wording", () => {
+  it("says what a run reserves as the ledger does: the standard count, not the approved maximum", () => {
+    const prose = english.replace(/\s+/g, " ");
+    expect(prose).toContain("one standard page is set aside from your allowance for each page");
+    expect(prose).toContain("and a run is never charged more than that");
+    expect(prose).not.toContain("Every run holds the ceiling");
+    const reservation = readFileSync(new URL("./compute-reservation.ts", import.meta.url), "utf8");
+    expect(reservation).toContain("p_reserved_credits: quote.standardUnits");
+    expect(reservation).toContain("p_maximum_credits: quote.maximumUnits");
+  });
+
+  it("keeps the gated evaluation wording,the access note under the plans, and ships no unapproved plan-scope wording", () => {
     expect(english).toContain('unit: plan.kind === "evaluation" && !selfService ? "to explore the public World" : plan.unit');
     // SEC-2 / FE-B2 (review 2): plan-scope wording is pricing wording and is founder-only. main's
     // card line stays; the proposed sentence is listed for founder approval, not shipped.

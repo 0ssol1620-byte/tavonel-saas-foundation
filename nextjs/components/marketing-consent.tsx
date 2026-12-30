@@ -202,6 +202,16 @@ export default function MarketingConsent() {
   }, [pathname]);
 
   /*
+    Below 900px the reopened bar lands on the footer link that was just pressed. Bring that link back
+    above the bar: the stylesheet's scroll padding is the bar's room, so "nearest" moves only as far as
+    that, and not at all when the link is already clear.
+  */
+  useEffect(() => {
+    if (!editing || !window.matchMedia("(max-width: 899.98px)").matches) return;
+    document.querySelector(`[${CONSENT_ANCHOR_ATTRIBUTE}]`)?.scrollIntoView({ block: "nearest" });
+  }, [editing]);
+
+  /*
     The public-page boundary, enforced before the unlisted page renders. Once a vendor tag is in
     this document, a plain same-tab click to an unlisted path becomes a document navigation;
     Next's client-side transition would otherwise carry the Clarity runtime into /workspace or

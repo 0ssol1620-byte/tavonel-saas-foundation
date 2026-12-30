@@ -109,6 +109,24 @@ test("the consent bar covers no header, hero heading or hero action, and takes n
   }
 });
 
+test("on a phone the reopened bar leaves the footer control it was opened from uncovered", async ({ page }) => {
+  for (const viewport of [{ width: 360, height: 640 }, { width: 375, height: 667 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/pricing");
+    const panel = await revealConsent(page);
+    await panel.getByRole("button", { name: "No thanks", exact: true }).click();
+    const control = page.getByRole("button", { name: "Analytics preferences" });
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+    await control.click();
+    await expect(panel).toBeVisible();
+    await expect.poll(async () => {
+      const [link, bar] = [await control.boundingBox(), await panel.boundingBox()];
+      return link!.y + link!.height <= bar!.y;
+    }, { message: `${viewport.width}px: the bar covers the control` }).toBe(true);
+    await page.evaluate(() => localStorage.clear());
+  }
+});
+
 /*
   The card reads as its own surface. Text >= 4.5:1 on the card, and the two answers' borders >= 3:1 (WCAG 1.4.11)
   against the card; its edge rule >= 3:1 against the card and against the ground behind it (the legacy failure was a row
