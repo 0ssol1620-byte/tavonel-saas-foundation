@@ -5098,6 +5098,12 @@ export const AFFECTED_GROUPS = Object.freeze([
     /^(?:nextjs\/lib\/v2-corpus-reduce-store(?:\.test)?\.ts|supabase\/(?:migrations\/20261230020000_v2_corpus_reduce_plans|tests\/v2_corpus_reduce_plans|drafts\/rollback-20261230020000-v2-corpus-reduce-plans)\.sql)$/,
     { unitFiles: ['lib/remote-mcp-audit-migration.test.ts', 'lib/tenant-key-contract.test.ts', 'lib/v2-corpus-reduce-store.test.ts'],
       database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql', 'supabase/tests/v2_corpus_reduce_plans.sql'] }),
+  // s56 (2026-12-30): the atomic activation RPC for a corpus_reduce revision, its wrapper, rollback draft and suite, behind
+  // TAVONEL_CORPUS_REDUCE and imported by no route. No browser lane. Never nativeReuse.
+  affectedGroup('v2-corpus-reduce-activate',
+    /^(?:nextjs\/lib\/v2-corpus-reduce-activate(?:\.test)?\.ts|supabase\/(?:migrations\/20261230030000_v2_corpus_reduce_activate_rpc|drafts\/rollback-20261230030000-v2-corpus-reduce-activate-rpc)\.sql)$/,
+    { unitFiles: ['lib/remote-mcp-audit-migration.test.ts', 'lib/tenant-key-contract.test.ts', 'lib/v2-corpus-reduce-activate.test.ts'],
+      database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql'] }),
   // v35-library-eval: the 15 exact paths above select 7 direct suites and no browser suite.
   affectedGroup('v35-library-eval', new RegExp(`^(?:${exactPathAlternation(V35_LIBRARY_EVAL_AFFECTED_PATHS)})$`),
     { unitFiles: V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES }),

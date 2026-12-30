@@ -19,7 +19,7 @@
 -- source_fingerprints and document_relations (20261104090500).
 
 begin;
-select plan(95);
+select plan(97);
 
 -- ---------------------------------------------------------------------------
 -- 1. Every table in public, in catalog order.
@@ -121,6 +121,11 @@ select table_privs_are('public', 'world_set_members', 'service_role', array['SEL
 select table_privs_are('public', 'world_sets', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
 -- v2 corpus_reduce plans (20261230020000): only the deletion sweeps remove a plan.
 select table_privs_are('public', 'v2_corpus_reduce_plans', 'service_role', array['SELECT', 'INSERT', 'UPDATE']::text[]);
+-- Its activation RPC (20261230030000): the server credential alone publishes a revision.
+select ok(has_function_privilege('service_role', 'public.activate_v2_corpus_reduce_plan(text,text,integer,text,jsonb)', 'execute'),
+  'the service role can activate a corpus_reduce revision');
+select ok(not has_function_privilege('authenticated', 'public.activate_v2_corpus_reduce_plan(text,text,integer,text,jsonb)', 'execute'),
+  'a signed-in client cannot');
 -- W36-11 (20261208090000): the compile plan and ontology record tables are written by the two stores
 -- through the service role; answers are append-only for it, so UPDATE is not in its row.
 select table_privs_are('public', 'v36_compile_plans', 'service_role', array['SELECT', 'INSERT', 'UPDATE']::text[]);
