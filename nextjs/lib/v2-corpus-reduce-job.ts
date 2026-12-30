@@ -1,6 +1,6 @@
 /*
   One cron tick of corpus_reduce (TAVONEL_CORPUS_REDUCE): a bounded number of corpora, each synced (when the caller can
-  read its documents) and then advanced by a bounded number of runner turns. No route or cron calls this yet.
+  read its documents) and then advanced by a bounded number of runner turns. app/api/internal/corpus-reduce-tick runs it, through v2-corpus-reduce-runtime.
 */
 import { corpusReduceEnabled } from "./v2-corpus-reduce";
 import { syncCorpusPlan, type CorpusSyncPorts, type CorpusSyncResult } from "./v2-corpus-reduce-planner-sync";

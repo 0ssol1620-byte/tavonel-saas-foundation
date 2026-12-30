@@ -1,0 +1,199 @@
+/*
+  The production supplies of one corpus_reduce tick (TAVONEL_CORPUS_REDUCE): who a shard compile is created for, what
+  a corpus's documents are, and the ports built from both. app/api/internal/corpus-reduce-tick is the only caller.
+
+  Nothing is stored for corpus membership or document metadata, so both are derived per sync:
+    membership  the document ids of the corpus compile's own parts (foundation_compile_jobs.corpus_id). Accepted only
+                when they hash back to the corpus id, so a partly enqueued corpus is never read as the whole of it.
+    metadata    each document's stored OCR result, read and validated as the compile itself reads it.
+  sourceId, issuer and fiscalPeriod are not recorded for a direct upload and stay unknown. A corpus with a connector
+  document is refused: reading it needs a job-bound viewer authority, and there is no job here.
+*/
+import { createHash } from "node:crypto";
+import { documentsWithoutRegions } from "../../shared/compiledWorldValidation";
+import { validateCollectionOcrInput } from "./collection-compiler";
+import { ocrCandidate, ocrSchemaUnbound, readCompileAuthorization } from "./collection-compile-run";
+import { classifyCompileJobSources } from "./compile-job-authority";
+import { readCorpusParts } from "./compile-job-store";
+import { googleDriveViewerLinkEnabled } from "./connector-oauth";
+import { CORPUS_ID_PATTERN } from "./corpus-batching";
+import { corpusIdFor } from "./corpus-id";
+import { groupImmutableDocuments, selectCurrentDocumentVersions, type DocumentListItem } from "./immutable-keys";
+import { getWorkspaceOcrJson, listImmutableWorkspaceObjects } from "./r2-objects";
+import { readR2SignerEnv } from "./r2-synthetic-canary";
+import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin";
+import { corpusReduceEnabled, type CorpusDocument } from "./v2-corpus-reduce";
+import {
+  CORPUS_BUILD_STATUSES, CORPUS_SYNC_STATUSES, listCorpusReduceCandidates, runCorpusReduceJob,
+  type CorpusCandidate, type CorpusJobPorts, type CorpusJobResult,
+} from "./v2-corpus-reduce-job";
+import {
+  createCorpusReducePorts, createCorpusSyncPorts, readCorpusTombstones, type CorpusCompileActor,
+} from "./v2-corpus-reduce-ports";
+import { fail, validWorkspace, type V2Result } from "./v2-postgrest";
+import { getWorkspaceMembership } from "./workspace-membership";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const OCR_READ_FANOUT = 4;
+
+/** `build` moves planned and building plans. `sync` also re-reads each corpus's documents and re-plans what changed. */
+export type CorpusTickMode = "build" | "sync";
+
+function skipped(candidate: CorpusCandidate, code: string) {
+  // Ids and codes only, never document content.
+  console.error(JSON.stringify({ event: "corpus_reduce_supply_refused", ...candidate, code }));
+}
+
+/**
+ * The workspace's one active owner, at the authorization revision that membership has now. `null` when there is no
+ * such owner or it cannot be read: no compile is then created in anybody's name.
+ */
+export async function resolveCorpusCompileActor(workspaceKey: string): Promise<CorpusCompileActor | null> {
+  const config = readSupabaseAdminConfig();
+  if (!config || !validWorkspace(workspaceKey)) return null;
+  const query = new URLSearchParams({
+    select: "user_id",
+    workspace_key: `eq.${workspaceKey}`,
+    role: "eq.owner",
+    state: "eq.active",
+    limit: "2",
+  });
+  let owners: unknown;
+  try {
+    const response = await supabaseAdminRequest(config, `/rest/v1/foundation_workspace_members?${query}`, {
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) return null;
+    owners = await response.json();
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(owners) || owners.length !== 1) return null;
+  const userId = (owners[0] as { user_id?: unknown } | null)?.user_id;
+  if (typeof userId !== "string" || !UUID.test(userId)) return null;
+  // Read again by id: this is the read that validates the revision, and it sees a revocation in between.
+  const found = await getWorkspaceMembership(workspaceKey, userId);
+  if (!found.ok || found.membership?.state !== "active" || found.membership.role !== "owner") return null;
+  return {
+    createdByUserId: userId,
+    authorizationRevision: found.membership.authorizationRevision,
+    connectorViewerEnabled: googleDriveViewerLinkEnabled(),
+  };
+}
+
+/** The corpus id a global-collection compile derives (enqueueCorpusCompile). */
+const globalCorpusId = (baseId: string) =>
+  `corpus-${createHash("sha256").update(`global-collection/1\n${baseId}`).digest("hex").slice(0, 32)}`;
+
+/**
+ * Every live document of the corpus with its compile figures, or a refusal. Never a partial list: the planner removes
+ * whatever is left out. Deleted documents are dropped before anything of theirs is read.
+ */
+export async function readCorpusDocuments(
+  candidate: CorpusCandidate,
+  options: { deadline?: number } = {},
+): Promise<V2Result<CorpusDocument[]>> {
+  if (!corpusReduceEnabled()) return fail("V2_STORE_DISABLED");
+  const { workspaceKey, corpusId } = candidate;
+  const { deadline = Number.POSITIVE_INFINITY } = options;
+  const refuse = (code: string) => {
+    skipped(candidate, code);
+    return fail("V2_STORE_FAILED");
+  };
+  if (!validWorkspace(workspaceKey) || !CORPUS_ID_PATTERN.test(corpusId)) return refuse("CORPUS_IDENTITY_UNSUPPORTED");
+
+  const parts = await readCorpusParts(workspaceKey, corpusId);
+  if (!parts.ok) return refuse(parts.code);
+  const members = [...new Set(parts.value.flatMap((part) => part.documentIds))].sort();
+  const baseId = corpusIdFor(workspaceKey, members);
+  if (corpusId !== baseId && corpusId !== globalCorpusId(baseId)) return refuse("CORPUS_MEMBERSHIP_INCOMPLETE");
+
+  const tombstones = await readCorpusTombstones(workspaceKey);
+  if (!tombstones.ok) return refuse(tombstones.code);
+  const dead = new Set([...tombstones.value].map((id) => id.toLowerCase()));
+  const live = members.filter((documentId) => !dead.has(documentId.toLowerCase()));
+  if (live.length === 0) return { ok: true, value: [] };
+
+  const sources = await classifyCompileJobSources({ workspaceKey, documentIds: live });
+  if (!sources.ok) return refuse(sources.code);
+  if (sources.scope !== "direct_upload") return refuse("CORPUS_CONNECTOR_SOURCE_UNSUPPORTED");
+  // The same customer-data receipt a compile needs before it reads these objects.
+  const gate = await readCompileAuthorization(workspaceKey, live);
+  if (!gate.ok) return refuse(gate.code);
+  const signer = readR2SignerEnv();
+  if (!signer) return refuse("SIGNER_NOT_CONFIGURED");
+  const listed = await listImmutableWorkspaceObjects(signer, workspaceKey);
+  if (!listed.ok) return refuse(listed.code);
+  const current = selectCurrentDocumentVersions(groupImmutableDocuments(workspaceKey, listed.objects));
+  if (live.some((id) => current.ambiguousDocumentIds.includes(id))) return refuse("SOURCE_VERSION_AMBIGUOUS");
+  const byId = new Map(current.documents.map((document) => [document.documentId, document]));
+  const selected: DocumentListItem[] = [];
+  for (const documentId of live) {
+    const document = byId.get(documentId);
+    if (!document?.sanitizedKey || !document.ocrJsonKey || document.nativeText) return refuse("OCR_NOT_READY");
+    selected.push(document);
+  }
+
+  const documents: CorpusDocument[] = [];
+  for (let offset = 0; offset < selected.length; offset += OCR_READ_FANOUT) {
+    if (Date.now() >= deadline) return refuse("CORPUS_READ_DEADLINE");
+    const batch = await Promise.all(selected.slice(offset, offset + OCR_READ_FANOUT).map(async (document) => {
+      const fetched = await getWorkspaceOcrJson(signer, workspaceKey, document.ocrJsonKey!);
+      if (!fetched.ok || fetched.json === null || typeof fetched.json !== "object") return null;
+      const body = fetched.json as Record<string, unknown>;
+      if (ocrSchemaUnbound(body)) return null;
+      const candidateInput = ocrCandidate(document, body);
+      if (documentsWithoutRegions([candidateInput]).length > 0) return null;
+      const input = validateCollectionOcrInput(candidateInput);
+      const sha256 = /^sha256:([a-f0-9]{64})$/.exec(input?.inputSha256.toLowerCase() ?? "")?.[1];
+      if (!input?.regions || !sha256) return null;
+      return {
+        documentId: document.documentId,
+        documentSha256: sha256,
+        regionCount: input.regions.length,
+        inputBytes: Buffer.byteLength(JSON.stringify(input), "utf8"),
+      };
+    }));
+    for (const entry of batch) {
+      if (!entry) return refuse("OCR_BINDING_INVALID");
+      documents.push(entry);
+    }
+  }
+  return { ok: true, value: documents };
+}
+
+export function createCorpusReduceJobPorts(
+  input: { mode?: CorpusTickMode; only?: CorpusCandidate; deadline?: number } = {},
+): CorpusJobPorts {
+  const { mode = "build", only, deadline } = input;
+  return {
+    listCandidates: async () => only
+      ? { ok: true, value: [only] }
+      : listCorpusReduceCandidates({}, mode === "sync" ? CORPUS_SYNC_STATUSES : CORPUS_BUILD_STATUSES),
+    async open(candidate) {
+      const actor = await resolveCorpusCompileActor(candidate.workspaceKey);
+      if (!actor) {
+        skipped(candidate, "CORPUS_ACTOR_UNRESOLVED");
+        return null;
+      }
+      return {
+        runner: createCorpusReducePorts({ ...candidate, actor }),
+        ...(mode === "sync"
+          ? { sync: createCorpusSyncPorts({ ...candidate, readDocuments: () => readCorpusDocuments(candidate, { deadline }) }) }
+          : {}),
+      };
+    },
+    now: Date.now,
+  };
+}
+
+/**
+ * One bounded tick. `only` names a single corpus and is how a corpus with no stored plan yet gets its first one
+ * (with mode `sync`): the candidate list holds stored plans only.
+ */
+export async function runCorpusReduceTick(
+  input: { mode?: CorpusTickMode; only?: CorpusCandidate; deadline?: number } = {},
+): Promise<CorpusJobResult> {
+  if (!corpusReduceEnabled()) return { outcome: "disabled" };
+  return runCorpusReduceJob(createCorpusReduceJobPorts(input), { deadline: input.deadline });
+}
