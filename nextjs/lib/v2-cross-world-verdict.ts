@@ -186,8 +186,10 @@ function contentTerms(question: string): string[] {
  * The Worlds whose cited regions do not bear on the question. Stricter than one World's own Ask floor, which trusts a
  * low reranker score to admit: retrieval always returns neighbours, and several Worlds side by side would present them
  * as answers.
- *   - Every name in the question must occur in a label or cited region of some World asked, or none of them answers.
- *     An uncited region does not count: a passing mention there would let an answer that never shows the name through.
+ *   - At least one name in the question must occur in a label or cited region of some World asked, and every name in
+ *     some returned text, or none of them answers. An uncited region alone anchors nothing: a passing mention there
+ *     would let an answer that never shows the name through. Beside an anchored name, another may be uncited only.
+ *     Capitalised words side by side ("World Cup") anchor only when all of them are shown.
  *   - A "who won" question needs a region that states a winner.
  *   - A World then passes on Ask's lexical floor (ask-relevance-gate.ts; only a reranker score at the cross-script bar
  *     counts) if it holds one of the names, or the question has none.
@@ -202,7 +204,13 @@ export function offTopicWorlds(question: string, worlds: readonly WorldTopic[]):
   const texts = worlds.map((world) => [...world.labels, ...world.regions.map((region) => region.text)].join("\n"));
   const shown = worlds.map((world) =>
     [...world.labels, ...world.regions.filter((region) => !region.context).map((region) => region.text)].join("\n"));
-  const unheld = names.some((name) => !shown.some((text) => holds(text, name)));
+  const isShown = (name: string) => shown.some((text) => holds(text, name));
+  // "World Cup" is one name to anchor on: a cited "world economy" does not show it.
+  const runs = question.normalize("NFKC").match(/\p{Lu}\p{Ll}+(?:[\s-]+\p{Lu}\p{Ll}+)+/gu) ?? [];
+  const broken = new Set(runs.map((run) => run.split(/[\s-]+/).filter((word) => names.includes(word)))
+    .filter((words) => !words.every(isShown)).flat());
+  const unheld = names.length > 0 && (!names.some((name) => isShown(name) && !broken.has(name))
+    || !names.every((name) => texts.some((text) => holds(text, name))));
   const trusted = (score: number | null | undefined) => ((score ?? 0) >= CROSS_SCRIPT_RERANKER_SCORE ? score : null);
   return new Set(worlds.filter((world, index) => {
     const text = texts[index]!;

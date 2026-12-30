@@ -363,4 +363,34 @@ describe("offTopicWorlds", () => {
       expect([out.verdict, out.label]).toEqual(["abstained", null]);
     }
   });
+
+  // Live 2026-12-30 on efcdf34ad. The texts stand in for the cited excerpts and packet units, which were not captured.
+  const split = (worldId: string, cited: string, uncited: string) =>
+    ({ worldId, labels: [], regions: [{ text: cited, rerankerScore: 0.9 }, { text: uncited, context: true }] });
+  const gate = (question: string, ...worlds: ReturnType<typeof split>[]) => [...offTopicWorlds(question, worlds)];
+
+  it("keeps a spanning question when one of its names is only in an uncited unit", () => {
+    const cited = split("labor", "The Consumer Price Index (CPI) rose. The Federal Open Market Committee (FOMC) held the interest rate.",
+      "The personal consumption expenditures (PCE) price index rose.");
+    expect(gate("How do PCE, CPI and the FOMC rate decision compare with new home sales?",
+      cited, split("housing", housing.regions[0]!.text, ""))).toEqual([]);
+  });
+
+  it("abstains when no name is shown, even though uncited units hold them all", () => {
+    const fed = split("fed", FED_EXCERPTS.map((e) => e.text).join(" "), "The ECB also met.");
+    expect(gate("What was the ECB rate decision?", fed)).toEqual(["fed"]);
+    const sport = split("labor", "Employment rose in 2022.", "Argentina won the World Cup.");
+    expect(gate("Who won the 2022 World Cup?", sport)).toEqual(["labor"]);
+  });
+
+  it("does not let one cited word of a two-word name anchor it", () => {
+    const sport = split("labor", "The world economy grew in 2022.", "Argentina won the Cup.");
+    expect(gate("Who won the 2022 World Cup?", sport)).toEqual(["labor"]);
+  });
+
+  it("answers ECB and FOMC with only the FOMC shown if the ECB is in uncited text, and abstains if it is nowhere", () => {
+    const question = "What was the ECB and FOMC rate decision?";
+    expect(gate(question, split("fed", FED, "The ECB also met."))).toEqual([]);
+    expect(gate(question, split("fed", FED, "Nothing else."))).toEqual(["fed"]);
+  });
 });
