@@ -86,6 +86,29 @@ export type CorpusNode = {
   digest: string;
 };
 
+/** A shard with no entry is `pending`. */
+export type ShardRunStatus = "enqueued" | "running" | "compiled" | "retryable_failed" | "dead_letter";
+
+export type ShardRun = {
+  status: ShardRunStatus;
+  /** Compile jobs submitted for this content, each under its own key. */
+  attempts: number;
+  jobId?: string;
+  collectionId?: string;
+  errorCode?: string;
+  /** Epoch ms. A `retryable_failed` shard is not submitted again before this. */
+  nextAttemptAt?: number;
+  checkedAt?: number;
+};
+
+/** Build progress, written by v2-corpus-reduce-runner.ts only. applyCorpusDelta carries it along. */
+export type CorpusRunState = {
+  /** By CorpusShard.buildKey, so changed content starts over. */
+  shards: Record<string, ShardRun>;
+  /** What the last activation published. */
+  active?: { revision: string; worldSetIds: string[]; collectionIds: string[] };
+};
+
 export type CorpusPlan = {
   schemaVersion: 1;
   workspaceKey: string;
@@ -98,6 +121,7 @@ export type CorpusPlan = {
   /** Ordered by level, then index. */
   nodes: readonly CorpusNode[];
   root: { nodeKey: string | null; shardCount: number; docCount: number; digest: string };
+  run?: CorpusRunState;
 };
 
 export type CorpusDelta = { upsert?: readonly CorpusDocument[]; remove?: readonly string[] };
