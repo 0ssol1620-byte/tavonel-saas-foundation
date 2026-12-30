@@ -200,6 +200,14 @@ manifest and CDR receipt is listed as `nativeText` (never as `sanitizedKey`);
 receipt; and a compile that selects one is refused with `NATIVE_TEXT_COMPILE_UNSUPPORTED`. Still
 missing from the PR 4 row: the migration, compile wiring, viewer, citations and MCP.
 
+A fourth Product-only step (PR5) replaces that blanket refusal in the compile run. Each selected text
+source is read, checked against its manifest and receipt, held to the intake rules
+(`nextjs/lib/native-text-compile-input.ts`) and counted with `textBillingPages`. A defective one is
+named in `COMPILE_DOCUMENT_DEFECTS`; a sound one is refused with
+`NATIVE_TEXT_CORE_CONTRACT_UNAVAILABLE`, because Core `main` still requires an OCR object and a page
+per region (PR 3 above has not shipped) and no page is invented for text. The durable job worker still
+blocks a text source with `NATIVE_TEXT_COMPILE_UNSUPPORTED`, so the other documents of its job compile.
+
 Live rollout, in order. Each step is off again by reverting that step alone.
 
 1. Founder: build and qualify the CDR image, then deploy it with `TAVONEL_CDR_NATIVE_TEXT: "1"`

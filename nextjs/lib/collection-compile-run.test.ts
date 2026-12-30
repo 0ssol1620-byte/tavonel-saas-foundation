@@ -18,6 +18,13 @@ import type { authorizeCompileJobSourceAccess, classifyCompileJobSources } from 
 */
 
 const listed = vi.fn();
+const sanitizedText = vi.fn();
+// The native text gate as shipped (off), switched on only by the native text cases below.
+const nativeGate = vi.hoisted(() => ({ live: false }));
+vi.mock("../../shared/nativeTextInputs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../shared/nativeTextInputs")>()),
+  get NATIVE_TEXT_INPUTS_LIVE() { return nativeGate.live; },
+}));
 const fetched = vi.fn();
 const put = vi.fn();
 const serialize = vi.fn();
@@ -41,6 +48,7 @@ vi.mock("./r2-objects", () => ({
   MAX_DERIVED_JSON_BYTES: 24 * 1024 * 1024,
   listImmutableWorkspaceObjects: (...args: unknown[]) => listed(...args),
   getWorkspaceOcrJson: (...args: unknown[]) => fetched(...args),
+  getWorkspaceSanitizedText: (...args: unknown[]) => sanitizedText(...args),
   serializeCollectionCandidate: (...args: unknown[]) => serialize(...args),
   putSerializedCollectionCandidate: (...args: unknown[]) => put(...args),
   getWorkspaceCollectionCandidate: (...args: unknown[]) => priorCandidate(...args),
@@ -142,6 +150,7 @@ function ocrResult(schemaVersion: string, regions: unknown) {
 afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllEnvs();
+  nativeGate.live = false;
 });
 
 beforeEach(() => {
@@ -1361,5 +1370,59 @@ describe("library organize proposals at compile intake", () => {
       }
       expect(dispatched).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("native text sources (s56 source anchors PR5)", () => {
+  const bytes = new TextEncoder().encode("# title\nbody\n");
+  const version = createHash("sha256").update(bytes).digest("hex");
+  const textPrefix = `immutable/${WS}/${WS}/${DOCUMENT}/${version}`;
+  const run = () => runCollectionCompile(WS, [DOCUMENT], undefined, JOB_ID);
+
+  beforeEach(() => {
+    listed.mockResolvedValue({ ok: true, objects: ["sanitized.utf8", "text-manifest.json", "cdr-receipt.json"]
+      .map((name) => ({ key: `${textPrefix}/${name}`, size: bytes.byteLength })) });
+    sanitizedText.mockReset().mockResolvedValue({ ok: true, bytes, format: "md" });
+  });
+
+  it("reads no text and keeps the old answer with the gate off", async () => {
+    expect(await run()).toMatchObject({ ok: false, status: 409, code: "OCR_NOT_READY" });
+    expect(sanitizedText).not.toHaveBeenCalled();
+    expect(dispatched).not.toHaveBeenCalled();
+  });
+
+  it("prepares a sound source and stops before Core, which takes no text yet", async () => {
+    nativeGate.live = true;
+    expect(await run()).toEqual({ ok: false, status: 503, code: "NATIVE_TEXT_CORE_CONTRACT_UNAVAILABLE", payload: {
+      documentIds: [DOCUMENT], documents: [{ documentId: DOCUMENT, format: "md", lineCount: 2, pageCount: 1 }],
+    } });
+    expect(sanitizedText).toHaveBeenCalledWith(expect.any(Object), WS, `${textPrefix}/sanitized.utf8`);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(dispatched).not.toHaveBeenCalled();
+    expect(registered).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a .jsonl artifact", { ok: true, bytes, format: "jsonl" }],
+    ["evidence that does not match", { ok: false, code: "TEXT_EVIDENCE_MISMATCH" }],
+  ])("names the document for %s", async (_name, read) => {
+    nativeGate.live = true;
+    sanitizedText.mockResolvedValue(read);
+    expect(await run()).toMatchObject({ ok: false, status: 422, code: "COMPILE_DOCUMENT_DEFECTS",
+      payload: { defects: [{ documentId: DOCUMENT, code: "NATIVE_TEXT_SOURCE_UNQUALIFIED" }] } });
+    expect(dispatched).not.toHaveBeenCalled();
+  });
+
+  it("asks for a retry when storage could not be read", async () => {
+    nativeGate.live = true;
+    sanitizedText.mockResolvedValue({ ok: false, code: "SOURCE_READ_FAILED" });
+    expect(await run()).toMatchObject({ ok: false, status: 503, code: "SOURCE_READ_FAILED", retryAfterSeconds: 5 });
+  });
+
+  it("reads no text when source authority is withdrawn after the listing", async () => {
+    nativeGate.live = true;
+    jobAuthority.mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: false, code: "COMPILE_JOB_AUTHORITY_DENIED" });
+    expect(await run()).toMatchObject({ ok: false, status: 403, code: "COMPILE_JOB_AUTHORITY_DENIED" });
+    expect(sanitizedText).not.toHaveBeenCalled();
   });
 });
