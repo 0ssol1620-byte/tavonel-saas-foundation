@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import {
   charAgreement,
+  prefetchTextLayer,
   runTextLayerShadow,
   textLayerShadowMode,
   textLayerSiblingKey,
@@ -205,6 +206,33 @@ describe("D2 text-layer shadow (PROGRAM-2026-11-04 §4.D, ADR-2026-11-02 §5)", 
     const { bucket, env } = setup();
     bucket.failPut = true;
     assert.equal(await run(env, async () => layerResponse(extracted([]))), null);
+  });
+
+  // workerd's global fetch throws "Illegal invocation" unless it is called with no receiver (ocr.ts
+  // postToReader). `input.fetcher(...)` once cost every prefetch and shadow read its layer.
+  const unbound = (answer: () => Response) => (function (this: unknown) {
+    assert.equal(this, undefined, "the fetcher must be called unbound");
+    return Promise.resolve(answer());
+  }) as unknown as typeof fetch;
+  const layer = () => layerResponse(extracted([
+    { pageNumber1: 1, path: "textlayer", text: PAGE_ONE }, { pageNumber1: 2, path: "textlayer", text: PAGE_TWO },
+  ]));
+
+  it("asks the CDR for the shadow with the fetcher unbound", async () => {
+    const { env } = setup();
+    const receipt = await run(env, unbound(layer));
+    assert.equal(receipt?.status, "compared");
+  });
+
+  it("prefetches text-layer.json with the fetcher unbound", async () => {
+    const { bucket, env } = setup();
+    const reason = await prefetchTextLayer({
+      env, immutablePdfKey: IMMUTABLE, inputSha256: INPUT,
+      source: { bytes: new TextEncoder().encode("%PDF-1.4 fixture").buffer, filename: "source.pdf", contentType: "application/pdf" },
+      fetcher: unbound(layer), now: () => new Date("2026-11-08T00:00:00Z"), newRequestId: () => "prefetch-request-0001",
+    });
+    assert.equal(reason, null);
+    assert.ok(bucket.objects.has(textLayerSiblingKey(IMMUTABLE, "text-layer.json")));
   });
 });
 

@@ -311,15 +311,19 @@ async function requestTextLayer(input: TextLayerSourceInput): Promise<FetchedTex
   const url = textLayerUrl(input.env.TAVONEL_CDR_URL);
   if (!url || !input.env.TAVONEL_CDR_HMAC) return unavailable("cdr_text_layer_not_configured");
 
+  // Called unbound, never as `input.fetcher(...)`: workerd's global fetch throws "Illegal invocation"
+  // for any other `this` (ocr.ts postToReader). As a member call every prefetch failed there, before
+  // any request left the worker, and the skip fell back to full OCR without a trace.
+  const { fetcher } = input;
   let response: Response;
   try {
     const timestamp = input.now().toISOString();
     const requestId = input.newRequestId();
     const signature = await cdrRequestSignature(input.env.TAVONEL_CDR_HMAC, timestamp, requestId, input.inputSha256);
-    const authorization = await cdrAuthorization(url, input.env.FOUNDATION_CDR_IDENTITY_HMAC, input.fetcher);
+    const authorization = await cdrAuthorization(url, input.env.FOUNDATION_CDR_IDENTITY_HMAC, fetcher);
     const form = new FormData();
     form.append("source", new Blob([input.source.bytes], { type: input.source.contentType }), input.source.filename);
-    response = await input.fetcher(url, {
+    response = await fetcher(url, {
       method: "POST",
       headers: {
         ...(authorization ? { authorization } : {}),
