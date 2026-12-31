@@ -461,20 +461,55 @@ function parseProjectedKnowledgeModel(value: unknown, collectionId: string): Can
   );
   if (nodes.some((node) => node.evidenceIds.some((id) => !evidenceIds.has(id)))) return null;
 
+  /*
+    A repeated edge id is folded, not a refusal (warmup bug 6.3, 2026-12-31).
+
+    The Core projection names a relation `hash(from, predicate, to)`, so the same relation read in
+    two places is two rows under one id. Refusing the whole model for it answered promotion with
+    WORLD_CANDIDATE_EVIDENCE_REQUIRED for Worlds whose evidence was intact. Every row still passes
+    every check below first. Rows for one relation become one edge citing all of their evidence;
+    a row that reuses the id for a different relation -- which that hash cannot produce -- keeps its
+    own edge under a numbered id. The stored artifact is not rewritten: its graph files and counts
+    are the Core's.
+  */
   const edges: CanonicalEdge[] = [];
-  const edgeIds = new Set<string>();
+  const edgesById = new Map<string, CanonicalEdge>();
+  const statedIds = new Set(ontology.edges.map((raw) => (raw as { id?: unknown } | null)?.id));
+  let merged = 0;
+  let renamed = 0;
   for (const raw of ontology.edges) {
     if (!raw || typeof raw !== "object") return null;
     const edge = raw as Record<string, unknown>;
     if (
-      typeof edge.id !== "string" || !SAFE_ID.test(edge.id) || edgeIds.has(edge.id) ||
+      typeof edge.id !== "string" || !SAFE_ID.test(edge.id) ||
       typeof edge.type !== "string" || !SAFE_ID.test(edge.type) ||
       typeof edge.from !== "string" || !nodeIds.has(edge.from) ||
       typeof edge.to !== "string" || !nodeIds.has(edge.to) ||
       !isStringArray(edge.evidenceIds) || edge.evidenceIds.some((id) => !evidenceIds.has(id))
     ) return null;
-    edgeIds.add(edge.id);
-    edges.push({ id: edge.id, type: edge.type, from: edge.from, to: edge.to, evidenceIds: [...edge.evidenceIds] });
+    const otherRelation = (held: CanonicalEdge | undefined) =>
+      held !== undefined && (held.type !== edge.type || held.from !== edge.from || held.to !== edge.to);
+    let id = edge.id;
+    // A numbered id another row states outright is that row's, not free to take.
+    for (let n = 2; otherRelation(edgesById.get(id)) || (id !== edge.id && !edgesById.has(id) && statedIds.has(id)); n += 1) {
+      id = `${edge.id.slice(0, 240)}.dup${n}`;
+    }
+    const held = edgesById.get(id);
+    if (held) {
+      const added = [...new Set(edge.evidenceIds)].filter((evidenceId) => !held.evidenceIds.includes(evidenceId));
+      if (added.length > 0) {
+        held.evidenceIds.push(...added);
+        merged += 1;
+      }
+      continue;
+    }
+    if (id !== edge.id) renamed += 1;
+    const kept = { id, type: edge.type, from: edge.from, to: edge.to, evidenceIds: [...edge.evidenceIds] };
+    edgesById.set(id, kept);
+    edges.push(kept);
+  }
+  if (merged > 0 || renamed > 0) {
+    console.warn(`world-read-model: duplicate edge ids in ${collectionId}: merged=${merged} renamed=${renamed}`);
   }
 
   return { collectionId, nodes, edges, inputBinding, evidenceIds };
