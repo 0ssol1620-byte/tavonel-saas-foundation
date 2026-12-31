@@ -4,8 +4,9 @@
 // found"), so a deleted spec or a testIgnore would turn every leg and the aggregate green. Two checks close that:
 //   leg  <out.json> <shard> <legs>   reads `playwright test --list --reporter=json --shard=i/N` on stdin; exits 1 when the leg
 //                                    lists no tests or the report carries errors; writes {shard, of, tests}.
-//   sum  <dir> <legs> <total>        the aggregate: exactly one count file per leg 1..legs, every leg > 0, sum === total.
-// The totals are pinned in the workflow (4,555 Product QA, 464 V34) and move only with a reviewed change to the spec set.
+//   sum  <dir> <legs> <total>        the aggregate: exactly one count file per leg 1..legs, every leg > 0, sum >= total.
+// The totals pinned in the workflow are floors: fewer tests than the pin fails (tests were removed or ignored); more passes with a
+// notice naming the new count. Raise the pin now and then, because tests added above it could be lost again without failing.
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,7 +40,7 @@ export function sumRecords(records, legs, total) {
   }
   const missing = Array.from({ length: legs }, (_, i) => i + 1).filter(shard => !seen.has(shard));
   if (missing.length) throw new Error(`Missing shard count(s): ${missing.join(', ')}.`);
-  if (sum !== total) throw new Error(`Shards list ${sum} tests, expected exactly ${total}; the test set changed or a shard lost tests.`);
+  if (sum < total) throw new Error(`Shards list ${sum} tests, expected at least ${total}; tests were removed or ignored, or a shard lost tests.`);
   return sum;
 }
 
@@ -54,7 +55,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     } else if (mode === 'sum') {
       const files = readdirSync(a).filter(name => name.endsWith('.json')).sort();
       const sum = sumRecords(files.map(name => JSON.parse(readFileSync(resolve(a, name), 'utf8'))), Number(b), Number(c));
-      console.log(`All ${b} shards counted: ${sum} tests, as pinned.`);
+      console.log(sum > Number(c)
+        ? `::notice::All ${b} shards counted: ${sum} tests, above the pinned floor of ${c}. Raise the pin to ${sum} when convenient.`
+        : `All ${b} shards counted: ${sum} tests, as pinned.`);
     } else throw new Error('Usage: shard-count.mjs leg <out.json> <shard> <legs> | sum <dir> <legs> <total>');
   } catch (error) {
     console.error(`::error::${error.message}`);

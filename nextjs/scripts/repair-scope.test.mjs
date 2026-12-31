@@ -4332,7 +4332,7 @@ test('affected retrieval-index-batch-plan admission: the config, planner and sui
   const map = affectedMap(paths.map(path => affectedRecord('A', [path], '000000', '100644')));
   assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles, map.databaseTests],
     [[], [], ['retrieval-index-batch-plan'], ['lib/retrieval-index-batch-plan.test.ts'], [], []]);
-  for (const sibling of ['nextjs/lib/large-world-config.test.ts', 'nextjs/lib/retrieval-index-batch-plan.tsx',
+  for (const sibling of ['nextjs/lib/retrieval-index-batch-plan.tsx',
     'nextjs/lib/retrieval-index-batch-plan-extra.ts']) {
     const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
     assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
@@ -4359,7 +4359,7 @@ test('affected v2-store-adapters admission: the two repositories, their plumbing
   const map = affectedMap(paths.map(path => affectedRecord('A', [path], '000000', '100644')));
   assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles, map.databaseTests],
     [[], [], ['v2-store-adapters'], ['lib/tenant-key-contract.test.ts', 'lib/v2-store-adapters.test.ts'], [], []]);
-  for (const sibling of ['nextjs/lib/v2-postgrest.test.ts', 'nextjs/lib/v2-world-catalog-store.tsx']) {
+  for (const sibling of ['nextjs/lib/v2-world-catalog-store.tsx']) {
     const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
     assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
       [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
@@ -8128,7 +8128,7 @@ test('affected ux-billing-checkout owner: 29 exact paths select 27 direct suites
   const plan = affectedAskPlan(affectedMap(UX_BILLING_CHECKOUT_AFFECTED_PATHS.map(path => affectedRecord('M', ['nextjs/' + path]))));
   assert.deepEqual([plan.unitFiles, plan.browserFiles, plan.runDetailIntegrity, plan.runCdrWorkerChecks], [[...suites].sort(), [...browsers].sort(), false, false]);
   assert.deepEqual([...new Set(planBrowserRuns(plan.browserFiles, false).map(run => run.project))].sort(), ['1440', 'audit']);
-  for (const adjacent of ['nextjs/app/api/internal/billing/other/route.ts', 'nextjs/components/checkout-intent-notice.test.tsx', 'nextjs/e2e/fixtures/paddle-fixture-2.ts', 'nextjs/lib/billing-catalog.ts', 'nextjs/lib/checkout-policy.tsx', 'nextjs/lib/use-checkout.tsx', 'nextjs/lib/self-service-trial.test.ts', 'app/api/internal/billing/gate-enforce/route.ts.bak', 'nextjs/lib/customer-data-admission.ts', 'nextjs/lib/commercial-state.ts', 'nextjs/lib/processing-workspace-grant.tsx']) {
+  for (const adjacent of ['nextjs/app/api/internal/billing/other/route.ts', 'nextjs/components/checkout-intent-notice.test.tsx', 'nextjs/e2e/fixtures/paddle-fixture-2.ts', 'nextjs/lib/billing-catalog.ts', 'nextjs/lib/checkout-policy.tsx', 'nextjs/lib/use-checkout.tsx', 'app/api/internal/billing/gate-enforce/route.ts.bak', 'nextjs/lib/customer-data-admission.ts', 'nextjs/lib/commercial-state.ts', 'nextjs/lib/processing-workspace-grant.tsx']) {
     // G1-COPY registered the plan catalog to g1-copy-truth: still not this owner's, now asserted positively to its one owner.
     // ADR 0008 registered lib/customer-data-admission.ts to processing-ga-20261109 (intentionally new): still not this
     // owner's, now asserted positively to its one owner, as G1-COPY did for the plan catalog.
@@ -8333,7 +8333,7 @@ test('affected compiler-release owner: 2 exact paths select 3 direct suites and 
   const plan = affectedAskPlan(map);
   assert.deepEqual([plan.unitFiles, plan.browserFiles, plan.runDetailIntegrity, plan.runCdrWorkerChecks], [suites, browsers, false, false]);
   assert.deepEqual([...new Set(planBrowserRuns(plan.browserFiles, false).map(run => run.project))].sort(), ['1440']);
-  for (const adjacent of ['nextjs/lib/compiler-release.test.ts', 'nextjs/lib/compiler-releases.ts', 'nextjs/lib/compiler-release.tsx', 'nextjs/lib/compiler-release.json', 'lib/compiler-release.ts', 'nextjs/public/proof-collection/compiler-releases/core-v2-health.json', 'nextjs/public/proof-collection/compiler-releases/other.json', 'public/proof-collection/compiler-releases/core-v2-health-2026-10-27T09-28-53Z.json']) {
+  for (const adjacent of ['nextjs/lib/compiler-releases.ts', 'nextjs/lib/compiler-release.tsx', 'nextjs/lib/compiler-release.json', 'lib/compiler-release.ts', 'nextjs/public/proof-collection/compiler-releases/core-v2-health.json', 'nextjs/public/proof-collection/compiler-releases/other.json', 'public/proof-collection/compiler-releases/core-v2-health-2026-10-27T09-28-53Z.json']) {
     const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
     assert.throws(() => affectedAskPlan(unknown), /clean fail-closed map/, adjacent);
@@ -9152,7 +9152,7 @@ test('affected hero-compile-tabs-20261110 owner: 29 exact paths select 5 direct 
   const plan = affectedAskPlan(map);
   for (const suite of suites) assert.ok(plan.unitFiles.includes(suite), suite);
   assert.deepEqual([plan.browserFiles, plan.runCdrWorkerChecks], [browsers, false]);
-  for (const adjacent of ['nextjs/components/landing-v2/hero-compile-tabs.module.scss', 'nextjs/components/landing-v2/hero-compile-tabs.test.tsx', 'nextjs/components/opening-film-5.tsx', 'nextjs/lib/film-tone.test.ts', 'nextjs/public/film/hero-tab-5.mp4', 'nextjs/public/film/hero-tab-1-3x.webp', 'nextjs/scripts/film/hero-tabs-2.mjs', 'lib/film-tone.ts']) {
+  for (const adjacent of ['nextjs/components/landing-v2/hero-compile-tabs.module.scss', 'nextjs/components/landing-v2/hero-compile-tabs.test.tsx', 'nextjs/components/opening-film-5.tsx', 'nextjs/public/film/hero-tab-5.mp4', 'nextjs/public/film/hero-tab-1-3x.webp', 'nextjs/scripts/film/hero-tabs-2.mjs', 'lib/film-tone.ts']) {
     const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
     assert.throws(() => affectedAskPlan(unknown), /clean fail-closed map/, adjacent);
@@ -9193,7 +9193,7 @@ test('affected library-organize-b2 owner: 3 exact paths select 2 direct suites a
     const map = affectedMap([affectedRecord('M', ['nextjs/' + path])]);
     assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['library-organize-b2'], [], suites, [], []], path);
   }
-  for (const adjacent of ['nextjs/lib/library-shadow.tsx', 'nextjs/lib/library-organize.ts', 'nextjs/lib/library-methods.test.ts', 'nextjs/lib/source-fingerprint.ts', 'nextjs/lib/topic-cluster.ts']) {
+  for (const adjacent of ['nextjs/lib/library-shadow.tsx', 'nextjs/lib/library-organize.ts', 'nextjs/lib/source-fingerprint.ts', 'nextjs/lib/topic-cluster.ts']) {
     const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
   }
@@ -9399,7 +9399,7 @@ test('affected world-read-cap-20261110 owner: 10 exact paths select 14 direct su
   assert.deepEqual([map.runCdrWorkerChecks, map.runSelectorContracts, map.databaseChanged], [false, false, false]);
   const plan = affectedAskPlan(map);
   assert.deepEqual([plan.unitFiles, plan.browserFiles, plan.runDetailIntegrity, plan.runCdrWorkerChecks], [suites, [], false, false]);
-  for (const adjacent of ['nextjs/app/api/collections/[id]/page.tsx', 'nextjs/app/api/v1/world/[id]/[lens]/page.tsx', 'nextjs/lib/collection-storage.test.ts', 'nextjs/public/developer/tavonel-verify-export.test.mjs', 'nextjs/scripts/verify-signed-export.test.mjs', 'lib/world-read-model.ts']) {
+  for (const adjacent of ['nextjs/app/api/collections/[id]/page.tsx', 'nextjs/app/api/v1/world/[id]/[lens]/page.tsx', 'nextjs/public/developer/tavonel-verify-export.test.mjs', 'nextjs/scripts/verify-signed-export.test.mjs', 'lib/world-read-model.ts']) {
     const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
     assert.throws(() => affectedAskPlan(unknown), /clean fail-closed map/, adjacent);
@@ -10134,8 +10134,8 @@ test('affected v34 claim environment: every level of the step environment is rea
 // WO-CI-PAR: Product QA and the V34 matrix run as legs of --shard=i/N. A claim through a sharded job holds only when the job's strategy is exactly
 // fail-fast false and a matrix of one key listing legs 1..N in order, and the step's token is the reviewed --shard=${{matrix.shard}}/N for the same N.
 // Review r1 N1: Playwright 1.62.0 exits 0 for a shard that selected zero tests, so total test loss would pass green. Each leg writes the count it
-// lists and the aggregate sums them against a pinned total (launch-qa/shard-count.mjs, pinned again in verify-repair-workflows.mjs).
-test('affected v34 shard count guard: an empty leg, a missing leg, a duplicate leg or a changed total all fail; the full set passes', () => {
+// lists and the aggregate sums them against a pinned floor (launch-qa/shard-count.mjs, pinned again in verify-repair-workflows.mjs).
+test('affected v34 shard count guard: an empty leg, a missing leg, a duplicate leg or a lost test all fail; the full set and additions pass', () => {
   const report = tests => ({ suites: [{ specs: Array.from({ length: tests }, () => ({ tests: [{}] })), suites: [] }] });
   assert.equal(countListedTests({ suites: [{ specs: [{ tests: [{}, {}] }], suites: [{ specs: [{ tests: [{}] }] }] }] }), 3);
   assert.deepEqual(legRecord(report(5), 2, 6), { shard: 2, of: 6, tests: 5 });
@@ -10150,8 +10150,9 @@ test('affected v34 shard count guard: an empty leg, a missing leg, a duplicate l
   assert.throws(() => sumRecords(legs(585, 467, 1111, 1264, 985, 111).slice(0, 5), 6, 4523), /Missing shard count\(s\): 6/);
   assert.throws(() => sumRecords(legs(585, 467, 1111, 1264, 985, 111).filter(record => record.shard !== 3), 6, 4523), /Missing shard count\(s\): 3/);
   assert.throws(() => sumRecords(legs(585, 467, 0, 1264, 985, 111), 6, 4523), /Malformed or empty shard count/);
-  assert.throws(() => sumRecords(legs(585, 467, 1111, 1264, 985, 111), 6, 4524), /expected exactly 4524/);
-  assert.throws(() => sumRecords(legs(585, 467, 1111, 1264, 985, 111), 6, 4522), /expected exactly 4522/);
+  assert.throws(() => sumRecords(legs(585, 467, 1111, 1264, 985, 111), 6, 4524), /expected at least 4524/);
+  // Added tests pass: the pin is a floor, and the returned count is the new one.
+  assert.equal(sumRecords(legs(585, 467, 1111, 1264, 985, 111), 6, 4519), 4523);
   assert.throws(() => sumRecords([...legs(124, 124, 216), { shard: 1, of: 3, tests: 5 }], 3, 469), /counted twice/);
   assert.throws(() => sumRecords(legs(124, 124, 216), 6, 464), /Malformed or empty shard count/);
   assert.throws(() => sumRecords([], 3, 464), /Missing shard count/);
@@ -11526,4 +11527,28 @@ test('affected v2-mcp-tools owner: the facade and its suite select their suites 
 test('affected ocr-worker owner: the native text route and its suite run the CDR worker checks', () => {
   const added = affectedMap([affectedRecord('A', ['quarantine-sidecar/foundation-cdr-worker/src/native-text.test.ts'], '000000')]);
   assert.deepEqual([added.failures, added.groups, added.unmappedPaths, added.runCdrWorkerChecks], [[], ['ocr-worker'], [], true]);
+});
+
+test('affected map: an unlisted lib suite inherits the owners of the module it tests and is itself selected to run', () => {
+  const suite = 'nextjs/lib/v2-corpus-reduce-runtime-connector.test.ts', module = 'nextjs/lib/v2-corpus-reduce-runtime.ts';
+  const present = new Set([suite, module, 'nextjs/lib/v2-corpus-reduce.ts', ...affectedMap([affectedRecord('M', [module])]).unitFiles.map(file => `nextjs/${file}`)]);
+  const headHasFile = path => present.has(path) || path.startsWith('supabase/');
+  const build = (records, has = headHasFile) => buildAffectedMap({ headSha: affectedHeadSha, records, headHasFile: has });
+  const owned = build([affectedRecord('M', [module])]), added = build([affectedRecord('A', [suite], '000000')]);
+  assert.deepEqual([added.failures, added.unmappedPaths, added.groups], [[], [], ['v2-corpus-reduce']]);
+  assert.deepEqual(added.unitFiles, [...owned.unitFiles, 'lib/v2-corpus-reduce-runtime-connector.test.ts'].sort());
+  // A deleted suite, a suite with no module at head, and one whose closest module is unmapped stay fail-closed.
+  const refused = (records, path, has) => { const map = build(records, has); assert.deepEqual([map.failures, map.unmappedPaths, map.unitFiles], [[`unmapped changed endpoint: ${path}`], [path], []]); };
+  refused([affectedRecord('D', [suite], '100644', '000000')], suite, path => path !== suite && headHasFile(path));
+  refused([affectedRecord('A', [suite], '000000')], suite, path => path === suite);
+  refused([affectedRecord('A', [suite], '000000')], suite, path => path === 'nextjs/lib/v2-corpus-reduce-runtime-connector.ts' || headHasFile(path));
+  // A one-word prefix is too broad to name an owner.
+  refused([affectedRecord('A', ['nextjs/lib/ambient-newthing.test.ts'], '000000')], 'nextjs/lib/ambient-newthing.test.ts',
+    path => path === 'nextjs/lib/ambient-newthing.test.ts' || path === 'nextjs/lib/ambient.ts');
+});
+
+test('affected map: an unknown production file beside an owned module still fails closed', () => {
+  const production = 'nextjs/lib/v2-corpus-reduce-runtime-connector.ts';
+  const map = affectedMap([affectedRecord('A', [production], '000000')]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles], [[`unmapped changed endpoint: ${production}`], [production], [], []]);
 });

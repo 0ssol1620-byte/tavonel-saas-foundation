@@ -5586,6 +5586,22 @@ function claimFailures(file, claim, read) {
   return failures;
 }
 
+// A Vitest suite under lib/ that no owner lists takes the owners of the module it tests: the same-directory module of the same
+// name, else the longest `-` prefix of that name (two words or more). The closest module present at head decides, so an unmapped
+// one is never skipped for a shorter, mapped one, and no owner means the map still fails closed. Test files only.
+const UNLISTED_LIB_SUITE = /^nextjs\/(lib\/(?:[A-Za-z0-9_\[\]-]+\/)*)([A-Za-z0-9_-]+)\.test\.ts$/;
+function testedModuleOwners(path, affectedGroups, headHasFile) {
+  const suite = UNLISTED_LIB_SUITE.exec(path);
+  if (!suite) return [];
+  const [, directory, name] = suite, words = name.split('-');
+  for (let length = words.length; length === words.length || length >= 2; length--) {
+    const stem = `nextjs/${directory}${words.slice(0, length).join('-')}`;
+    const modules = [`${stem}.ts`, `${stem}.tsx`].filter(headHasFile);
+    if (modules.length) return affectedGroups.filter(owner => modules.some(module => owner.match.test(module)));
+  }
+  return [];
+}
+
 export function buildAffectedMap({ headSha, records, headHasFile = () => true, readHeadFile = () => null, affectedGroups = AFFECTED_GROUPS }) {
   if (!sha(headSha)) throw new Error('Affected map requires an exact head SHA.');
   const failures = [], entries = [], unmappedPaths = [];
@@ -5605,7 +5621,13 @@ export function buildAffectedMap({ headSha, records, headHasFile = () => true, r
         failures.push(`unsupported path spelling: ${JSON.stringify(path)}`);
         continue;
       }
-      const owners = affectedGroups.filter(owner => owner.match.test(path));
+      let owners = affectedGroups.filter(owner => owner.match.test(path));
+      // Only the surviving side of a change inherits: a deleted or renamed-away suite that nothing lists still fails closed.
+      if (!owners.length && status !== 'D' && path === paths.at(-1) && headHasFile(path)) {
+        owners = testedModuleOwners(path, affectedGroups, headHasFile);
+        // The inherited owners' lists predate this suite, so the suite itself is selected to run.
+        if (owners.length) unitFiles.add(path.slice('nextjs/'.length));
+      }
       if (!owners.length) { failures.push(`unmapped changed endpoint: ${path}`); unmappedPaths.push(path); continue; }
       if (!owners.every(owner => owner.nativeReuse)) invalidatingPaths.add(path);
       discoveryConfig ||= path === VITEST_DISCOVERY_CONFIG_PATH;
