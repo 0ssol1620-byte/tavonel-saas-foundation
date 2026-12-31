@@ -6,16 +6,21 @@
     membership  the document ids of the corpus compile's own parts (foundation_compile_jobs.corpus_id). Accepted only
                 when they hash back to the corpus id, so a partly enqueued corpus is never read as the whole of it.
     metadata    each document's stored OCR result, read and validated as the compile itself reads it.
-  sourceId, issuer and fiscalPeriod are not recorded for a direct upload and stay unknown. A corpus with a connector
-  document is refused: reading it needs a job-bound viewer authority, and there is no job here.
+  sourceId, issuer and fiscalPeriod are not recorded and stay unknown.
+
+  There is no job here to carry a viewer authority, so a connector corpus is read on behalf of the owner its shard
+  compiles are created for, and only while those compiles could run (see connectorRefusal). Anything less refuses the
+  whole corpus, which writes nothing.
 */
 import { createHash } from "node:crypto";
 import { documentsWithoutRegions } from "../../shared/compiledWorldValidation";
 import { validateCollectionOcrInput } from "./collection-compiler";
 import { ocrCandidate, ocrSchemaUnbound, readCompileAuthorization } from "./collection-compile-run";
-import { classifyCompileJobSources } from "./compile-job-authority";
+import { classifyCompileJobSources, compileJobAuthorityEnabled } from "./compile-job-authority";
 import { readCorpusParts } from "./compile-job-store";
+import { readConnectorCompileIdentities } from "./connector-compile-identity";
 import { googleDriveViewerLinkEnabled } from "./connector-oauth";
+import { googleDriveAclMaxAgeSeconds } from "./connector-source-access";
 import { CORPUS_ID_PATTERN } from "./corpus-batching";
 import { corpusIdFor } from "./corpus-id";
 import { groupImmutableDocuments, selectCurrentDocumentVersions, type DocumentListItem } from "./immutable-keys";
@@ -91,6 +96,40 @@ const globalCorpusId = (baseId: string) =>
   `corpus-${createHash("sha256").update(`global-collection/1\n${baseId}`).digest("hex").slice(0, 32)}`;
 
 /**
+ * Why the connector corpus of these documents may not be read now, or `null`. All of them must be the newest bound
+ * revision of their source, and the database must admit the workspace owner to every one: active connection, current
+ * consent link, fresh ACL capture, no suspension. There is deliberately no fallback to connector_documents_blocked,
+ * which knows no viewer.
+ */
+async function connectorRefusal(workspaceKey: string, documentIds: readonly string[]): Promise<string | null> {
+  const maxAgeSeconds = googleDriveAclMaxAgeSeconds();
+  // Without these a shard compile of a connector source is refused, so no plan is written for one.
+  if (!compileJobAuthorityEnabled() || !googleDriveViewerLinkEnabled() || maxAgeSeconds === null) {
+    return "CORPUS_CONNECTOR_AUTHORITY_DISABLED";
+  }
+  const actor = await resolveCorpusCompileActor(workspaceKey);
+  if (!actor) return "CORPUS_ACTOR_UNRESOLVED";
+  // As the compile requires: every document bound exactly once, and to its source's newest revision.
+  const bindings = await readConnectorCompileIdentities(workspaceKey, documentIds);
+  if (!bindings.ok) return bindings.code;
+  const config = readSupabaseAdminConfig();
+  if (!config) return "CORPUS_CONNECTOR_ACCESS_UNAVAILABLE";
+  try {
+    const response = await supabaseAdminRequest(config, "/rest/v1/rpc/connector_documents_blocked_for_viewer", {
+      method: "POST",
+      body: JSON.stringify({ p_workspace_key: workspaceKey, p_document_ids: documentIds,
+        p_viewer_user_id: actor.createdByUserId, p_max_age_seconds: maxAgeSeconds }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const blocked: unknown = response.ok ? await response.json() : null;
+    if (blocked === false) return null;
+    return blocked === true ? "CORPUS_CONNECTOR_ACCESS_DENIED" : "CORPUS_CONNECTOR_ACCESS_UNAVAILABLE";
+  } catch {
+    return "CORPUS_CONNECTOR_ACCESS_UNAVAILABLE";
+  }
+}
+
+/**
  * Every live document of the corpus with its compile figures, or a refusal. Never a partial list: the planner removes
  * whatever is left out. Deleted documents are dropped before anything of theirs is read.
  */
@@ -121,10 +160,16 @@ export async function readCorpusDocuments(
 
   const sources = await classifyCompileJobSources({ workspaceKey, documentIds: live });
   if (!sources.ok) return refuse(sources.code);
-  if (sources.scope !== "direct_upload") return refuse("CORPUS_CONNECTOR_SOURCE_UNSUPPORTED");
+  const connector = sources.scope === "connector";
+  if (connector) {
+    const refusal = await connectorRefusal(workspaceKey, live);
+    if (refusal) return refuse(refusal);
+  }
   // The same customer-data receipt a compile needs before it reads these objects.
   const gate = await readCompileAuthorization(workspaceKey, live);
   if (!gate.ok) return refuse(gate.code);
+  // Only the v2 gate asks for a connector receipt; the older one answers for direct uploads whatever the source.
+  if (connector && gate.scope !== "connector") return refuse("CORPUS_CONNECTOR_GATE_UNSUPPORTED");
   const signer = readR2SignerEnv();
   if (!signer) return refuse("SIGNER_NOT_CONFIGURED");
   const listed = await listImmutableWorkspaceObjects(signer, workspaceKey);
@@ -169,6 +214,11 @@ export async function readCorpusDocuments(
       if (!entry) return refuse("OCR_BINDING_INVALID");
       documents.push(entry);
     }
+  }
+  // Asked again: a grant revoked or a revision bound while the readings were loading discards them.
+  if (connector) {
+    const refusal = await connectorRefusal(workspaceKey, live);
+    if (refusal) return refuse(refusal);
   }
   return { ok: true, value: documents };
 }
