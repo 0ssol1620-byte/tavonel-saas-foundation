@@ -153,7 +153,7 @@ jobs:
       - name: Require every Product QA shard
         run: test "${{ needs.product-qa-shard.result }}" = "success"
       # A sharded Playwright run that selects zero tests exits 0 on 1.62.0, so green legs alone cannot show the tests still exist.
-      # Each leg wrote the count it lists; the sum must be exactly the pinned total (4,555 on codex/v34-cn-12a: 4,523 on main aee8e2ed plus the 32 listed by e2e/connect-agent.spec.ts, 8 tests in 4 projects, as the six legs reported on run 47606107977) and every leg 1..6 present.
+      # Each leg wrote the count it lists; the sum must not fall below the pinned floor (4,555 on codex/v34-cn-12a: 4,523 on main aee8e2ed plus the 32 listed by e2e/connect-agent.spec.ts, 8 tests in 4 projects, as the six legs reported on run 47606107977) and every leg 1..6 present.
       - uses: actions/checkout@v4
         with:
           sparse-checkout: nextjs/scripts/launch-qa

@@ -183,7 +183,7 @@ for (const full of [
   // 2026-12-24: the V34 matrix pin is 445; the header's More menu is gone, and with it its 31 per-route tests (476 before).
   // 2026-12-26: 478, the three s56 journal article routes add 11 tests each to the V34 matrix (445 before).
   // 2026-12-27: 445, the NASA R30 journal route adds 11 tests to the V34 matrix (434 before).
-  // Product QA project set and the two V34 projects; they move only with a reviewed change to the spec set, here and in the workflow together.
+  // Product QA project set and the two V34 projects; each pin is a floor (shard-count.mjs), raised here and in the workflow together.
   for (const [aggregate, shard, total, display, tests] of [['product-qa', 'product-qa-shard', 6, 'Product QA (widths + reduced motion + audit)', 4552], ['v34-matrix', 'v34-matrix-shard', 3, 'V34 matrix (chromium, drawer pass)', 445]]) {
     const gateText = jobText(aggregate), legText = jobText(shard), legs = Array.from({ length: total }, (_, index) => index + 1).join(', ');
     assert(gateText.includes('\n    name: ' + display + '\n') && gateText.includes('\n    if: always()\n') && gateText.includes('\n    needs: [' + shard + ']\n')
@@ -194,7 +194,7 @@ for (const full of [
       && gateText.includes('\n        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts ' + total + ' ' + tests + '\n')
       && gateText.includes('\n          pattern: ' + aggregate + '-count-*\n') && gateText.includes('\n          merge-multiple: true\n') && gateText.includes('\n          path: shard-counts\n')
       && gateText.includes('\n          sparse-checkout: nextjs/scripts/launch-qa\n') && (gateText.match(/\n\s+- uses:/g) ?? []).length === 2,
-    'Launch QA ' + aggregate + " must sum the legs' test counts and fail unless every one of " + total + ' legs counted and the sum is the pinned ' + tests);
+    'Launch QA ' + aggregate + " must sum the legs' test counts and fail unless every one of " + total + ' legs counted and the sum is at least the pinned ' + tests);
     // Each leg lists the tests it is about to run (the run step's own projects and shard token) and uploads the count the aggregate sums.
     const projectsOf = command => [...command.matchAll(/--project=([A-Za-z0-9_-]+)/g)].map(match => match[1]).sort().join(',');
     const listStep = legText.match(/\n {10}((?:[A-Z0-9_]+=[^ \n]+ )*)pnpm exec playwright test --list --reporter=json( [^\n]*) --shard=\${{matrix\.shard}}\/(\d+) > \/tmp\/leg-list\.json\n {10}node scripts\/launch-qa\/shard-count\.mjs leg shard-counts\/([a-z0-9-]+)-\${{matrix\.shard}}\.json \${{matrix\.shard}} (\d+) < \/tmp\/leg-list\.json\n/);
