@@ -4190,7 +4190,8 @@ export const AFFECTED_GROUPS = Object.freeze([
   // pipeline smoke changed with the retrieval env. Exact paths, never nativeReuse.
   affectedGroup('runpod-retirement',
     /^(?:nextjs\/(?:scripts\/(?:runpod-retrieval-smoke\.mjs|router\/seed-shadow-rollout(?:\.test)?\.mjs)|lib\/(?:ocr-release-qualification|retrieval-pipeline-korean-smoke)\.test\.ts)|shared\/(?:ocrReleaseQualification|runpodSyntheticQualification)\.ts|server\/foundation\/runpodSyntheticQualification\.test\.ts)$/,
-    { unitFiles: ['lib/legal-terms-consistency.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-runtime-config.test.ts', 'scripts/router/seed-shadow-rollout.test.mjs'] }),
+    { unitFiles: ['lib/legal-terms-consistency.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-runtime-config.test.ts'],
+      externalChecks: { 'scripts/router/seed-shadow-rollout.test.mjs': CI_NEXTJS_VITEST_CLAIM } }),
   // The directory lens reuses the unchanged navigation helper; only this exact source dependency joins lifecycle checks.
   // app/workspace-no1.css is the workspace shell's global sheet (scoped to .one-path-workspace), the twin of the shell module
   // app/workspace/workspace-ultimate.module.css already owned here; it joins by exact path (direction C, PR #183).
