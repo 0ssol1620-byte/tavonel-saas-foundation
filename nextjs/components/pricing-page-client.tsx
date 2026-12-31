@@ -1381,9 +1381,9 @@ export default function PricingPageClient({
               "Complex pages are escalated only when a page needs it" was circular on a page whose
               entire price depends on which of the two a page is. What follows is the mechanism
               rather than a taxonomy, because the mechanism is what exists: `lib/usage-pricing.ts`
-              holds a standard unit count and a maximum unit count per page, and settlement in
-              `docs/CREDIT_ECONOMICS.md` charges the GPU time a page actually took, against a
-              reservation taken at the ceiling before the run starts. No rule anywhere in this
+              defines a standard and a maximum unit count per page. The reservation before a run is
+              the standard count, the maximum is the approved cap, and
+              `settle_foundation_compute_v4` charges the pages read within it. No rule anywhere in this
               repository classifies a page in advance, and no measurement here says what share of
               a corpus escalates -- so neither is claimed.
             */}
@@ -1409,11 +1409,10 @@ export default function PricingPageClient({
               <article className="tile">
                 <h4>Who decides, and when</h4>
                 <p>
-                  Nobody decides in advance. Every run holds the ceiling — every page at{" "}
-                  {COMPLEX_PAGE_MAX_STANDARD_PAGES} standard pages — before it starts, so the maximum
-                  you approve is the most it can use, and the run is settled on the work the pages
-                  actually took. It can come in under the maximum you approved, but it cannot come in
-                  over it.
+                  Nobody decides in advance. Before a run starts, one standard page is set aside from your
+                  allowance for each page, and the run is then settled on the pages actually read. The
+                  maximum you approve counts every page at {COMPLEX_PAGE_MAX_STANDARD_PAGES} standard pages,
+                  and a run is never charged more than that.
                 </p>
               </article>
               <article className="tile">
