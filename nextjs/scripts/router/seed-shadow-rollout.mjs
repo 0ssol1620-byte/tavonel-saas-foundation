@@ -100,7 +100,7 @@ export function buildShadowSeedPlan(input) {
   if (!embedderIdentity || !endpointId) {
     throw new Error(
       "no admitted embedder: the runtime env (TAVONEL_RETRIEVAL_EMBEDDER_URL / "
-      + "TAVONEL_RETRIEVAL_RERANKER_URL / TAVONEL_RUNPOD_API_KEY) and an eligible "
+      + "TAVONEL_RETRIEVAL_RERANKER_URL / TAVONEL_RETRIEVAL_API_KEY / TAVONEL_RETRIEVAL_ALLOWED_HOSTS) and an eligible "
       + `${RETRIEVAL_MODEL_REGISTRY_ENV} row are required to name the control candidate`,
     );
   }

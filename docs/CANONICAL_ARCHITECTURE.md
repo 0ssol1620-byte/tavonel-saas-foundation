@@ -20,5 +20,5 @@ Mistral OCR is the sole production OCR path: model `mistral-ocr-4-1`, Zero Data 
 
 The RunPod GPU reader (`workers/foundation-ocr-gpu`) is DEPRECATED for production OCR. Its code path
 remains in the worker (provider `reader`, and the optional Jev shadow leg for pilot workspaces, whose
-OCR answer is discarded). RunPod is still in production use for retrieval embedding and reranking
-(`retrieval-runtime/`); that is not OCR. See `docs/OCR_WORKER_STATUS.md`.
+OCR answer is discarded). Retrieval embedding and reranking run on the
+TAVONEL retrieval gateway (`quarantine-sidecar/foundation-retrieval-gateway`), not on RunPod. See `docs/OCR_WORKER_STATUS.md`.

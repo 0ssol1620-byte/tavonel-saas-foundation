@@ -3,8 +3,9 @@ import { cdrAuthorization, CdrIdentityError } from "./identity";
 /*
   Best-effort pre-warm of the two scale-to-zero services a document passes through.
 
-  Both the CDR Cloud Run service (`minScale 0`) and the RunPod OCR endpoint (0 active workers) boot
-  from nothing, and a first upload after an idle period pays for both boots in sequence. The first
+  The CDR Cloud Run service (`minScale 0`) boots from nothing, and so does the RunPod OCR endpoint
+  (0 active workers) on a deployment whose reader is RunPod. A first upload after an idle period pays
+  for those boots in sequence. With `TAVONEL_OCR_PROVIDER=mistral` there is no OCR service to boot. The first
   queued source of a workspace asks each of them to start now, in parallel with its own CDR call,
   so the GPU is booting while LibreOffice converts instead of after.
 
@@ -20,6 +21,7 @@ export type PrewarmEnv = {
   TAVONEL_CDR_PREWARM?: string;
   TAVONEL_CDR_HEALTH_URL: string;
   FOUNDATION_CDR_IDENTITY_HMAC?: string;
+  TAVONEL_OCR_PROVIDER?: string;
   FOUNDATION_OCR_URL?: string;
   RUNPOD_API_KEY?: string;
 };
@@ -99,7 +101,8 @@ export async function prewarmServices(
         }
       })());
     }
-    const ocr = (env.FOUNDATION_OCR_URL || "").trim();
+    // The Mistral path never calls FOUNDATION_OCR_URL, so waking it would only bill an idle GPU.
+    const ocr = (env.TAVONEL_OCR_PROVIDER ?? "").trim().toLowerCase() === "mistral" ? "" : (env.FOUNDATION_OCR_URL || "").trim();
     if (ocr) {
       let ping: string | null = null;
       try { ping = `${new URL(ocr).origin}/ping`; } catch { /* a malformed URL is a failed warm-up, not an error */ }

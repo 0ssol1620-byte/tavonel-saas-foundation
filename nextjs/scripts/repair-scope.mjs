@@ -3158,7 +3158,7 @@ export const PUBLIC_MARKETING_AFFECTED_BROWSER_FILES = Object.freeze([
 // s56 PR4b: tsconfig.json pinned after review of one compiler option, "allowImportingTsExtensions": true (noEmit project; lets
 // lib/immutable-keys.ts name shared/nativeTextInputs.ts so Node's native ESM loads it). Any later tsconfig edit needs a re-pin.
 export const MARKETING_TOOLING_POSTIMAGES = Object.freeze({
-  "nextjs/package.json": "503372824d7b1fac3687107a5cc4dc5ac90207966a83b2fc63286f75996c0ffa",
+  "nextjs/package.json": "0e14188df2bd9f4c5cf4a01872f56b934ef1a8699a6834d79913e442c3f7e9b8",
   "nextjs/pnpm-lock.yaml": "070a620358cdac877406074a5ee714b38300ebe8f21482f955add73aed5adc7b",
   "nextjs/tsconfig.json": "1ab3bfe917e060929e0c2466651439af055c5e582b21e8d0b2b7713976e2031e"
 });
@@ -4176,7 +4176,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // rides this owner rather than a new lane. No browser, database or CDR worker lane is selected: none
   // of these paths changes a route's HTML, a migration, or the quarantine worker.
   affectedGroup('retrieval-hosting',
-    /^(?:nextjs\/(?:docs\/runbooks\/[A-Za-z0-9_.-]+\.(?:md|json)|lib\/(?:document-content-trust|embedder-adapter|embedder-adapter-cloudflare|reranker-adapter|reranker-adapter-cloudflare|retrieval-profile|retrieval-runtime-config|retrieval-registry-cutover|retrieval-model-provider-governance|prompt-injection)(?:\.test)?\.ts|scripts\/retrieval-health\.mjs)|quarantine-sidecar\/foundation-retrieval-gateway\/[A-Za-z0-9_./-]+)$/,
+    /^(?:nextjs\/(?:docs\/runbooks\/[A-Za-z0-9_.-]+\.(?:md|json)|lib\/(?:document-content-trust|embedder-adapter|embedder-adapter-cloudflare|embedder-adapter-runpod|reranker-adapter|reranker-adapter-cloudflare|reranker-adapter-runpod|retrieval-profile|retrieval-runtime-config|retrieval-registry-cutover|retrieval-model-provider-governance|prompt-injection)(?:\.test)?\.ts|scripts\/retrieval-health\.mjs)|quarantine-sidecar\/foundation-retrieval-gateway\/[A-Za-z0-9_./-]+)$/,
     { unitFiles: ['lib/document-content-trust.test.ts', 'lib/embedder-adapter-cloudflare.test.ts',
       'lib/reranker-adapter-cloudflare.test.ts', 'lib/retrieval-registry-cutover.test.ts',
       'lib/retrieval-runtime-config.test.ts', 'lib/prompt-injection.test.ts'] }),
@@ -4185,6 +4185,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   // before this owner; PR #474 is the first change since the verified baseline and maps all three exact
   // paths, with no browser, database, worker or build lane and never nativeReuse.
   affectedGroup('retrieval-runtime', /^retrieval-runtime\/(?:README\.md|main\.py|test_main\.py)$/, { unitFiles: [] }),
+  // 2026-12-31 unused RunPod removal: the smoke script, the two synthetic-qualification policies and their suites are
+  // deleted endpoints and stay owned here so the deletion is a mapped change. The shadow-rollout seed and the Korean
+  // pipeline smoke changed with the retrieval env. Exact paths, never nativeReuse.
+  affectedGroup('runpod-retirement',
+    /^(?:nextjs\/(?:scripts\/(?:runpod-retrieval-smoke\.mjs|router\/seed-shadow-rollout(?:\.test)?\.mjs)|lib\/(?:ocr-release-qualification|retrieval-pipeline-korean-smoke)\.test\.ts)|shared\/(?:ocrReleaseQualification|runpodSyntheticQualification)\.ts|server\/foundation\/runpodSyntheticQualification\.test\.ts)$/,
+    { unitFiles: ['lib/legal-terms-consistency.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-runtime-config.test.ts', 'scripts/router/seed-shadow-rollout.test.mjs'] }),
   // The directory lens reuses the unchanged navigation helper; only this exact source dependency joins lifecycle checks.
   // app/workspace-no1.css is the workspace shell's global sheet (scoped to .one-path-workspace), the twin of the shell module
   // app/workspace/workspace-ultimate.module.css already owned here; it joins by exact path (direction C, PR #183).

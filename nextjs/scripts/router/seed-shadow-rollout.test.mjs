@@ -11,12 +11,15 @@ vi.mock("../../lib/supabase-admin.ts", () => ({
 
 import { loadAdaptiveRouterPlan } from "../../lib/adaptive-router-control-plane-store.ts";
 import {
-  BGE_M3_REVISION,
-  BGE_RERANKER_V2_M3_REVISION,
   buildAdaptiveRouterCandidateSet,
   readRetrievalRuntimeEnv,
   selectProductionRetrievalRuntime,
 } from "../../lib/retrieval-runtime-config.ts";
+import {
+  CLOUDFLARE_BGE_M3_MODEL,
+  CLOUDFLARE_BGE_RERANKER_BASE_MODEL,
+  CLOUDFLARE_MODEL_REVISION,
+} from "../../lib/retrieval-profile.ts";
 import { contentAddressedRetrievalProfileIdentity } from "../../lib/retrieval-profile-identity.ts";
 import { buildShadowSeedPlan, shadowSeedPlanSummary } from "./seed-shadow-rollout.mjs";
 
@@ -26,8 +29,8 @@ const COLLECTION = "c0ffee00-0000-4000-8000-000000000001";
 
 function registryEntry(role, model, revision) {
   return {
-    registryId: role === "embedder" ? "retrieval-bge-m3" : "retrieval-bge-reranker-v2-m3",
-    role, provider: "huggingface", model, revision,
+    registryId: role === "embedder" ? "retrieval-cf-bge-m3" : "retrieval-cf-bge-reranker-base",
+    role, provider: "cloudflare", model, revision,
     eligible: true,
     approvalStatus: "approved",
     approvalId: `approval-${role}`,
@@ -48,12 +51,13 @@ function registryEntry(role, model, revision) {
 
 function env(overrides = {}) {
   return {
-    TAVONEL_RETRIEVAL_EMBEDDER_URL: "https://control.api.runpod.ai/v2/embed",
-    TAVONEL_RETRIEVAL_RERANKER_URL: "https://control.api.runpod.ai/v2/rerank",
-    TAVONEL_RUNPOD_API_KEY: "rp-key",
+    TAVONEL_RETRIEVAL_EMBEDDER_URL: "https://gateway.example.workers.dev",
+    TAVONEL_RETRIEVAL_RERANKER_URL: "https://gateway.example.workers.dev",
+    TAVONEL_RETRIEVAL_API_KEY: "gateway-token",
+    TAVONEL_RETRIEVAL_ALLOWED_HOSTS: ".workers.dev",
     TAVONEL_RETRIEVAL_MODEL_REGISTRY_JSON: JSON.stringify([
-      registryEntry("embedder", "BAAI/bge-m3", BGE_M3_REVISION),
-      registryEntry("reranker", "BAAI/bge-reranker-v2-m3", BGE_RERANKER_V2_M3_REVISION),
+      registryEntry("embedder", CLOUDFLARE_BGE_M3_MODEL, CLOUDFLARE_MODEL_REVISION),
+      registryEntry("reranker", CLOUDFLARE_BGE_RERANKER_BASE_MODEL, CLOUDFLARE_MODEL_REVISION),
     ]),
     TAVONEL_ADAPTIVE_RETRIEVAL_CONTROL_JSON: JSON.stringify({
       schemaVersion: "tavonel.adaptive_retrieval_control.v1",
@@ -67,7 +71,7 @@ function env(overrides = {}) {
     }),
     TAVONEL_ADAPTIVE_RETRIEVAL_CHALLENGER_JSON: JSON.stringify([{
       schemaVersion: "tavonel.adaptive_retrieval_challenger.v1",
-      provider: "huggingface", endpointId: "challenger-endpoint", region: "us",
+      provider: "cloudflare", endpointId: "challenger-endpoint", region: "us",
       retentionDays: 0,
       price: { observedAt: "2026-09-21T08:00:00.000Z", estimatedCostUsdMicros: 450 },
       estimatedLatencyMs: 380, circuit: "closed", indexStatus: "ready",

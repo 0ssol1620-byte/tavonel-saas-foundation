@@ -77,9 +77,8 @@ per-token ledger and a circuit row for `cloudflare` exist. The gateway secret an
 account allowance bound the exposure, and `foundation_model_attempt_receipts` still records every
 retrieval attempt.
 
-`TAVONEL_RETRIEVAL_ALLOWED_HOSTS` is what admits a non-RunPod host: without it `readRetrievalRuntimeEnv`
-keeps the RunPod allowlist, so an existing configuration cannot silently start talking to a new
-destination, and a new one has to be named.
+`TAVONEL_RETRIEVAL_ALLOWED_HOSTS` is required: without it `readRetrievalRuntimeEnv` builds no adapter,
+so a configuration cannot silently start talking to an unnamed destination.
 
 ## Reindex (required, once)
 
@@ -112,9 +111,8 @@ node scripts/retrieval-health.mjs --live --collection collection-...
 
 ## Rollback
 
-Set `TAVONEL_RETRIEVAL_ALLOWED_HOSTS` back to a RunPod host (or unset it) and point
-`TAVONEL_RETRIEVAL_EMBEDDER_URL`/`_RERANKER_URL` at the TEI endpoints: the legacy RunPod adapters
-are still in the runtime and are selected when no hosted allowlist is configured. The profile
-returns to `bge-m3-v1` with the code, so a rollback is a revert of this change plus
-`retrieval-index` rebuilds; the two profiles' embeddings coexist in
-`foundation_retrieval_embeddings` (they are profile-scoped by primary key).
+The RunPod TEI adapters and the `bge-m3-v1` production branch were removed on 2026-12-31, so pointing
+the variables back at a RunPod host no longer works. Rolling back means reverting that change (and
+the cutover), restoring worker capacity on the TEI endpoints, and rebuilding the indexes with
+`retrieval-index`. The two profiles' embeddings coexist in `foundation_retrieval_embeddings` (they are
+profile-scoped by primary key).

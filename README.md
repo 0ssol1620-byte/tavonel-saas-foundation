@@ -96,7 +96,7 @@ same convergence (`docs/REPO_CONVERGENCE_MATRIX.md`, `docs/PRODUCT_CONVERGENCE_A
   `shared/productCoreFieldMap.ts`) that both surfaces depend on.
 
 Supporting services: `workers/` (OCR dispatch, CPU and GPU), `quarantine-sidecar/` (content-disarm
-services), `retrieval-runtime/` (a Python retrieval service), `supabase/` (schema migrations and
+services), `supabase/` (schema migrations and
 RLS policy tests). None of these accept customer document bytes without the quarantine and
 admission checks described in `docs/CANONICAL_RESPONSIBILITY.md`.
 

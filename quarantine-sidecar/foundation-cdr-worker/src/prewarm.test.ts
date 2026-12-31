@@ -43,6 +43,12 @@ describe("prewarm", () => {
     assert.deepEqual({ ...prewarmCounts }, { fired: 2, answered: 2, failed: 0, throttled: 0 });
   });
 
+  it("does not wake the RunPod reader when Mistral is the OCR provider", async () => {
+    const { calls, fetcher } = recorder();
+    await prewarmServices({ ...ON, TAVONEL_OCR_PROVIDER: "mistral" }, KEY, fetcher);
+    assert.deepEqual(calls.map(c => c.url), [HEALTH]);
+  });
+
   it("swallows every failure, counts it, and logs no secret", async () => {
     const logged: string[] = [];
     const realLog = console.log;
