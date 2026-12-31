@@ -1,6 +1,7 @@
 /*
   The production supplies of one corpus_reduce tick (TAVONEL_CORPUS_REDUCE): who a shard compile is created for, what
-  a corpus's documents are, and the ports built from both. app/api/internal/corpus-reduce-tick is the only caller.
+  a corpus's documents are, and the ports built from both. app/api/internal/corpus-reduce-tick runs the tick;
+  v2-corpus-reduce-parts measures a submission with the same reads.
 
   Nothing is stored for corpus membership or document metadata, so both are derived per sync:
     membership  the document ids of the corpus compile's own parts (foundation_compile_jobs.corpus_id). Accepted only
@@ -139,7 +140,6 @@ export async function readCorpusDocuments(
 ): Promise<V2Result<CorpusDocument[]>> {
   if (!corpusReduceEnabled()) return fail("V2_STORE_DISABLED");
   const { workspaceKey, corpusId } = candidate;
-  const { deadline = Number.POSITIVE_INFINITY } = options;
   const refuse = (code: string) => {
     skipped(candidate, code);
     return fail("V2_STORE_FAILED");
@@ -151,6 +151,38 @@ export async function readCorpusDocuments(
   const members = [...new Set(parts.value.flatMap((part) => part.documentIds))].sort();
   const baseId = corpusIdFor(workspaceKey, members);
   if (corpusId !== baseId && corpusId !== globalCorpusId(baseId)) return refuse("CORPUS_MEMBERSHIP_INCOMPLETE");
+
+  const measured = await measureCorpusDocuments(candidate, members, options);
+  // One part needs no grouping: the shard budget's document limit is already the part's.
+  if (!measured.ok || parts.value.length <= 1) return measured;
+  const partOf = new Map(
+    parts.value.flatMap((part, index) => part.documentIds.map((id) => [id, String(part.batchIndex ?? index)] as const)));
+  return {
+    ok: true,
+    value: measured.value.map((document) => ({
+      ...document,
+      ...(partOf.has(document.documentId) ? { compilePart: partOf.get(document.documentId)! } : {}),
+    })),
+  };
+}
+
+/**
+ * The compile figures of these documents, deleted ones left out, or a refusal. Never a partial list otherwise.
+ * `members` is the caller's: the corpus's own parts, or the selection about to be submitted (v2-corpus-reduce-parts).
+ */
+export async function measureCorpusDocuments(
+  candidate: CorpusCandidate,
+  members: readonly string[],
+  options: { deadline?: number } = {},
+): Promise<V2Result<CorpusDocument[]>> {
+  if (!corpusReduceEnabled()) return fail("V2_STORE_DISABLED");
+  const { workspaceKey } = candidate;
+  const { deadline = Number.POSITIVE_INFINITY } = options;
+  const refuse = (code: string) => {
+    skipped(candidate, code);
+    return fail("V2_STORE_FAILED");
+  };
+  if (!validWorkspace(workspaceKey)) return refuse("CORPUS_IDENTITY_UNSUPPORTED");
 
   const tombstones = await readCorpusTombstones(workspaceKey);
   if (!tombstones.ok) return refuse(tombstones.code);
@@ -184,11 +216,6 @@ export async function readCorpusDocuments(
     selected.push(document);
   }
 
-  // One part needs no grouping: the shard budget's document limit is already the part's.
-  const partOf = new Map(parts.value.length > 1
-    ? parts.value.flatMap((part, index) => part.documentIds.map((id) => [id, String(part.batchIndex ?? index)] as const))
-    : []);
-
   const documents: CorpusDocument[] = [];
   for (let offset = 0; offset < selected.length; offset += OCR_READ_FANOUT) {
     if (Date.now() >= deadline) return refuse("CORPUS_READ_DEADLINE");
@@ -207,7 +234,6 @@ export async function readCorpusDocuments(
         documentSha256: sha256,
         regionCount: input.regions.length,
         inputBytes: Buffer.byteLength(JSON.stringify(input), "utf8"),
-        ...(partOf.has(document.documentId) ? { compilePart: partOf.get(document.documentId)! } : {}),
       };
     }));
     for (const entry of batch) {

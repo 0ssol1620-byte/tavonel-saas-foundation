@@ -4370,6 +4370,7 @@ test('affected v2-corpus-reduce admission: the planner and suite select the owne
   const paths = ['nextjs/lib/compile-job-store.test.ts', 'nextjs/lib/v2-corpus-reduce-discovery.test.ts', 'nextjs/lib/v2-corpus-reduce-discovery.ts',
     'nextjs/lib/v2-corpus-reduce-dispatch.test.ts', 'nextjs/lib/v2-corpus-reduce-dispatch.ts',
     'nextjs/lib/v2-corpus-reduce-job.test.ts', 'nextjs/lib/v2-corpus-reduce-job.ts',
+    'nextjs/lib/v2-corpus-reduce-parts.test.ts', 'nextjs/lib/v2-corpus-reduce-parts.ts',
     'nextjs/lib/v2-corpus-reduce-planner-sync.test.ts', 'nextjs/lib/v2-corpus-reduce-planner-sync.ts',
     'nextjs/lib/v2-corpus-reduce-ports.test.ts', 'nextjs/lib/v2-corpus-reduce-ports.ts',
     'nextjs/lib/v2-corpus-reduce-runner.test.ts', 'nextjs/lib/v2-corpus-reduce-runner.ts',
@@ -4380,7 +4381,7 @@ test('affected v2-corpus-reduce admission: the planner and suite select the owne
   }
   const map = affectedMap(paths.map(path => affectedRecord('A', [path], '000000', '100644')));
   assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles, map.databaseTests],
-    [[], [], ['v2-corpus-reduce'], ['lib/compile-job-idempotency.test.ts', 'lib/compile-job-store.test.ts', 'lib/v2-corpus-reduce-activate.test.ts', 'lib/v2-corpus-reduce-discovery.test.ts', 'lib/v2-corpus-reduce-dispatch.test.ts', 'lib/v2-corpus-reduce-job.test.ts', 'lib/v2-corpus-reduce-planner-sync.test.ts', 'lib/v2-corpus-reduce-ports.test.ts', 'lib/v2-corpus-reduce-retrieval.test.ts', 'lib/v2-corpus-reduce-runner.test.ts', 'lib/v2-corpus-reduce-runtime.test.ts', 'lib/v2-corpus-reduce-tick-route.test.ts', 'lib/v2-corpus-reduce.test.ts'], [], []]);
+    [[], [], ['v2-corpus-reduce'], ['lib/compile-job-idempotency.test.ts', 'lib/compile-job-store.test.ts', 'lib/v2-corpus-reduce-activate.test.ts', 'lib/v2-corpus-reduce-discovery.test.ts', 'lib/v2-corpus-reduce-dispatch.test.ts', 'lib/v2-corpus-reduce-job.test.ts', 'lib/v2-corpus-reduce-parts.test.ts', 'lib/v2-corpus-reduce-planner-sync.test.ts', 'lib/v2-corpus-reduce-ports.test.ts', 'lib/v2-corpus-reduce-retrieval.test.ts', 'lib/v2-corpus-reduce-runner.test.ts', 'lib/v2-corpus-reduce-runtime.test.ts', 'lib/v2-corpus-reduce-tick-route.test.ts', 'lib/v2-corpus-reduce.test.ts'], [], []]);
   const sibling = 'nextjs/lib/v2-corpus-reduce.tsx';
   const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
   assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]]);

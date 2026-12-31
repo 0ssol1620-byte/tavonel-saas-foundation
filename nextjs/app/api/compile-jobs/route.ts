@@ -14,9 +14,12 @@ import { readBoundedJson } from "@/lib/enterprise-http";
 import { recordServerFunnel } from "@/lib/funnel-events";
 import { DOCUMENT_ID_PATTERN } from "@/lib/immutable-keys";
 import { filterMemberReadableDocumentIds, readsEverything } from "@/lib/member-source-scope";
+import { resolveCorpusParts } from "@/lib/v2-corpus-reduce-parts";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+// With TAVONEL_CORPUS_REDUCE on, a corpus submission reads each document's OCR result (PART_MEASURE_BUDGET_MS).
+export const maxDuration = 60;
 
 const HEADERS = { "Cache-Control": "no-store" };
 
@@ -80,12 +83,18 @@ export async function POST(request: Request) {
   // preflight is only an early rejection and is never the worker's authority.
 
   if (needsCorpusCompile(documentIds.length)) {
+    // `null` unless TAVONEL_CORPUS_REDUCE is on: then the parts are the planner's shards, so each compiles once.
+    const partition = await resolveCorpusParts(auth.principal.workspaceKey, documentIds);
+    if (!partition.ok) {
+      return NextResponse.json({ code: partition.code }, { status: enqueueFailureStatus(partition.code), headers: HEADERS });
+    }
     const corpus = await enqueueCorpusCompile({
       workspaceKey: auth.principal.workspaceKey,
       createdByUserId: auth.principal.userId,
       authorizationRevision: auth.principal.authorizationRevision,
       connectorViewerEnabled: googleDriveViewerLinkEnabled(),
       documentIds,
+      ...(partition.value ? { parts: partition.value } : {}),
     });
     if (!corpus.ok) {
       const status = enqueueFailureStatus(corpus.code);
