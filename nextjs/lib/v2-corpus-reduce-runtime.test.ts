@@ -284,6 +284,22 @@ describe("corpus_reduce plain tick auto-sync", () => {
     expect(plans[0]).toMatchObject({ status: "planned", version: 6 });
   });
 
+  it("plans a new corpus before old plans can use up the budget", async () => {
+    const order: string[] = [];
+    jobAnswer.mockImplementationOnce(() => {
+      order.push(`build after ${plans.length} plan`);
+      return { outcome: "ran", corpora: [] };
+    });
+    expect(await autoSync()).toEqual([{ ...candidate, reason: "enroll", sync: "planned" }]);
+    expect(order).toEqual(["build after 1 plan"]);
+  });
+
+  it("tries a first plan that did not fit its share again after the builds", async () => {
+    getWorkspaceOcrJson.mockResolvedValueOnce({ ok: false, code: "GET_FAILED" });
+    expect(await autoSync()).toEqual([{ ...candidate, reason: "enroll", sync: "planned" }]);
+    expect(writes).toEqual(["POST"]);
+  });
+
   it("writes nothing without an owner", async () => {
     tables.foundation_workspace_members = [];
     expect(await autoSync()).toEqual([{ ...candidate, reason: "enroll", sync: "skipped" }]);

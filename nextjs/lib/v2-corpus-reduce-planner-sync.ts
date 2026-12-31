@@ -9,7 +9,7 @@
 */
 import {
   applyCorpusDelta, buildCorpusManifest, corpusReduceEnabled, planCorpusReduce,
-  type CorpusDocument, type CorpusManifest,
+  type CorpusDocument, type CorpusManifest, type CorpusPlan, type PlannedDocument,
 } from "./v2-corpus-reduce";
 import type { CorpusRunnerPorts } from "./v2-corpus-reduce-runner";
 import type { V2Result } from "./v2-postgrest";
@@ -42,6 +42,18 @@ export type CorpusSyncResult =
     removedShardKeys: string[];
   };
 
+/**
+ * Whether the plan already holds exactly these documents as they were measured. `compilePart` is left out: it only
+ * lets a first build reuse the compile parts' jobs, so a published corpus is not rebuilt because its parts regrouped.
+ */
+function sameDocuments(plan: CorpusPlan, documents: readonly PlannedDocument[]): boolean {
+  const content = (doc: PlannedDocument) => JSON.stringify([
+    doc.documentId, doc.documentSha256, doc.regionCount, doc.inputBytes, doc.sourceId, doc.issuer, doc.fiscalPeriod,
+  ]);
+  const stored = new Set(plan.shards.flatMap((shard) => shard.documents).map(content));
+  return stored.size === documents.length && documents.every((doc) => stored.has(content(doc)));
+}
+
 export async function syncCorpusPlan(
   ports: CorpusSyncPorts,
   corpus: { workspaceKey: string; corpusId: string },
@@ -69,6 +81,9 @@ export async function syncCorpusPlan(
 
   const previous = stored?.plan ?? null;
   if (!previous && manifest.documents.length === 0) return { outcome: "empty" };
+  if (stored?.status === "ready" && previous && sameDocuments(previous, manifest.documents)) {
+    return { outcome: "unchanged", version: stored.version };
+  }
 
   const live = new Set(manifest.documents.map((doc) => doc.documentId));
   const next = previous

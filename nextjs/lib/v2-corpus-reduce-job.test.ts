@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  CORPUS_SYNC_STATUSES, listCorpusReduceCandidates, runCorpusReduceJob, type CorpusJobPorts,
+  CORPUS_SYNC_STATUSES, corpusWindow, listCorpusReduceCandidates, runCorpusReduceJob, type CorpusJobPorts,
 } from "./v2-corpus-reduce-job";
 import type { CorpusRunnerPorts } from "./v2-corpus-reduce-runner";
 
@@ -29,15 +29,50 @@ describe("corpus_reduce job", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it("takes a bounded window of corpora that moves each minute", async () => {
+  it("takes a bounded window of corpora that moves each tick", async () => {
     const seen = new Set<string>();
-    for (const minute of [0, 1, 2]) {
+    for (const minute of [0, 5, 10]) {
       const result = await runCorpusReduceJob(jobPorts({ now: () => minute * 60_000 }), { env, maxCorpora: 2 });
       if (result.outcome !== "ran") throw new Error("did not run");
       expect(result.corpora).toHaveLength(2);
       for (const report of result.corpora) seen.add(report.corpusId);
     }
     expect(seen.size).toBe(6);
+  });
+
+  it("visits all 5 corpora on the :04, :09, :14, :19, :24 ticks, even first in line", async () => {
+    const five = candidates.slice(0, 5);
+    const first = new Set<string>();
+    const seen = new Set<string>();
+    for (const minute of [4, 9, 14, 19, 24]) {
+      const result = await runCorpusReduceJob(jobPorts({
+        listCandidates: async () => ({ ok: true, value: five }),
+        now: () => Date.UTC(2026, 11, 31, 10, minute, 7),
+      }), { env });
+      if (result.outcome !== "ran") throw new Error("did not run");
+      first.add(result.corpora[0]!.corpusId);
+      for (const report of result.corpora) seen.add(report.corpusId);
+    }
+    expect(seen.size).toBe(5);
+    // A tick whose budget ends after one corpus still reaches each of them.
+    expect(first.size).toBe(5);
+  });
+
+  it("leaves no corpus out for any length and window size", () => {
+    for (let size = 1; size <= 6; size += 1) {
+      for (let length = 1; length <= 40; length += 1) {
+        for (const from of [0, 7]) {
+          const window = new Set<number>();
+          for (let tick = from; tick < from + Math.ceil(length / size); tick += 1) {
+            for (const index of corpusWindow(tick, length, size)) window.add(index);
+          }
+          expect(window.size).toBe(length);
+          const heads = new Set<number>();
+          for (let tick = from; tick < from + length * size * 2; tick += 1) heads.add(corpusWindow(tick, length, size)[0]!);
+          expect(heads.size).toBe(length <= size ? 1 : length);
+        }
+      }
+    }
   });
 
   it("keeps going past a skipped or throwing corpus and stops at the deadline", async () => {

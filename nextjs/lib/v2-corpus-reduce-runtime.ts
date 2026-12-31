@@ -38,6 +38,8 @@ import { getWorkspaceMembership } from "./workspace-membership";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const OCR_READ_FANOUT = 4;
+/** The most of a plain tick's remaining budget the first plan of one new corpus may take before the builds start. */
+const FIRST_PLAN_BUDGET_SHARE = 0.6;
 
 /** `build` moves planned and building plans. `sync` also re-reads each corpus's documents and re-plans what changed. */
 export type CorpusTickMode = "build" | "sync";
@@ -178,42 +180,33 @@ export type CorpusAutoSyncResult =
     corpora: (AutoSyncCandidate & { sync: CorpusSyncResult["outcome"] | "skipped" | "error" })[];
   };
 
+type AutoSyncReport = Extract<CorpusAutoSyncResult, { outcome: "ran" }>["corpora"][number];
+
 /**
- * Plans the few corpora listCorpusAutoSyncCandidates names. It only writes plans: no shard is enqueued and no runner
+ * Plans one corpus listCorpusAutoSyncCandidates named. It only writes the plan: no shard is enqueued and no runner
  * turn taken, so a refused read (owner, tombstones, documents) leaves the corpus exactly as it was. A `planned` row it
- * writes is built by the next tick. No new corpus starts at or after `deadline`.
+ * writes is built by the next tick.
  */
-async function autoSyncCorpora(deadline = Number.POSITIVE_INFINITY): Promise<CorpusAutoSyncResult> {
-  const corpora: Extract<CorpusAutoSyncResult, { outcome: "ran" }>["corpora"] = [];
-  if (Date.now() >= deadline) return { outcome: "ran", corpora };
-  const listed = await listCorpusAutoSyncCandidates();
-  if (!listed.ok) {
-    console.error(JSON.stringify({ event: "corpus_reduce_discovery_failed", code: listed.code }));
-    return { outcome: "store_error", errorCode: listed.code };
-  }
-  for (const found of listed.value) {
-    if (Date.now() >= deadline) break;
-    const candidate = { workspaceKey: found.workspaceKey, corpusId: found.corpusId };
-    const report: (typeof corpora)[number] = { ...found, sync: "skipped" };
-    corpora.push(report);
-    // One corpus that throws must not stop the others.
-    try {
-      // A plan nobody can be named to build is not written.
-      if (!await resolveCorpusCompileActor(candidate.workspaceKey)) {
-        skipped(candidate, "CORPUS_ACTOR_UNRESOLVED");
-        continue;
-      }
-      report.sync = (await syncCorpusPlan(
-        createCorpusSyncPorts({ ...candidate, readDocuments: () => readCorpusDocuments(candidate, { deadline }) }),
-        candidate,
-      )).outcome;
-    } catch (error) {
-      report.sync = "error";
-      console.error(JSON.stringify({ event: "corpus_reduce_auto_sync_failed",
-        message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
+async function autoSyncCorpus(found: AutoSyncCandidate, deadline: number): Promise<AutoSyncReport> {
+  const candidate = { workspaceKey: found.workspaceKey, corpusId: found.corpusId };
+  const report: AutoSyncReport = { ...found, sync: "skipped" };
+  // One corpus that throws must not stop the others.
+  try {
+    // A plan nobody can be named to build is not written.
+    if (!await resolveCorpusCompileActor(candidate.workspaceKey)) {
+      skipped(candidate, "CORPUS_ACTOR_UNRESOLVED");
+      return report;
     }
+    report.sync = (await syncCorpusPlan(
+      createCorpusSyncPorts({ ...candidate, readDocuments: () => readCorpusDocuments(candidate, { deadline }) }),
+      candidate,
+    )).outcome;
+  } catch (error) {
+    report.sync = "error";
+    console.error(JSON.stringify({ event: "corpus_reduce_auto_sync_failed",
+      message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
   }
-  return { outcome: "ran", corpora };
+  return report;
 }
 
 export function createCorpusReduceJobPorts(
@@ -243,16 +236,55 @@ export function createCorpusReduceJobPorts(
 
 /**
  * One bounded tick. `only` names a single corpus (with mode `sync`), and mode `sync` alone re-plans every stored row
- * in its window. A plain build tick then spends what is left of the budget on a few corpora that need a first plan or
- * a new one (`autoSync`), and then on the retrieval index of published Worlds (`retrievalIndex`).
+ * in its window. A plain build tick first writes the plan of one new corpus, within FIRST_PLAN_BUDGET_SHARE of the
+ * budget, so old plans that keep the builds busy cannot starve an upload. Then it builds, spends what is left on the
+ * other corpora that need a first plan or a new one (`autoSync`), and then on the retrieval index of published Worlds
+ * (`retrievalIndex`).
  */
 export async function runCorpusReduceTick(
   input: { mode?: CorpusTickMode; only?: CorpusCandidate; deadline?: number } = {},
 ): Promise<CorpusJobResult & { autoSync?: CorpusAutoSyncResult; retrievalIndex?: CorpusIndexReport }> {
   if (!corpusReduceEnabled()) return { outcome: "disabled" };
-  const result = await runCorpusReduceJob(createCorpusReduceJobPorts(input), { deadline: input.deadline });
-  if (result.outcome !== "ran" || input.only || input.mode === "sync") return result;
-  const autoSync = await autoSyncCorpora(input.deadline);
+  const { deadline = Number.POSITIVE_INFINITY } = input;
+  if (input.only || input.mode === "sync") {
+    return runCorpusReduceJob(createCorpusReduceJobPorts(input), { deadline: input.deadline });
+  }
+
+  const listed = Date.now() < deadline ? await listCorpusAutoSyncCandidates() : { ok: true as const, value: [] };
+  if (!listed.ok) console.error(JSON.stringify({ event: "corpus_reduce_discovery_failed", code: listed.code }));
+  const found = listed.ok ? listed.value : [];
+  const corpora: AutoSyncReport[] = [];
+  const autoSync: CorpusAutoSyncResult = listed.ok
+    ? { outcome: "ran", corpora }
+    : { outcome: "store_error", errorCode: listed.code };
+
+  const first = found.find((candidate) => candidate.reason === "enroll");
+  if (first && Date.now() < deadline) {
+    const now = Date.now();
+    corpora.push(await autoSyncCorpus(first, now + (deadline - now) * FIRST_PLAN_BUDGET_SHARE));
+  }
+  // A plan written just now is left to the next tick.
+  const fresh = corpora[0]?.sync === "planned" ? corpora[0] : undefined;
+  const ports = createCorpusReduceJobPorts(input);
+  const result = await runCorpusReduceJob({
+    ...ports,
+    async listCandidates() {
+      const all = await ports.listCandidates();
+      return all.ok && fresh
+        ? { ok: true, value: all.value.filter((c) => c.workspaceKey !== fresh.workspaceKey || c.corpusId !== fresh.corpusId) }
+        : all;
+    },
+  }, { deadline: input.deadline });
+  if (result.outcome !== "ran") return { ...result, autoSync };
+
+  for (const candidate of found) {
+    if (Date.now() >= deadline) break;
+    if (candidate !== first) corpora.push(await autoSyncCorpus(candidate, deadline));
+    // A read that did not fit its share gets what the builds left over.
+    else if (corpora[0]?.sync === "store_error" || corpora[0]?.sync === "error") {
+      corpora[0] = await autoSyncCorpus(candidate, deadline);
+    }
+  }
   // Last, with what is left of the budget. Its failure is reported and never loses the tick's other work.
   const retrievalIndex = await runCorpusRetrievalIndex({
     deadline: input.deadline,
