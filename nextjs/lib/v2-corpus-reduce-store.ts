@@ -11,7 +11,7 @@
 import { change, fail, insert, selectAll, v2Transport, validWorkspace, type V2Request, type V2Result, type V2StoreOptions } from "./v2-postgrest";
 import { corpusReduceEnabled, type CorpusPlan } from "./v2-corpus-reduce";
 
-export type CorpusPlanWriteStatus = "planned" | "building" | "ready" | "failed";
+export type CorpusPlanWriteStatus = "planned" | "building" | "review_blocked" | "ready" | "failed";
 
 export type StoredCorpusPlan = {
   corpusId: string;
@@ -34,7 +34,7 @@ type PlanRow = {
 };
 
 const TABLE = "v2_corpus_reduce_plans";
-const WRITE_STATUSES: readonly string[] = ["planned", "building", "ready", "failed"];
+const WRITE_STATUSES: readonly string[] = ["planned", "building", "review_blocked", "ready", "failed"];
 const validCorpusId = (value: string): boolean => value.length >= 1 && value.length <= 200;
 
 function open(workspaceKey: string, corpusId: string, options: V2StoreOptions): V2Result<V2Request> {

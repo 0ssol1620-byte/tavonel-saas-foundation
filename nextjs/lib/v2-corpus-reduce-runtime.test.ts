@@ -25,6 +25,18 @@ vi.mock("./r2-objects", async (original) => ({
 }));
 vi.mock("./r2-synthetic-canary", () => ({ readR2SignerEnv: () => ({ bucket: "test" }) }));
 vi.mock("./workspace-membership", () => ({ getWorkspaceMembership }));
+const runCorpusRetrievalIndex = vi.fn<(...args: any[]) => any>();
+vi.mock("./v2-corpus-reduce-retrieval", () => ({ runCorpusRetrievalIndex }));
+// Set only by the test that needs a job outcome of its own; every other test runs the real job.
+const jobAnswer = vi.fn<(...args: any[]) => any>();
+vi.mock("./v2-corpus-reduce-job", async (original) => {
+  const actual = await original<typeof import("./v2-corpus-reduce-job")>();
+  return {
+    ...actual,
+    runCorpusReduceJob: async (...args: Parameters<typeof actual.runCorpusReduceJob>) =>
+      jobAnswer() ?? actual.runCorpusReduceJob(...args),
+  };
+});
 vi.mock("./supabase-admin", () => ({ readSupabaseAdminConfig: () => ({ url: "https://db.test" }), supabaseAdminRequest }));
 
 const { readCorpusDocuments, resolveCorpusCompileActor, runCorpusReduceTick } = await import("./v2-corpus-reduce-runtime");
@@ -156,6 +168,20 @@ describe("corpus_reduce tick", () => {
     expect(result).toEqual({ outcome: "ran", corpora: [{ ...candidate, turns: 0, outcome: "skipped" }] });
     expect(readCorpusParts).not.toHaveBeenCalled();
     expect(enqueueCompileJob).not.toHaveBeenCalled();
+  });
+
+  it("hands a corpus it has just activated to the retrieval index step, on a plain tick only", async () => {
+    const activated = { ...candidate, turns: 1, outcome: "active" };
+    jobAnswer.mockReturnValueOnce({ outcome: "ran", corpora: [activated] });
+    runCorpusRetrievalIndex.mockResolvedValueOnce({ outcome: "ran", counts: { progress: 1 } });
+    expect(await runCorpusReduceTick({ deadline: Date.now() + 30_000 }))
+      .toMatchObject({ retrievalIndex: { outcome: "ran", counts: { progress: 1 } } });
+    expect(runCorpusRetrievalIndex).toHaveBeenCalledWith(expect.objectContaining({
+      prefer: [activated], resolveActor: resolveCorpusCompileActor,
+    }));
+    runCorpusRetrievalIndex.mockClear();
+    await runCorpusReduceTick({ mode: "sync", only: candidate });
+    expect(runCorpusRetrievalIndex).not.toHaveBeenCalled();
   });
 
   it.each([

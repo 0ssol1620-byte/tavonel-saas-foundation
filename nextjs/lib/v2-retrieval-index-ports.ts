@@ -26,8 +26,8 @@ import { getFoundationActiveWorld } from "./world-store";
   The database, embedder and access-check side of v2-retrieval-index-resumer.ts.
 
   With TAVONEL_LARGE_WORLD_COMPILE off, createRetrievalBuild returns null and nothing here runs.
-  Nothing in the product calls it yet: no route or job runner starts a chunked build, and the inline
-  build in retrieval-compile.ts stays the only one that does.
+  v2-corpus-reduce-retrieval.ts (the corpus_reduce tick) is the one caller. Every other index is still built
+  inline by retrieval-compile.ts.
 
   Primary profile only. The user-turn companion is not built here, and the inline path the product
   uses (ensureRetrievalIndexForActiveWorld) does not pass one either.
@@ -170,12 +170,17 @@ export function createRetrievalBuild(input: RetrievalBuildInput) {
   });
 
   return {
-    /** Create the compile run and its build-state row. The first turn does the first writes. */
-    async start(batchSize: number = RETRIEVAL_BUILD_BATCH_LIMITS.maxUnits): Promise<StartResult> {
+    /**
+     * Create the compile run and its build-state row. The first turn does the first writes. A caller that derives
+     * `runId` from the World gets one build however often it asks: the second insert is refused.
+     */
+    async start(
+      batchSize: number = RETRIEVAL_BUILD_BATCH_LIMITS.maxUnits,
+      runId = `retrieval-run-${randomBytes(16).toString("hex")}`,
+    ): Promise<StartResult> {
       const registered = await ensureRetrievalProfile(profile, input.actorUserId);
       if (!registered.ok) return { ok: false, code: registered.code };
       const planned = plan(batchSize);
-      const runId = `retrieval-run-${randomBytes(16).toString("hex")}`;
       const created = await createCompileRun({
         runId, workspaceKey, collectionId,
         worldManifestDigest: input.worldManifestDigest, retrievalProfileId: profile.id,

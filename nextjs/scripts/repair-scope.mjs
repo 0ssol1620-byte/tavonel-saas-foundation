@@ -4983,8 +4983,8 @@ export const AFFECTED_GROUPS = Object.freeze([
 // v2 MCP wiring: find_worlds, ask_across_worlds and list_compile_jobs (each behind its own flag, default off) with the
   // route suite that proves flag off, scope, workspace isolation and the member scope of GET /api/compile-jobs. Never nativeReuse.
   affectedGroup('v2-mcp-tools',
-    /^nextjs\/lib\/remote-mcp-v2-tools(?:\.test)?\.ts$/,
-    { unitFiles: ['app/api/compile-jobs/route.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp-v2-tools.test.ts', 'lib/v2-compile-jobs-ux.test.ts', 'lib/v2-cross-world-verdict.test.ts', 'lib/v2-world-router.test.ts'] }),
+    /^nextjs\/lib\/(?:remote-mcp-v2-tools|v2-evidence-metadata)(?:\.test)?\.ts$/,
+    { unitFiles: ['app/api/compile-jobs/route.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp-v2-tools.test.ts', 'lib/v2-compile-jobs-ux.test.ts', 'lib/v2-cross-world-verdict.test.ts', 'lib/v2-evidence-metadata.test.ts', 'lib/v2-world-router.test.ts'] }),
 // /api/v1/collections/compile delegation contract (2026-12-20, PR #500): one exact test path that pins the
   // v1 alias forwarding to the canonical compile route. Selects itself; no browser or DB lane. Never nativeReuse.
   affectedGroup('v1-compile-delegation', /^nextjs\/lib\/v1-compile-delegation\.test\.ts$/,
@@ -5091,12 +5091,12 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ['lib/tenant-key-contract.test.ts', 'lib/v2-store-adapters.test.ts'] }),
   // s56 PR4 (2026-12-30): the sharded-corpus planner, shard enqueue dispatcher, turn runner, plan sync, port bindings and tick behind TAVONEL_CORPUS_REDUCE, and the
   // runtime supplies and cron route that call them; compile-job-store reads only the flag, and its buildKey identity is covered by the two compile suites.
-  affectedGroup('v2-corpus-reduce', /^nextjs\/(?:lib\/v2-corpus-reduce(?:-(?:discovery|dispatch|job|planner-sync|ports|runner|runtime|tick-route))?(?:\.test)?\.ts|lib\/compile-job-store\.test\.ts|app\/api\/internal\/corpus-reduce-tick\/route\.ts)$/,
-    { unitFiles: ['lib/compile-job-idempotency.test.ts', 'lib/compile-job-store.test.ts', 'lib/v2-corpus-reduce-activate.test.ts', 'lib/v2-corpus-reduce-discovery.test.ts', 'lib/v2-corpus-reduce-dispatch.test.ts', 'lib/v2-corpus-reduce-job.test.ts', 'lib/v2-corpus-reduce-planner-sync.test.ts', 'lib/v2-corpus-reduce-ports.test.ts', 'lib/v2-corpus-reduce-runner.test.ts', 'lib/v2-corpus-reduce-runtime.test.ts', 'lib/v2-corpus-reduce-tick-route.test.ts', 'lib/v2-corpus-reduce.test.ts'] }),
+  affectedGroup('v2-corpus-reduce', /^nextjs\/(?:lib\/v2-corpus-reduce(?:-(?:discovery|dispatch|job|planner-sync|ports|retrieval|runner|runtime|tick-route))?(?:\.test)?\.ts|lib\/compile-job-store\.test\.ts|app\/api\/internal\/corpus-reduce-tick\/route\.ts)$/,
+    { unitFiles: ['lib/compile-job-idempotency.test.ts', 'lib/compile-job-store.test.ts', 'lib/v2-corpus-reduce-activate.test.ts', 'lib/v2-corpus-reduce-discovery.test.ts', 'lib/v2-corpus-reduce-dispatch.test.ts', 'lib/v2-corpus-reduce-job.test.ts', 'lib/v2-corpus-reduce-planner-sync.test.ts', 'lib/v2-corpus-reduce-ports.test.ts', 'lib/v2-corpus-reduce-retrieval.test.ts', 'lib/v2-corpus-reduce-runner.test.ts', 'lib/v2-corpus-reduce-runtime.test.ts', 'lib/v2-corpus-reduce-tick-route.test.ts', 'lib/v2-corpus-reduce.test.ts'] }),
   // s56 (2026-12-30): the stored corpus_reduce plan (repository, migration, rollback draft, fixtures and grant matrix row),
   // behind TAVONEL_CORPUS_REDUCE and imported by no route. No browser lane. Never nativeReuse.
   affectedGroup('v2-corpus-reduce-store',
-    /^(?:nextjs\/lib\/v2-corpus-reduce-store(?:\.test)?\.ts|supabase\/(?:migrations\/20261230020000_v2_corpus_reduce_plans|tests\/v2_corpus_reduce_plans|drafts\/rollback-20261230020000-v2-corpus-reduce-plans)\.sql)$/,
+    /^(?:nextjs\/lib\/v2-corpus-reduce-store(?:\.test)?\.ts|supabase\/(?:migrations\/20261230020000_v2_corpus_reduce_plans|migrations\/20261231010000_v2_corpus_reduce_review_blocked|tests\/v2_corpus_reduce_plans|drafts\/rollback-20261230020000-v2-corpus-reduce-plans|drafts\/rollback-20261231010000-v2-corpus-reduce-review-blocked)\.sql)$/,
     { unitFiles: ['lib/remote-mcp-audit-migration.test.ts', 'lib/tenant-key-contract.test.ts', 'lib/v2-corpus-reduce-store.test.ts'],
       database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql', 'supabase/tests/v2_corpus_reduce_plans.sql'] }),
   // s56 (2026-12-30): the atomic activation RPC for a corpus_reduce revision, its wrapper, rollback draft and suite, behind
