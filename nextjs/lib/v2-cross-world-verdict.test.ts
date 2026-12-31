@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  askedRelationUnstated,
   crossWorldVerdict, offTopicWorlds,
   MAX_CROSS_WORLD_FANOUT,
   planFanout,
@@ -392,5 +393,47 @@ describe("offTopicWorlds", () => {
     const question = "What was the ECB and FOMC rate decision?";
     expect(gate(question, split("fed", FED, "The ECB also met."))).toEqual([]);
     expect(gate(question, split("fed", FED, "Nothing else."))).toEqual(["fed"]);
+  });
+});
+
+describe("a question split across Worlds", () => {
+  const world = (worldId: string, text: string) => ({ worldId, labels: [], regions: [{ text }] });
+  const chips = world("chips", "NVIDIA data center revenue rose. TSMC wafer shipments rose.");
+  const macro = world("macro", "The FOMC held the rate and CPI rose.");
+  const question = "NVIDIA 10-K와 TSMC 20-F를 FOMC, CPI, Beige Book과 비교해줘";
+
+  it("keeps the Worlds that show their own names although one name surfaced nowhere", () => {
+    expect([...offTopicWorlds(question, [chips, macro])]).toEqual([]);
+  });
+
+  it("still drops a World showing none of the names, and everything when the Worlds are not split", () => {
+    expect([...offTopicWorlds(question, [chips, macro, world("farm", "Wheat output fell.")])]).toEqual(["farm"]);
+    expect([...offTopicWorlds("What did the ECB and FOMC decide?", [macro, world("fed", "The FOMC met.")])])
+      .toEqual(["macro", "fed"]);
+  });
+});
+
+describe("askedRelationUnstated", () => {
+  const asks = (question: string, text: string, aliases: string[] = []) => askedRelationUnstated(question, [{ aliases, texts: [text] }]);
+  const T1 = "TSMC 순매출 중 NVIDIA의 비중은?";
+  const T2 = "BIS 수출통제가 NVIDIA 중국 DC 매출을 몇 % 감소시켰나?";
+
+  it("is true when only neighbouring figures are cited", () => {
+    expect(asks(T1, "Our ten largest customers accounted for 70%, 76% and 78% of our net revenue.", ["tsmc"])).toBe(true);
+    expect(asks(T1, "TSMC's ten largest customers accounted for 76% of net revenue.")).toBe(true);
+    expect(asks(T2, "Data Center revenue was up 66%. China revenue was $17 billion. BIS export controls apply.")).toBe(true);
+  });
+
+  it("is false when a sentence states the relation", () => {
+    expect(asks(T1, "NVIDIA accounted for 12% of our net revenue.")).toBe(false);
+    expect(asks(T1, "NVIDIA accounted for 12% of net revenue.", ["tsmc"])).toBe(false);
+    expect(asks(T2, "China Data Center revenue declined 45% due to the export controls.")).toBe(false);
+  });
+
+  it("does not judge a question that asks for neither", () => {
+    for (const question of [
+      "NVIDIA 매출은 몇 % 증가했나?", "What was Apple's revenue?", "Compare the share of NVIDIA and TSMC in AI",
+      "What share of revenue came from services?",
+    ]) expect(asks(question, "Nothing."), question).toBe(false);
   });
 });

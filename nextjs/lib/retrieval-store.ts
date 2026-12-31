@@ -1,5 +1,5 @@
 import { isIsoDay } from "./iso-day";
-import { expandedTokens } from "./lexical-tokens";
+import { tokens, expandedTokens } from "./lexical-tokens";
 import type { RetrievalUnit } from "./retrieval-units";
 import type { RetrievalProfile } from "./retrieval-profile";
 import type { DenseMetric } from "./dense-search";
@@ -929,7 +929,13 @@ function toStoredUnit(row: Record<string, unknown>): StoredUnitRow | null {
 }
 
 /** First-page section text of one indexed World, for a listing label. Documents in id order. */
-export type WorldHead = { documents: Array<{ documentId: string; text: string }>; complete: boolean };
+export type WorldHead = {
+  documents: Array<{ documentId: string; text: string }>;
+  complete: boolean;
+  /** The completed run the text came from, and the units it must not be read from. */
+  runId?: string;
+  quarantined?: ReadonlySet<string>;
+};
 
 const WORLD_HEAD_ROWS = 200;
 
@@ -989,12 +995,33 @@ export async function loadWorldHeads(
         documents: [...texts].map(([documentId, parts]) => ({ documentId, text: parts.join("\n") }))
           .sort((a, b) => a.documentId.localeCompare(b.documentId)),
         complete: rows.length < WORLD_HEAD_ROWS,
+        runId,
+        quarantined: quarantined.value,
       });
     }));
   } catch {
     // A label is a convenience: the listing answers without one rather than failing.
   }
   return heads;
+}
+
+/**
+ * Which of `words` some unit of the run holds, on any page: one lexical search each. A failed search is "not held".
+ * ponytail: words x Worlds round trips; a set-returning RPC is the upgrade if a listing page gets slow.
+ */
+export async function wordsHeldByRun(
+  workspaceKey: string,
+  head: Pick<WorldHead, "runId" | "quarantined">,
+  words: readonly string[],
+): Promise<string[]> {
+  const compileRunId = head.runId;
+  if (!compileRunId) return [];
+  const held = await Promise.all(words.map(async (word) => {
+    // tokens(), not expandedTokens(): a synonym is not the word asked for.
+    const found = await runLexicalSearch({ workspaceKey, compileRunId, queryTokens: tokens(word), limit: 5 });
+    return found.ok && found.value.some((unitId) => !head.quarantined?.has(unitId)) ? word : null;
+  }));
+  return held.filter((word): word is string => word !== null);
 }
 
 // ---- Unit quarantine (BACKLOG #23, option B) ---------------------------------------

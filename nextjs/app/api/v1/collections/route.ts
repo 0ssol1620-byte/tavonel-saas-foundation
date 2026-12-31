@@ -10,7 +10,8 @@ import { admitsDerivedCustomerData } from "@/lib/derived-data-admission";
 import { looksLikeInstructionContent } from "@/lib/document-content-trust";
 import { memberCollectionScopeRefusal } from "@/lib/member-source-scope";
 import { tokens } from "@/lib/lexical-tokens";
-import { loadWorldHeads } from "@/lib/retrieval-store";
+import { loadWorldHeads, wordsHeldByRun } from "@/lib/retrieval-store";
+import { subjectTerms } from "@/lib/v2-world-router";
 import { authorizeFoundationRequest, type FoundationPrincipal } from "@/lib/developer-auth";
 import { COLLECTION_ID_PATTERN } from "@/lib/immutable-keys";
 import {
@@ -78,6 +79,8 @@ function sourceName(text: string): string | null {
 }
 
 const KEYWORDS_MAX = 400;
+/** `?match=` words looked up in each World's whole index; a longer query keeps its first ones. */
+const MATCH_WORDS_MAX = 8;
 
 /*
   The distinct words of each source's first page, in reading order, so a topic the name does not say can still be found.
@@ -90,12 +93,13 @@ function keywordsOf(texts: readonly string[]): string[] {
 }
 
 /*
-  Adds `title`, `source_names` and `document_count` (and `keywords` for `?keywords=true`) to a page. The words come out of documents, so
+  Adds `title`, `source_names` and `document_count` (and `keywords` for `?keywords=true`) to a page. With `&match=`, the
+  keywords also carry those of its words that any page of the sources holds. The words come out of documents, so
   they need the scope that reads a World (`worlds:read`) and every source behind them readable by
   this viewer; a row that fails either, or has no search index, is listed as before. While the
   customer-data gate refuses those sources, the row keeps its count and carries none of the words.
 */
-async function withLabels<T extends { collectionId: string; manifestDigest: string }>(principal: FoundationPrincipal, worlds: T[], wantKeywords: boolean) {
+async function withLabels<T extends { collectionId: string; manifestDigest: string }>(principal: FoundationPrincipal, worlds: T[], wantKeywords: boolean, match: readonly string[]) {
   if (!principal.scopes.includes("worlds:read")) return worlds;
   const heads = await loadWorldHeads(principal.workspaceKey, worlds);
   return Promise.all(worlds.map(async (world) => {
@@ -113,7 +117,11 @@ async function withLabels<T extends { collectionId: string; manifestDigest: stri
       ? [...new Set(head.documents.flatMap((document) => sourceName(document.text) ?? []))].slice(0, SOURCE_NAMES_MAX)
       : [];
     // Behind the same checks as the names; only on request, since a page of them is large.
-    const keywords = admitted && wantKeywords ? keywordsOf(head.documents.map((document) => document.text)) : [];
+    let keywords = admitted && wantKeywords ? keywordsOf(head.documents.map((document) => document.text)) : [];
+    if (admitted && wantKeywords && match.length > 0) {
+      const unlisted = match.filter((word) => !keywords.includes(word));
+      keywords = [...keywords, ...await wordsHeldByRun(principal.workspaceKey, head, unlisted)];
+    }
     return {
       ...world,
       ...(keywords.length > 0 ? { keywords } : {}),
@@ -196,7 +204,8 @@ export async function GET(request: Request) {
   return NextResponse.json(
     {
       code: "COLLECTIONS_LISTED",
-      collections: await withLabels(auth.principal, listed.worlds, params.get("keywords") === "true"),
+      collections: await withLabels(auth.principal, listed.worlds, params.get("keywords") === "true",
+        subjectTerms((params.get("match") ?? "").slice(0, 500)).slice(0, MATCH_WORDS_MAX)),
       // `null` means this was the last page. A cursor is the last collection id on this page,
       // passed straight back as `?cursor=` -- no opaque offset, nothing to decode.
       page: { limit, cursor: cursor ?? null, nextCursor: listed.nextCursor },

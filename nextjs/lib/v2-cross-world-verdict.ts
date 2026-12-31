@@ -187,7 +187,9 @@ function contentTerms(question: string): string[] {
  * low reranker score to admit: retrieval always returns neighbours, and several Worlds side by side would present them
  * as answers.
  *   - At least one name in the question must occur in a label or cited region of some World asked, and every name in
- *     some returned text, or none of them answers. An uncited region alone anchors nothing: a passing mention there
+ *     some returned text, or none of them answers. The second half is waived for a question split across Worlds (two
+ *     Worlds each show a name the other does not): there a name no retrieval surfaced does not drop the Worlds that
+ *     show their own, and such a World is kept whatever share of the whole question it holds. An uncited region alone anchors nothing: a passing mention there
  *     would let an answer that never shows the name through. Beside an anchored name, another may be uncited only.
  *     Capitalised words side by side ("World Cup") anchor only when all of them are shown.
  *   - A "who won" question needs a region that states a winner.
@@ -209,12 +211,16 @@ export function offTopicWorlds(question: string, worlds: readonly WorldTopic[]):
   const runs = question.normalize("NFKC").match(/\p{Lu}\p{Ll}+(?:[\s-]+\p{Lu}\p{Ll}+)+/gu) ?? [];
   const broken = new Set(runs.map((run) => run.split(/[\s-]+/).filter((word) => names.includes(word)))
     .filter((words) => !words.every(isShown)).flat());
-  const unheld = names.length > 0 && (!names.some((name) => isShown(name) && !broken.has(name))
-    || !names.every((name) => texts.some((text) => holds(text, name))));
+  const anchors = shown.map((text) => names.filter((name) => !broken.has(name) && holds(text, name)));
+  const split = anchors.some((one) => anchors.some((other) =>
+    one.some((name) => !other.includes(name)) && other.some((name) => !one.includes(name))));
+  const unheld = names.length > 0 && (!anchors.some((held) => held.length > 0)
+    || (!split && !names.every((name) => texts.some((text) => holds(text, name)))));
   const trusted = (score: number | null | undefined) => ((score ?? 0) >= CROSS_SCRIPT_RERANKER_SCORE ? score : null);
   return new Set(worlds.filter((world, index) => {
     const text = texts[index]!;
     if (unheld || (ASKS_WINNER.test(question) && !STATES_WINNER.test(text))) return true;
+    if (split && anchors[index]!.length > 0) return false;
     if (names.length > 0 && terms.filter((term) => holds(text, term)).length >= 2) return false;
     if (names.length > 0 && !names.some((name) => holds(text, name))) return true;
     return !questionSupportedByEvidence(question, [
@@ -222,6 +228,44 @@ export function offTopicWorlds(question: string, worlds: readonly WorldTopic[]):
       ...world.labels.map((label) => ({ text: label })),
     ]);
   }).map((world) => world.worldId));
+}
+
+// A share of one named thing in another: "Y's share of X revenue", "X 매출 중 Y 비중".
+const ASKS_SHARE = /비중|점유율|중.{0,30}몇\s*(?:%|퍼센트|프로)|\b(?:share|portion|proportion|fraction|percent(?:age)?) of\b/i;
+const COMPARES = /비교|각각|\b(?:compar\w*|versus|vs)\b/i;
+// How much one thing changed another: all three of an amount, a change and a cause.
+const ASKS_AMOUNT = /몇\s*(?:%|퍼센트|프로)|얼마나|\bby (?:how much|what (?:percent(?:age)?|fraction))\b|\bhow much (?:did|has|have|does|will)\b|\bwhat percent(?:age)?\b/i;
+const CHANGE = /감소|줄[였었어이]|하락|증가|늘[었어린]|상승|\b(?:reduc|declin|decreas|cut|lower|fall|fell|drop|increas|rais|boost|grew|grow)\w*/i;
+const ASKS_CAUSE = /때문|인해|영향|(?:통제|규제|관세|제재|금지|정책|조치)(?:가|이|로|은|는|에)|\b(?:due to|because|as a result|result of|impact of|effect of|caused|attributable)\b|\bdid\b.{1,80}\b(?:reduce|cut|lower|raise|increase|boost)\b/i;
+const STATES_CAUSE = /때문|인해|영향|통제|규제|관세|제재|\b(?:due to|because|as a result|result(?:ed)? (?:of|in)|impact\w*|caus\w+|attributable|led to|export|controls?|restrictions?|tariffs?|sanctions?|regulations?|ban|licens\w+)\b/i;
+const PERCENT = /\d\s*(?:%|percent\b|퍼센트)/i;
+
+/**
+ * True when the question asks for a relation between things (a share of one in another, or how much one changed another)
+ * and no sentence of the cited texts states it. Neighbouring figures (a customer concentration, a segment's revenue) are
+ * not that figure. False for every other question.
+ * ponytail: lexical, one sentence at a time. A relation stated only across sentences or in a table is refused.
+ */
+export function askedRelationUnstated(
+  question: string,
+  worlds: readonly Readonly<{ aliases: readonly string[]; texts: readonly string[] }>[],
+): boolean {
+  // "NVIDIA의" is two words, or the name is missed.
+  const spaced = question.normalize("NFKC").replace(/(\p{Script=Latin})(?=\p{Script=Hangul})/gu, "$1 ");
+  const names = namedTerms(spaced);
+  const share = names.length >= 2 && ASKS_SHARE.test(spaced) && !COMPARES.test(spaced);
+  const change = ASKS_AMOUNT.test(spaced) && CHANGE.test(spaced) && ASKS_CAUSE.test(spaced);
+  if (!share && !change) return false;
+  return !worlds.some((world) => world.texts.some((text) => text.split(/[.!?。](?=\s|$)|\n{2,}/).some((sentence) => {
+    if (!PERCENT.test(sentence)) return false;
+    if (change) return CHANGE.test(sentence) && STATES_CAUSE.test(sentence);
+    // A filer need not name itself, so that one name may be left unsaid; never the other side of the relation. A World
+    // with no single issuer is taken at its "we".
+    const missing = names.filter((name) => !holds(sentence, name));
+    return missing.length === 0 || (missing.length === 1 && (world.aliases.length > 0
+      ? world.aliases.includes(missing[0]!.toLowerCase())
+      : /\b(?:we|our|us|the company)\b/i.test(sentence)));
+  })));
 }
 
 /** Run before searching: duplicates collapse, and more than the ceiling is refused rather than truncated. */

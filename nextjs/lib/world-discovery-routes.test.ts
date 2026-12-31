@@ -28,13 +28,14 @@ const { authorize, listWorlds, manifestStatus, readModel, activeWorld, pilot, en
     candidate: vi.fn(),
     productAccess: vi.fn(),
   }));
-const { worldHeads } = vi.hoisted(() => ({ worldHeads: vi.fn() }));
+const { worldHeads, wordsHeld } = vi.hoisted(() => ({ worldHeads: vi.fn(), wordsHeld: vi.fn() }));
 // The gate's own decision is pinned in derived-data-admission.test.ts; here only what the list does with it.
 const { admits } = vi.hoisted(() => ({ admits: vi.fn(async () => true) }));
 vi.mock("@/lib/derived-data-admission", () => ({ admitsDerivedCustomerData: admits, derivedCustomerDataRefusal: async () => null }));
 vi.mock("@/lib/retrieval-store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./retrieval-store")>()),
   loadWorldHeads: worldHeads,
+  wordsHeldByRun: wordsHeld,
 }));
 
 vi.mock("@/lib/developer-auth", async (importOriginal) => ({
@@ -186,6 +187,18 @@ describe("GET /v1/collections labels", () => {
     expect(await keyed()).not.toHaveProperty("keywords");
     reader(["collections:read"]);
     expect(await keyed()).toEqual(bare);
+  });
+
+  it("adds the asked words any page holds, behind the same gate", async () => {
+    worldHeads.mockResolvedValue(head("Mineral Commodity Summaries"));
+    wordsHeld.mockResolvedValue(["usgs"]);
+    const matched = async () => (await (await listCollections(request("/api/v1/collections?keywords=true&match=the%20USGS%20minerals"))).json()).collections[0];
+    expect((await matched()).keywords).toEqual(["mineral", "commodity", "summaries", "usgs"]);
+    expect(wordsHeld).toHaveBeenLastCalledWith(WORKSPACE, expect.anything(), ["usgs", "minerals"]);
+    admits.mockResolvedValueOnce(false);
+    wordsHeld.mockClear();
+    expect(await matched()).not.toHaveProperty("keywords");
+    expect(wordsHeld).not.toHaveBeenCalled();
   });
 
   it("caps the preview at three short names and drops text addressed to an assistant", async () => {
