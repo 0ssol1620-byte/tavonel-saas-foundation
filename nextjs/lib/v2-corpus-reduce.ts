@@ -87,7 +87,8 @@ export type CorpusNode = {
 };
 
 /** A shard with no entry is `pending`. */
-export type ShardRunStatus = "enqueued" | "running" | "compiled" | "retryable_failed" | "dead_letter";
+/** `waiting_review`: the compile ended in review_required. No worker moves it; a person's review decisions do. */
+export type ShardRunStatus = "enqueued" | "running" | "waiting_review" | "compiled" | "retryable_failed" | "dead_letter";
 
 export type ShardRun = {
   status: ShardRunStatus;
@@ -99,6 +100,9 @@ export type ShardRun = {
   /** Epoch ms. A `retryable_failed` shard is not submitted again before this. */
   nextAttemptAt?: number;
   checkedAt?: number;
+  /** `waiting_review` only. A defect can never be cleared, so it is not asked about again. */
+  reviewDefect?: boolean;
+  reviewCheckedAt?: number;
 };
 
 /** Build progress, written by v2-corpus-reduce-runner.ts only. applyCorpusDelta carries it along. */
@@ -107,6 +111,8 @@ export type CorpusRunState = {
   shards: Record<string, ShardRun>;
   /** What the last activation published. */
   active?: { revision: string; worldSetIds: string[]; collectionIds: string[] };
+  /** Present while any shard waits for review. `since` is when the first of the current wait was seen. */
+  review?: { since: string; shardKeys: string[]; defectShardKeys: string[] };
 };
 
 export type CorpusPlan = {

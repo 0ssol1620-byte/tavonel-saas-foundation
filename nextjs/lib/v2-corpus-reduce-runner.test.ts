@@ -4,7 +4,7 @@ import type { CompileJobFailure, CompileState } from "./compile-job-store";
 import { applyCorpusDelta, planCorpusReduce, type CorpusDocument } from "./v2-corpus-reduce";
 import {
   countShards, runCorpusReduceTurn, SHARD_MAX_ATTEMPTS, SHARD_RETRY_BASE_MS, shardAttemptKey, shardRetryDelayMs,
-  type CorpusActivation, type CorpusRunnerPorts, type CorpusTurnOptions,
+  type CorpusActivation, type CorpusRunnerPorts, type CorpusTurnOptions, type ShardReviewVerdict,
 } from "./v2-corpus-reduce-runner";
 import type { StoredCorpusPlan } from "./v2-corpus-reduce-store";
 
@@ -28,7 +28,9 @@ function harness(shards: number) {
   const jobs = new Map<string, Job>();
   const activations: CorpusActivation[] = [];
   const enqueueKeys: string[] = [];
-  const state = { clock: 1_000, saves: 0, failSaves: 0, capacity: 22, enqueueCode: null as CompileJobFailure | null, activateOk: true };
+  const state = { clock: 1_000, saves: 0, failSaves: 0, capacity: 22, enqueueCode: null as CompileJobFailure | null, activateOk: true,
+    /** Whether the table has migration 20261231010000; and what the review gate answers, by job id. */
+    reviewStatusAllowed: true, verdicts: new Map<string, ShardReviewVerdict>(), gateReads: [] as string[] };
   const ports: CorpusRunnerPorts = {
     load: async () => ({ ok: true, value: structuredClone(row) }),
     save: async ({ plan, status, expectedVersion }) => {
@@ -37,6 +39,7 @@ function harness(shards: number) {
         throw new Error("crash");
       }
       if (expectedVersion !== row.version) return { ok: false, code: "V2_STORE_CONFLICT" };
+      if (status === "review_blocked" && !state.reviewStatusAllowed) return { ok: false, code: "V2_STORE_FAILED" };
       state.saves += 1;
       row = { ...row, version: row.version + 1, status, plan: structuredClone(plan) };
       return { ok: true, value: { version: row.version } };
@@ -53,6 +56,10 @@ function harness(shards: number) {
     readJob: async (jobId) => {
       const job = jobs.get(jobId.slice("job:".length));
       return job ? { ok: true, value: { ...job } } : { ok: false, code: "COMPILE_JOB_NOT_FOUND" };
+    },
+    reviewGate: async ({ jobId }) => {
+      state.gateReads.push(jobId);
+      return state.verdicts.get(jobId) ?? "open";
     },
     activate: async (input) => {
       if (!state.activateOk) return { ok: false, code: "ACTIVATE_DOWN" };
@@ -72,7 +79,7 @@ function harness(shards: number) {
     for (const [key, job] of jobs) {
       if (job.state !== "preflight" || !only(key)) continue;
       job.state = to;
-      if (to === "ready") job.collectionId = `collection-${sha(key).slice(0, 32)}`;
+      if (to === "ready" || to === "review_required") job.collectionId = `collection-${sha(key).slice(0, 32)}`;
       if (to === "failed") job.errorCode = "CORE_DOWN";
     }
   };
@@ -199,12 +206,83 @@ describe("corpus_reduce runner", () => {
     expect([h.jobs.size, h.activations.length]).toEqual([1, 0]);
   });
 
-  it("holds activation while a shard waits for review", async () => {
+  it("surfaces a review stall as review_blocked, writes it once, and never counts it as running", async () => {
+    const h = harness(2);
+    await h.turn();
+    const [held, other] = h.plan().shards;
+    h.settle("review_required", (key) => key === held!.buildKey);
+    // Another shard still compiles: the plan is building, and already says which shard waits.
+    expect(await h.turn()).toMatchObject({ outcome: "progress", counts: { waiting_review: 1, enqueued: 1, running: 0 } });
+    expect([h.row().status, h.plan().run!.review]).toEqual(["building",
+      { since: new Date(1_000).toISOString(), shardKeys: [held!.shardKey], defectShardKeys: [] }]);
+
+    h.state.clock += 60_000;
+    h.settle("ready", (key) => key === other!.buildKey);
+    expect(await h.turn()).toEqual({ outcome: "review_blocked", shardKeys: [held!.shardKey], defectShardKeys: [],
+      counts: expect.objectContaining({ compiled: 1, waiting_review: 1, running: 0, dead_letter: 0 }) });
+    expect(h.row().status).toBe("review_blocked");
+    // Since the first time it was seen, not the latest tick.
+    expect(h.plan().run!.review!.since).toBe(new Date(1_000).toISOString());
+
+    const { version } = h.row();
+    h.state.clock += 60_000;
+    expect(await h.turn()).toMatchObject({ outcome: "review_blocked" });
+    expect([h.row().version, h.jobs.size, h.activations.length]).toEqual([version, 2, 0]);
+  });
+
+  it("resumes and activates once the review decisions are recorded, though the job stays review_required", async () => {
+    const h = harness(2);
+    await h.turn();
+    h.settle("review_required", (key) => key === h.plan().shards[0]!.buildKey);
+    h.settle();
+    expect(await h.turn()).toMatchObject({ outcome: "review_blocked" });
+    const job = h.jobs.get(h.plan().shards[0]!.buildKey)!;
+    h.state.verdicts.set(job.jobId, "unreadable");
+    expect(await h.turn()).toMatchObject({ outcome: "review_blocked" });
+    h.state.verdicts.set(job.jobId, "cleared");
+    expect(await h.turn()).toMatchObject({ outcome: "active" });
+    expect(job.state).toBe("review_required");
+    expect(h.plan().run!.shards[h.plan().shards[0]!.buildKey]).toMatchObject({ status: "compiled", collectionId: job.collectionId });
+    expect(h.plan().run!.review).toBeUndefined();
+    expect([h.row().status, h.jobs.size, h.activations[0]!.projection.catalog.length]).toEqual(["ready", 2, 2]);
+  });
+
+  it("moves a shard stored as running before this change, and does not ask about a defect again", async () => {
     const h = harness(1);
     await h.turn();
+    const [buildKey] = [h.plan().shards[0]!.buildKey];
     h.settle("review_required");
-    expect(await h.turn()).toMatchObject({ outcome: "progress", counts: { running: 1 } });
-    expect(h.activations).toEqual([]);
+    const stored = h.row();
+    h.setRow({ ...stored, status: "building", plan: { ...stored.plan!, run: { shards: {
+      [buildKey]: { ...stored.plan!.run!.shards[buildKey]!, status: "running" } } } } } as StoredCorpusPlan);
+    h.state.verdicts.set(h.jobs.get(buildKey)!.jobId, "defect");
+    expect(await h.turn()).toMatchObject({ outcome: "review_blocked", defectShardKeys: [h.plan().shards[0]!.shardKey] });
+    await h.turn();
+    expect(h.state.gateReads).toHaveLength(1);
+    expect(h.row().status).toBe("review_blocked");
+  });
+
+  it("asks the gate about a bounded number of shards a turn, taking turns", async () => {
+    const h = harness(3);
+    await h.turn();
+    h.settle("review_required");
+    for (let i = 0; i < 3; i += 1) {
+      h.state.clock += 1;
+      await h.turn({ maxReviewChecks: 1 });
+    }
+    expect(new Set(h.state.gateReads).size).toBe(3);
+  });
+
+  it("keeps the wait visible without rewriting the row while the table has no review_blocked status", async () => {
+    const h = harness(1);
+    h.state.reviewStatusAllowed = false;
+    await h.turn();
+    h.settle("review_required");
+    expect(await h.turn()).toMatchObject({ outcome: "review_blocked" });
+    expect([h.row().status, h.plan().run!.review!.shardKeys.length]).toEqual(["building", 1]);
+    const { version } = h.row();
+    expect(await h.turn()).toMatchObject({ outcome: "review_blocked" });
+    expect(h.row().version).toBe(version);
   });
 
   it("spends no attempt on a full queue, and dead-letters a refused shard", async () => {

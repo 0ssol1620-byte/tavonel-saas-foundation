@@ -7,10 +7,17 @@ vi.mock("./compile-job-store", async (original) => ({
   readCompileJob: queue.read,
 }));
 
+const review = vi.hoisted(() => ({ load: vi.fn(), gate: vi.fn() }));
+vi.mock("./r2-objects", async (original) => ({
+  ...await original<typeof import("./r2-objects")>(), getWorkspaceCollectionCandidate: review.load,
+}));
+vi.mock("./r2-synthetic-canary", () => ({ readR2SignerEnv: () => ({ bucket: "test" }) }));
+vi.mock("./review-clearance-store", () => ({ gateStoredCandidate: review.gate }));
+
 import { WORKSPACE_RUNNABLE_COMPILE_LIMIT } from "./compile-job-store";
 import { planCorpusReduce } from "./v2-corpus-reduce";
 import {
-  countRunnable, createCorpusReducePorts, freeCompileSlots, readCorpusTombstones, RESERVE_INTERACTIVE_SLOTS,
+  countRunnable, createCorpusReducePorts, freeCompileSlots, readCorpusTombstones, readShardReviewGate, RESERVE_INTERACTIVE_SLOTS,
 } from "./v2-corpus-reduce-ports";
 import { runCorpusReduceTurn } from "./v2-corpus-reduce-runner";
 
@@ -113,5 +120,44 @@ describe("corpus_reduce tombstones", () => {
   it("refuses rather than answering a partial set", async () => {
     const db = rest({ source_deletion_tombstones: [{ source_id: "src-gone", document_id: null }] });
     expect(await readCorpusTombstones("pilot-abc", db.options)).toEqual({ ok: false, code: "V2_STORE_FAILED" });
+  });
+});
+
+describe("corpus_reduce review gate", () => {
+  const job = { jobId: `cjob-${"a".repeat(32)}`, collectionId: `collection-${"b".repeat(32)}` };
+  const digest = `sha256:${"c".repeat(64)}`;
+  const db = () => rest({ foundation_compile_jobs: [{ candidate_manifest_digest: digest }] });
+  const answer = (verdict: unknown) => review.gate.mockResolvedValue({ artifact: { manifestDigest: digest }, verdict });
+
+  beforeEach(() => {
+    review.load.mockReset().mockResolvedValue({ ok: true, json: {} });
+    review.gate.mockReset();
+  });
+
+  it("asks the activation gate about the job's own candidate", async () => {
+    answer({ open: true, cleared: [] });
+    const store = db();
+    expect(await readShardReviewGate("pilot-abc", job, store.options)).toBe("cleared");
+    expect(new URL(store.paths[0]!, "http://db").searchParams.get("job_id")).toBe(`eq.${job.jobId}`);
+    expect(review.load.mock.calls[0]![2]).toContain(`${job.collectionId}/${"c".repeat(64)}/candidate-world.json`);
+    expect(review.gate).toHaveBeenCalledWith("pilot-abc", job.collectionId, {});
+  });
+
+  it.each([
+    ["WORLD_CANDIDATE_REVIEW_OPEN", "open"], ["WORLD_CANDIDATE_REVIEW_DEFECT", "defect"],
+    ["WORLD_CANDIDATE_NOT_PROMOTABLE", "defect"], ["WORLD_CANDIDATE_REVIEW_UNAVAILABLE", "unreadable"],
+  ])("reads %s as %s", async (code, expected) => {
+    answer({ open: false, code });
+    expect(await readShardReviewGate("pilot-abc", job, db().options)).toBe(expected);
+  });
+
+  it("never clears what it could not read", async () => {
+    answer({ open: true, cleared: [] });
+    review.load.mockResolvedValueOnce({ ok: false, code: "GET_FAILED" });
+    expect(await readShardReviewGate("pilot-abc", job, db().options)).toBe("unreadable");
+    expect(await readShardReviewGate("pilot-abc", job, rest({ foundation_compile_jobs: [] }).options)).toBe("unreadable");
+    expect(await readShardReviewGate("pilot-abc", job, rest({}).options)).toBe("unreadable");
+    review.gate.mockResolvedValueOnce({ artifact: { manifestDigest: `sha256:${"d".repeat(64)}` }, verdict: { open: true } });
+    expect(await readShardReviewGate("pilot-abc", job, db().options)).toBe("unreadable");
   });
 });

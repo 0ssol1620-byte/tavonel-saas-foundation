@@ -16,7 +16,7 @@ export type CorpusCandidate = { workspaceKey: string; corpusId: string };
 export type CorpusPlanStatus = StoredCorpusPlan["status"];
 
 /** Rows a runner turn can move. The default of listCorpusReduceCandidates. */
-export const CORPUS_BUILD_STATUSES: readonly CorpusPlanStatus[] = ["planned", "building"];
+export const CORPUS_BUILD_STATUSES: readonly CorpusPlanStatus[] = ["planned", "building", "review_blocked"];
 
 /**
  * Every row syncCorpusPlan may have to plan again: a `ready` or `failed` corpus whose documents changed, and one a

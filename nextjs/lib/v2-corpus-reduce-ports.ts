@@ -4,10 +4,14 @@
   v2-corpus-reduce-runtime builds them for the cron route.
 */
 import { enqueueCompileJob, readCompileJob, SCHEDULER_EXCLUDED_STATES } from "./compile-job-store";
+import { collectionCandidateKey } from "./immutable-keys";
+import { getWorkspaceCollectionCandidate } from "./r2-objects";
+import { readR2SignerEnv } from "./r2-synthetic-canary";
+import { gateStoredCandidate } from "./review-clearance-store";
 import { corpusReduceEnabled } from "./v2-corpus-reduce";
 import { activateCorpusReducePlan } from "./v2-corpus-reduce-activate";
 import { freeCorpusSlots } from "./v2-corpus-reduce-dispatch";
-import type { CorpusRunnerPorts } from "./v2-corpus-reduce-runner";
+import type { CorpusRunnerPorts, ShardReviewVerdict } from "./v2-corpus-reduce-runner";
 import { loadCorpusReducePlan, saveCorpusReducePlan } from "./v2-corpus-reduce-store";
 import type { CorpusSyncPorts } from "./v2-corpus-reduce-planner-sync";
 import { fail, selectAll, v2Transport, validWorkspace, type V2Result, type V2StoreOptions } from "./v2-postgrest";
@@ -82,6 +86,38 @@ export async function readCorpusTombstones(
   return { ok: true, value: ids };
 }
 
+/**
+ * The activation gate on the candidate a review_required shard job produced: the stored artifact of that job's own
+ * manifest digest and the decisions recorded for it. Anything that cannot be read is `unreadable`, never `cleared`.
+ */
+export async function readShardReviewGate(
+  workspaceKey: string,
+  job: { jobId: string; collectionId: string },
+  options: V2StoreOptions = {},
+): Promise<ShardReviewVerdict> {
+  const request = open(workspaceKey, options);
+  if (!request.ok) return "unreadable";
+  const rows = await selectAll<{ candidate_manifest_digest: string | null }>(request.value, "foundation_compile_jobs", {
+    workspace_key: `eq.${workspaceKey}`,
+    job_id: `eq.${job.jobId}`,
+    select: "candidate_manifest_digest",
+    order: "job_id.asc",
+  });
+  const digest = rows.ok ? /^sha256:([a-f0-9]{64})$/.exec(rows.value[0]?.candidate_manifest_digest ?? "")?.[1] : undefined;
+  const signer = readR2SignerEnv();
+  if (!digest || !signer) return "unreadable";
+  const key = collectionCandidateKey(workspaceKey, job.collectionId, digest);
+  if (!key) return "unreadable";
+  const loaded = await getWorkspaceCollectionCandidate(signer, workspaceKey, key);
+  if (!loaded.ok) return "unreadable";
+  const { artifact, verdict } = await gateStoredCandidate(workspaceKey, job.collectionId, loaded.json);
+  if (artifact && artifact.manifestDigest !== `sha256:${digest}`) return "unreadable";
+  if (verdict.open) return "cleared";
+  if (verdict.code === "WORLD_CANDIDATE_REVIEW_OPEN") return "open";
+  // A candidate that is not coherent is as closed to a person as a defect.
+  return verdict.code === "WORLD_CANDIDATE_REVIEW_UNAVAILABLE" ? "unreadable" : "defect";
+}
+
 export function createCorpusReducePorts(input: {
   workspaceKey: string;
   corpusId: string;
@@ -104,6 +140,7 @@ export function createCorpusReducePorts(input: {
     countRunnable: () => countRunnable(workspaceKey, options),
     enqueue: ({ documentIds, buildKey }) => enqueueCompileJob({ ...actor, workspaceKey, documentIds, buildKey }),
     readJob: (jobId) => readCompileJob(workspaceKey, jobId),
+    reviewGate: (job) => readShardReviewGate(workspaceKey, job, options),
     activate,
     now,
   };
