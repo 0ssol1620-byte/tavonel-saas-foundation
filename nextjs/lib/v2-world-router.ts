@@ -73,6 +73,11 @@ function terms(text: string): string[] {
   return [...new Set(words.filter((word) => !STOPWORDS.has(word)))];
 }
 
+/** The query words that name a subject: what a World's source text is asked whether it holds. */
+export function subjectTerms(query: string): string[] {
+  return terms(query).filter((term) => !BM25_STOP_WORDS.has(term));
+}
+
 // One trailing Korean particle, longest first. Many nouns end in the same letters (`제주도`), see has().
 const PARTICLE = /(?:에서|으로|의|은|는|이|가|을|를|에|로|와|과|도|만)$/u;
 
@@ -113,7 +118,7 @@ export function findWorlds(catalog: readonly WorldCatalogEntry[], request: FindW
     const periods = terms(row.periodSummary);
     const topics = terms(row.topicSummary ?? "");
     // Page words are many and loose, so they count only when they hold every subject word of the query.
-    const subjects = (queryTerms ?? []).filter((term) => !BM25_STOP_WORDS.has(term));
+    const subjects = query?.trim() ? subjectTerms(query) : [];
     const onTopic = subjects.length > 0 && subjects.every((term) => [title, issuer, topics].some((words) => has(words, term)));
 
     const entityFields = role === "issuer" ? [issuer] : [issuer, title];

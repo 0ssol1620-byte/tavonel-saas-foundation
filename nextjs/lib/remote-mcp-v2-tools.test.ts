@@ -265,6 +265,15 @@ describe("ask_across_worlds", () => {
     expect([out.verdict, out.evidence]).toEqual(["abstained", []]);
   });
 
+  it("abstains on a share no cited sentence states, keeping the neighbouring regions as context", async () => {
+    answered(W1, "a", "Our ten largest customers accounted for 76% of our net revenue from TSMC wafers.");
+    answered(W2, "b", "NVIDIA revenue rose.");
+    const out = ok(V2_TOOL_DEFINITIONS.askAcrossWorlds, await tool("ask_across_worlds", { question: "TSMC 순매출 중 NVIDIA 비중은?", world_ids: [W1, W2] }));
+    expect([out.verdict, out.label, out.claims, out.evidence]).toEqual(["abstained", null, [], []]);
+    expect(out.codes).toEqual(expect.arrayContaining(["METRIC_UNCONFIRMED", "missing_evidence"]));
+    expect((out.context_evidence as Json[]).map((entry) => entry.world_id)).toEqual([W1, W2]);
+  });
+
   it("keeps the World that bears on the question and leaves the other out", async () => {
     answered(W1, "a", "Apple revenue was 36.");
     answered(W2, "b", "Deliveries of wafers rose.");

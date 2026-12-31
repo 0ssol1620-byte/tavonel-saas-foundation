@@ -3,7 +3,7 @@ import {
   loadRetrievalEmbeddings,
   loadSectionChunksForDocument,
   loadSectionChunksOnPage,
-  loadWorldHeads,
+  loadWorldHeads, wordsHeldByRun,
   persistRetrievalEmbeddings,
   persistRetrievalUnits,
 } from "./retrieval-store";
@@ -473,7 +473,20 @@ describe("loadWorldHeads", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const heads = await loadWorldHeads(WORKSPACE, [{ collectionId, manifestDigest }]);
-    expect(heads.get(collectionId)).toEqual({ documents: [{ documentId: "doc-1", text: "first\nsecond" }], complete: true });
+    expect(heads.get(collectionId)).toEqual({ documents: [{ documentId: "doc-1", text: "first\nsecond" }], complete: true,
+      runId: RUN, quarantined: new Set(["u-bad"]),
+    });
+  });
+
+  it("reports a word held on any page, and not one found only in a withheld unit or a failed search", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_input: unknown, init?: { body?: string }) => {
+      const word = (JSON.parse(init!.body!) as { p_query_tokens: string[] }).p_query_tokens[0];
+      if (word === "down") return new Response(null, { status: 500 });
+      return Response.json(word === "usgs" ? [{ unit_id: "u-1" }] : word === "secret" ? [{ unit_id: "u-bad" }] : []);
+    }));
+    const head = { runId: RUN, quarantined: new Set(["u-bad"]) };
+    expect(await wordsHeldByRun(WORKSPACE, head, ["usgs", "secret", "down", "absent"])).toEqual(["usgs"]);
+    expect(await wordsHeldByRun(WORKSPACE, {}, ["usgs"])).toEqual([]);
   });
 
   it("answers empty, not an error, when the store fails", async () => {
