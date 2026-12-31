@@ -59,6 +59,25 @@ describe("corpus_reduce plan sync", () => {
     expect(h.state.saves).toBe(1);
   });
 
+  it("leaves a ready plan alone when only the compile parts regrouped", async () => {
+    const h = harness(many(14));
+    await h.sync();
+    h.setRow({ ...h.row(), status: "ready" } as StoredCorpusPlan);
+    h.state.documents = many(14).map((doc, i) => ({ ...doc, compilePart: String(i % 2) }));
+    expect(await h.sync()).toEqual({ outcome: "unchanged", version: 1 });
+    expect(h.row().status).toBe("ready");
+    // A measured change, a new version or a deletion still plans again.
+    for (const changed of [{ inputBytes: 2_000 }, { regionCount: 11 }, { documentSha256: sha("v2") }]) {
+      h.setRow({ ...h.row(), status: "ready" } as StoredCorpusPlan);
+      h.state.documents = [{ ...h.state.documents[0]!, ...changed }, ...h.state.documents.slice(1)];
+      expect(await h.sync()).toMatchObject({ outcome: "planned" });
+    }
+    h.setRow({ ...h.row(), status: "ready" } as StoredCorpusPlan);
+    h.state.tombstones = new Set([id(3)]);
+    expect(await h.sync()).toMatchObject({ outcome: "planned" });
+    expect(h.documentIds()).not.toContain(id(3));
+  });
+
   it("applies only the difference and keeps the other shards' build keys", async () => {
     const h = harness(many(24));
     await h.sync();

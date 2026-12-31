@@ -10,6 +10,8 @@ import { fail, selectAll, v2Transport, type V2Result, type V2StoreOptions } from
 
 export const MAX_CORPORA_PER_TICK = 4;
 export const MAX_TURNS_PER_CORPUS = 3;
+/** The cron's period (vercel.json). The window over the candidates moves once per period. */
+export const TICK_CADENCE_MS = 5 * 60_000;
 
 export type CorpusCandidate = { workspaceKey: string; corpusId: string };
 
@@ -46,6 +48,22 @@ export async function listCorpusReduceCandidates(
   return { ok: true, value: rows.value.map((row) => ({ workspaceKey: row.workspace_key, corpusId: row.corpus_id })) };
 }
 
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+
+/**
+ * The indexes tick `tick` takes of a list of `length`, at most `size`, in order. The windows follow each other without
+ * a gap, so ceil(length / size) ticks take everything. They start only on multiples of gcd(length, size), so which
+ * index of the window goes first moves too, once per cycle of starts: a tick that runs out of budget after one corpus
+ * then starves nobody either.
+ */
+export function corpusWindow(tick: number, length: number, size: number): number[] {
+  if (length <= size) return Array.from({ length }, (_, i) => i);
+  const start = (tick * size) % length;
+  const step = gcd(length, size);
+  const turn = Math.floor(tick / (length / step)) % step;
+  return Array.from({ length: size }, (_, i) => (start + ((turn + i) % size)) % length);
+}
+
 export type CorpusJobPorts = {
   listCandidates(): Promise<V2Result<CorpusCandidate[]>>;
   /** `null` to leave the corpus alone, for example when no member can be named for its compiles. */
@@ -75,13 +93,13 @@ export async function runCorpusReduceJob(
   const listed = await ports.listCandidates();
   if (!listed.ok) return { outcome: "store_error", errorCode: listed.code };
   const all = listed.value;
-  // A waiting corpus writes nothing, so "oldest first" would pick the same few for ever. The window moves each minute.
-  const start = all.length > maxCorpora ? (Math.floor(ports.now() / 60_000) * maxCorpora) % all.length : 0;
+  // A waiting corpus writes nothing, so "oldest first" would pick the same few for ever. The window moves each tick.
+  const window = corpusWindow(Math.floor(ports.now() / TICK_CADENCE_MS), all.length, maxCorpora);
 
   const corpora: CorpusJobReport[] = [];
-  for (let i = 0; i < Math.min(maxCorpora, all.length); i += 1) {
+  for (const index of window) {
     if (ports.now() >= deadline) break;
-    const candidate = all[(start + i) % all.length];
+    const candidate = all[index];
     const report: CorpusJobReport = { ...candidate, turns: 0, outcome: "skipped" };
     corpora.push(report);
     // One corpus that throws must not stop the others.
