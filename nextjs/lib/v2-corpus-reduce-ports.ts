@@ -2,8 +2,13 @@
   The corpus_reduce ports bound to the existing store and compile queue, for one workspace and corpus
   (TAVONEL_CORPUS_REDUCE). Activation defaults to the atomic RPC (activateCorpusReducePlan).
   v2-corpus-reduce-runtime builds them for the cron route.
+
+  A corpus is submitted as parts (enqueueCorpusCompile), and those jobs compile whether or not the flag is on. Until a
+  corpus is first published, a shard holding exactly one part's documents takes that job instead of creating a second.
 */
-import { enqueueCompileJob, readCompileJob, SCHEDULER_EXCLUDED_STATES } from "./compile-job-store";
+import {
+  enqueueCompileJob, readCompileJob, readCorpusParts, SCHEDULER_EXCLUDED_STATES, type CompileJob,
+} from "./compile-job-store";
 import { corpusReduceEnabled } from "./v2-corpus-reduce";
 import { activateCorpusReducePlan } from "./v2-corpus-reduce-activate";
 import { freeCorpusSlots } from "./v2-corpus-reduce-dispatch";
@@ -94,15 +99,37 @@ export function createCorpusReducePorts(input: {
   const { workspaceKey, corpusId, actor, now = Date.now, options = {} } = input;
   const activate: CorpusRunnerPorts["activate"] = input.activate
     ?? ((activation) => activateCorpusReducePlan(workspaceKey, corpusId, activation, options));
+  // A part's World is of the content it was submitted with, so only a never-published corpus may take it.
+  let firstBuild = false;
+  let parts: CompileJob[] | undefined;
   return {
-    load: () => loadCorpusReducePlan(workspaceKey, corpusId, options),
+    async load() {
+      const loaded = await loadCorpusReducePlan(workspaceKey, corpusId, options);
+      firstBuild = loaded.ok && !!loaded.value?.plan && !loaded.value.plan.run?.active;
+      return loaded;
+    },
     async save(write) {
       // The store takes the corpus from the plan; these ports are bound to one.
       if (write.plan.corpusId !== corpusId) return fail("V2_STORE_INPUT_INVALID");
       return saveCorpusReducePlan(workspaceKey, write, options);
     },
     countRunnable: () => countRunnable(workspaceKey, options),
-    enqueue: ({ documentIds, buildKey }) => enqueueCompileJob({ ...actor, workspaceKey, documentIds, buildKey }),
+    async enqueue({ documentIds, buildKey }) {
+      if (firstBuild) {
+        if (!parts) {
+          const read = await readCorpusParts(workspaceKey, corpusId);
+          // Unread parts must not become a second compile: the runner asks again next turn.
+          if (!read.ok && read.code !== "COMPILE_JOB_NOT_FOUND") return read;
+          parts = read.ok ? read.value : [];
+        }
+        const wanted = new Set(documentIds);
+        // A failed part has no World to take: the shard compiles under its own key. A cancelled one stays cancelled.
+        const part = parts.find((job) => job.state !== "failed" && job.compilationMode !== "global_collection"
+          && job.documentIds.length === wanted.size && job.documentIds.every((id) => wanted.has(id)));
+        if (part) return { ok: true, value: { jobId: part.jobId } };
+      }
+      return enqueueCompileJob({ ...actor, workspaceKey, documentIds, buildKey });
+    },
     readJob: (jobId) => readCompileJob(workspaceKey, jobId),
     activate,
     now,

@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const queue = vi.hoisted(() => ({ enqueue: vi.fn(), read: vi.fn() }));
+const queue = vi.hoisted(() => ({ enqueue: vi.fn(), read: vi.fn(), parts: vi.fn() }));
 vi.mock("./compile-job-store", async (original) => ({
   ...await original<typeof import("./compile-job-store")>(),
   enqueueCompileJob: queue.enqueue,
   readCompileJob: queue.read,
+  readCorpusParts: queue.parts,
 }));
 
 import { WORKSPACE_RUNNABLE_COMPILE_LIMIT } from "./compile-job-store";
@@ -34,6 +35,7 @@ const jobs = (n: number) => Array.from({ length: n }, (_, i) => ({ job_id: `cjob
 beforeEach(() => {
   queue.enqueue.mockReset().mockResolvedValue({ ok: true, value: { jobId: "cjob-new", state: "preflight", created: true } });
   queue.read.mockReset();
+  queue.parts.mockReset().mockResolvedValue({ ok: false, code: "COMPILE_JOB_NOT_FOUND" });
 });
 
 describe("corpus_reduce capacity", () => {
@@ -113,5 +115,55 @@ describe("corpus_reduce tombstones", () => {
   it("refuses rather than answering a partial set", async () => {
     const db = rest({ source_deletion_tombstones: [{ source_id: "src-gone", document_id: null }] });
     expect(await readCorpusTombstones("pilot-abc", db.options)).toEqual({ ok: false, code: "V2_STORE_FAILED" });
+  });
+});
+
+describe("corpus_reduce part reuse", () => {
+  const part = (documentIds: string[], extra: object = {}) =>
+    ({ jobId: "cjob-part", state: "preflight", compilationMode: "document_batch", documentIds, ...extra });
+  const shard = { documentIds: ["a", "b"], buildKey: `build-${"a".repeat(32)}` };
+  const stored = (run?: object) => ({
+    corpus_id: "corpus-x", version: 1, status: "planned", updated_at: "", digest: "d", shard_count: 0,
+    plan: { schemaVersion: 1, workspaceKey: "pilot-abc", corpusId: "corpus-x", root: { digest: "d" }, shards: [], run },
+  });
+  const ports = async (run?: object) => {
+    const db = rest({ v2_corpus_reduce_plans: [stored(run)] });
+    const built = createCorpusReducePorts({ workspaceKey: "pilot-abc", corpusId: "corpus-x", actor, options: db.options });
+    expect((await built.load()).ok).toBe(true);
+    return built;
+  };
+  const answer = (value: unknown[]) => queue.parts.mockResolvedValue({ ok: true, value });
+
+  it("takes the part job holding exactly the shard's documents, every time it is asked", async () => {
+    answer([part(["b", "a"])]);
+    const built = await ports({ shards: {} });
+    for (let i = 0; i < 2; i += 1) {
+      expect(await built.enqueue(shard)).toEqual({ ok: true, value: { jobId: "cjob-part" } });
+    }
+    expect(queue.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("leaves a cancelled part cancelled", async () => {
+    answer([part(["a", "b"], { state: "cancelled" })]);
+    expect(await (await ports()).enqueue(shard)).toEqual({ ok: true, value: { jobId: "cjob-part" } });
+    expect(queue.enqueue).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a failed part", [part(["a", "b"], { state: "failed" })], undefined],
+    ["a whole-collection job", [part(["a", "b"], { compilationMode: "global_collection" })], undefined],
+    ["a part with more documents", [part(["a", "b", "c"])], undefined],
+    ["a part with fewer documents", [part(["a"])], undefined],
+    ["an already published corpus", [part(["a", "b"])], { shards: {}, active: { revision: "r", worldSetIds: [], collectionIds: [] } }],
+  ])("compiles the shard itself beside %s", async (_name, parts, run) => {
+    answer(parts);
+    await (await ports(run)).enqueue(shard);
+    expect(queue.enqueue).toHaveBeenCalledWith({ ...actor, workspaceKey: "pilot-abc", ...shard });
+  });
+
+  it("enqueues nothing while the parts cannot be read", async () => {
+    queue.parts.mockResolvedValue({ ok: false, code: "COMPILE_JOB_STORE_READ_FAILED" });
+    expect(await (await ports()).enqueue(shard)).toEqual({ ok: false, code: "COMPILE_JOB_STORE_READ_FAILED" });
+    expect(queue.enqueue).not.toHaveBeenCalled();
   });
 });

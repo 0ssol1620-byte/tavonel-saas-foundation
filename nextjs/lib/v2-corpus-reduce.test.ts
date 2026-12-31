@@ -178,3 +178,23 @@ describe("corpus reduce projection", () => {
     expect(stale.worldSets.map((set) => set.worldSetId)).toEqual(full.worldSets.map((set) => set.worldSetId));
   });
 });
+
+describe("corpus_reduce compile parts", () => {
+  const inPart = (i: number, regionCount: number): CorpusDocument => ({
+    documentId: `doc-${String(i).padStart(6, "0")}`, documentSha256: sha(`${i}`), regionCount, inputBytes: 1_000,
+    compilePart: String(Math.floor(i / 12)),
+  });
+  const membership = (p: CorpusPlan) => p.shards.map((shard) => shard.documents.map((doc) => Number(doc.documentId.slice(4))));
+  const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
+
+  it("splits only the part that is over budget and leaves the later parts whole", () => {
+    const p = plan(range(0, 36).map((i) => inPart(i, i < 12 ? 400 : 100)));
+    expect(membership(p)).toEqual([range(0, 6), range(6, 12), range(12, 24), range(24, 36)]);
+  });
+
+  it("changes no identity for documents without a part", () => {
+    const whole = plan(range(0, 12).map((i) => ({ ...inPart(i, 100), compilePart: undefined })));
+    expect(whole.shards[0]).not.toHaveProperty("compilePart");
+    expect(whole.shards[0]!.documents[0]).not.toHaveProperty("compilePart");
+  });
+});

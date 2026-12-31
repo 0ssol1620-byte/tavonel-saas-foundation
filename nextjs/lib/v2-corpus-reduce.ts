@@ -54,9 +54,11 @@ export type CorpusDocument = {
   sourceId?: string | null;
   issuer?: string | null;
   fiscalPeriod?: string | null;
+  /** The compile part the document was submitted in. A shard never mixes parts, so it can reuse the part's job. */
+  compilePart?: string;
 };
 
-export type PlannedDocument = Required<CorpusDocument>;
+export type PlannedDocument = Required<Omit<CorpusDocument, "compilePart">> & Pick<CorpusDocument, "compilePart">;
 
 export type CorpusShard = {
   /** Identity of the slot: unchanged while its membership changes. */
@@ -66,6 +68,7 @@ export type CorpusShard = {
   slot: number;
   sourceId: string | null;
   issuer: string | null;
+  compilePart?: string;
   documents: readonly PlannedDocument[];
   regionCount: number;
   inputBytes: number;
@@ -141,8 +144,8 @@ type Env = { env?: NodeJS.ProcessEnv };
 
 const digestOf = (parts: unknown): string => createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32);
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-const groupKey = (entry: { sourceId: string | null; issuer: string | null }): string =>
-  JSON.stringify([entry.sourceId, entry.issuer]);
+const groupKey = (entry: { sourceId: string | null; issuer: string | null; compilePart?: string }): string =>
+  JSON.stringify([entry.sourceId, entry.issuer, entry.compilePart ?? null]);
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
 function requireEnabled(options: Env): void {
@@ -164,6 +167,8 @@ function normalise(doc: CorpusDocument): PlannedDocument {
     sourceId: companyLabel(doc.sourceId),
     issuer: companyLabel(doc.issuer),
     fiscalPeriod: companyLabel(doc.fiscalPeriod),
+    // Absent stays absent: a plan without parts keeps the digests it had.
+    ...(doc.compilePart === undefined ? {} : { compilePart: doc.compilePart }),
   };
 }
 
@@ -213,7 +218,7 @@ export function buildCorpusManifest(
   return { documents, tombstonedDocumentIds: [...tombstoned].sort(compare), digest: digestOf(documents) };
 }
 
-type Draft = { slot: number; sourceId: string | null; issuer: string | null; documents: PlannedDocument[]; regions: number; bytes: number };
+type Draft = { slot: number; sourceId: string | null; issuer: string | null; compilePart?: string; documents: PlannedDocument[]; regions: number; bytes: number };
 
 const fits = (budget: ShardBudget, documents: number, regions: number, bytes: number): boolean =>
   documents <= budget.maxDocuments && regions <= budget.maxRegions && bytes <= budget.maxInputBytes;
@@ -227,6 +232,7 @@ function sealShard(plan: Pick<CorpusPlan, "workspaceKey" | "corpusId" | "budget"
     slot: draft.slot,
     sourceId: draft.sourceId,
     issuer: draft.issuer,
+    ...(draft.compilePart === undefined ? {} : { compilePart: draft.compilePart }),
     documents,
     regionCount: draft.regions,
     inputBytes: draft.bytes,
@@ -300,7 +306,7 @@ export function applyCorpusDelta(previous: CorpusPlan, delta: CorpusDelta, optio
     let draft = drafts.get(slot);
     if (!draft) {
       const shard = bySlot.get(slot)!;
-      draft = { slot, sourceId: shard.sourceId, issuer: shard.issuer, documents: [...shard.documents], regions: shard.regionCount, bytes: shard.inputBytes };
+      draft = { slot, sourceId: shard.sourceId, issuer: shard.issuer, compilePart: shard.compilePart, documents: [...shard.documents], regions: shard.regionCount, bytes: shard.inputBytes };
       drafts.set(slot, draft);
     }
     return draft;
@@ -372,7 +378,7 @@ export function applyCorpusDelta(previous: CorpusPlan, delta: CorpusDelta, optio
     let draft: Draft;
     if (at >= 0) draft = edit(list[at]);
     else {
-      draft = { slot: nextSlot, sourceId: doc.sourceId, issuer: doc.issuer, documents: [], regions: 0, bytes: 0 };
+      draft = { slot: nextSlot, sourceId: doc.sourceId, issuer: doc.issuer, compilePart: doc.compilePart, documents: [], regions: 0, bytes: 0 };
       drafts.set(nextSlot, draft);
       list.push(nextSlot);
       nextSlot += 1;

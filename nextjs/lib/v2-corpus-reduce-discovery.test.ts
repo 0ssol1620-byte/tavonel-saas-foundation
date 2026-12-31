@@ -32,6 +32,13 @@ describe("corpus_reduce auto-sync discovery", () => {
       .toEqual({ ok: true, value: [{ workspaceKey: "pilot-abc", corpusId: corpus(2).corpus_id, reason: "enroll" }] });
   });
 
+  it("does not enroll a planned corpus again on any later tick", async () => {
+    for (let minute = 0; minute < 5; minute += 1) {
+      const request = database({ jobs: [corpus(1)], plans: [corpus(1)] });
+      expect(await listCorpusAutoSyncCandidates({ env, request, now: minute * 60_000 })).toEqual({ ok: true, value: [] });
+    }
+  });
+
   it("sees every plan row when the two pages name more corpora than one page holds", async () => {
     const newest = many.slice(0, DISCOVERY_PAGE);
     const rotating = many.slice(DISCOVERY_PAGE, DISCOVERY_PAGE * 2);
