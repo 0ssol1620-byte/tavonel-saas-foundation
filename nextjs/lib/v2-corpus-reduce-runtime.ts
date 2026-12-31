@@ -137,6 +137,11 @@ export async function readCorpusDocuments(
     selected.push(document);
   }
 
+  // One part needs no grouping: the shard budget's document limit is already the part's.
+  const partOf = new Map(parts.value.length > 1
+    ? parts.value.flatMap((part, index) => part.documentIds.map((id) => [id, String(part.batchIndex ?? index)] as const))
+    : []);
+
   const documents: CorpusDocument[] = [];
   for (let offset = 0; offset < selected.length; offset += OCR_READ_FANOUT) {
     if (Date.now() >= deadline) return refuse("CORPUS_READ_DEADLINE");
@@ -155,6 +160,7 @@ export async function readCorpusDocuments(
         documentSha256: sha256,
         regionCount: input.regions.length,
         inputBytes: Buffer.byteLength(JSON.stringify(input), "utf8"),
+        ...(partOf.has(document.documentId) ? { compilePart: partOf.get(document.documentId)! } : {}),
       };
     }));
     for (const entry of batch) {

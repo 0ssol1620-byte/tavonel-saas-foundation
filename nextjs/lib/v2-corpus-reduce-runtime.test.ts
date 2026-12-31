@@ -184,7 +184,15 @@ describe("corpus_reduce tick", () => {
     expect(runCorpusRetrievalIndex).not.toHaveBeenCalled();
   });
 
-  it("plans a named corpus and enqueues its shard as the owner", async () => {
+  it.each([
+    ["takes the part's job for its shard", "preflight", 0],
+    ["enqueues the shard as the owner when the part failed", "failed", 1],
+  ])("plans a named corpus and %s", async (_name, state, enqueues) => {
+    const jobId = `cjob-${"b".repeat(32)}`;
+    readCorpusParts.mockResolvedValue({ ok: true,
+      value: [{ jobId, state, compilationMode: "document_batch", batchIndex: 0, documentIds: DOCS }] });
+    // What the runner reads back for whichever job it holds: still on its way.
+    tables.foundation_compile_jobs = [{ state: "preflight", document_ids: DOCS }];
     let saved: any = null;
     const answer = supabaseAdminRequest.getMockImplementation()!;
     supabaseAdminRequest.mockImplementation(async (config: unknown, path: string, init?: RequestInit) => {
@@ -200,7 +208,10 @@ describe("corpus_reduce tick", () => {
 
     const result = await runCorpusReduceTick({ mode: "sync", only: candidate });
     expect(result).toMatchObject({ outcome: "ran", corpora: [{ sync: "planned" }] });
-    expect(enqueueCompileJob).toHaveBeenCalledWith(expect.objectContaining({
+    expect(enqueueCompileJob).toHaveBeenCalledTimes(enqueues);
+    const runs = Object.values(saved.plan.run.shards) as { jobId: string }[];
+    expect(runs.map((run) => run.jobId)).toEqual([enqueues ? `cjob-${"a".repeat(32)}` : jobId]);
+    if (enqueues) expect(enqueueCompileJob).toHaveBeenCalledWith(expect.objectContaining({
       workspaceKey: WORKSPACE, createdByUserId: OWNER, authorizationRevision: 7, documentIds: DOCS,
       buildKey: expect.stringMatching(/^build-/),
     }));

@@ -1170,7 +1170,8 @@ export async function readCorpusParts(
     corpus_id: `eq.${corpusId}`,
     select: "*",
     order: "batch_index.asc",
-    limit: "64",
+    // A part holds at least one document, and company grouping can make every part that small.
+    limit: String(CORPUS_MAX_DOCUMENTS),
   });
   const response = await admin(`/rest/v1/foundation_compile_jobs?${query}`);
   if (!response) return fail("COMPILE_JOB_STORE_NOT_CONFIGURED");
