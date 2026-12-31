@@ -82,7 +82,7 @@ describe("corpus_reduce auto-sync discovery", () => {
       value: [{ corpusId: corpus(2).corpus_id, reason: "resync" }, { corpusId: corpus(1).corpus_id, reason: "resync" }],
     });
     const statuses = request.mock.calls.map(([path]) => new URL(path, "https://db.test").searchParams.get("status"));
-    expect(statuses).toContain("in.(ready,failed)");
+    expect(statuses).toContain("in.(ready,failed,review_blocked)");
     expect(statuses).toContain("in.(invalidated)");
   });
 

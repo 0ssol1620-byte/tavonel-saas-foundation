@@ -1,7 +1,7 @@
 /*
   Which corpora a plain cron tick should plan without being asked (TAVONEL_CORPUS_REDUCE):
     enroll  a corpus compile that has no v2_corpus_reduce_plans row yet;
-    resync  a `ready`, `failed` or `invalidated` row, whose documents or tombstones may have changed since.
+    resync  a `ready`, `failed`, `review_blocked` or `invalidated` row, whose documents or tombstones may have changed since.
 
   Every read is a single page with a limit (DISCOVERY_PAGE rows, twice that for the plan lookup), never a walk of a table. Nothing is stored to remember where
   the last tick stopped: corpus ids are hashes, so a page starting at a pivot derived from the clock reaches every
@@ -99,7 +99,7 @@ async function resyncs(request: V2Request, seed: string): Promise<V2Result<Row[]
   };
   const invalidated = await take(["invalidated"]);
   if (!invalidated.ok) return invalidated;
-  const settled = await take(["ready", "failed"]);
+  const settled = await take(["ready", "failed", "review_blocked"]);
   if (!settled.ok) return settled;
   const first = invalidated.value.slice(0, 1);
   return { ok: true, value: [...first, ...settled.value, ...invalidated.value.slice(1)].slice(0, MAX_RESYNCS_PER_TICK) };

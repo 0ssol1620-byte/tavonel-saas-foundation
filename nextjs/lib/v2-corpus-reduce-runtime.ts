@@ -24,6 +24,7 @@ import { readR2SignerEnv } from "./r2-synthetic-canary";
 import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin";
 import { corpusReduceEnabled, type CorpusDocument } from "./v2-corpus-reduce";
 import { listCorpusAutoSyncCandidates, type AutoSyncCandidate } from "./v2-corpus-reduce-discovery";
+import { runCorpusRetrievalIndex, type CorpusIndexReport } from "./v2-corpus-reduce-retrieval";
 import {
   CORPUS_BUILD_STATUSES, CORPUS_SYNC_STATUSES, listCorpusReduceCandidates, runCorpusReduceJob,
   type CorpusCandidate, type CorpusJobPorts, type CorpusJobResult,
@@ -237,13 +238,20 @@ export function createCorpusReduceJobPorts(
 /**
  * One bounded tick. `only` names a single corpus (with mode `sync`), and mode `sync` alone re-plans every stored row
  * in its window. A plain build tick then spends what is left of the budget on a few corpora that need a first plan or
- * a new one (`autoSync`).
+ * a new one (`autoSync`), and then on the retrieval index of published Worlds (`retrievalIndex`).
  */
 export async function runCorpusReduceTick(
   input: { mode?: CorpusTickMode; only?: CorpusCandidate; deadline?: number } = {},
-): Promise<CorpusJobResult & { autoSync?: CorpusAutoSyncResult }> {
+): Promise<CorpusJobResult & { autoSync?: CorpusAutoSyncResult; retrievalIndex?: CorpusIndexReport }> {
   if (!corpusReduceEnabled()) return { outcome: "disabled" };
   const result = await runCorpusReduceJob(createCorpusReduceJobPorts(input), { deadline: input.deadline });
   if (result.outcome !== "ran" || input.only || input.mode === "sync") return result;
-  return { ...result, autoSync: await autoSyncCorpora(input.deadline) };
+  const autoSync = await autoSyncCorpora(input.deadline);
+  // Last, with what is left of the budget. Its failure is reported and never loses the tick's other work.
+  const retrievalIndex = await runCorpusRetrievalIndex({
+    deadline: input.deadline,
+    prefer: result.corpora.filter((corpus) => corpus.outcome === "active"),
+    resolveActor: resolveCorpusCompileActor,
+  });
+  return { ...result, autoSync, ...(retrievalIndex ? { retrievalIndex } : {}) };
 }

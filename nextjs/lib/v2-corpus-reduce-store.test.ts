@@ -128,6 +128,19 @@ describe("v2 corpus_reduce plan store", () => {
       public.source_deletion_tombstones, public.source_deletion_receipts`);
   });
 
+  it("stores review_blocked only once migration 20261231010000 is applied, and its rollback folds it into building", async () => {
+    const write = (status: "building" | "review_blocked", expectedVersion: number) =>
+      saveCorpusReducePlan(A, { plan: planFor(A, 1), status, expectedVersion }, options);
+    expect(await write("building", 0)).toEqual({ ok: true, value: { version: 1 } });
+    // The fixture answers a check violation by throwing, which the adapter reports like any refused write.
+    expect(await write("review_blocked", 1)).toEqual({ ok: false, code: "V2_STORE_FAILED" });
+    await db.exec(migration("20261231010000_v2_corpus_reduce_review_blocked"));
+    expect(await write("review_blocked", 1)).toEqual({ ok: true, value: { version: 2 } });
+    expect(await load()).toMatchObject({ status: "review_blocked" });
+    await db.exec(sql("drafts/rollback-20261231010000-v2-corpus-reduce-review-blocked.sql"));
+    expect(await load()).toMatchObject({ status: "building" });
+  });
+
   it("does nothing unless TAVONEL_CORPUS_REDUCE is exactly true, and refuses unusable input", async () => {
     for (const env of [{}, { TAVONEL_CORPUS_REDUCE: "1" }, { TAVONEL_WORLD_ROUTER: "true" }]) {
       const off = { env, request };

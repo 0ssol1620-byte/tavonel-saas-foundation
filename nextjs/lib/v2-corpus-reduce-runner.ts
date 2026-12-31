@@ -25,6 +25,11 @@ export const SHARD_RETRY_BASE_MS = 60_000;
 export const SHARD_RETRY_MAX_MS = 15 * 60_000;
 export const MAX_ENQUEUES_PER_TURN = 8;
 export const MAX_JOB_READS_PER_TURN = 44;
+/** Each one can load a stored candidate, which is far larger than a job row. */
+export const MAX_REVIEW_CHECKS_PER_TURN = 8;
+
+/** The activation gate on a review_required candidate. `cleared`: every reason has its recorded decision. */
+export type ShardReviewVerdict = "cleared" | "open" | "defect" | "unreadable";
 
 /** Asked again with the same key, these answer the same way. */
 const PERMANENT_ENQUEUE_CODES: readonly string[] = ["COMPILE_JOB_SCOPE_INVALID", "COMPILE_JOB_SLOT_CONFLICT"];
@@ -50,6 +55,11 @@ export type CorpusRunnerPorts = {
   /** readCompileJob for this workspace. */
   readJob(jobId: string): Promise<CompileJobResult<Pick<CompileJob, "state" | "collectionId" | "errorCode">>>;
   /**
+   * The same gate the promote route asks, on the candidate this job produced. A clearance never changes the job's
+   * state, so this is the only way the plan learns that a person has settled it.
+   */
+  reviewGate(input: { jobId: string; collectionId: string }): Promise<ShardReviewVerdict>;
+  /**
    * Publish one complete revision and, in the same write, record it as the plan's run.active with status `ready`,
    * refusing if the row is no longer at planVersion. Success returns the row's new version; the turn saves nothing
    * after it. Must be all or nothing, and safe to repeat: after a lost answer the next turn finds the row `ready`.
@@ -68,6 +78,8 @@ export type CorpusTurnResult =
   | { outcome: "progress"; counts: ShardCounts; enqueued: number }
   /** Nothing left to move, and at least one shard is dead-lettered. Not activated. */
   | { outcome: "blocked"; counts: ShardCounts }
+  /** Nothing left to move until a person settles these shards. Not activated. */
+  | { outcome: "review_blocked"; counts: ShardCounts; shardKeys: string[]; defectShardKeys: string[] }
   | { outcome: "activation_failed"; errorCode: string }
   /** `version`: the plan row's, after activation. */
   | { outcome: "active"; revision: string; version: number };
@@ -78,6 +90,7 @@ export type CorpusTurnOptions = {
   deadline?: number;
   maxEnqueues?: number;
   maxJobReads?: number;
+  maxReviewChecks?: number;
 };
 
 /** The first attempt is the shard's own buildKey; a later one must differ, or the queue returns the failed job. */
@@ -107,12 +120,18 @@ function observed(run: ShardRun, job: Pick<CompileJob, "state" | "collectionId" 
       ? { status: "compiled", attempts: run.attempts, jobId: run.jobId, collectionId: job.collectionId }
       : deadLetter(run.attempts, "SHARD_READY_WITHOUT_WORLD");
   }
-  // review_required lands here too: not compiled until a person settles it.
+  if (job.state === "review_required") {
+    if (!job.collectionId || !COLLECTION_ID_PATTERN.test(job.collectionId)) {
+      return deadLetter(run.attempts, "SHARD_REVIEW_WITHOUT_CANDIDATE");
+    }
+    return run.status === "waiting_review" ? run
+      : { status: "waiting_review", attempts: run.attempts, jobId: run.jobId, collectionId: job.collectionId };
+  }
   return { ...run, status: QUEUED_STATES.includes(job.state) ? "enqueued" : "running" };
 }
 
 export function countShards(plan: CorpusPlan): ShardCounts {
-  const counts: ShardCounts = { pending: 0, enqueued: 0, running: 0, compiled: 0, retryable_failed: 0, dead_letter: 0 };
+  const counts: ShardCounts = { pending: 0, enqueued: 0, running: 0, waiting_review: 0, compiled: 0, retryable_failed: 0, dead_letter: 0 };
   for (const shard of plan.shards) counts[plan.run?.shards[shard.buildKey]?.status ?? "pending"] += 1;
   return counts;
 }
@@ -123,7 +142,8 @@ export async function runCorpusReduceTurn(
 ): Promise<CorpusTurnResult> {
   const env = options.env ?? process.env;
   if (!corpusReduceEnabled(env)) return { outcome: "disabled" };
-  const { deadline = Number.POSITIVE_INFINITY, maxEnqueues = MAX_ENQUEUES_PER_TURN, maxJobReads = MAX_JOB_READS_PER_TURN } = options;
+  const { deadline = Number.POSITIVE_INFINITY, maxEnqueues = MAX_ENQUEUES_PER_TURN, maxJobReads = MAX_JOB_READS_PER_TURN,
+    maxReviewChecks = MAX_REVIEW_CHECKS_PER_TURN } = options;
 
   const loaded = await ports.load();
   if (!loaded.ok) return { outcome: "store_error", errorCode: loaded.code };
@@ -149,7 +169,7 @@ export async function runCorpusReduceTurn(
   };
   const expired = () => ports.now() >= deadline;
 
-  const inFlight = [...runs].filter(([, run]) => run.status === "enqueued" || run.status === "running")
+  const inFlight = [...runs].filter(([, run]) => run.status === "enqueued" || run.status === "running" || run.status === "waiting_review")
     .sort(([, a], [, b]) => (a.checkedAt ?? 0) - (b.checkedAt ?? 0));
   // checkedAt is only needed to take turns, so an ordinary turn does not rewrite the row for nothing.
   const rotate = inFlight.length > maxJobReads;
@@ -161,6 +181,19 @@ export async function runCorpusReduceTurn(
     if (job.ok) set(buildKey, observed(checked, job.value, now));
     else if (job.code === "COMPILE_JOB_NOT_FOUND") set(buildKey, failedAttempt(run, job.code, now));
     else set(buildKey, checked);
+  }
+
+  // After the job reads: a job that just turned out to need review may already have its decisions.
+  const reviewing = [...runs].filter(([, run]) => run.status === "waiting_review" && !run.reviewDefect)
+    .sort(([, a], [, b]) => (a.reviewCheckedAt ?? 0) - (b.reviewCheckedAt ?? 0));
+  const rotateReviews = reviewing.length > maxReviewChecks;
+  for (const [buildKey, run] of reviewing.slice(0, maxReviewChecks)) {
+    if (expired()) break;
+    const verdict = await ports.reviewGate({ jobId: run.jobId!, collectionId: run.collectionId! });
+    const checked = rotateReviews ? { ...run, reviewCheckedAt: ports.now() } : run;
+    if (verdict === "cleared") {
+      set(buildKey, { status: "compiled", attempts: run.attempts, jobId: run.jobId, collectionId: run.collectionId });
+    } else set(buildKey, verdict === "defect" ? { ...checked, reviewDefect: true } : checked);
   }
 
   let enqueued = 0;
@@ -188,20 +221,42 @@ export async function runCorpusReduceTurn(
     }
   }
 
-  const next: CorpusPlan = { ...plan, run: { shards: Object.fromEntries(runs), ...(active ? { active } : {}) } };
+  const waiting = plan.shards.filter((shard) => runs.get(shard.buildKey)?.status === "waiting_review");
+  const shardKeys = waiting.map((shard) => shard.shardKey);
+  const defectShardKeys = waiting.filter((shard) => runs.get(shard.buildKey)!.reviewDefect).map((shard) => shard.shardKey);
+  const review = waiting.length === 0 ? undefined
+    : { since: plan.run?.review?.since ?? new Date(ports.now()).toISOString(), shardKeys, defectShardKeys };
+  if (JSON.stringify(review) !== JSON.stringify(plan.run?.review)) changed = true;
+  const next: CorpusPlan = {
+    ...plan,
+    run: { shards: Object.fromEntries(runs), ...(active ? { active } : {}), ...(review ? { review } : {}) },
+  };
   const counts = countShards(next);
   const whole = counts.compiled === plan.shards.length;
-  const blocked = counts.dead_letter > 0 && counts.dead_letter + counts.compiled === plan.shards.length;
-  const status: CorpusPlanWriteStatus = blocked ? "failed" : "building";
+  const settledOr = (other: number) => other > 0 && other + counts.compiled === plan.shards.length;
+  const blocked = settledOr(counts.dead_letter);
+  // A dead-lettered shard beside a waiting one still leaves a person something to do first.
+  const reviewBlocked = counts.waiting_review > 0 && settledOr(counts.waiting_review + counts.dead_letter);
+  const status: CorpusPlanWriteStatus = blocked ? "failed" : reviewBlocked ? "review_blocked" : "building";
 
   let version = stored.version;
   if (changed || status !== stored.status) {
-    const saved = await ports.save({ plan: next, status, expectedVersion: version });
+    let saved = await ports.save({ plan: next, status, expectedVersion: version });
+    /*
+      Before migration 20261231010000 the table refuses `review_blocked`. The plan is then kept as `building` with
+      run.review naming the wait, and is not rewritten again while nothing changes.
+    */
+    if (!saved.ok && saved.code === "V2_STORE_FAILED" && status === "review_blocked") {
+      saved = changed || stored.status !== "building"
+        ? await ports.save({ plan: next, status: "building", expectedVersion: version })
+        : { ok: true, value: { version } };
+    }
     if (!saved.ok) {
       return saved.code === "V2_STORE_CONFLICT" ? { outcome: "conflict" } : { outcome: "store_error", errorCode: saved.code };
     }
     version = saved.value.version;
   }
+  if (reviewBlocked) return { outcome: "review_blocked", counts, shardKeys, defectShardKeys };
   if (blocked) return { outcome: "blocked", counts };
   if (!whole || expired()) return { outcome: "progress", counts, enqueued };
 
