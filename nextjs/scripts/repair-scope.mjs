@@ -4983,8 +4983,8 @@ export const AFFECTED_GROUPS = Object.freeze([
 // v2 MCP wiring: find_worlds, ask_across_worlds and list_compile_jobs (each behind its own flag, default off) with the
   // route suite that proves flag off, scope, workspace isolation and the member scope of GET /api/compile-jobs. Never nativeReuse.
   affectedGroup('v2-mcp-tools',
-    /^nextjs\/lib\/remote-mcp-v2-tools(?:\.test)?\.ts$/,
-    { unitFiles: ['app/api/compile-jobs/route.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp-v2-tools.test.ts', 'lib/v2-compile-jobs-ux.test.ts', 'lib/v2-cross-world-verdict.test.ts', 'lib/v2-world-router.test.ts'] }),
+    /^nextjs\/lib\/(?:remote-mcp-v2-tools|v2-evidence-metadata)(?:\.test)?\.ts$/,
+    { unitFiles: ['app/api/compile-jobs/route.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp-v2-tools.test.ts', 'lib/v2-compile-jobs-ux.test.ts', 'lib/v2-cross-world-verdict.test.ts', 'lib/v2-evidence-metadata.test.ts', 'lib/v2-world-router.test.ts'] }),
 // /api/v1/collections/compile delegation contract (2026-12-20, PR #500): one exact test path that pins the
   // v1 alias forwarding to the canonical compile route. Selects itself; no browser or DB lane. Never nativeReuse.
   affectedGroup('v1-compile-delegation', /^nextjs\/lib\/v1-compile-delegation\.test\.ts$/,

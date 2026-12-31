@@ -43,7 +43,7 @@ export type Evidence = Readonly<{
    */
   metric: string | null;
   unit: string | null;
-  /** The figure as printed, a plain decimal such as "36" or "-4.5". Anything else is never compared. */
+  /** The figure as printed, such as "36", "-4.5", "1,000", "$416.2 billion" or "36%". Anything else is never compared. */
   value: string | null;
   /** The population a share or rate is taken of, e.g. "nvidia:total_revenue". Null when the value is not a share. */
   denominator: string | null;
@@ -231,17 +231,42 @@ export function planFanout(worldIds: readonly string[]): { ok: boolean; worldIds
 }
 
 const DIGEST = /^(?:sha256:)?([a-f0-9]{64})$/;
-const DECIMAL = /^(-?)(\d+)(?:\.(\d+))?$/;
 const bare = (digest: string) => DIGEST.exec(digest)?.[1] ?? null;
 
-/** Same figure, textually: "36" and "36.00" match. No unit conversion, rounding or float parsing. */
-function canonicalValue(value: string): string | null {
-  const match = DECIMAL.exec(value.trim());
-  if (!match) return null;
-  const whole = match[2]!.replace(/^0+(?=\d)/, "");
-  const fraction = (match[3] ?? "").replace(/0+$/, "");
-  const digits = fraction ? `${whole}.${fraction}` : whole;
-  return digits === "0" ? digits : `${match[1]}${digits}`;
+// Sign, currency, digits (thousands grouped properly or not at all), then a scale word or a percent sign.
+const FIGURE = /^(-)?(?:(?:US\$|NT\$|\$|€|£) ?)?(-)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,12}))?(?: ?(thousand|million|billion|trillion|bn|[KMBT])| ?%)?$/i;
+const SCALE: Readonly<Record<string, number>> = { k: 3, thousand: 3, m: 6, million: 6, b: 9, bn: 9, billion: 9, t: 12, trillion: 12 };
+const PLACES = 12;
+
+/** The figure and the size of its last printed digit, both in units of 10^-12. No float is involved. */
+function parseFigure(value: string): { amount: bigint; step: bigint } | null {
+  const match = FIGURE.exec(value.trim());
+  if (!match || (match[1] && match[2])) return null;
+  const whole = match[3]!.replace(/,/g, "");
+  const fraction = match[4] ?? "";
+  const scale = match[5] ? SCALE[match[5].toLowerCase()]! : 0;
+  const step = BigInt(`1${"0".repeat(PLACES - fraction.length + scale)}`);
+  const amount = BigInt(whole + fraction) * step;
+  return { amount: match[1] || match[2] ? -amount : amount, step };
+}
+
+/** Same figure: "36" and "36.00", "1.5B" and "1,500 million". The unit is compared separately. */
+export function canonicalValue(value: string): string | null {
+  const figure = parseFigure(value);
+  if (!figure) return null;
+  const negative = figure.amount < BigInt(0);
+  const digits = String(negative ? -figure.amount : figure.amount).padStart(PLACES + 1, "0");
+  const fraction = digits.slice(-PLACES).replace(/0+$/, "");
+  return `${negative ? "-" : ""}${digits.slice(0, -PLACES)}${fraction ? `.${fraction}` : ""}`;
+}
+
+/** "$416.2 billion" and "$416,161 million" may be one figure rounded, so they are not called a contradiction. */
+function withinRounding(values: readonly string[]): boolean {
+  const figures = values.map((value) => parseFigure(value)!);
+  return figures.every((a) => figures.every((b) => {
+    const gap = a.amount > b.amount ? a.amount - b.amount : b.amount - a.amount;
+    return gap * BigInt(2) <= (a.step > b.step ? a.step : b.step);
+  }));
 }
 
 const periodKey = (period: Period | null) => (period ? `${period.start}/${period.endExclusive}` : null);
@@ -309,8 +334,9 @@ function compare(items: readonly Evidence[], codes: Set<VerdictCode>): { claims:
   for (const subject of groupBy(named, (item) => JSON.stringify([item.entityId, item.metric]))) {
     const comparableSets = groupBy(subject, (item) => JSON.stringify([item.unit, item.denominator, periodKey(item.period)]));
     if (comparableSets.length > 1) {
-      if (new Set(subject.map((item) => periodKey(item.period))).size > 1) codes.add("PERIOD_DIFFERS");
-      if (new Set(subject.map((item) => item.unit)).size > 1) codes.add("UNIT_DIFFERS");
+      periodCodes(subject, codes);
+      if (new Set(subject.flatMap((item) => item.unit ?? [])).size > 1) codes.add("UNIT_DIFFERS");
+      else if (new Set(subject.map((item) => item.unit)).size > 1) codes.add("VALUE_NOT_COMPARABLE");
       if (new Set(subject.map((item) => item.denominator)).size > 1) codes.add("DENOMINATOR_DIFFERS");
       juxtaposed = true;
     }
@@ -323,7 +349,7 @@ function compare(items: readonly Evidence[], codes: Set<VerdictCode>): { claims:
       if (sources < 2) {
         // One file, however many Worlds hold it: two readings of it are an extraction problem, not a contradiction.
         relation = distinct.size > 1 ? "juxtaposed" : "single_source";
-      } else if (comparable) {
+      } else if (comparable && !(distinct.size > 1 && withinRounding(set.map((item) => item.value!)))) {
         relation = distinct.size > 1 ? "conflict" : "corroborated";
       } else {
         relation = "juxtaposed";
@@ -335,6 +361,12 @@ function compare(items: readonly Evidence[], codes: Set<VerdictCode>): { claims:
     }
   }
   return { claims, juxtaposed };
+}
+
+/** A missing period is unknown, not a different one. */
+function periodCodes(items: readonly Evidence[], codes: Set<VerdictCode>): void {
+  if (items.some((item) => !item.period)) codes.add("PERIOD_UNKNOWN");
+  if (new Set(items.flatMap((item) => periodKey(item.period) ?? [])).size > 1) codes.add("PERIOD_DIFFERS");
 }
 
 function refuseDerivation(derivation: Derivation, byCitation: ReadonlyMap<string, Evidence>): VerdictCode | null {
@@ -454,14 +486,16 @@ export function crossWorldVerdict(input: CrossWorldInput): CrossWorldVerdict {
 
   const compared = compare(usable, codes);
   let { juxtaposed } = compared;
-  // Across different entities the same metric over different periods is set side by side, not compared.
-  if (sides.length) {
-    for (const same of groupBy(usable.filter((item) => item.metric), (item) => item.metric!)) {
-      if (new Set(same.map((item) => item.entityId)).size > 1 && new Set(same.map((item) => periodKey(item.period))).size > 1) {
-        codes.add("PERIOD_DIFFERS");
-        juxtaposed = true;
-      }
-    }
+  // Across different entities the same metric is only ever set side by side; what stops a like-for-like reading is named.
+  for (const same of groupBy(usable.filter((item) => item.entityId && item.metric), (item) => item.metric!)) {
+    if (new Set(same.map((item) => item.entityId)).size < 2) continue;
+    const found = new Set<VerdictCode>();
+    periodCodes(same, found);
+    if (new Set(same.flatMap((item) => item.unit ?? [])).size > 1) found.add("UNIT_DIFFERS");
+    // Each company's own total is the same kind of base; "total revenue" and "segment revenue" are not.
+    if (new Set(same.map((item) => item.denominator?.slice(item.denominator.indexOf(":") + 1) ?? null)).size > 1) found.add("DENOMINATOR_DIFFERS");
+    for (const code of found) codes.add(code);
+    if (found.size) juxtaposed = true;
   }
 
   const worldCount = new Set(usable.map((item) => item.worldId)).size;
