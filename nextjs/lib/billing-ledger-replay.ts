@@ -227,7 +227,7 @@ export function generateOps(seed: number, count = 1000, options: { meter?: boole
   let clock = 0;
 
   // The stream follows the oracle (never the database), so it is still a pure function of the seed.
-  const tracker = new LedgerOracle(meter ? "v4" : "v3");
+  const tracker = new LedgerOracle(meter ? "v4" : "v3", false);
   // Few distinct sources, so the same digest is read again (unchanged_source) and re-read after a refund.
   const sources = Array.from({ length: 8 }, (_, i) => sha(`replay-source-${seed}-${i}`));
   const jobId = (n: number) => `cjob-${(seed * 1_000_000 + n).toString(16).padStart(32, "0")}`;
@@ -604,12 +604,15 @@ export class LedgerOracle {
    * `v3`: every settlement goes to `settle_foundation_compute_v3` and a compile moves no credit (the
    * ledger before the page meter). `v4`: a finished or failed read goes to `settle_foundation_compute_v4`
    * and the compile-job triggers run (20261117120000); a release stays on v3, as the route sends it.
+   *
+   * `rearm` is 20261231020000. Only `generateOps` turns it off: its tracker shapes which ops come next, and the
+   * pinned streams were drawn before that migration. Every comparison with a database keeps it on.
    */
-  constructor(readonly meter: Meter = "v3") {}
+  constructor(readonly meter: Meter = "v3", private readonly rearm = true) {}
 
   /** The same state under another settlement regime: the shadow compares both from one starting point. */
   fork(meter: Meter = this.meter): LedgerOracle {
-    const o = new LedgerOracle(meter);
+    const o = new LedgerOracle(meter, this.rearm);
     o.s = structuredClone(this.s);
     return o;
   }
@@ -880,7 +883,9 @@ export class LedgerOracle {
       }
     }
     const existing = s.reservations.get(op.doc);
-    if (existing) {
+    // 20261231020000 (warmup bug 6.2): the sweep's own expiry of a never-confirmed upload is armed again, as a first
+    // reservation is. This replay writes no intake admission, so every lapsed hold here is unconfirmed.
+    if (existing && !(this.rearm && existing.state === "expired" && existing.reason === "CAPABILITY_EXPIRED")) {
       if (existing.reserved !== op.reserved || existing.max !== op.max) refuse("foundation_compute_idempotency_conflict");
       return { state: existing.state, reservedCredits: existing.reserved, maximumCredits: existing.max, billingSource: "paid", idempotentReplay: true };
     }

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { compileCollectionCandidate, type CollectionOcrInput } from "./collection-compiler";
 import { validatePromotableCollectionArtifact } from "./collection-download";
 import { COLLECTION_SOURCE_MANIFEST, collectionSourceDocumentIds } from "./collection-source-access";
@@ -352,6 +352,130 @@ describe("a promoted Core V2 World, read back", () => {
     expect(active?.world.status).toBe("active");
     expect(active?.world.revision).toEqual({ state: "read", value: 3 });
     expect(active?.relations.every((relation) => relation.status === "active")).toBe(true);
+  });
+});
+
+/*
+  Warmup bug 6.3 (2026-12-31). The projection names a relation `hash(from, predicate, to)`, so a
+  relation the Core read in two places is two edges under one id. The reader refused the whole World
+  for it, and promotion answered WORLD_CANDIDATE_EVIDENCE_REQUIRED.
+*/
+describe("a relation read in two places", () => {
+  const SECOND_EVIDENCE = coreId("ev", "second-evidence");
+  const twice = () => storedArtifact({
+    objects: [
+      ...OBJECTS,
+      knowledgeObject("evidence", coreId("ko_evidence", "second-evidence-object"), [], { evidenceId: SECOND_EVIDENCE }),
+      knowledgeObject("relation", coreId("relation", "second-relation"), [CLAIM, ENTITY], {
+        relationId: coreId("relation", "second-relation"),
+        subjectId: CLAIM,
+        predicate: "mentions",
+        objectId: ENTITY,
+        evidenceId: SECOND_EVIDENCE,
+      }),
+    ],
+    files: {
+      "rag/chunks.jsonl": `${JSON.stringify(CHUNK_ROW)}\n${JSON.stringify({ ...CHUNK_ROW, chunkId: coreId("chunk", "second"), evidenceId: SECOND_EVIDENCE })}\n`,
+    },
+  });
+  const withEdges = (change: (edges: ReturnType<typeof twice>["ontology"]["edges"]) => unknown[]) => {
+    const stored = twice();
+    return { ...stored, ontology: { ...stored.ontology, edges: change(stored.ontology.edges) } };
+  };
+
+  beforeEach(() => { vi.spyOn(console, "warn").mockImplementation(() => {}); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("is what the projection emits: two edges under one id", () => {
+    const mentions = twice().ontology.edges.filter((edge) => edge.type === "mentions");
+    expect(mentions).toHaveLength(2);
+    expect(mentions[0]!.id).toBe(mentions[1]!.id);
+  });
+
+  it("reads as one relation citing both pieces of evidence, without rewriting the artifact", () => {
+    const stored = twice();
+    const edgesBefore = structuredClone(stored.ontology.edges);
+    const model = buildWorldReadModel(stored, COLLECTION);
+    const mentions = model?.relations.filter((relation) => relation.predicate === "mentions");
+    expect(mentions).toHaveLength(1);
+    expect(mentions![0]!.evidenceRefs).toEqual([`${EVIDENCE}:${CHUNK}`, `${SECOND_EVIDENCE}:${coreId("chunk", "second")}`]);
+    expect(stored.ontology.edges).toEqual(edgesBefore);
+    expect(console.warn).toHaveBeenCalledWith(`world-read-model: duplicate edge ids in ${COLLECTION}: merged=1 renamed=0`);
+  });
+
+  it("keeps the first of two identical rows, silently", () => {
+    const model = buildWorldReadModel(withEdges((edges) => [...edges, ...edges]), COLLECTION);
+    const once = buildWorldReadModel(twice(), COLLECTION);
+    expect(model?.relations).toEqual(once?.relations);
+    expect(buildWorldReadModel(withEdges((edges) => [edges[0], edges[0]]), COLLECTION)?.relations).toHaveLength(1);
+  });
+
+  it("numbers the id when it is reused for a different relation, stepping over a stated one", () => {
+    const model = buildWorldReadModel(withEdges(([first]) => [
+      first,
+      { ...first, type: "contradicts" },
+      { ...first, id: `${first!.id}.dup2`, type: "supplies" },
+      { ...first, type: "contradicts" },
+    ]), COLLECTION);
+    expect(model?.relations.map((relation) => [relation.id.replace(/^.*?(\.dup\d+)?$/, "$1"), relation.predicate])).toEqual([
+      ["", model!.relations[0]!.predicate], [".dup3", "contradicts"], [".dup2", "supplies"],
+    ]);
+  });
+
+  it.each([
+    ["dangling evidence", { evidenceIds: [coreId("ev", "nowhere")] }],
+    ["an endpoint that is not a node", { to: coreId("entity", "nowhere") }],
+  ])("still refuses a repeated row with %s", (_name, patch) => {
+    expect(buildWorldReadModel(withEdges((edges) => [...edges, { ...edges[0], ...patch }]), COLLECTION)).toBeNull();
+  });
+
+  it("promotes", async () => {
+    const stored = twice();
+    const promote = vi.fn().mockResolvedValue({ ok: true, result: { status: "active" } });
+    vi.resetModules();
+    vi.doMock("@/lib/promotion-receipt-check", () => ({ checkCandidateCompileReceipt: () => ({ ok: true }) }));
+    vi.doMock("@/lib/foundation-pilot", () => ({
+      getRequestUser: async () => ({ id: "969dc192-daa2-4119-a5d9-9a7621f171a1" }),
+      foundationPilotAccess: () => ({ membership: { workspaceId: WORKSPACE, role: "owner" } }),
+    }));
+    vi.doMock("@/lib/billing-product-access", () => ({ authorizeFoundationProduct: async () => ({ ok: true }) }));
+    vi.doMock("@/lib/r2-objects", async (original) => ({
+      ...(await original<typeof import("./r2-objects")>()),
+      getWorkspaceCollectionCandidate: async () => ({ ok: true, json: { ...stored, coreExecution: {
+        ...stored.coreExecution,
+        receipt: { ...stored.coreExecution.receipt, totalArtifacts: 5, rebuiltArtifacts: 5, workAvoidedArtifacts: 0 },
+      } } }),
+      // The inventory's own key layout; the fixture's compile keys are not read from it.
+      listImmutableWorkspaceObjects: async () => ({ ok: true, objects: ["sanitized.pdf", "ocr.json"].map((name) => ({
+        key: `immutable/${WORKSPACE}/${WORKSPACE}/doc-1/${VERSION_KEY}/${name}`, size: 100, lastModified: "2026-09-10T00:00:00.000Z",
+      })) }),
+    }));
+    vi.doMock("@/lib/r2-synthetic-canary", () => ({
+      readR2SignerEnv: () => ({ accountId: "a", bucket: "tavonel-foundation", accessKeyId: "k", secretAccessKey: "s" }),
+    }));
+    vi.doMock("@/lib/world-store", async (original) => ({
+      ...(await original<typeof import("./world-store")>()), promoteFoundationCandidate: promote,
+    }));
+    vi.doMock("@/lib/activation-rate-limit", () => ({ checkActivationRateLimit: async () => ({ ok: true }) }));
+    vi.doMock("@/lib/connector-source-access", () => ({
+      checkConnectorSourceAccess: async () => ({ ok: true }), checkConnectorSourceAccessForViewer: async () => ({ ok: true }),
+    }));
+    vi.doMock("@/lib/retrieval-index-status", () => ({
+      ensureRetrievalIndexForActiveWorld: async () => ({ status: "compiled", runId: "rrun-1", retrievalProfileId: "rprof-1" }),
+    }));
+    const { POST } = await import("../app/api/collections/[id]/promote/route");
+
+    const answered = await POST(new Request(`https://tavonel.com/api/collections/${COLLECTION}/promote`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer session" },
+      body: JSON.stringify({
+        operationId: "11111111-1111-4111-8111-111111111111", manifestDigest: stored.manifestDigest,
+        expectedCurrentManifest: null, expectedCurrentRevision: 0, reason: "Reviewed exact evidence.",
+      }),
+    }), { params: Promise.resolve({ id: COLLECTION }) });
+
+    expect(await answered.json()).toMatchObject({ code: "WORLD_ACTIVE" });
+    expect(promote).toHaveBeenCalledOnce();
   });
 });
 

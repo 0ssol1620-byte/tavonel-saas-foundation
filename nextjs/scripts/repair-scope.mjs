@@ -4942,6 +4942,14 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ['lib/trial-billing-account-migration.test.ts'], database: true,
       databaseTests: ['supabase/tests/trial_billing_account_placeholder.sql', 'supabase/tests/meter_unplanned_billing_row.sql',
         'supabase/tests/intake_admission_rearm.sql', 'supabase/tests/intake_admission_rearm_checks.sql'] }),
+  // Warmup bug 6.2 (2026-12-31): reserve_foundation_compute_v3 arms a lapsed, unconfirmed hold again. The migration, its
+  // rollback draft and the PGlite suite; the rehearsal runs the pgTAP fixtures that call the function. Never nativeReuse.
+  affectedGroup('compute-reservation-rearm',
+    /^(?:nextjs\/lib\/compute-reservation-rearm-sql\.test\.ts|supabase\/(?:migrations\/20261231020000_compute_reservation_rearm|drafts\/rollback-20261231020000-compute-reservation-rearm)\.sql)$/,
+    { unitFiles: ['lib/billing-ledger-replay.test.ts', 'lib/compute-reservation-fit.test.ts', 'lib/compute-reservation-rearm-sql.test.ts', 'lib/compute-reservation.test.ts', 'lib/tenant-key-contract.test.ts'],
+      database: true, databaseTests: ['supabase/tests/billing_reconciliation.sql', 'supabase/tests/foundation_included_page_expiry.sql',
+        'supabase/tests/foundation_intake_approval.sql', 'supabase/tests/foundation_page_meter.sql',
+        'supabase/tests/trial_billing_account_placeholder.sql', 'supabase/tests/workspace_payer_for_members.sql'] }),
   affectedGroup('retrieval-session-channels',
     /^nextjs\/lib\/retrieval-session-channels-(?:migration|fixture)\.test\.ts$/,
     { unitFiles: ['lib/retrieval-session-channels-fixture.test.ts', 'lib/retrieval-session-channels-migration.test.ts'] }),
