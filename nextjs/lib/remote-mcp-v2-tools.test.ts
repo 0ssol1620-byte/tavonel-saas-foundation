@@ -215,7 +215,7 @@ describe("ask_across_worlds", () => {
     answered(W2, "b", "Revenue was 36.00.");
     const out = ok(V2_TOOL_DEFINITIONS.askAcrossWorlds, await ask([W1, W2]));
     expect([out.verdict, out.label, out.coverage]).toEqual(["juxtaposed", "cross-world", "complete"]);
-    expect(out.codes).toEqual(["METRIC_UNCONFIRMED"]);
+    expect(out.codes).toEqual(["PERIOD_UNKNOWN"]);
     expect((out.claims as Json[]).map((claim) => claim.relation)).toEqual(["single_source", "single_source"]);
     expect((out.evidence as Json[]).map((entry) => [entry.world_id, entry.document_sha256, entry.excerpt])).toEqual([
       [W1, `sha256:${"a".repeat(64)}`, "Revenue was 36."], [W2, `sha256:${"b".repeat(64)}`, "Revenue was 36.00."],
@@ -272,6 +272,61 @@ describe("ask_across_worlds", () => {
     expect([out.verdict, out.label]).toEqual(["answered", "single-world"]);
     expect((out.evidence as Json[]).map((entry) => entry.world_id)).toEqual([W1]);
     expect(out.codes).toContain("EVIDENCE_OFF_TOPIC");
+  });
+
+  // The codes below were unreachable while every Evidence carried null metadata.
+  describe("structured metadata from the cited text", () => {
+    const twoApple = () => hoisted.worlds.set(A, [world(W1, "Apple Inc. — Form 10-K"), world(W2, "Apple Inc. — Press release")]);
+    const judge = async (first: string, second: string, question = "What was Apple revenue?") => {
+      answered(W1, "a", first);
+      answered(W2, "b", second);
+      return ok(V2_TOOL_DEFINITIONS.askAcrossWorlds, await tool("ask_across_worlds", { question, world_ids: [W1, W2] }));
+    };
+    const relations = (out: Json) => (out.claims as Json[]).map((claim) => claim.relation);
+
+    it("reports a conflict between two documents of one company and period", async () => {
+      twoApple();
+      const out = await judge("Apple revenue for fiscal 2025 was $416 billion.", "Apple revenue for fiscal 2025 was $391 billion.");
+      expect([out.verdict, out.codes, relations(out)]).toEqual(["conflict", [], ["conflict"]]);
+    });
+
+    it("corroborates the same figure written two ways", async () => {
+      twoApple();
+      const out = await judge("Apple revenue for fiscal 2025 was $1.5 billion.", "Apple net sales for fiscal 2025 were $1,500 million.");
+      expect([out.verdict, relations(out)]).toEqual(["answered", ["corroborated"]]);
+    });
+
+    it("does not call a rounded figure a conflict", async () => {
+      twoApple();
+      const out = await judge("Apple revenue for fiscal 2025 was $416.2 billion.", "Apple revenue for fiscal 2025 was $416,161 million.");
+      expect([out.verdict, out.codes]).toEqual(["juxtaposed", ["VALUE_NOT_COMPARABLE"]]);
+    });
+
+    it.each([
+      ["PERIOD_DIFFERS", "Apple revenue for fiscal 2025 was $5.", "Apple revenue for fiscal 2024 was $4."],
+      ["UNIT_DIFFERS", "Apple revenue for fiscal 2025 was $5.", "Apple revenue for fiscal 2025 was €4."],
+      ["DENOMINATOR_DIFFERS", "Apple revenue from services represented 26% of total revenue.", "Apple revenue from services represented 40% of product revenue."],
+    ])("sets side by side with %s", async (code, first, second) => {
+      twoApple();
+      const out = await judge(first, second);
+      expect(out.verdict).toBe("juxtaposed");
+      expect(out.codes).toContain(code);
+      expect(relations(out)).not.toContain("conflict");
+    });
+
+    it("names what stops two companies being read like for like", async () => {
+      const out = await judge("Revenue for fiscal 2025 was $5.", "Revenue for fiscal 2025 was NT$4.", "Compare Apple and NVIDIA revenue");
+      // Each company's fiscal 2025 is its own range of days.
+      expect([out.verdict, out.codes]).toEqual(["juxtaposed", ["PERIOD_DIFFERS", "UNIT_DIFFERS"]]);
+    });
+
+    it("reports SIDE_MISSING when one compared company has no evidence", async () => {
+      answered(W1, "a", "Apple revenue was $5.");
+      hoisted.answers.set(W2, abstained());
+      const out = ok(V2_TOOL_DEFINITIONS.askAcrossWorlds, await tool("ask_across_worlds", { question: "Compare Apple and NVIDIA revenue", world_ids: [W1, W2] }));
+      expect(out.verdict).toBe("partial");
+      expect(out.codes).toEqual(["SIDE_MISSING", "missing_evidence"]);
+    });
   });
 
   it("answers from one World as single-world", async () => {

@@ -116,7 +116,7 @@ describe("the sixteen-row decision table", () => {
       expect([out.verdict, out.codes], code).toEqual(["juxtaposed", [code]]);
       expectNoOverclaim(out);
     }
-    for (const over of [{ unit: null }, { value: "about 90" }, { value: "1,000" }]) {
+    for (const over of [{ unit: null }, { value: "about 90" }, { value: "1,00" }]) {
       const out = run([found("w1", ev("a", "w1", over)), found("w2", ev("b", "w2", over))]);
       expect(out.verdict).toBe("juxtaposed");
       expectNoOverclaim(out);
