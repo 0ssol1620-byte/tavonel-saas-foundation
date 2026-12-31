@@ -8497,7 +8497,7 @@ function assertUxProgramEndpoint(path) {
   return true;
 }
 test('affected UX program head: the reviewed package.json postimage is pinned and each new browser suite has exactly one reviewed project row', () => {
-  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/package.json'], '503372824d7b1fac3687107a5cc4dc5ac90207966a83b2fc63286f75996c0ffa');
+  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/package.json'], '0e14188df2bd9f4c5cf4a01872f56b934ef1a8699a6834d79913e442c3f7e9b8');
   assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/pnpm-lock.yaml'], '070a620358cdac877406074a5ee714b38300ebe8f21482f955add73aed5adc7b');
   assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/tsconfig.json'], '1ab3bfe917e060929e0c2466651439af055c5e582b21e8d0b2b7713976e2031e');
   const runner = readFileSync(fileURLToPath(new URL('./run-repair-check.mjs', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');

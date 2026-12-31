@@ -29,7 +29,7 @@ export const HOSTED_RERANKER_MAX_CANDIDATES = 32;
  * cap rather than truncating silently, so the adapter sends the window the model actually reads:
  * without this, one long section failed the whole rerank call and every answer degraded to
  * `reranker_unavailable` while both roles were selected. The 8,192-token bge-reranker-v2-m3
- * path (retrieval-runtime/main.py) is not served by this Workers AI model; switching profiles
+ * recipe is not served by this Workers AI model; switching profiles
  * requires a new profile + reindex (see docs/runbooks/RERANKER_8192_CONFIG_2026-12-19.md).
  */
 export const HOSTED_RERANKER_MAX_TEXT_CHARS = 3_500;

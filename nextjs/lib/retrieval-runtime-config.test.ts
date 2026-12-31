@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  BGE_M3_REVISION,
-  BGE_RERANKER_V2_M3_REVISION,
   buildProductionRetrievalProfile,
   createProductionEmbedderAdapter,
   createProductionRerankerAdapter,
@@ -27,7 +25,6 @@ import { contentAddressedRetrievalProfileIdentity } from "./retrieval-profile-id
 const ENV_KEYS = [
   "TAVONEL_RETRIEVAL_EMBEDDER_URL",
   "TAVONEL_RETRIEVAL_RERANKER_URL",
-  "TAVONEL_RUNPOD_API_KEY",
   "TAVONEL_RETRIEVAL_API_KEY",
   "TAVONEL_RETRIEVAL_ALLOWED_HOSTS",
 ] as const;
@@ -39,33 +36,15 @@ function clearEnv() {
 afterEach(clearEnv);
 
 describe("readRetrievalRuntimeEnv", () => {
-  it("returns null when any of the three variables is missing", () => {
-    clearEnv();
-    expect(readRetrievalRuntimeEnv()).toBeNull();
-    process.env.TAVONEL_RETRIEVAL_EMBEDDER_URL = "https://embed.api.runpod.ai";
-    expect(readRetrievalRuntimeEnv()).toBeNull();
-    process.env.TAVONEL_RETRIEVAL_RERANKER_URL = "https://rerank.api.runpod.ai";
-    expect(readRetrievalRuntimeEnv()).toBeNull();
-  });
-
-  it("returns the trimmed config once all three are set, with the RunPod allowlist when none is named", () => {
-    process.env.TAVONEL_RETRIEVAL_EMBEDDER_URL = " https://embed.api.runpod.ai ";
-    process.env.TAVONEL_RETRIEVAL_RERANKER_URL = "https://rerank.api.runpod.ai";
-    process.env.TAVONEL_RUNPOD_API_KEY = "test-key";
-    expect(readRetrievalRuntimeEnv()).toEqual({
-      embedderUrl: "https://embed.api.runpod.ai",
-      rerankerUrl: "https://rerank.api.runpod.ai",
-      apiKey: "test-key",
-      allowedHosts: ["api.runpod.ai", ".api.runpod.ai"],
-      providerGovernance: false,
-    });
-  });
-
-  it("accepts the retrieval gateway once the deployment names its host", () => {
-    process.env.TAVONEL_RETRIEVAL_EMBEDDER_URL = "https://tavonel-retrieval.example.workers.dev";
+  function setGateway() {
+    process.env.TAVONEL_RETRIEVAL_EMBEDDER_URL = " https://tavonel-retrieval.example.workers.dev ";
     process.env.TAVONEL_RETRIEVAL_RERANKER_URL = "https://tavonel-retrieval.example.workers.dev";
     process.env.TAVONEL_RETRIEVAL_API_KEY = "gateway-token";
     process.env.TAVONEL_RETRIEVAL_ALLOWED_HOSTS = ".workers.dev";
+  }
+
+  it("returns the trimmed config once the gateway is named", () => {
+    setGateway();
     expect(readRetrievalRuntimeEnv()).toEqual({
       embedderUrl: "https://tavonel-retrieval.example.workers.dev",
       rerankerUrl: "https://tavonel-retrieval.example.workers.dev",
@@ -75,33 +54,26 @@ describe("readRetrievalRuntimeEnv", () => {
     });
   });
 
-  it("rejects a non-URL value rather than passing it through", () => {
-    process.env.TAVONEL_RETRIEVAL_EMBEDDER_URL = "not-a-url";
-    process.env.TAVONEL_RETRIEVAL_RERANKER_URL = "https://rerank.api.runpod.ai";
-    process.env.TAVONEL_RUNPOD_API_KEY = "test-key";
+  it.each(ENV_KEYS)("returns null when %s is missing", (key) => {
+    setGateway();
+    delete process.env[key];
     expect(readRetrievalRuntimeEnv()).toBeNull();
   });
 
-  it("rejects HTTPS endpoints outside the allowlist before taking a spend hold", () => {
-    process.env.TAVONEL_RETRIEVAL_EMBEDDER_URL = "https://evil.example.com/embed";
-    process.env.TAVONEL_RETRIEVAL_RERANKER_URL = "https://rerank.api.runpod.ai";
-    process.env.TAVONEL_RUNPOD_API_KEY = "test-key";
+  it("rejects a non-URL value and a host outside the allowlist", () => {
+    setGateway();
+    process.env.TAVONEL_RETRIEVAL_EMBEDDER_URL = "not-a-url";
     expect(readRetrievalRuntimeEnv()).toBeNull();
 
-    // Naming one host does not admit another.
-    process.env.TAVONEL_RETRIEVAL_ALLOWED_HOSTS = ".workers.dev";
-    process.env.TAVONEL_RETRIEVAL_EMBEDDER_URL = "https://tavonel-retrieval.example.workers.dev";
+    setGateway();
     process.env.TAVONEL_RETRIEVAL_RERANKER_URL = "https://evil.example.com";
-    process.env.TAVONEL_RETRIEVAL_API_KEY = "gateway-token";
     expect(readRetrievalRuntimeEnv()).toBeNull();
   });
 });
 
 describe("buildProductionRetrievalProfile", () => {
-  it("is the hosted per-token recipe once the deployment names the gateway host", () => {
-    process.env.TAVONEL_RETRIEVAL_ALLOWED_HOSTS = ".workers.dev";
+  it("is the hosted per-token recipe", () => {
     const profile = buildProductionRetrievalProfile("pilot-proof");
-    delete process.env.TAVONEL_RETRIEVAL_ALLOWED_HOSTS;
     expect(profile.id).toBe(HOSTED_RETRIEVAL_PROFILE_ID);
     expect(profile.embedding.provider).toBe("cloudflare");
     expect(profile.embedding.model).toBe(CLOUDFLARE_BGE_M3_MODEL);
@@ -111,23 +83,9 @@ describe("buildProductionRetrievalProfile", () => {
     expect(profile.reranker?.model).toBe(CLOUDFLARE_BGE_RERANKER_BASE_MODEL);
     expect(profile.reranker?.revision).toBe(CLOUDFLARE_MODEL_REVISION);
   });
-
-  it("keeps the RunPod recipe for a deployment that names no hosted host", () => {
-    const profile = buildProductionRetrievalProfile("pilot-proof");
-    expect(profile.id).toBe("bge-m3-v1");
-    expect(profile.embedding.provider).toBe("huggingface");
-    expect(profile.embedding.revision).toBe(BGE_M3_REVISION);
-    expect(profile.reranker?.revision).toBe(BGE_RERANKER_V2_M3_REVISION);
-  });
-
-  it("still names the RunPod line it replaced, for lineage", () => {
-    expect(BGE_M3_REVISION).toBe("142964af7e05de16511657561de8e8750fc153a0");
-    expect(BGE_RERANKER_V2_M3_REVISION).toBe("953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e");
-  });
 });
 
 describe("createProductionEmbedderAdapter / createProductionRerankerAdapter", () => {
-  const legacyEnv = { embedderUrl: "https://embed.api.runpod.ai", rerankerUrl: "https://rerank.api.runpod.ai", apiKey: "test-key" };
   const hostedEnv = {
     embedderUrl: "https://tavonel-retrieval.example.workers.dev",
     rerankerUrl: "https://tavonel-retrieval.example.workers.dev",
@@ -137,10 +95,7 @@ describe("createProductionEmbedderAdapter / createProductionRerankerAdapter", ()
 
   it("builds a hosted embedder adapter whose declared identity matches the production profile", () => {
     const adapter = createProductionEmbedderAdapter(hostedEnv, "pilot-proof");
-    const profile = buildProductionRetrievalProfile(
-      "pilot-proof",
-      { TAVONEL_RETRIEVAL_ALLOWED_HOSTS: ".workers.dev" },
-    );
+    const profile = buildProductionRetrievalProfile("pilot-proof");
     expect(adapter.identity()).toEqual({
       provider: profile.embedding.provider,
       model: profile.embedding.model,
@@ -152,31 +107,11 @@ describe("createProductionEmbedderAdapter / createProductionRerankerAdapter", ()
 
   it("builds a hosted reranker adapter whose declared identity matches the production profile", () => {
     const adapter = createProductionRerankerAdapter(hostedEnv, "pilot-proof");
-    const profile = buildProductionRetrievalProfile(
-      "pilot-proof",
-      { TAVONEL_RETRIEVAL_ALLOWED_HOSTS: ".workers.dev" },
-    );
+    const profile = buildProductionRetrievalProfile("pilot-proof");
     expect(adapter.identity()).toEqual({
       provider: profile.reranker?.provider,
       model: profile.reranker?.model,
       revision: profile.reranker?.revision,
-    });
-  });
-
-  it("keeps the legacy TEI adapters reachable for a deployment that has not moved yet", () => {
-    const embedder = createProductionEmbedderAdapter(legacyEnv, "pilot-proof");
-    expect(embedder.identity()).toEqual({
-      provider: "huggingface",
-      model: "BAAI/bge-m3",
-      revision: BGE_M3_REVISION,
-      dimension: 1024,
-      normalize: true,
-    });
-    const reranker = createProductionRerankerAdapter(legacyEnv, "pilot-proof");
-    expect(reranker.identity()).toEqual({
-      provider: "huggingface",
-      model: "BAAI/bge-reranker-v2-m3",
-      revision: BGE_RERANKER_V2_M3_REVISION,
     });
   });
 });

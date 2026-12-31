@@ -9,7 +9,7 @@ import { generateGroundedAnswer, type GeneratorAdapter } from "./generator-adapt
 // End-to-end composition smoke test across the full non-GPU retrieval path (lexical ->
 // structure -> RRF -> World Gate -> ContextPacket -> GeneratorAdapter with the citation
 // guard) against a Korean/English/mixed-language corpus. Real dense retrieval needs the
-// pinned RunPod embedder (see embedder-adapter-runpod.ts) and cannot run in this
+// hosted embedder (see embedder-adapter-cloudflare.ts) and cannot run in this
 // environment -- this test is honest about that boundary and only exercises the fusion
 // sources that are pure logic: lexical (simulated, see simulateLexicalRank below) and
 // structure (rankByStructuralOverlap, real production code).

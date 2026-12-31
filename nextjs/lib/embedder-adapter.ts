@@ -3,8 +3,8 @@ import { checkEmbeddingCompatibility, type RetrievalProfile } from "./retrieval-
 import type { ModelProviderAttemptLifecycle } from "./model-provider-dispatch";
 
 // EmbedderAdapter is the replaceable seam between the Retrieval Runtime and whatever
-// actually produces vectors (RunPod today; Hugging Face, a local/VPC runtime, or another
-// provider later — see embedder-adapter-runpod.ts for the first backend). Nothing outside
+// actually produces vectors (the hosted gateway today — see embedder-adapter-cloudflare.ts; a local/VPC runtime or another
+// provider later). Nothing outside
 // this file and its backends should know the embedding model's name.
 export type EmbedderModelIdentity = {
   provider: string;

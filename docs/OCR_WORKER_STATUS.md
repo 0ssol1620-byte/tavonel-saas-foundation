@@ -15,4 +15,5 @@ The code is kept, not deleted: CI workflows, tests (some read these files from `
 receipts refer to it. Changes under `foundation-ocr-gpu/` or `foundation-ocr/` can still build and
 publish container images through `.github/workflows/`.
 
-This says nothing about retrieval: the RunPod embedder and reranker (`retrieval-runtime/`) are in use.
+Retrieval does not use RunPod: embedding and reranking run on the TAVONEL retrieval gateway
+(`quarantine-sidecar/foundation-retrieval-gateway`).

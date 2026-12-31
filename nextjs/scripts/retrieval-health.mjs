@@ -42,7 +42,7 @@ function host(name) {
 
 const embedderUrl = (process.env.TAVONEL_RETRIEVAL_EMBEDDER_URL ?? "").trim().replace(/\/$/, "");
 const rerankerUrl = (process.env.TAVONEL_RETRIEVAL_RERANKER_URL ?? "").trim().replace(/\/$/, "");
-const apiKey = (process.env.TAVONEL_RETRIEVAL_API_KEY ?? process.env.TAVONEL_RUNPOD_API_KEY ?? "").trim();
+const apiKey = (process.env.TAVONEL_RETRIEVAL_API_KEY ?? "").trim();
 const allowedHosts = (process.env.TAVONEL_RETRIEVAL_ALLOWED_HOSTS ?? "")
   .split(",")
   .map((entry) => entry.trim().toLowerCase())
@@ -58,7 +58,6 @@ const allowed = (url) => {
   const name = host(url);
   if (!name) return false;
   if (name === "localhost" || name === "127.0.0.1") return true;
-  if (allowedHosts.length === 0) return name === "api.runpod.ai" || name.endsWith(".api.runpod.ai");
   return allowedHosts.some((entry) => (entry.startsWith(".") ? name.endsWith(entry) : name === entry));
 };
 
