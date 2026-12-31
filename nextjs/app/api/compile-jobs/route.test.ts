@@ -37,6 +37,7 @@ vi.mock("@/lib/corpus-batching", () => ({
   judgeCorpusSet: () => ({ ok: true }),
   needsCorpusCompile: (count: number) => count > 1,
 }));
+vi.mock("@/lib/v2-corpus-reduce-parts", () => ({ resolveCorpusParts: async () => ({ ok: true, value: null }) }));
 vi.mock("@/lib/developer-auth", () => ({ authorizeFoundationRequest: authorize }));
 vi.mock("@/lib/connector-source-access", () => ({ checkConnectorSourceAccessForViewer: checkSourceAccess }));
 vi.mock("@/lib/connector-oauth", () => ({ googleDriveViewerLinkEnabled: () => false }));

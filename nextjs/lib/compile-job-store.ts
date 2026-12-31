@@ -1087,6 +1087,11 @@ export async function enqueueCorpusCompile(input: {
   documentIds: readonly string[];
   /** Company per document id, when the caller knows it; a part never mixes companies. */
   companies?: ReadonlyMap<string, string>;
+  /**
+   * The partition to enqueue instead of the fixed parts (v2-corpus-reduce-parts). It must hold every selected document
+   * exactly once, at most COMPILE_MAX_DOCUMENTS to a part. A whole-collection job takes precedence.
+   */
+  parts?: readonly (readonly string[])[];
   /** Figures for exactly these documents; read only behind the global-collection flag. */
   selection?: OneWorldSelection;
 }): Promise<CompileJobResult<{
@@ -1125,7 +1130,18 @@ export async function enqueueCorpusCompile(input: {
       company: singleCompany(ordered, input.companies),
       documentIds: ordered,
     }]
-    : planCorpusBatches(input.documentIds, input.companies);
+    : input.parts
+      ? input.parts.map((documentIds, index) => ({
+        index, count: input.parts!.length, company: singleCompany(documentIds, input.companies), documentIds: [...documentIds],
+      }))
+      : planCorpusBatches(input.documentIds, input.companies);
+  if (!globalCollection && input.parts) {
+    const held = input.parts.flat().sort();
+    if (held.length !== ordered.length || held.some((id, index) => id !== ordered[index])
+      || input.parts.some((ids) => ids.length === 0 || ids.length > COMPILE_MAX_DOCUMENTS)) {
+      return fail("COMPILE_JOB_SCOPE_INVALID");
+    }
+  }
   if (batches.length === 0) return fail("COMPILE_JOB_SCOPE_INVALID");
   if (ordered.length === 0) return fail("COMPILE_JOB_SCOPE_INVALID");
   const baseCorpusId = corpusIdFor(input.workspaceKey, input.documentIds);
