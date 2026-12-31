@@ -1887,7 +1887,7 @@ describe("D2 text-layer shadow beside OCR (PROGRAM-2026-11-04 §4.D, ADR-2026-11
     assert.equal(result.ocr.status, "written");
     const shadowKey = (result.ocr.key as string).replace("ocr.json", "text-layer-shadow.json");
     const shadow = JSON.parse(new TextDecoder().decode(r2.objects.get(shadowKey)?.bytes));
-    assert.deepEqual([shadow.status, shadow.reason, shadow.servedPages], ["unavailable", "cdr_text_layer_transport", 0]);
+    assert.deepEqual([shadow.status, shadow.reason, shadow.servedPages], ["unavailable", "cdr_text_layer_transport: TypeError: network down", 0]);
     assert.equal(r2.objects.has((result.ocr.key as string).replace("ocr.json", "text-layer.json")), false);
   });
 });

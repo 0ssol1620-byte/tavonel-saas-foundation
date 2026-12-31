@@ -1,6 +1,6 @@
 # ADR-2026-11-02 — 텍스트 레이어 우선 CDR
 
-- **상태:** Proposed. 코드는 들어갔고 **기본값은 꺼져 있다**(`TAVONEL_CDR_TEXT_LAYER_FIRST` 미설정 또는 `"0"`, `service.yaml`도 `"0"`). 켜는 것, canary, 그리고 OCR을 건너뛰는 단계는 모두 창업자 결정이다.
+- **상태:** Proposed. 코드는 들어갔고 **기본값은 꺼져 있다**(`TAVONEL_CDR_TEXT_LAYER_FIRST` 미설정 또는 `"0"`). **2027-01-01:** 라이브 리비전 `tavonel-cdr-validation-0909-00014-vof`가 2026-12-25부터 이 플래그를 `"1"`로 돌리고 있고(CF 워커 OCR 스킵 `TAVONEL_JEV_OCR_SKIP_ENABLED=1`이 OCR 전에 `/v1/text-layer`를 부른다), `service.yaml`도 그 결정을 따라 `"1"`로 고정했다. 켜는 것, canary, 그리고 OCR을 건너뛰는 단계는 모두 창업자 결정이다.
 - **날짜:** 2026-11-02
 - **브랜치:** `codex/packet-delivery-textlayer-20261102`, `main` `4252bead` 위.
 - **구현:** `quarantine-sidecar/cdr-cloudrun/text_layer.py`, `app.py`의 `POST /v1/text-layer`, `request_boundary.py`의 `AUTHENTICATED_PATHS`, 시험 `tests/test_text_layer.py`.
@@ -129,7 +129,7 @@ v4 연구 arm의 `page_source`(PROTOCOL-v4.md §5)를, OCR 증인이 아직 없�
 |---|---|---|
 | `TAVONEL_CDR_TEXT_LAYER_FIRST` | Cloud Run CDR 환경 변수, `service.yaml` | 미설정 또는 `"0"` = 꺼짐(기본), `"1"` = 켜짐, 그 밖의 값 = 부팅 거부 |
 
-요청마다 읽으므로 다시 빌드하지 않고 켜고 끌 수 있다. 플래그는 이 ADR과 `text_layer.FLAG_ENV`, `text_layer.ADR`, `tests/test_text_layer.py::FlagTest`(service.yaml이 `"0"`으로 배포하는지 확인)가 서로 묶는다.
+요청마다 읽으므로 다시 빌드하지 않고 켜고 끌 수 있다. 플래그는 이 ADR과 `text_layer.FLAG_ENV`, `text_layer.ADR`, `tests/test_text_layer.py::FlagTest`(service.yaml이 `"1"`로 고정하는지 확인)가 서로 묶는다.
 
 ## 5. worker 인터페이스 계약 (아직 구현하지 않음)
 

@@ -284,9 +284,11 @@ class FlagTest(unittest.TestCase):
             with self.subTest(value), self.assertRaises(RuntimeError):
                 text_layer.text_layer_enabled({"TAVONEL_CDR_TEXT_LAYER_FIRST": value})
 
-    def test_the_deploy_definition_ships_it_off(self) -> None:
+    def test_the_deploy_definition_pins_it_on(self) -> None:
+        # The live revision (00014-vof) runs the flag on and the worker's OCR skip asks
+        # /v1/text-layer before OCR, so the definition pins that decision instead of "0".
         service = (Path(__file__).resolve().parents[1] / "service.yaml").read_text(encoding="utf-8")
-        self.assertRegex(service, r'name: TAVONEL_CDR_TEXT_LAYER_FIRST\s*\n\s*value: "0"')
+        self.assertRegex(service, r'name: TAVONEL_CDR_TEXT_LAYER_FIRST\s*\n\s*value: "1"')
 
 
 class EndpointTest(unittest.TestCase):
