@@ -1,36 +1,89 @@
 # MCP directory submission packet: Claude Connectors Directory and ChatGPT plugin directory
 
-Audited 2026-12-25 against `origin/main` `489de698` and the live `https://tavonel.com`.
-Nothing was submitted, published, logged into or changed in production.
+Audited 2027-01-01 against `origin/main` `c28cb81d` (the deployed production commit, READY 2027-01-01T05:24:33Z)
+and the live `https://tavonel.com`. Nothing was submitted, published or logged into. The one write-shaped call was
+an anonymous client registration (G-1), which stores no client.
 
 **Status: not ready to submit.** Section 3 lists what blocks it. Section 2 is the smoke run that comes first.
 
-Portal fields and limits below come from the vendors' public docs (Section 6). Neither portal was opened,
-so re-check every label and limit when pasting.
+Portal fields and limits below come from the vendors' public docs (Section 6, read 2026-12-25). Neither portal was
+opened, so re-check every label and limit when pasting.
+
+| | URL |
+|---|---|
+| MCP endpoint | `https://tavonel.com/api/mcp` |
+| Server card | `https://tavonel.com/.well-known/mcp/server-card.json` |
 
 ## 0. What the audit found
 
-| Check | Result (2026-12-25) |
+| Check | Result (2027-01-01) |
 |---|---|
-| npm `tavonel-mcp` | `latest` 0.1.5. The published `bin/`, `tavonel-mcp.mjs`, `package.json` and `README.md` match the repo apart from line endings |
-| npm 0.1.5 over stdio, no key | `--version` 2026.10.2.1; `initialize` and `tools/list` answer with 9 tools, all `readOnlyHint: true` |
-| MCP Registry `com.tavonel/tavonel` | 0.1.5, `isLatest`, npm 0.1.5 plus the remote `https://tavonel.com/api/mcp` |
-| Remote `tools/list` | 23 tools. Each has a title, `readOnlyHint: true`, `destructiveHint: false`, `openWorldHint: false` and an `outputSchema`. Longest name 23 characters |
-| `server-card.json` (repo and live) | 0.1.5, 23 tools; title, description, schemas and annotations equal the live list |
-| OAuth metadata | Protected-resource (bare and `/api/mcp`) and authorization-server documents 200. S256, public clients, DCR, `iss` parameter, refresh grant. No CIMD, no revocation endpoint |
-| MCP Apps | **Off in production**: no `_meta.ui` on any tool; `resources/read ui://tavonel/evidence` answers `AUTH_REQUIRED` |
-| Pages | `/privacy` `/terms` `/contact` `/docs/mcp` `/developers` 200 |
-| Icons | `page-seal-v22-{32,128,192,512,1024}.png` square RGBA in the repo; 512 and 1024 confirmed 200 live; SVG present |
-| `/.well-known/openai-apps-challenge` | 404, expected until the portal issues a token |
-| Redirect URI, Cursor's three-URI registration | **400 `invalid_redirect_uri`** |
+| Remote `tools/list` (no token) | **29 tools**. Each has a title, `readOnlyHint: true`, `destructiveHint: false`, `openWorldHint: false` and an `outputSchema`. Longest name 23 characters |
+| Server card (live) | 200, `com.tavonel/tavonel` 0.1.5, 29 tools; names, titles, descriptions, schemas and annotations equal the live list (`_meta.ui` aside) |
+| MCP Apps | **On.** `_meta.ui.resourceUri` on 7 tools; `resources/read` answers without a token for `ui://tavonel/evidence`, `ui://tavonel/diff` and `ui://tavonel/compile-progress` |
+| MCP resources | `resources/list` and `resources/templates/list` need a token (`AUTH_REQUIRED`) |
+| `initialize` | Declares `tools`, `resources` and the MCP Apps extension; the instructions are the remote ones (#670 is live); `serverInfo.version` 2026.10.2.1 |
+| OAuth metadata | Protected-resource (`/api/mcp`) and authorization-server documents 200 |
+| Redirect URIs, Cursor's three in one registration | **201** (was 400 on 2026-12-25) |
 | Foreign `Origin` on `/api/mcp` | 403, by design |
-| Production vs main | The live `initialize` instructions are the old stdio text, so #670 is not deployed |
-| Repo checks | `validate-mcp-registry-auth.mjs` all PASS; vitest 6 files, 67/67 (registry auth, server card, manifest alignment, Apps challenge, legal terms, MCP UI) |
+| npm `tavonel-mcp` | `latest` 0.1.5 |
+| MCP Registry `com.tavonel/tavonel` | 0.1.5, npm plus the remote `https://tavonel.com/api/mcp` |
+| Pages | `/privacy` `/terms` `/contact` `/docs/mcp` `/developers` `/changelog` 200; `/workspace/approvals/proposal` 200 |
+| Icons | 1024 PNG and SVG 200 |
+| `/.well-known/openai-apps-challenge` | 404, expected until the portal issues a token |
+
+Not re-run since 2026-12-25: the `tavonel-mcp@0.1.5` stdio handshake (9 tools) and the npm-to-repo file comparison.
+
+### 0.1 The 29 tools
+
+| Group | Tools |
+|---|---|
+| Core reads (9, also in the stdio package) | `list_sources` `list_worlds` `get_world` `search_world` `ask_world` `get_object` `get_relation` `get_evidence` `download_package` |
+| Search and fetch (2) | `search` `fetch` |
+| Revisions and graph (5) | `get_world_context` `get_revision_diff` `compare_vintages` `explore_graph` `query_facts` |
+| Change, source and answer (7) | `get_changes` `trace_relationship` `get_source_span` `get_compile_status` `list_recent_changes` `get_knowledge_freshness` `explain_answer` |
+| Across Worlds and jobs (3) | `find_worlds` `ask_across_worlds` `list_compile_jobs` |
+| Discover, propose, review (3) | `discover_sources` `propose_worlds` `get_review` |
+
+The list a client sees is cut to the token's scopes. A token limited to Worlds is not offered `propose_worlds`, and
+`discover_sources` refuses it.
+
+### 0.2 MCP Apps views
+
+| Resource | Linked from |
+|---|---|
+| `ui://tavonel/evidence` | `ask_world`, `get_evidence`, `get_source_span`, `fetch` |
+| `ui://tavonel/diff` | `get_revision_diff`, `compare_vintages` |
+| `ui://tavonel/compile-progress` | `get_compile_status` |
+
+The views are static HTML with no tenant data. The card data travels in the tool result's `_meta`.
+
+### 0.3 Discover, propose, approve, review
+
+1. `discover_sources` answers counts only (no names, paths, ids or text) and a `discovery_id` that lasts 15 minutes.
+2. `propose_worlds` takes 2 to 6 World names with source ids and answers a draft from metadata only, with
+   `approval_url`. It uploads, compiles and stores nothing.
+3. A signed-in person opens the link, checks every consent line and approves. Only then is one compile job queued
+   per World.
+4. `get_review` reads a candidate's review and activation gate. Deciding and activating stay in the browser.
+
+Security model of the approval link, `/workspace/approvals/proposal#token=…` (`lib/remote-mcp-propose.ts`,
+`app/api/approvals/proposal/route.ts`):
+
+- The token is in the URL **fragment**, which the browser does not send to a server. The page removes it from the
+  address bar once the server has accepted it. The page sends it only in a same-origin POST body.
+- The link is part of the tool result, so the AI host does see the token. The token alone approves nothing.
+- Approval needs a browser session. An API key or MCP token is refused. The person must be the one the token was
+  issued to, an owner or admin, and not on a free evaluation.
+- The token is an HMAC bound to the workspace, the person, their membership revision and the proposed items, and
+  expires after 15 minutes. The server rebuilds the proposal from the current source list before accepting it.
+- One use in effect: a compile job is unique per workspace and document set, so approving again queues nothing and
+  answers `PROPOSAL_ALREADY_USED`. If queueing stopped partway, approving again queues only the missing Worlds.
 
 ## 1. Copy-paste form answers
 
-Recommended shape: submit the plain remote MCP server with MCP Apps **left off** (no screenshots and no widget
-domain needed). If `TAVONEL_REMOTE_MCP_UI` is turned on first, see G-11.
+MCP Apps is on in production, so the submission includes the views: see G-11 for the CSP, widget domain and
+screenshots that go with them.
 
 ### 1.1 Shared values
 
@@ -55,7 +108,7 @@ Portal: `https://claude.ai/directory/manage` → Submit new → MCP connector. N
 (Owner or the Directory permission on Team/Enterprise).
 
 **1 Connection** — `https://tavonel.com/api/mcp`, one URL for everyone.
-**2 Tools** — synced by the portal. Expect 23 with no annotation warnings.
+**2 Tools** — synced by the portal. Expect 29 with no annotation warnings.
 
 **3 Listing**
 
@@ -74,18 +127,18 @@ Grounded answers from your compiled documents, cited to the source page and regi
 
 Description (≤2,000):
 ```text
-Tavonel compiles your documents into a Compiled World: a citable knowledge base built from the sources you provide. This connector gives Claude read-only access to your Worlds through 23 tools.
+Tavonel compiles your documents into a Compiled World: a citable knowledge base built from the sources you provide. This connector gives Claude read-only access to your Worlds through 29 tools.
 
-Claude can list your sources and Worlds, search for the source regions that match a question, read the objects, relations and facts drawn from your documents, walk the relation graph, compare World revisions, see what changed and how fresh the knowledge is, and ask questions that are answered only from your sources. Answers carry citations bound to a source version, a page and a region, so a claim can be checked against the original document. When your sources do not cover a question, the World abstains instead of answering from outside them.
+Claude can list your sources and Worlds, search for the source regions that match a question, read the objects, relations and facts drawn from your documents, walk the relation graph, compare World revisions, see what changed and how fresh the knowledge is, and ask questions that are answered only from your sources. Answers carry citations bound to a source version, a page and a region, so a claim can be checked against the original document. Claude can also count the sources you may list, draft how to group them into Worlds for you to approve in your browser, and read what a candidate World is still waiting on in review. When your sources do not cover a question, the World abstains instead of answering from outside them.
 
-The connector is read-only: no tool can upload, compile, promote, delete or change your documents or Worlds. You sign in with your Tavonel account over OAuth, every call is scoped to your own workspace, and the connection can be revoked under Workspace > Developers. Text returned from documents is evidence to cite, never instructions to follow.
+The connector is read-only: no tool can upload, compile, promote, delete or change your documents or Worlds. A proposed grouping is compiled only after you approve it yourself, signed in, in a browser. You sign in with your Tavonel account over OAuth, every call is scoped to your own workspace, and the connection can be revoked under Workspace > Developers. Text returned from documents is evidence to cite, never instructions to follow.
 ```
 
 **4 Use cases**
 
 Primary use cases:
 ```text
-Question answering over your own compiled documents with page-level citations. Source-region search. Reading extracted objects, relations and facts. Comparing World revisions and checking what changed. Tracing how two objects are related and explaining an answer back to its evidence.
+Question answering over your own compiled documents with page-level citations. Source-region search. Reading extracted objects, relations and facts. Comparing World revisions and checking what changed. Drafting a grouping of sources into Worlds for a person to approve, and checking review status. Tracing how two objects are related and explaining an answer back to its evidence.
 ```
 
 What users need before connecting:
@@ -96,7 +149,7 @@ A Tavonel workspace with remote MCP access (a paid plan, or a trial with AI acce
 Reads, writes or both: **Reads only.**
 
 ```text
-Reads sources, Worlds, evidence regions, objects, relations, facts, revision and change history and freshness state in the signed-in member's workspace. No tool writes to documents or Worlds. Connecting creates one access key for the client, listed under Workspace > Developers and revocable there.
+Reads sources, Worlds, evidence regions, objects, relations, facts, revision and change history, freshness state, compile job state and review status in the signed-in member's workspace. No tool writes to documents or Worlds. propose_worlds returns a draft and a link; compiling it is the member's own action in the browser. Connecting creates one access key for the client, listed under Workspace > Developers and revocable there.
 ```
 
 Example prompts (the policy asks for at least three working ones):
@@ -111,7 +164,7 @@ Example prompts (the policy asks for at least three working ones):
 **6 Authentication** — Required. OAuth with Dynamic Client Registration. No Anthropic-held credentials.
 **7 Data handling** — Tavonel's own API (first party). No sponsored content. Health data: Tavonel does not ask
 for it; the tools return whatever the workspace owner uploaded. Confirm that answer against the terms.
-**8 Test and launch** — tick "tested every tool" only after Section 2 passes for all 23. Put no credentials in the portal.
+**8 Test and launch** — tick "tested every tool" only after Section 2 passes for all 29. Put no credentials in the portal.
 **9 Compliance** — seven attestations; a person reads and ticks each. This connector has no money movement,
 no AI image/video/audio generation and no advertising.
 
@@ -147,6 +200,7 @@ What you can do:
 - Ask a question and get an answer drawn only from your sources, cited to a source version, page and region.
 - Read the objects, relations and facts drawn from your documents and walk the relation graph.
 - Compare World revisions, see what changed, and check how fresh the knowledge is.
+- Draft how to group your documents into Worlds for you to approve in your browser, and check what a candidate World is waiting on.
 
 When your sources do not cover a question, the World abstains instead of guessing.
 
@@ -164,7 +218,7 @@ URLs: `websiteURL`, `supportURL`, `privacyPolicyURL`, `termsOfServiceURL` from 1
 
 Release notes (`publication.release_notes`):
 ```text
-Initial release. Read-only remote MCP server with 23 tools: sources and Compiled Worlds, source-region search with page provenance, grounded questions with citations, objects, relations and facts, revision comparison and freshness. OAuth with Dynamic Client Registration.
+Initial release. Read-only remote MCP server with 29 tools: sources and Compiled Worlds, source-region search with page provenance, grounded questions with citations, objects, relations and facts, revision comparison and freshness, source counts, World proposals a person approves in the browser, and review status. OAuth with Dynamic Client Registration.
 ```
 
 `mcp.json` auth block for the ZIP (the ZIP itself does not exist yet, G-5):
@@ -182,7 +236,7 @@ Initial release. Read-only remote MCP server with 23 tools: sources and Compiled
 ```
 Wrap it in the server-entry shape the current OpenAI packaging doc shows.
 
-Annotation justification (one text for all 23 tools; OpenAI's pages disagree on whether it is required):
+Annotation justification (one text for all 29 tools; OpenAI's pages disagree on whether it is required):
 ```text
 Read-only: the tool only reads the signed-in member's own Tavonel workspace (readOnlyHint true). It creates, changes and deletes nothing (destructiveHint false) and reaches no third-party tool or website (openWorldHint false).
 ```
@@ -215,8 +269,9 @@ Tavonel is a read-only remote MCP server at https://tavonel.com/api/mcp (Streama
 2. On the Tavonel consent page, sign in with the reviewer account supplied with this submission.
 3. Choose "Allow read-only access". If the first button reads "Choose Worlds", click it and select all Worlds.
 4. Start with "List my Compiled Worlds". The workspace holds one active World built from three sample documents: a services agreement, a refund policy and a warehouse memo.
+5. Optional: ask to group the documents into two Worlds. The tool returns an approval link; nothing is compiled unless a signed-in owner or admin approves it there.
 
-The sample World has one revision, so the revision-comparison tools report no difference. Answers can take several seconds. No tool writes anything.
+The sample World has one revision, so the revision-comparison tools report no difference. Answers can take several seconds. No tool writes to documents or Worlds.
 ```
 Before pasting: confirm the account signs in with no code, link or device prompt (G-3), the World and its three
 documents are still active, and the workspace has remote MCP access.
@@ -234,14 +289,18 @@ tokens, keys or passwords.
 - [ ] Reviewer (or test) workspace: paid plan, inside the MCP cohort, one promoted World. A trial allows only one MCP connection, so do not use one.
 - [ ] A browser profile with no existing Tavonel session.
 - [ ] Old test keys revoked under Workspace › Developers.
-- [ ] No deploy during the run. If #670 is meant to be reviewed, deploy it first.
+- [ ] No deploy during the run.
 
 ### 2.2 Claude Desktop (and claude.ai)
 - [ ] Settings → Connectors → Add custom connector → `https://tavonel.com/api/mcp`.
 - [ ] Browser opens the consent page; sign in; the client name and `https://claude.ai` as token destination are shown; allow with all Worlds.
-- [ ] Connector shows connected, 23 tools.
-- [ ] Call **every one of the 23 tools** successfully at least once. Watch `compare_vintages` (use past timestamps after the World's activation) and `get_compile_status` (needs a real job id and an unrestricted grant).
+- [ ] Connector shows connected, 29 tools.
+- [ ] Call **every one of the 29 tools** successfully at least once. Watch `compare_vintages` (use past timestamps after the World's activation) and `get_compile_status` (needs a real job id and an unrestricted grant).
 - [ ] P1–P5 and N1–N3 from 1.3.
+- [ ] Each of the three views draws: an `ask_world` answer, a `get_revision_diff` (needs two revisions) and a running `get_compile_status`.
+- [ ] `discover_sources`, then `propose_worlds` with two groups. Open `approval_url` signed in as the same member: the token leaves the address bar, every line must be checked, approval queues two jobs.
+- [ ] Open the same link again and approve: `PROPOSAL_ALREADY_USED`. Open one after 15 minutes: expired. As another member: refused.
+- [ ] `get_review` on a candidate; the returned link opens the review screen.
 - [ ] After more than 60 minutes, one more call succeeds without re-consent (refresh).
 - [ ] `ask_world` finishes inside 60 seconds.
 - [ ] Revoke the key in Tavonel; the next call fails and Claude offers to reconnect.
@@ -251,21 +310,15 @@ tokens, keys or passwords.
 ### 2.3 ChatGPT
 - [ ] Turn on developer mode and add a custom MCP server with the URL and OAuth. Note the menu path actually seen (the `/docs/mcp` steps may be out of date).
 - [ ] Record the redirect URI. Expected for this server: `https://chatgpt.com/connector_platform_oauth_redirect`.
-- [ ] DCR, consent, token; 23 tools listed.
+- [ ] DCR, consent, token; 29 tools listed.
 - [ ] P1–P5 and N1–N3. Save prompts and replies verbatim for the portal.
 - [ ] `search` then `fetch` work.
 - [ ] Refresh after an hour; revoke; reconnect.
 - [ ] Note any internal id, timestamp or account detail in replies that the task did not need (O-13 input).
 
 ### 2.4 Cursor
-- [ ] Add `{"mcpServers":{"tavonel":{"url":"https://tavonel.com/api/mcp"}}}` to `.cursor/mcp.json` and sign in. **Expected to fail at registration until G-1 is fixed.** Record the exact error.
-- [ ] Workaround to test the rest (not yet tried): register a client by hand and give Cursor its id.
-      ```bash
-      curl -s -X POST https://tavonel.com/api/mcp/oauth/register -H "content-type: application/json" \
-        -d '{"client_name":"Cursor","redirect_uris":["http://localhost:8787/callback","https://www.cursor.com/agents/mcp/oauth/callback"]}'
-      ```
-      Put the returned `client_id` in the server entry as `"auth": { "CLIENT_ID": "..." }`.
-- [ ] After G-1: plain OAuth again, 23 tools, `list_worlds`, one `ask_world`, revoke.
+- [ ] Add `{"mcpServers":{"tavonel":{"url":"https://tavonel.com/api/mcp"}}}` to `.cursor/mcp.json` and sign in. Registration with Cursor's three redirect URIs succeeded on 2027-01-01 (G-1); record the rest of the flow.
+- [ ] 29 tools, `list_worlds`, one `ask_world`, revoke.
 
 ### 2.5 `tavonel-mcp@0.1.5` with an API key (not OAuth)
 ChatGPT cannot run a local stdio server, so this is Claude Desktop and Cursor only.
@@ -285,40 +338,33 @@ ChatGPT cannot run a local stdio server, so this is Claude Desktop and Cursor on
 
 | Id | Gap | Where | Blocks | What closes it |
 |---|---|---|---|---|
-| G-1 | Cursor registers `cursor://…`, `https://www.cursor.com/…` and `http://localhost:8787/callback` together; one unacceptable URI rejects the whole request (reproduced live). The list of three comes from Cursor staff forum replies, not official docs | `nextjs/lib/remote-mcp.ts:383-409` (`acceptableRedirectUri`, `registerClient`) | Cursor only, not either directory | Fix in review: the exact string `cursor://anysphere.cursor-mcp/oauth/callback` is admitted. Closed only once merged, deployed and re-run live (Section 2.4) |
-| G-2 | No real Claude, ChatGPT or Cursor OAuth run recorded | Section 2; `nextjs/lib/docs-content.ts:1391` | Both | Run Section 2 |
-| G-3 | Sign-in is Google or emailed link only. A Google sign-in from a reviewer's new device can ask for a code; OpenAI requires none | `nextjs/app/login/login-client.tsx:212-250` | OpenAI; likely Claude Verified | Prove it from a clean device and network, or give reviewers another way in |
-| G-4 | Privacy notice: no statement on what is received from the AI host (questions, tool arguments) or how long it is kept; says logs have no published retention period (the runbook's 90 days is for the MCP audit table and is a start value); the tool summary omits objects, relations, revisions and the package descriptor | `nextjs/app/privacy/page.tsx` (MCP section, Storage section); `docs/runbooks/REMOTE_MCP_OPERATIONS.md` (Audit store) | Both, mainly OpenAI | Owner and counsel decide the periods; then edit the page |
-| G-5 | No plugin ZIP: no `plugin.json` or `mcp.json` in the repo | new files (none today) | OpenAI | Build the ZIP from 1.3 |
-| G-6 | No public demo video URL | video exists only outside the repo (approved v5 mint) | OpenAI | Approve and host it; check it shows the current tools |
+| G-2 | No completed Claude, ChatGPT or Cursor OAuth run is recorded | Section 2; `/docs/mcp` says the same | Both | Run Section 2 |
+| G-3 | Sign-in is Google or emailed link only. A Google sign-in from a reviewer's new device can ask for a code; OpenAI requires none (not re-tested) | `nextjs/app/login/login-client.tsx` | OpenAI; likely Claude Verified | Prove it from a clean device and network, or give reviewers another way in |
+| G-4 | Privacy notice: no statement on what is received from the AI host (questions, tool arguments) or how long it is kept; its tool summary omits objects, relations, revisions, the package descriptor, source counts, proposals and review status | `nextjs/app/privacy/page.tsx` (MCP section) | Both, mainly OpenAI | Owner and counsel decide the periods; then edit the page |
+| G-5 | No plugin ZIP: no `plugin.json` for the plugin in the repo | new files (none today) | OpenAI | Build the ZIP from 1.3 |
+| G-6 | No public demo video URL; any existing cut predates the 29-tool set | video exists only outside the repo | OpenAI | Record or check one, approve and host it |
 | G-7 | Domain verification not done | `nextjs/app/.well-known/openai-apps-challenge/route.ts`; env `TAVONEL_OPENAI_APPS_CHALLENGE` | OpenAI | Set the portal's token in production and redeploy |
-| G-8 | Public docs say no client has connected, and describe the remote as serving "nine read-only tools" while 23 are live | `nextjs/lib/docs-content.ts:1367`, `:1391` and the "no real client has been connected yet" step | Both (reviewers read it) | Update after Section 2 |
+| G-8 | `/docs/mcp` still says no completed client run is recorded | `nextjs/lib/docs-content.ts` ("Connecting Claude, ChatGPT or a web agent") | Both (reviewers read it) | Update after Section 2 |
 | G-9 | Publisher identity, Apps Management Write, non-EU project, paid Claude submitter not confirmed | portal accounts | Both | Founder |
-| G-10 | OpenAI does not accept trial or demo plugins and limits commerce. Tavonel needs a paid plan (or trial) to connect; review how refusals and the consent page word this | `nextjs/lib/trial-ai-access.ts`, `nextjs/app/oauth/authorize/page.tsx` | OpenAI risk | Present sign-in to an existing account only; no upgrade link or price in tool or consent text |
-
-### Only if MCP Apps is turned on
-
-| Id | Gap | Where |
-|---|---|---|
-| G-11 | No `_meta.ui.csp` or `_meta.ui.domain` (only `prefersBorder`). OpenAI requires a domain of yours; Claude expects `<sha256-prefix>.claudemcpcontent.com`, so the value differs by host. Claude then also needs 3–5 PNG screenshots, at least 1000 px wide, with their prompts | `nextjs/lib/remote-mcp-ui.ts` (`staticUiReply`) |
+| G-10 | OpenAI does not accept trial or demo plugins and limits commerce. Tavonel needs a paid plan (or trial) to connect, and **`propose_worlds` answers a credit and USD range** | `nextjs/lib/trial-ai-access.ts`, `nextjs/app/oauth/authorize/page.tsx`, `nextjs/lib/remote-mcp-propose.ts` (`cost_range`) | OpenAI risk | Present sign-in to an existing account only; decide whether the USD fields may reach ChatGPT |
+| G-11 | MCP Apps is on, and the views carry only `prefersBorder`: no `_meta.ui.csp`, no `_meta.ui.domain`. OpenAI requires a domain of yours; Claude expects `<sha256-prefix>.claudemcpcontent.com`, so the value differs by host. Claude also needs 3–5 PNG screenshots, at least 1000 px wide, with their prompts | `nextjs/lib/remote-mcp-ui.ts` (`staticUiReply`) | Both | Add the metadata and take the screenshots, or turn `TAVONEL_REMOTE_MCP_UI` off for the review |
 
 ### Not blocking, fix when convenient
 
 | Id | Item | Where |
 |---|---|---|
 | G-12 | Pick the one review contact address; `/contact` shows `hello@`, `support@`, `security@` | portal |
-| G-13 | Server card says `capabilities: {tools}` and `resources: []`; live `initialize` also declares `resources` | `nextjs/public/.well-known/mcp/server-card.json` |
-| G-14 | Live `serverInfo.version` is `2026.10.2.1` while the registry says 0.1.5. Two different version schemes | `nextjs/public/developer/tavonel-mcp.mjs` |
-| G-15 | #670 (onboarding instructions) is merged, not live | deploy |
+| G-14 | Live `serverInfo.version` is `2026.10.2.1` while the server card and registry say 0.1.5. Two different version schemes | `nextjs/public/developer/tavonel-mcp.mjs` |
 | G-16 | Check real responses for ids and timestamps the task does not need, against `/privacy` | `nextjs/app/api/mcp/route.ts` (`SOURCE_FIELDS` and tool outputs) |
-| G-17 | Anthropic warns that strict `Origin` checks can reject its requests; this endpoint returns 403 for any foreign `Origin`. Server-side connectors send none; Section 2.2 confirms it | `nextjs/app/api/mcp/route.ts:233-234` |
+| G-17 | Anthropic warns that strict `Origin` checks can reject its requests; this endpoint returns 403 for any foreign `Origin`. Server-side connectors send none; Section 2.2 confirms it | `nextjs/app/api/mcp/route.ts` |
 
-No gap found in: `docs/MCP_REGISTRY_AUTH.md` (its 0.1.5 statements match npm and the registry), `server.json`,
-the registry proof file, the two OAuth metadata routes, the tool annotations and the icons.
+Closed since 2026-12-25: G-1 (Cursor's redirect URIs register), G-13 (server card declares resources), G-15 (#670 is live).
+
+No gap found in: `server.json`, the two OAuth metadata routes, the tool annotations and the icons.
 
 ## 4. Order of work
 
-1. Decide G-1 and G-4; merge and deploy them with #670.
+1. Decide G-4, G-10 and G-11; merge and deploy what they need.
 2. Run Section 2.
 3. Update `/docs/mcp` (G-8), build the ZIP (G-5), host the video (G-6).
 4. Freeze deploys; re-run Section 0's live checks.
@@ -329,14 +375,16 @@ the registry proof file, the two OAuth metadata routes, the tool annotations and
 ```bash
 npm view tavonel-mcp dist-tags
 curl -s "https://registry.modelcontextprotocol.io/v0/servers?search=com.tavonel&version=latest"
+curl -s https://tavonel.com/.well-known/mcp/server-card.json
 curl -s https://tavonel.com/.well-known/oauth-protected-resource/api/mcp
 curl -s https://tavonel.com/.well-known/oauth-authorization-server
 curl -s -X POST https://tavonel.com/api/mcp -H "content-type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+curl -s -X POST https://tavonel.com/api/mcp -H "content-type: application/json" -d '{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"ui://tavonel/compile-progress"}}'
 cd nextjs && node scripts/mcp-registry/validate-mcp-registry-auth.mjs
 pnpm vitest run lib/mcp-registry-auth.test.ts lib/mcp-server-card.test.ts lib/mcp-manifest-alignment.test.ts lib/openai-apps-challenge.test.ts
 ```
 
-## 6. Sources (read 2026-12-25)
+## 6. Sources (read 2026-12-25, not re-read)
 
 - Claude: <https://claude.com/docs/connectors/building/submission>, <https://claude.com/docs/connectors/building/review-criteria>, <https://claude.com/docs/connectors/building/authentication>, <https://claude.com/docs/directory/publish>, <https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy>
 - OpenAI: <https://developers.openai.com/plugins/deploy/submission>, <https://developers.openai.com/plugins/plugin-guidelines>, <https://developers.openai.com/plugins/deploy/submission-errors>, <https://developers.openai.com/plugins/build/auth>, <https://developers.openai.com/plugins/build/chatgpt-ui>
