@@ -6,6 +6,9 @@ an anonymous client registration (G-1), which stores no client.
 
 **Status: not ready to submit.** Section 3 lists what blocks it. Section 2 is the smoke run that comes first.
 
+The code and copy fixes for G-4, G-10, G-11, G-14 and the `/docs/mcp` tool list are in the repository change that
+added this line. Section 0 describes production **before** that change: re-run it after the deploy.
+
 Portal fields and limits below come from the vendors' public docs (Section 6, read 2026-12-25). Neither portal was
 opened, so re-check every label and limit when pasting.
 
@@ -82,8 +85,8 @@ Security model of the approval link, `/workspace/approvals/proposal#token=…` (
 
 ## 1. Copy-paste form answers
 
-MCP Apps is on in production, so the submission includes the views: see G-11 for the CSP, widget domain and
-screenshots that go with them.
+MCP Apps is on in production, so the submission includes the views: see G-11 for the metadata and the screenshots
+that go with them.
 
 ### 1.1 Shared values
 
@@ -221,6 +224,11 @@ Release notes (`publication.release_notes`):
 Initial release. Read-only remote MCP server with 29 tools: sources and Compiled Worlds, source-region search with page provenance, grounded questions with citations, objects, relations and facts, revision comparison and freshness, source counts, World proposals a person approves in the browser, and review status. OAuth with Dynamic Client Registration.
 ```
 
+**Versions (G-14).** `version` and the registry, server card and remote `serverInfo.version` are all `0.1.5`. The stdio
+package is npm `0.1.5` too, but its file reports `2026.10.2.1` in `serverInfo` and `--version`: that is the
+developer-files channel version (`/developer/channel.json`), not the npm version. The file is published and pinned
+by sha256, so it was not changed.
+
 `mcp.json` auth block for the ZIP (the ZIP itself does not exist yet, G-5):
 ```json
 {
@@ -340,33 +348,48 @@ ChatGPT cannot run a local stdio server, so this is Claude Desktop and Cursor on
 |---|---|---|---|---|
 | G-2 | No completed Claude, ChatGPT or Cursor OAuth run is recorded | Section 2; `/docs/mcp` says the same | Both | Run Section 2 |
 | G-3 | Sign-in is Google or emailed link only. A Google sign-in from a reviewer's new device can ask for a code; OpenAI requires none (not re-tested) | `nextjs/app/login/login-client.tsx` | OpenAI; likely Claude Verified | Prove it from a clean device and network, or give reviewers another way in |
-| G-4 | Privacy notice: no statement on what is received from the AI host (questions, tool arguments) or how long it is kept; its tool summary omits objects, relations, revisions, the package descriptor, source counts, proposals and review status | `nextjs/app/privacy/page.tsx` (MCP section) | Both, mainly OpenAI | Owner and counsel decide the periods; then edit the page |
+| G-4 | Privacy notice: the received data, purposes and storage are now listed, but several rows say **no fixed retention period**, because no code applies one. OpenAI asks for retention timelines | `nextjs/app/privacy/page.tsx` (MCP section) | OpenAI risk | Owner and counsel read the new text, decide periods and have code enforce them (the audit purge is not scheduled; revoked key rows are never deleted), then state them. Also approve the `/subprocessors` late record (search models: Cloudflare Workers AI, not RunPod). Still stale and not changed here: the `/connect` route consent and `bridge/quote.py` say the search models run on RunPod (`nextjs/lib/connect/consent.ts`, `consent-ko.ts`) |
 | G-5 | No plugin ZIP: no `plugin.json` for the plugin in the repo | new files (none today) | OpenAI | Build the ZIP from 1.3 |
 | G-6 | No public demo video URL; any existing cut predates the 29-tool set | video exists only outside the repo | OpenAI | Record or check one, approve and host it |
 | G-7 | Domain verification not done | `nextjs/app/.well-known/openai-apps-challenge/route.ts`; env `TAVONEL_OPENAI_APPS_CHALLENGE` | OpenAI | Set the portal's token in production and redeploy |
 | G-8 | `/docs/mcp` still says no completed client run is recorded | `nextjs/lib/docs-content.ts` ("Connecting Claude, ChatGPT or a web agent") | Both (reviewers read it) | Update after Section 2 |
 | G-9 | Publisher identity, Apps Management Write, non-EU project, paid Claude submitter not confirmed | portal accounts | Both | Founder |
-| G-10 | OpenAI does not accept trial or demo plugins and limits commerce. Tavonel needs a paid plan (or trial) to connect, and **`propose_worlds` answers a credit and USD range** | `nextjs/lib/trial-ai-access.ts`, `nextjs/app/oauth/authorize/page.tsx`, `nextjs/lib/remote-mcp-propose.ts` (`cost_range`) | OpenAI risk | Present sign-in to an existing account only; decide whether the USD fields may reach ChatGPT |
-| G-11 | MCP Apps is on, and the views carry only `prefersBorder`: no `_meta.ui.csp`, no `_meta.ui.domain`. OpenAI requires a domain of yours; Claude expects `<sha256-prefix>.claudemcpcontent.com`, so the value differs by host. Claude also needs 3–5 PNG screenshots, at least 1000 px wide, with their prompts | `nextjs/lib/remote-mcp-ui.ts` (`staticUiReply`) | Both | Add the metadata and take the screenshots, or turn `TAVONEL_REMOTE_MCP_UI` off for the review |
+| G-10 | OpenAI does not accept trial or demo plugins, and forbids selling digital products including credits. Connecting needs a paid plan (or trial). `propose_worlds` no longer returns USD; it still returns an estimate in pages and credits, labelled as not a price or charge. The guidelines read 2027-01-01 do not address cost estimates either way | `nextjs/lib/trial-ai-access.ts`, `nextjs/app/oauth/authorize/page.tsx`, `nextjs/lib/remote-mcp-propose.ts` | OpenAI risk | Present sign-in to an existing account only. If the reviewer objects to credits, drop `low_credits`/`high_credits` too |
+| G-11 | Views now declare an empty `_meta.ui.csp` and `openai/widgetDomain`. `_meta.ui.domain` is left out on purpose: Claude refuses a view whose value is not its own hash of the server URL. OpenAI calls the key used here a compatibility alias of `ui.domain`; **whether the portal accepts the alias alone is not verified**. Screenshots (Claude: 3–5 PNG, at least 1000 px wide, with prompts) are not taken | `nextjs/lib/remote-mcp-ui.ts` (`UI_RESOURCE_META`) | Both | Take the screenshots; check the portal's validation and that both hosts draw the views (Section 2) |
 
 ### Not blocking, fix when convenient
 
 | Id | Item | Where |
 |---|---|---|
 | G-12 | Pick the one review contact address; `/contact` shows `hello@`, `support@`, `security@` | portal |
-| G-14 | Live `serverInfo.version` is `2026.10.2.1` while the server card and registry say 0.1.5. Two different version schemes | `nextjs/public/developer/tavonel-mcp.mjs` |
 | G-16 | Check real responses for ids and timestamps the task does not need, against `/privacy` | `nextjs/app/api/mcp/route.ts` (`SOURCE_FIELDS` and tool outputs) |
 | G-17 | Anthropic warns that strict `Origin` checks can reject its requests; this endpoint returns 403 for any foreign `Origin`. Server-side connectors send none; Section 2.2 confirms it | `nextjs/app/api/mcp/route.ts` |
 
 Closed since 2026-12-25: G-1 (Cursor's redirect URIs register), G-13 (server card declares resources), G-15 (#670 is live).
+Closed in the repository, pending deploy: G-14 (remote `serverInfo.version` is the server card's 0.1.5; see 1.3) and the
+`/docs/mcp` "What you should see after connecting" paragraph, which now names all 29 tools.
+
+### Still needing a person or an outside action
+
+| Action | Id |
+|---|---|
+| Build the plugin ZIP | G-5 |
+| Record or approve and host the demo video | G-6 |
+| Run the real hosts (Claude, ChatGPT, Cursor) and record the results, then update `/docs/mcp` | G-2, G-8 |
+| Issue the domain token and set it in production | G-7 |
+| Confirm publisher identity, Apps Management Write, project region and the Claude submitter | G-9 |
+| Take the MCP Apps screenshots | G-11 |
+| Approve the privacy and subprocessor text and decide retention periods | G-4 |
+| Publish to npm only if the package itself changes; nothing here requires it | G-14 |
+| Add the `/changelog` entry dated the deployment day (`propose_worlds` drops `low_usd` and `high_usd`) | release |
 
 No gap found in: `server.json`, the two OAuth metadata routes, the tool annotations and the icons.
 
 ## 4. Order of work
 
-1. Decide G-4, G-10 and G-11; merge and deploy what they need.
+1. Approve the G-4 text and the G-10 choice; merge and deploy.
 2. Run Section 2.
-3. Update `/docs/mcp` (G-8), build the ZIP (G-5), host the video (G-6).
+3. Update `/docs/mcp`'s connection-run sentence (G-8), build the ZIP (G-5), host the video (G-6).
 4. Freeze deploys; re-run Section 0's live checks.
 5. Submit Claude, then OpenAI (domain token, G-7). Keep the reviewer account and World alive until both decide.
 

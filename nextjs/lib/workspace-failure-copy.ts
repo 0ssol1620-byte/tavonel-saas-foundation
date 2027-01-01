@@ -126,6 +126,8 @@ const FAILURE_COPY: Record<string, string> = {
   TRIAL_REVIEW_REQUIRED: "Your free evaluation needs a check by a person on our side before it can start, so it will not clear in a few minutes. Write to us through the contact page and we will look at it.",
   TRIAL_DEVICE_ALREADY_USED: "A free evaluation has already been used on this device, so another one cannot start. Choose a plan to continue, or write to us through the contact page if this is wrong.",
   TRIAL_DISABLED: "Free evaluations are not open right now, so none was started. Choose a plan to continue, or write to us through the contact page.",
+  TRIAL_NOT_AVAILABLE: "A free evaluation is not available for this account, so none was started. Choose a plan to continue, or write to us through the contact page.",
+  GOOGLE_SIGN_IN_REQUIRED: "The free evaluation starts only for an account created with Google sign-in, so none was started for this one. To evaluate, sign out and use Google with a different address, or write to us through the contact page. You can also choose a plan.",
   TRIAL_AI_ACCESS_CHECK_FAILED: "We could not check your free evaluation limits, so nothing ran. Try again in a minute.",
   /* WO-CAT-8: the plan meters. Each says which allowance it was and what changes the answer; no number is stated here. */
   STORAGE_ALLOWANCE_EXHAUSTED: "This workspace has used its plan's storage allowance, so this file was not added. Delete sources the workspace no longer needs to make room.",

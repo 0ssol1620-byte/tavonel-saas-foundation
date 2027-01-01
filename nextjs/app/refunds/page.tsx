@@ -132,8 +132,8 @@ export default function RefundsPage() {
       */}
       <h2>The refund rule</h2>
       <p>
-        Within {REFUND_WINDOW_DAYS} calendar days of a payment — a one-time purchase, or the
-        latest subscription renewal — you may request a full refund,{" "}
+        Within {REFUND_WINDOW_DAYS} calendar days of your latest subscription payment — the first
+        one or a renewal — you may request a full refund,{" "}
         <b>
           provided fewer than {Math.round(REFUND_MAX_CONSUMED_FRACTION * 100)}% of your plan&apos;s
           included pages have been consumed when you ask

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
@@ -25,6 +26,7 @@ vi.mock("./supabase-admin", async (importOriginal) => ({
   supabaseAdminRequest: async (_config: unknown, path: string, init: RequestInit = {}) => {
     hoisted.requests.push({ path, body: JSON.parse(String(init.body ?? "{}")) as Record<string, unknown> });
     if (path.endsWith("/purge_mcp_operational_rows") && hoisted.mode === "ok") return Response.json({ audit: 3, rollup: 2, windows: 9 });
+    if (path.endsWith("/summarize_mcp_audit") && hoisted.mode === "ok") return Response.json([{ outcome: "ok", tool: "search_world", calls: 2 }]);
     if (hoisted.mode === "down") throw new Error("connect ECONNREFUSED https://store.test");
     return hoisted.mode === "status" ? new Response("{}", { status: 500 }) : Response.json(null);
   },
@@ -36,7 +38,7 @@ vi.mock("../app/api/v1/collections/route", () => ({ GET: async () => Response.js
 
 import { POST as mcp } from "../app/api/mcp/route";
 import { GET as purgeGet, POST as purgePost } from "../app/api/internal/remote-mcp/purge/route";
-import { REMOTE_MCP_AUDIT_RETENTION_DAYS, persistRemoteMcpAudit, purgeRemoteMcpOperationalRows, remoteMcpAuditPurgeEnabled } from "./remote-mcp-audit-store";
+import { REMOTE_MCP_AUDIT_RETENTION_DAYS, REMOTE_MCP_DRY_RUN_WEEKS, countExpiredRemoteMcpAuditCalls, persistRemoteMcpAudit, purgeRemoteMcpOperationalRows, remoteMcpAuditPurgeEnabled, remoteMcpAuditRetentionDays } from "./remote-mcp-audit-store";
 import { REMOTE_MCP_AUDIT_SCHEMA, remoteMcpAuditTableEnabled, remoteMcpWorkspaceRef, type RemoteMcpAuditRecord } from "./remote-mcp";
 
 const rpc = (body: unknown, headers: Record<string, string> = {}) => mcp(new Request(`${ORIGIN}/api/mcp`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
@@ -187,15 +189,48 @@ describe("the purge route", () => {
     expect(purges()).toHaveLength(0);
   });
 
-  it("is an authenticated no-op, and says so, unless the flag is exactly true", async () => {
+  it("is an authenticated dry run, and says so, unless the flag is exactly true", async () => {
     for (const method of ["GET", "POST"] as const) {
       const response = await call(method);
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ code: "REMOTE_MCP_PURGE_NOT_ENABLED", purged: false });
+      expect(await response.json()).toMatchObject({ code: "REMOTE_MCP_PURGE_NOT_ENABLED", purged: false, dryRun: true, retentionDays: 90 });
     }
     vi.stubEnv("TAVONEL_MCP_AUDIT_PURGE_ENABLED", "TRUE");
     expect(await (await call("GET")).json()).toMatchObject({ purged: false });
     expect(purges()).toHaveLength(0);
+  });
+
+  it("counts what is past the cutoff in a dry run, also on request while enabled, and never calls the delete", async () => {
+    vi.stubEnv("TAVONEL_MCP_AUDIT_PURGE_ENABLED", "true");
+    const response = await purgeGet(new Request(`${ORIGIN}/api/internal/remote-mcp/purge?dryRun=1`, { headers: { authorization: `Bearer ${SECRET}` } }));
+    const body = await response.json() as { cutoff: string; countedSince: string };
+    expect(body).toMatchObject({ code: "OK", purged: false, dryRun: true, expiredCalls: 2 * REMOTE_MCP_DRY_RUN_WEEKS });
+    expect(hoisted.requests.filter((entry) => entry.path.endsWith("/summarize_mcp_audit"))).toHaveLength(REMOTE_MCP_DRY_RUN_WEEKS);
+    expect((Date.parse(body.cutoff) - Date.parse(body.countedSince)) / 86_400_000).toBeCloseTo(REMOTE_MCP_DRY_RUN_WEEKS * 7, 2);
+    expect(purges()).toHaveLength(0);
+    hoisted.mode = "down";
+    expect(await countExpiredRemoteMcpAuditCalls(90)).toBeNull();
+  });
+
+  it("takes a retention window from the environment, and deletes nothing on a value it cannot read", async () => {
+    expect(remoteMcpAuditRetentionDays({})).toBe(90);
+    expect(remoteMcpAuditRetentionDays({ TAVONEL_MCP_AUDIT_RETENTION_DAYS: "180" })).toBe(180);
+    for (const value of ["29", "0", "-90", "90d", "9e3", "3651"]) expect(remoteMcpAuditRetentionDays({ TAVONEL_MCP_AUDIT_RETENTION_DAYS: value })).toBeNull();
+    vi.stubEnv("TAVONEL_MCP_AUDIT_PURGE_ENABLED", "true");
+    vi.stubEnv("TAVONEL_MCP_AUDIT_RETENTION_DAYS", "365d");
+    const response = await call("GET");
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ code: "REMOTE_MCP_PURGE_RETENTION_INVALID", purged: false });
+    expect(purges()).toHaveLength(0);
+    vi.stubEnv("TAVONEL_MCP_AUDIT_RETENTION_DAYS", "180");
+    expect(await (await call("GET")).json()).toMatchObject({ purged: true, retentionDays: 180 });
+    const { p_audit_before } = purges()[0]!.body as { p_audit_before: string };
+    expect((Date.now() - Date.parse(p_audit_before)) / 86_400_000).toBeCloseTo(180, 2);
+  });
+
+  it("is driven daily by vercel.json", () => {
+    const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")) as { crons: Array<{ path: string; schedule: string }> };
+    expect(vercel.crons).toContainEqual({ path: "/api/internal/remote-mcp/purge", schedule: "17 3 * * *" });
   });
 
   it("deletes through the database function with the documented cutoff and replies with counts only", async () => {

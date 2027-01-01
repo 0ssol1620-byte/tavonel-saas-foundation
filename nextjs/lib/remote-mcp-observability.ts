@@ -26,7 +26,7 @@ const OUTCOMES = {
 export const REMOTE_MCP_AUDIT_OUTCOMES = Object.keys(OUTCOMES) as RemoteMcpAuditOutcome[];
 
 /** Log events the guards write (lib/remote-mcp-limits.ts, lib/remote-mcp-audit-store.ts, app/api/mcp/route.ts). */
-export const REMOTE_MCP_LOG_EVENTS = ["remote_mcp_limiter_degraded", "remote_mcp_limiter_unavailable", "remote_mcp_audit_store_failed", "remote_mcp_dispatch_threw", "remote_mcp_tool_error_redacted"] as const;
+export const REMOTE_MCP_LOG_EVENTS = ["remote_mcp_limiter_degraded", "remote_mcp_limiter_unavailable", "remote_mcp_audit_store_failed", "remote_mcp_dispatch_threw", "remote_mcp_tool_error_redacted", "remote_mcp_call_near_timeout"] as const;
 export type RemoteMcpLogEvent = (typeof REMOTE_MCP_LOG_EVENTS)[number];
 
 export const REMOTE_MCP_SLO = Object.freeze({
@@ -69,6 +69,7 @@ const RULES: AlertRule[] = [
   { id: "limiter_degraded", severity: "page", title: "The limiter store failed and calls were counted per instance only (authenticated reads, registration)", windowMinutes: 5, kind: "log_count", event: "remote_mcp_limiter_degraded", threshold: 1, runbook: `${RUNBOOK}#limiter-store` },
   { id: "limiter_unavailable", severity: "page", title: "The limiter store failed and the CIMD fetch refused callers", windowMinutes: 5, kind: "log_count", event: "remote_mcp_limiter_unavailable", threshold: 1, runbook: `${RUNBOOK}#limiter-store` },
   { id: "audit_store_failed", severity: "page", title: "Audit rows are not being written", windowMinutes: 15, kind: "log_count", event: "remote_mcp_audit_store_failed", threshold: 5, runbook: `${RUNBOOK}#audit-store` },
+  { id: "call_near_timeout", severity: "warn", title: "A call was still running near the 60 s function limit", windowMinutes: 15, kind: "log_count", event: "remote_mcp_call_near_timeout", threshold: 1, runbook: `${RUNBOOK}#call-timeouts` },
   { id: "dispatch_threw", severity: "warn", title: "A tool's route handler threw", windowMinutes: 15, kind: "log_count", event: "remote_mcp_dispatch_threw", threshold: 3, runbook: `${RUNBOOK}#server-errors` },
 ];
 export const REMOTE_MCP_ALERT_RULES: readonly AlertRule[] = Object.freeze(RULES);

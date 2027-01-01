@@ -93,6 +93,7 @@ import {
   aiLastRequestSentence,
   isAiConnectionVerified,
   judgeTrialSelection,
+  noSupportedFilesSentence,
   lastAiRequest,
   trialAllowanceLine,
   type AiLastRequest,
@@ -314,9 +315,11 @@ export default function WorkspacePage() {
   const [trialLimits, setTrialLimits] = useState<TrialLimits | null>(null);
   /* WO-FIRST5-P1 (#9): the sentence for the code a refused bootstrap answered with; null for a network failure or an expired session. */
   const [accessFailure, setAccessFailure] = useState<string | null>(null);
+  /* Why bootstrap started no free evaluation, as a sentence; null for every other access. */
+  const [trialRefusal, setTrialRefusal] = useState<string | null>(null);
   const intakeOpen = customerDataAccess === "open";
   const intakeClosedCopy = customerDataAccess === "closed"
-    ? "Source processing is not active for this workspace yet. Your files stay on your device."
+    ? trialRefusal ?? "Source processing is not active for this workspace yet. Your files stay on your device."
     : customerDataAccess === "checking"
       ? "Checking source access before choosing files."
       : accessFailure ?? "Source access could not be verified. Refresh before choosing files.";
@@ -1003,6 +1006,7 @@ export default function WorkspacePage() {
   const applyAccess = (source: typeof accessSource, enabled: boolean | null, reason: SourcePendingReason | null, resume: ResumeAccess | null, detail?: AccessDetail) => {
     setAccessSource(source);
     setTrialLimits(source === "trial" ? detail?.limits ?? null : null);
+    setTrialRefusal(detail?.trialRefusal ? failureSentence(detail.trialRefusal, 403) : null);
     const failure = detail?.failure;
     setAccessFailure(failure?.code && failure.status !== 401 ? failureSentence(failure.code, failure.status) : null);
     setCustomerDataAccess(enabled === null ? "unavailable" : enabled ? "open" : "closed");
@@ -2627,6 +2631,8 @@ export default function WorkspacePage() {
   const stageWorkspaceFiles = async (files: File[]) => {
     if (files.length === 0 || busy) return;
     if (!intakeOpen) { setNotice(intakeClosedCopy); return; }
+    // Pages spent since the workspace opened are read again before this selection is judged.
+    if (accessSource === "trial") refreshAccess();
     // Invalidate triage state as soon as a new selection starts preparing.
     setStagedSelection(null);
     setSkippedFiles([]);
@@ -2650,9 +2656,9 @@ export default function WorkspacePage() {
       if (prepared.files.length === 0) {
         setStagedSelection(prepared);
         setStagedSelectionRevision(crypto.randomUUID());
-        setNotice(INTAKE_APPROVAL_ROLLOUT_ENABLED
-          ? "No supported files were found in this selection. File selection does not upload bytes or authorize processing."
-          : "No supported files were found. Nothing was uploaded or processed.");
+        setNotice(`${noSupportedFilesSentence(prepared.unsupported)} ${INTAKE_APPROVAL_ROLLOUT_ENABLED
+          ? "File selection does not upload bytes or authorize processing."
+          : "Nothing was uploaded or processed."}`);
         return;
       }
       setStagedSelection(prepared);
@@ -2924,6 +2930,7 @@ export default function WorkspacePage() {
 
   const startTriageCompile = async (quote: TriageProcessingQuote): Promise<"completed" | "stale" | "uncertain" | "blocked"> => {
     if (!stagedSelection?.files.length || quote.triageReceiptId === "") return "blocked";
+    if (selectionRefusal) { setNotice(selectionRefusal); return "blocked"; }
     if (uploadHold) { setNotice(uploadHold); return "blocked"; }
     const files = stagedSelection.files.map((entry) => entry.file);
     const completed = await uploadDocuments(files, null, { quote });
@@ -3531,7 +3538,9 @@ export default function WorkspacePage() {
       ? { sentence: "Your processing terms are accepted and file access is awaiting release.", action: null }
       : sourcePending === "workspace_refused"
         ? { sentence: "File processing is not available for this workspace.", action: <Link className="btn" href="/contact">Contact support</Link> }
-        : { sentence: "This workspace has no active plan. Choose a plan to open it.", action: <Link className="btn" href="/pricing">See plans</Link> };
+        : trialRefusal
+          ? { sentence: trialRefusal, action: <><Link className="btn" href="/pricing">See plans</Link><Link className="btn ghost" href="/contact">Contact us</Link></> }
+          : { sentence: "This workspace has no active plan. Choose a plan to open it.", action: <Link className="btn" href="/pricing">See plans</Link> };
 
   return (
     <WorkspaceUltimateShell
@@ -3652,9 +3661,10 @@ export default function WorkspacePage() {
                   {surface === "home"
                     ? <h1 id="workspace-intake-title">{workspaceState.stateTitle}</h1>
                     : <h2 id="workspace-intake-title">{workspaceState.stateTitle}</h2>}
-                  <p role="status">{workspaceState.stateDescription}</p>
+                  <p role="status">{trialRefusal ?? workspaceState.stateDescription}</p>
                   <div className="workspace-intake-gated-actions">
                     <Link className="btn" href="/pricing">See plans</Link>
+                    {trialRefusal ? <Link className="btn ghost" href="/contact">Contact us</Link> : null}
                     <Link className="btn ghost" href="/explore">Explore a compiled World</Link>
                   </div>
                 </div>
@@ -3679,6 +3689,7 @@ export default function WorkspacePage() {
                           ? "Your processing terms are accepted. File access for this workspace is awaiting release; the file drop opens here once it is."
                           : sourcePending === "workspace_refused"
                             ? "File processing is not available for this workspace. Accepting terms does not change this."
+                            : trialRefusal ? trialRefusal
                             : accessSource === "unentitled"
                               ? "Your account is ready. File processing is not active for this workspace yet. Start with a finished public example."
                               : "Your workspace is ready. File processing is not active for this workspace yet."
@@ -3715,6 +3726,11 @@ export default function WorkspacePage() {
                           </>
                         ) : sourcePending === "workspace_refused" ? (
                           <Link className="btn ghost" href="/contact">Contact support</Link>
+                        ) : trialRefusal ? (
+                          <>
+                            <Link className="btn ghost" href="/pricing">See plans</Link>
+                            <Link className="btn ghost" href="/contact">Contact us</Link>
+                          </>
                         ) : null}
                       </div>
                     )
