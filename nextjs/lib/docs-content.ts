@@ -867,7 +867,7 @@ console.log("compile job:", accepted.jobId);` },
       { kind: "heading", text: "Why bytes never reach our server" },
       { kind: "prose", text: "Uploads are direct. The capability endpoint returns a short-lived URL to object storage; you PUT the bytes there. The application server sees the request for permission and the receipt afterwards, and never the document." },
       { kind: "heading", text: "Requesting a capability and listing documents" },
-      { kind: "note", text: `requestedBytes is the field the per-source byte ceiling acts on. Above ${PROCESSING_CEILING_MIB} MB the answer is **413 SOURCE_EXCEEDS_PROCESSING_CEILING**, carrying maxBytes, maxPages and a sentence you can show a person — before any byte is stored, because admitting the file would only move the refusal somewhere you cannot see it. A free evaluation has its own lower bound and answers TRIAL_FILE_TOO_LARGE with its own maxBytes.` },
+      { kind: "note", text: `requestedBytes is the field the per-source byte ceiling acts on. Above ${PROCESSING_CEILING_MIB} MB the answer is **413 SOURCE_EXCEEDS_PROCESSING_CEILING**, carrying maxBytes, maxPages and a sentence you can show a person — before any byte is stored, because admitting the file would only move the refusal somewhere you cannot see it. A free evaluation has the same per-file byte bound as a paid plan; the capability endpoint answers it with TRIAL_FILE_TOO_LARGE and maxBytes.` },
       { kind: "endpoint", operationId: "createDirectUploadCapability" },
       { kind: "endpoint", operationId: "listDocuments" },
       /*
