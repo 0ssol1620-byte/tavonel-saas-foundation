@@ -201,6 +201,45 @@ export type RevisionCompileSnapshot = {
   units: Array<Record<string, unknown>>;
 };
 
+export type PdfSourceDocument = {
+  sourceKind?: never;
+  textKey?: never;
+  documentId: string;
+  versionKey: string;
+  sanitizedKey: string;
+  ocrJsonKey: string;
+  pageCount: number;
+  textCharacters: number;
+  inputSha256: string;
+  /** Only v3 documents carry the qualified reader binding and review evidence. */
+  readerRevision?: string;
+  readerBindingSha256?: string;
+  recognitionConflictCount?: number;
+  coreSourceId?: string;
+  recognitionConflicts?: CollectionOcrRecognitionConflict[];
+};
+
+/** A native text source: no PDF, no OCR object and no pages (ADR-native-text-source-anchors). */
+export type NativeTextSourceDocument = {
+  sourceKind: "native_text";
+  documentId: string;
+  versionKey: string;
+  textKey: string;
+  textManifestKey: string;
+  lineCount: number;
+  recordCount: number | null;
+  textCharacters: number;
+  inputSha256: string;
+  sanitizedKey?: never;
+  ocrJsonKey?: never;
+  pageCount?: never;
+  readerRevision?: never;
+  readerBindingSha256?: never;
+  recognitionConflictCount?: never;
+  coreSourceId?: never;
+  recognitionConflicts?: never;
+};
+
 export type CollectionCandidateArtifact = {
   schemaVersion: typeof COLLECTION_CANDIDATE_SCHEMA;
   executionAuthority: "tavonel-foundation-core-runtime-v1";
@@ -218,21 +257,7 @@ export type CollectionCandidateArtifact = {
   blueprint: Omit<typeof GENERIC_MIXED_CORPUS_BLUEPRINT, "ontologyRelations"> & {
     ontologyRelations: readonly string[];
   };
-  sourceDocuments: Array<{
-    documentId: string;
-    versionKey: string;
-    sanitizedKey: string;
-    ocrJsonKey: string;
-    pageCount: number;
-    textCharacters: number;
-    inputSha256: string;
-    /** Only v3 documents carry the qualified reader binding and review evidence. */
-    readerRevision?: string;
-    readerBindingSha256?: string;
-    recognitionConflictCount?: number;
-    coreSourceId?: string;
-    recognitionConflicts?: CollectionOcrRecognitionConflict[];
-  }>;
+  sourceDocuments: Array<PdfSourceDocument | NativeTextSourceDocument>;
   directoryPlan: Array<{ path: string; kind: string; sourceIds: string[] }>;
   ontology: {
     nodes: KnowledgeNode[];

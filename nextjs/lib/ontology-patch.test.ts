@@ -91,7 +91,7 @@ function coreShaped(): Stored {
       documentId: document.documentId,
       versionKey: document.versionKey,
       inputSha256: document.inputSha256,
-      sourceImmutableKey: document.sanitizedKey,
+      sourceImmutableKey: document.sanitizedKey!,
     })),
   });
   const counts = { ...base.validation.counts, relations: edges.length };
@@ -143,7 +143,7 @@ function supplyShaped(): Stored {
       documentId: document.documentId,
       versionKey: document.versionKey,
       inputSha256: document.inputSha256,
-      sourceImmutableKey: document.sanitizedKey,
+      sourceImmutableKey: document.sanitizedKey!,
     })),
   });
   const counts = { ...base.validation.counts, entities: 2, relations: edges.length };
@@ -191,7 +191,7 @@ function undeclared(): Stored {
       documentId: document.documentId,
       versionKey: document.versionKey,
       inputSha256: document.inputSha256,
-      sourceImmutableKey: document.sanitizedKey,
+      sourceImmutableKey: document.sanitizedKey!,
     })),
   });
   const replaced = new Map([derived.canonicalModel, derived.turtle, derived.jsonld, derived.nodeCsv, derived.edgeCsv].map((file) => [file.path, file]));

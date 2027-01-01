@@ -10,6 +10,13 @@ import {
   type CoreKnowledgeEdge,
   type RevisionCompileSnapshot,
 } from "./collection-compiler";
+import {
+  buildNativeTextCoreDocument,
+  type NativeTextCollectionInput,
+  type NativeTextCoreDocument,
+} from "./native-text-compile-input";
+import { indexNativeText, type NativeTextIndex } from "./native-text-segmentation";
+import { validateSourceAnchor } from "../../shared/sourceAnchor";
 import { CORE_CLIENT_TIMEOUT_MS, CORE_MAX_LATENCY_MS } from "./execution-budget";
 import { canonicalJsonWireField } from "./canonical-json-wire";
 import { readBoundedSourceBody } from "./bounded-source-body";
@@ -86,7 +93,15 @@ export type ProductCoreV2Env = {
   hmac: string;
 };
 
-export type ProductCoreV2CompileRequest = {
+/** One selected source of a compile: a read PDF, or a native text. A selection may hold both. */
+export type ProductCoreCompileInput = CollectionOcrInput | NativeTextCollectionInput;
+
+export function isNativeTextInput(document: ProductCoreCompileInput): document is NativeTextCollectionInput {
+  return (document as NativeTextCollectionInput).sourceKind === "native_text";
+}
+
+/** The default names the PDF route; a selection with a native text names both document shapes. */
+export type ProductCoreV2CompileRequest<Extra extends NativeTextCoreDocument = never> = {
   schemaVersion: typeof PRODUCT_CORE_REQUEST_SCHEMA;
   requestId: string;
   idempotencyKey: string;
@@ -109,7 +124,7 @@ export type ProductCoreV2CompileRequest = {
     maxLatencyMs: number;
     privacyPolicy: "foundation_synthetic_only" | "approved_customer_data";
   };
-  documents: Array<{
+  documents: Array<Extra | {
     nativeId: string;
     connectorType: "foundation-r2";
     immutableObjectKey: string;
@@ -313,7 +328,9 @@ export function readProductCoreV2Env(env: Partial<NodeJS.ProcessEnv> = process.e
   return { url: url.replace(/\/$/, ""), hmac };
 }
 
-function documentBinding(workspaceId: string, documents: CollectionOcrInput[]) {
+type SourceIdentity = Pick<CollectionOcrInput, "documentId" | "versionKey" | "logicalSourceId">;
+
+function documentBinding(workspaceId: string, documents: readonly SourceIdentity[]) {
   const binding = [...documents]
     .sort((left, right) => left.documentId.localeCompare(right.documentId))
     .map((document) => `${document.documentId}:${document.versionKey}`)
@@ -325,7 +342,7 @@ function documentBinding(workspaceId: string, documents: CollectionOcrInput[]) {
  * Historical identity, for explicit migration mappings only. Never use a similarity lookup
  * to manufacture a parent: an old collection must be mapped by its exact immutable binding.
  */
-export function legacyProductCoreV2CollectionId(workspaceId: string, documents: CollectionOcrInput[]) {
+export function legacyProductCoreV2CollectionId(workspaceId: string, documents: readonly SourceIdentity[]) {
   return `collection-${sha256(documentBinding(workspaceId, documents)).slice(0, 32)}`;
 }
 
@@ -336,7 +353,7 @@ export function legacyProductCoreV2CollectionId(workspaceId: string, documents: 
  */
 export function productCoreV2CollectionId(
   workspaceId: string,
-  documents: CollectionOcrInput[],
+  documents: readonly SourceIdentity[],
   logicalCollectionKey?: string,
 ) {
   if (logicalCollectionKey !== undefined && (!logicalCollectionKey.trim() || logicalCollectionKey.length > 256)) {
@@ -351,7 +368,7 @@ export function productCoreV2CollectionId(
 /** All accepted OCR inputs, including parser output, participate in revision identity. */
 export function productCoreV2RevisionId(
   workspaceId: string,
-  documents: CollectionOcrInput[],
+  documents: readonly ProductCoreCompileInput[],
   logicalCollectionKey?: string,
 ) {
   const collectionId = productCoreV2CollectionId(workspaceId, documents, logicalCollectionKey);
@@ -365,14 +382,34 @@ export function productCoreV2RevisionId(
 
 export function buildProductCoreV2Request(
   workspaceId: string,
-  documents: CollectionOcrInput[],
+  documents: readonly CollectionOcrInput[],
+  now?: Date,
+  requestId?: string,
+  previousActiveWorld?: ProductCoreV2CompileRequest["previousActiveWorld"] | null,
+  customerDataGate?: CustomerDataAuthorization,
+  expectedSourceScope?: CustomerDataScope,
+  logicalCollectionKey?: string,
+): ProductCoreV2CompileRequest;
+export function buildProductCoreV2Request(
+  workspaceId: string,
+  documents: readonly ProductCoreCompileInput[],
+  now?: Date,
+  requestId?: string,
+  previousActiveWorld?: ProductCoreV2CompileRequest["previousActiveWorld"] | null,
+  customerDataGate?: CustomerDataAuthorization,
+  expectedSourceScope?: CustomerDataScope,
+  logicalCollectionKey?: string,
+): ProductCoreV2CompileRequest<NativeTextCoreDocument>;
+export function buildProductCoreV2Request(
+  workspaceId: string,
+  documents: readonly ProductCoreCompileInput[],
   now = new Date(),
   requestId = `core-${randomUUID()}`,
   previousActiveWorld: ProductCoreV2CompileRequest["previousActiveWorld"] | null = null,
   customerDataGate?: CustomerDataAuthorization,
   expectedSourceScope?: CustomerDataScope,
   logicalCollectionKey?: string,
-): ProductCoreV2CompileRequest {
+): ProductCoreV2CompileRequest<NativeTextCoreDocument> {
   const nativeIds = documents.map(document => document.logicalSourceId ?? document.documentId);
   if (nativeIds.some(id => !IDENTIFIER.test(id)) || new Set(nativeIds).size !== nativeIds.length) {
     throw new Error("COLLECTION_SOURCE_IDENTITY_INVALID");
@@ -417,7 +454,7 @@ export function buildProductCoreV2Request(
     },
     documents: [...documents]
       .sort((left, right) => left.documentId.localeCompare(right.documentId))
-      .map((document) => ({
+      .map((document) => isNativeTextInput(document) ? nativeTextWireDocument(document) : ({
         nativeId: document.logicalSourceId ?? document.documentId,
         connectorType: "foundation-r2" as const,
         immutableObjectKey: document.sourceImmutableKey,
@@ -455,6 +492,74 @@ export function buildProductCoreV2Request(
       })),
     ...(previousActiveWorld ? { previousActiveWorld } : {}),
   };
+}
+
+/** The compile run has already built this document once, so a refusal here is a broken invariant. */
+function nativeTextWireDocument(document: NativeTextCollectionInput): NativeTextCoreDocument {
+  const built = buildNativeTextCoreDocument(document,
+    { textObjectKey: document.textKey, logicalSourceId: document.logicalSourceId }, document.regions);
+  if (!built.ok) throw new Error(`NATIVE_TEXT_DOCUMENT_INVALID:${built.code}`);
+  return built.document;
+}
+
+/*
+  Core reads no text, so the anchors it returns are checked here against the text we hold.
+
+  Every unit of a native source must carry an anchor that resolves and quotes the unit, and no page;
+  every unit of a PDF source must carry none. Every retrieval chunk that cites a native unit must
+  have no page and no box, and its evidence refs must repeat those units' anchors. Anything else
+  refuses the projection: a citation is not published on an anchor nobody checked.
+*/
+function nativeEvidenceVerified(
+  candidate: ProductCoreV2Candidate,
+  documents: readonly ProductCoreCompileInput[],
+): boolean {
+  // Two uploads of the same bytes are two documents with one digest, so a digest names a list.
+  const byDigest = new Map<string, NativeTextCollectionInput[]>();
+  for (const item of documents.filter(isNativeTextInput)) {
+    byDigest.set(item.inputSha256, [...(byDigest.get(item.inputSha256) ?? []), item]);
+  }
+  const indexes = new Map<string, NativeTextIndex>();
+  const anchors = new Map<string, string>();
+  const cited = new Set<string>();
+  for (const raw of candidate.units) {
+    if (!raw || typeof raw !== "object") return false;
+    const unit = raw as Record<string, unknown>;
+    const sources = byDigest.get(String(unit.sourceContentSha256));
+    if (!sources) {
+      if (unit.sourceAnchor !== undefined && unit.sourceAnchor !== null) return false;
+      continue;
+    }
+    const checked = validateSourceAnchor(unit.sourceAnchor);
+    if (!checked.valid || checked.anchor.kind === "pdf_region" || (unit.pageNumber1 ?? null) !== null
+      || typeof unit.text !== "string" || typeof unit.evidenceId !== "string") return false;
+    const { anchor } = checked;
+    const text = unit.text;
+    if (!sources.some((source) => {
+      let index = indexes.get(source.documentId);
+      if (!index) indexes.set(source.documentId, index = indexNativeText(source));
+      return index.matches(anchor, text);
+    })) return false;
+    anchors.set(unit.evidenceId, canonicalize(anchor));
+    cited.add(sources[0]!.inputSha256);
+  }
+  if (cited.size !== byDigest.size) return false;
+  const chunks = candidate.package.files.find((file) => file.path === "rag/chunks.jsonl");
+  if (!chunks) return false;
+  for (const line of chunks.content.split("\n")) {
+    if (!line) continue;
+    let chunk: Record<string, unknown>;
+    try { chunk = JSON.parse(line) as Record<string, unknown>; } catch { return false; }
+    const ids = Array.isArray(chunk.evidenceIds) ? chunk.evidenceIds.map(String) : [String(chunk.evidenceId)];
+    if (!ids.some((id) => anchors.has(id))) continue;
+    const refs = Array.isArray(chunk.evidenceRefs) ? chunk.evidenceRefs as Array<Record<string, unknown>> : [];
+    if (chunk.pageNumber1 !== undefined || chunk.bbox1000 !== undefined || refs.length !== ids.length) return false;
+    if (!ids.every((id, position) => {
+      const ref = validateSourceAnchor(refs[position]?.sourceAnchor);
+      return ref.valid && canonicalize(ref.anchor) === anchors.get(id);
+    })) return false;
+  }
+  return true;
 }
 
 function validCandidate(value: unknown): value is ProductCoreV2Candidate {
@@ -547,7 +652,7 @@ const CONTRADICTION_REASONS = new Set(["numeric_disagreement", "polarity_disagre
 
 export function projectProductCoreV2Candidate(
   result: ProductCoreV2CompileResponse,
-  documents: CollectionOcrInput[],
+  documents: readonly ProductCoreCompileInput[],
   /*
     Whether to persist the snapshot a later revision compile would need (TM01).
 
@@ -559,7 +664,8 @@ export function projectProductCoreV2Candidate(
   keepRevisionSnapshot = false,
   workspaceId?: string,
 ): CollectionCandidateArtifact | null {
-  if (documents.some((document) => document.ocrSchemaVersion === "tavonel.ocr_result.v3") && !workspaceId) return null;
+  if (documents.some((document) => !isNativeTextInput(document) && document.ocrSchemaVersion === "tavonel.ocr_result.v3")
+    && !workspaceId) return null;
   if (result.status === "rejected" || result.candidate.lifecycle === "rejected") return null;
   if (
     (result.status === "completed" && result.candidate.lifecycle !== "candidate") ||
@@ -578,6 +684,7 @@ export function projectProductCoreV2Candidate(
   */
   const coreChecks = readCompiledWorldValidationChecks(result.candidate.validation);
   if (!coreChecks) return null;
+  if (documents.some(isNativeTextInput) && !nativeEvidenceVerified(result.candidate, documents)) return null;
   /*
     A completed compile whose own record says a check failed contradicts itself, and the site is
     not the place to decide which half to believe. Refusing keeps `passed` meaning passed: the
@@ -747,7 +854,17 @@ export function projectProductCoreV2Candidate(
     blueprint: { ...GENERIC_MIXED_CORPUS_BLUEPRINT, ontologyRelations: advertisedOntologyRelations(edges) },
     sourceDocuments: [...documents]
       .sort((left, right) => left.documentId.localeCompare(right.documentId))
-      .map((document) => ({
+      .map((document) => isNativeTextInput(document) ? {
+        sourceKind: "native_text" as const,
+        documentId: document.documentId,
+        versionKey: document.versionKey,
+        textKey: document.textKey,
+        textManifestKey: document.textKey.replace(/sanitized\.utf8$/, "text-manifest.json"),
+        lineCount: document.lineCount,
+        recordCount: document.recordCount,
+        textCharacters: document.text.length,
+        inputSha256: document.inputSha256,
+      } : ({
         documentId: document.documentId,
         versionKey: document.versionKey,
         sanitizedKey: document.sanitizedKey,
@@ -815,6 +932,15 @@ export function projectProductCoreV2Candidate(
  */
 const isStringArray = (value: unknown) => Array.isArray(value) && value.every((item) => typeof item === "string");
 
+/** `PreviousUnit` takes exactly one of a page and a native text anchor. */
+function hasOneLocation(unit: Record<string, unknown>) {
+  if (unit.sourceAnchor === undefined || unit.sourceAnchor === null) {
+    return Number.isSafeInteger(unit.pageNumber1) && Number(unit.pageNumber1) > 0;
+  }
+  const checked = validateSourceAnchor(unit.sourceAnchor);
+  return checked.valid && checked.anchor.kind !== "pdf_region" && (unit.pageNumber1 ?? null) === null;
+}
+
 export function readRevisionCompileSnapshot(
   stored: unknown,
   expected: { worldStateId: string; manifestDigest: string; collectionId?: string },
@@ -844,8 +970,7 @@ export function readRevisionCompileSnapshot(
     !units.every((unit) => Boolean(unit) && typeof unit === "object" &&
       ["logicalId", "sourceId", "sourceVersionId", "sourceContentSha256", "text", "anchor", "evidenceId", "identityState"]
         .every((field) => typeof (unit as Record<string, unknown>)[field] === "string") &&
-      Number.isSafeInteger((unit as Record<string, unknown>).pageNumber1) &&
-      Number((unit as Record<string, unknown>).pageNumber1) > 0 &&
+      hasOneLocation(unit as Record<string, unknown>) &&
       SHA256.test(String((unit as Record<string, unknown>).sourceContentSha256)) &&
       ["logicalId", "sourceId", "sourceVersionId", "evidenceId"].every((field) => IDENTIFIER.test(String((unit as Record<string, unknown>)[field]))) &&
       ["matched", "new", "unresolved"].includes(String((unit as Record<string, unknown>).identityState)) &&
@@ -879,7 +1004,7 @@ function candidateWireSha256(responseText: string): string | null {
 export async function dispatchProductCoreV2(
   env: ProductCoreV2Env,
   workspaceId: string,
-  documents: CollectionOcrInput[],
+  documents: readonly ProductCoreCompileInput[],
   now = new Date(),
   previousActiveWorld: ProductCoreV2CompileRequest["previousActiveWorld"] | null = null,
   customerDataGate?: CustomerDataAuthorization,

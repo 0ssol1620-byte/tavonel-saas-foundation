@@ -31,6 +31,7 @@ export const COMPILE_INPUT_MANIFEST_MAX_ENTRIES = 10_000;
  */
 export const COMPILE_INPUT_MAX_REGIONS = 1_000_000;
 
+// PDF documents only: a large-input manifest is not built for native text.
 type RequestDocument = ProductCoreV2CompileRequest["documents"][number];
 export type CompileInputDocument = RequestDocument & { versionKey: string };
 
