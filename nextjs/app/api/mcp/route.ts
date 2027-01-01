@@ -41,6 +41,7 @@ import { DISCOVERY_REQUEST, DISCOVER_TOOL_NAME, createDiscoverFacade } from "@/l
 import { createReviewFacade, reviewStatusResponse } from "@/lib/remote-mcp-review";
 import { PROPOSE_REQUEST, PROPOSE_TOOL_NAME, createProposeFacade } from "@/lib/remote-mcp-propose";
 import { createTableLayoutFacade } from "@/lib/remote-mcp-table-layout";
+import { createPageLinksFacade, shareLensReads } from "@/lib/remote-mcp-page-links";
 import { createResourcesHandler, isResourceMethod, remoteMcpResourceScope, withResourcesCapability } from "@/lib/remote-mcp-resources";
 import { pageImagesResponse } from "@/lib/remote-mcp-page-image";
 import { createUiFacade, staticUiReply, type DiffModels } from "@/lib/remote-mcp-ui";
@@ -90,6 +91,7 @@ const params = <T,>(value: T) => ({ params: Promise.resolve(value) });
 */
 const INSTRUCTIONS = [
   "TAVONEL answers from Compiled Worlds, compiled document sets: each answer carries verbatim, page-pinned citations, or it abstains.",
+  "Provides access to the user's own compiled document Worlds and citations.",
   "",
   "Workflow:",
   "1. list_worlds, then pick the World (collectionId). If more than one could fit, ask which.",
@@ -374,7 +376,7 @@ async function answer(request: Request, seen: Seen) {
     if (response.status === 429) seen.retryAfter = parseRetryAfter(response.headers.get("retry-after")) ?? seen.retryAfter;
     return response;
   };
-  const call = createClient({ baseUrl: origin, apiKey: bearer.kind === "principal" ? bearer.token : "", fetcher: tracked as typeof fetch });
+  const call = shareLensReads(createClient({ baseUrl: origin, apiKey: bearer.kind === "principal" ? bearer.token : "", fetcher: tracked as typeof fetch }));
   // The two bridge reads repaired here: get_evidence by id, and a get_world too large for one result.
   const bridge = createWorldReadFacade({ handle: createServer({ call }) });
   // WO-D19-1: flag off, the bridge answers alone and the facade is never built.
@@ -405,7 +407,9 @@ async function answer(request: Request, seen: Seen) {
     : reviewed;
   const schemed = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(proposed) : proposed;
   // WO-E2E-1: the page layout on search_world and ask_world, only while TAVONEL_REMOTE_MCP_TABLE_LAYOUT is exactly "true".
-  const handle = remoteMcpTableLayoutEnabled() ? createTableLayoutFacade({ handle: schemed, call }) : schemed;
+  // Page links and the abstention next step, for every host; inside the layout and card layers, which keep their own blocks last.
+  const linked = createPageLinksFacade({ handle: schemed, call, origin, findWorlds: v2.findWorlds });
+  const handle = remoteMcpTableLayoutEnabled() ? createTableLayoutFacade({ handle: linked, call }) : linked;
   const resources = resourcesOn ? createResourcesHandler({ call, principal, key: remoteMcpSealingKey() }) : null;
   const combined = async (input: unknown) => (resources ? await resources(input) : null) ?? await handle(input);
   // MCP Apps: outermost, so it sees every tool's final result. Off, `combined` is called as it was.
