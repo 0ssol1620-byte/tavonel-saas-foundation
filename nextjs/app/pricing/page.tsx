@@ -25,7 +25,7 @@ import SiteFooter from "@/components/v34/shell/site-footer";
 import SiteHeader from "@/components/v34/shell/site-header";
 import { routeDesign } from "@/lib/v34/route-design";
 import { v34Route } from "@/lib/v34/routes";
-import { CAPABILITY_MANIFEST, deriveUploadAccept } from "../../../shared/capabilityManifest";
+import { uploadAcceptList } from "@/lib/qualified-input";
 
 export const dynamic = "force-dynamic";
 
@@ -158,12 +158,12 @@ const PLAN_CAPABILITIES: PlanCapabilityRow[] = [...ENTITLEMENT_ROWS, ...UNSOLD_R
   Masterplan §0-2 #2's file check reads the picker's hint from the manifest here, on the server.
 
   A buyer should be able to open the files they actually intend to compile, and the list of
-  extensions the reading chain accepts is `deriveUploadAccept(CAPABILITY_MANIFEST)` -- the same
-  call the workspace picker makes. Only the strings cross to the client: the manifest itself
+  extensions the reading chain accepts is `uploadAcceptList` -- the same list
+  the workspace picker offers. Only the strings cross to the client: the manifest itself
   carries support tiers, per-row receipts and reader ids that a price list has no reason to
   ship (the same trade `publicCapabilityRows` makes on /sources).
 */
-const SOURCE_FIT_ACCEPT = deriveUploadAccept(CAPABILITY_MANIFEST);
+const SOURCE_FIT_ACCEPT = uploadAcceptList;
 
 /*
   G2-032's JSON-LD is not here, and that is a runtime constraint rather than a preference.

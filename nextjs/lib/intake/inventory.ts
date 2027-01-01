@@ -1,5 +1,5 @@
 import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
-import { normalizeDocumentMimeType, qualifiedDocumentInputs, validateQualifiedDocumentInput } from "../../../shared/qualifiedDocumentInputs";
+import { exceedsNativeTextCeiling, nativeTextUploadMimes, normalizeDocumentMimeType, qualifiedDocumentInputs, validateQualifiedDocumentInput } from "../../../shared/qualifiedDocumentInputs";
 import {
   COMPILE_MAX_DOCUMENTS,
   CORPUS_MAX_DOCUMENTS,
@@ -144,7 +144,7 @@ export function uploadHoldReason(
 export function resolveUploadMime(name: string, declared: string | null | undefined): string | null {
   const normalized = declared ? normalizeDocumentMimeType(declared) : "";
   if (normalized && validateQualifiedDocumentInput({ originalFilename: name, declaredMimeType: normalized }).valid) return normalized;
-  return Object.keys(qualifiedDocumentInputs).find((candidate) => validateQualifiedDocumentInput({ originalFilename: name, declaredMimeType: candidate }).valid) ?? null;
+  return [...Object.keys(qualifiedDocumentInputs), ...nativeTextUploadMimes()].find((candidate) => validateQualifiedDocumentInput({ originalFilename: name, declaredMimeType: candidate }).valid) ?? null;
 }
 
 function pagesOf(measured: PageCountResult | null | undefined): { pages: number | null; pagesNote: string } {
@@ -193,7 +193,8 @@ function rowFromVerdict(
     return { ...common, verdict: "unreadable", holds: true, parts: null, sentence: verdict.message };
   }
   // Until a splitter ships, every "too large" is the per-file ceiling, said plainly; the planner's split-limit wording would promise a feature.
-  if (verdict.kind === "too_large" && !allowSplit) {
+  // A text file over its own 5 MiB ceiling keeps the planner's sentence; the general one names 25 MB.
+  if (verdict.kind === "too_large" && !allowSplit && !exceedsNativeTextCeiling(input.mime ?? "", input.bytes)) {
     return { ...common, verdict: "too_large", holds: true, parts: null, sentence: overPerFileCeilingSentence(input.name, { bytes: input.bytes, pages: isPdf(input.mime) ? base.pages : null }) };
   }
   return { ...common, verdict: verdict.kind, holds: true, parts: null, sentence: verdict.message };

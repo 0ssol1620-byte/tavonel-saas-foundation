@@ -4134,6 +4134,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // same change edits app/tavonel.css, the same lane runs the guards, and the claim stays sheet-only.
   affectedGroup('status-mcp-check-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(STATUS_MCP_CHECK_AFFECTED_PATHS)})$`),
     { unitFiles: STATUS_MCP_CHECK_AFFECTED_UNIT_FILES, browserFiles: ['e2e/status-layout.spec.ts'] }),
+  // s61: the confirmation byte check (text has no signature), the picker and declared type, and the capability type that
+  // widens with the native text gate. The root suite covers server/foundation. Product code, so never nativeReuse.
+  affectedGroup('native-text-enable-s61', /^(?:nextjs\/lib\/magic-bytes(?:\.test)?\.ts|nextjs\/lib\/native-text-gate-on\.test\.ts|nextjs\/lib\/qualified-input\.ts|server\/foundation\/uploadCapability\.ts)$/,
+    { unitFiles: ['lib/connect-ingest-upload-routes.test.ts', 'lib/format-census.test.ts', 'lib/magic-bytes.test.ts', 'lib/native-text-gate-on.test.ts', 'lib/qualified-input.test.ts'] }),
   // s56 native source anchors PR1: the ADR, the two unwired shared contracts and their suites. shared/ is outside nextjs/, so the
   // suites live in nextjs/lib. No product path imports these yet; product code all the same, so never nativeReuse.
   affectedGroup('native-source-anchor-s56', /^(?:docs\/adr\/ADR-native-text-source-anchors\.md|shared\/(?:sourceAnchor|textSourceIntake|nativeTextInputs|textBilling|qualifiedDocumentInputs)\.ts|shared\/textSourceFixtures\.json|shared\/(?:documentProcessing|tenantDomain)\.ts|nextjs\/lib\/(?:source-anchor|text-source-intake|text-source-fixtures|native-text-artifact-access|native-text-artifact-skip|native-text-intake-billing|native-text-compile-input)\.test\.ts|nextjs\/lib\/native-text-compile-input\.ts|nextjs\/lib\/immutable-keys(?:\.test)?\.ts)$/,

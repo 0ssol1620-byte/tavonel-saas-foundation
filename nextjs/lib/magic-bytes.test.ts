@@ -4,8 +4,11 @@ import {
   FAMILY_BY_MIME,
   MANIFEST_UPLOAD_MIMES,
   sniffSignature,
+  TEXT_PREFIX_BYTES,
   verifySourceSignature,
 } from "./magic-bytes";
+import { nativeTextExtension } from "../../shared/nativeTextInputs";
+import { QUARANTINE_SIGNATURE_BYTES } from "./r2-synthetic-canary";
 
 /*
   Blueprint 2026-09-08 §36, S-66: the signature table itself.
@@ -104,9 +107,59 @@ describe("the bytes against the claim", () => {
   });
 });
 
+describe("native text sources, which have no signature", () => {
+  const TEXT_MIMES = ["text/markdown", "text/x-markdown", "text/plain", "text/csv", "application/json"];
+  const utf8 = (text: string) => new TextEncoder().encode(text);
+  const on = (mime: string, sample: Uint8Array) => verifySourceSignature(mime, sample, { nativeTextLive: true });
+  const ok = { ok: true, family: "text" };
+  const unrecognised = { ok: false, code: "SOURCE_SIGNATURE_UNRECOGNISED" };
+
+  it("are refused as unqualified while the gate is off", () => {
+    for (const mime of TEXT_MIMES.filter((candidate) => !MANIFEST_UPLOAD_MIMES.includes(candidate))) {
+      expect(verifySourceSignature(mime, utf8("{}"), { nativeTextLive: false }), mime)
+        .toEqual({ ok: false, code: "SOURCE_MIME_UNQUALIFIED" });
+    }
+  });
+
+  it("accepts UTF-8 text, with or without a BOM", () => {
+    for (const mime of TEXT_MIMES) expect(on(mime, utf8('{"a":"\ud55c\uae00"}\r\n')), mime).toEqual(ok);
+    expect(on("application/json", bytes(0xef, 0xbb, 0xbf, 0x5b, 0x5d))).toEqual(ok);
+    expect(on("text/csv", utf8("id,name\n1,a\n"))).toEqual(ok);
+  });
+
+  it.each([
+    ["%PDF", "%PDF-1.7\n"], ["%PDF without the dash", "%PDF"], ["MZ", "MZ plain words"],
+    ["ELF", "\u007fELF"], ["PK", "PK\u0003\u0004"], ["GIF", "GIF89a"],
+  ])("refuses a %s head", (_name, head) => {
+    for (const mime of TEXT_MIMES) expect(on(mime, utf8(head)), mime).toEqual({ ok: false, code: "SOURCE_SIGNATURE_MISMATCH" });
+  });
+
+  it("refuses NUL, invalid UTF-8, UTF-16 and an empty file", () => {
+    expect(on("text/plain", utf8("a\u0000b"))).toEqual(unrecognised);
+    expect(on("text/plain", bytes(0x61, 0xc3, 0x28))).toEqual(unrecognised);
+    expect(on("text/plain", bytes(0xff, 0xfe, 0x61, 0x00))).toEqual(unrecognised);
+    expect(on("text/plain", bytes(0x61, 0xed, 0x95))).toEqual(unrecognised);
+    expect(on("text/markdown", bytes())).toEqual(unrecognised);
+  });
+
+  it("allows a character cut by the prefix window, and only there", () => {
+    expect(TEXT_PREFIX_BYTES).toBe(QUARANTINE_SIGNATURE_BYTES);
+    const cut = utf8(`${"a".repeat(TEXT_PREFIX_BYTES - 1)}\ud55c`).subarray(0, TEXT_PREFIX_BYTES);
+    expect(on("text/plain", cut)).toEqual(ok);
+  });
+
+  it("parses a whole JSON file and judges only the opening of a longer one", () => {
+    expect(on("application/json", utf8("not json"))).toEqual(unrecognised);
+    expect(on("application/json", utf8('{"a":'))).toEqual(unrecognised);
+    expect(on("application/json", utf8(`{"a":"${"x".repeat(600)}`).subarray(0, TEXT_PREFIX_BYTES))).toEqual(ok);
+    expect(on("application/json", utf8("x".repeat(TEXT_PREFIX_BYTES)))).toEqual(unrecognised);
+  });
+});
+
 describe("coverage of the Capability Manifest", () => {
   it("describes the bytes of every format intake admits", () => {
-    const undescribed = MANIFEST_UPLOAD_MIMES.filter((mime) => !FAMILY_BY_MIME[mime]);
+    // Native text rows join the manifest when their gate is on; their bytes are checked as text, not by family.
+    const undescribed = MANIFEST_UPLOAD_MIMES.filter((mime) => !FAMILY_BY_MIME[mime] && nativeTextExtension(mime) === null);
     // A twelfth accepted format arrives here before it arrives in production: without an entry,
     // every upload of it would be refused as SOURCE_MIME_UNQUALIFIED at confirmation.
     expect(undescribed).toEqual([]);

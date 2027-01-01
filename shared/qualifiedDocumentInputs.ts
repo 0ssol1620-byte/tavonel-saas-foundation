@@ -1,5 +1,5 @@
 import { CAPABILITY_MANIFEST, deriveUploadWhitelist } from "./capabilityManifest";
-import { MAX_NATIVE_TEXT_SOURCE_BYTES, NATIVE_TEXT_INPUTS_LIVE, nativeTextExtension, type ShippedNativeTextMime } from "./nativeTextInputs";
+import { MAX_NATIVE_TEXT_SOURCE_BYTES, NATIVE_TEXT_INPUTS_LIVE, nativeTextExtension, nativeTextIntakeFormats, textSourceInputs, type ShippedNativeTextMime } from "./nativeTextInputs";
 import type { CapabilityStatusAcceptedAtUpload } from "./uskcEnums";
 
 /*
@@ -157,3 +157,10 @@ export const NATIVE_TEXT_CEILING_REFUSAL = {
   maxBytes: MAX_NATIVE_TEXT_SOURCE_BYTES,
   limit: "Text sources (.md, .txt, .csv, .json) can be at most 5 MiB each.",
 } as const;
+
+/** One MIME per native text format, for typing a file from its name. Empty while the gate is off. */
+export function nativeTextUploadMimes(
+  { nativeTextLive = NATIVE_TEXT_INPUTS_LIVE }: { nativeTextLive?: boolean } = {},
+): string[] {
+  return nativeTextLive ? nativeTextIntakeFormats.map((format) => textSourceInputs[format].mimeTypes[0]) : [];
+}

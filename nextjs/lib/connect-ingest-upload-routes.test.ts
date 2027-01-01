@@ -40,6 +40,11 @@ const m = vi.hoisted(() => ({
   headObject: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
   headSignature: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
   intake: { open: true },
+  native: { live: false },
+}));
+vi.mock("../../shared/nativeTextInputs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../shared/nativeTextInputs")>()),
+  get NATIVE_TEXT_INPUTS_LIVE() { return m.native.live; },
 }));
 vi.mock("./activation-policy", async () => {
   const actual = await vi.importActual<typeof import("./activation-policy")>("./activation-policy");
@@ -137,6 +142,7 @@ beforeEach(() => {
   openHolds = [];
   for (const level of ["log", "info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation((...args: unknown[]) => { logged.push(args.map(String).join(" ")); });
   m.intake.open = true;
+  m.native.live = false;
   for (const fn of Object.values(m)) if (typeof fn === "function") fn.mockReset();
   m.canAdmit.mockResolvedValue(true);
   m.authorizeProduct.mockResolvedValue({ ok: true, source: "paid", billingExempt: false });
@@ -786,5 +792,37 @@ describe("every code the library can answer has a sentence", () => {
     const known = new Set<string>([...Object.keys(CONNECT_ERRORS), ...API_ERROR_CODE_NAMES, ...API_RESULT_CODES, ...PASS_THROUGH, ...LEDGER_REASONS, "SYNC_OK"]);
     const unknown = [...new Set([...source.matchAll(/"([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)"/g)].map((x) => x[1]!))].filter((code) => !known.has(code));
     expect(unknown).toEqual([]);
+  });
+});
+
+describe("native text through the Bridge", () => {
+  const textPlan = () => ({ clientKey: "client-key-text", localEngineInstalled: false, items: [item("a1", { mime: "text/markdown", claimedPages: null, claimedBasis: null })] });
+
+  async function approvedTextPlan() {
+    const created = await createIngestPlan(principal(), parseSubmittedPlan(textPlan())!);
+    if (!created.ok) throw new Error(`create ${created.code}`);
+    const quoted = await issueIngestQuote({ workspaceKey: WS, planId: created.planId, grantId: null, userId: USER, consents: consents(), deps: depsFor() });
+    if (!quoted.ok) return quoted;
+    return approveIngestPlan({
+      workspaceKey: WS, userId: USER, authorizationRevision: 1, planId: created.planId, quoteDigest: quoted.quote.digest, consents: consents(),
+      approve: { mode: "all" }, deps: depsFor(),
+    }).then((approved) => ({ ...approved, planId: created.planId }));
+  }
+
+  it("has no cloud route while the gate is off", async () => {
+    expect((await approvedTextPlan()).ok).toBe(false);
+  });
+
+  it("with the gate on, signs the upload and confirms the stored text", async () => {
+    m.native.live = true;
+    const approved = await approvedTextPlan();
+    if (!approved.ok || !("planId" in approved)) throw new Error("not approved");
+    const out = await capability(approved.planId);
+    expect(out.status).toBe(200);
+    expect(out.body.declaredMimeType).toBe("text/markdown");
+    m.headObject.mockResolvedValue({ ok: true, exists: true, key: "k", sizeBytes: 50_000, contentType: "text/markdown", etag: "e1" });
+    m.headSignature.mockResolvedValue({ ok: true, exists: true, bytes: new TextEncoder().encode("# title\n") });
+    const confirmed = await call("confirm", { planId: approved.planId, itemId: "a1", sourceSha256: DIGEST });
+    expect(confirmed.body.code).toBe("UPLOAD_CONFIRMED");
   });
 });

@@ -1,3 +1,4 @@
+import { NATIVE_TEXT_INPUTS_LIVE, nativeTextExtension } from "../../shared/nativeTextInputs";
 import { qualifiedDocumentInputs } from "../../shared/qualifiedDocumentInputs";
 
 /*
@@ -75,9 +76,49 @@ export function sniffSignature(bytes: Uint8Array): SignatureFamily | null {
   return null;
 }
 
+/** Heads that are never text. PDF-with-dash, ZIP and the image formats are already in `SIGNATURES`. */
+const NOT_TEXT_HEADS: ReadonlyArray<readonly number[]> = [
+  [0x25, 0x50, 0x44, 0x46], // %PDF
+  [0x4d, 0x5a], // MZ
+  [0x7f, 0x45, 0x4c, 0x46], // \x7fELF
+];
+
+/** The prefix length the callers read (`QUARANTINE_SIGNATURE_BYTES`); at this length the file may go on. */
+export const TEXT_PREFIX_BYTES = 512;
+
 export type SignatureVerdict =
-  | { ok: true; family: SignatureFamily }
+  | { ok: true; family: SignatureFamily | "text" }
   | { ok: false; code: "SOURCE_SIGNATURE_UNRECOGNISED" | "SOURCE_SIGNATURE_MISMATCH" | "SOURCE_MIME_UNQUALIFIED" };
+
+/*
+  A text source has no signature, so the check is what the bytes must not be: a known binary head,
+  a NUL, or anything that is not UTF-8. Only a prefix is seen here, so a character cut at the
+  window's end is not an error; the CDR's text sanitizer reads the whole file and decides.
+*/
+function verifyNativeText(extension: string, bytes: Uint8Array): SignatureVerdict {
+  if (sniffSignature(bytes) !== null || NOT_TEXT_HEADS.some((head) => startsWith(bytes, head))) {
+    return { ok: false, code: "SOURCE_SIGNATURE_MISMATCH" };
+  }
+  const unrecognised: SignatureVerdict = { ok: false, code: "SOURCE_SIGNATURE_UNRECOGNISED" };
+  if (bytes.length === 0 || bytes.includes(0)) return unrecognised;
+  const partial = bytes.length >= TEXT_PREFIX_BYTES;
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: partial });
+  } catch {
+    return unrecognised;
+  }
+  if (extension === ".json") {
+    // A whole file is parsed. Of a longer one only the first value's opening character can be judged.
+    if (partial) return /^\s*(?:[{["\-0-9tfn]|$)/.test(text) ? { ok: true, family: "text" } : unrecognised;
+    try {
+      JSON.parse(text);
+    } catch {
+      return unrecognised;
+    }
+  }
+  return { ok: true, family: "text" };
+}
 
 /**
  * Does what arrived match what was claimed?
@@ -87,7 +128,13 @@ export type SignatureVerdict =
  * leading bytes are not a format at all (empty, truncated, HTML, a script), and a file that is a
  * real format but not the one it was admitted as.
  */
-export function verifySourceSignature(declaredMime: string | null, bytes: Uint8Array): SignatureVerdict {
+export function verifySourceSignature(
+  declaredMime: string | null,
+  bytes: Uint8Array,
+  { nativeTextLive = NATIVE_TEXT_INPUTS_LIVE }: { nativeTextLive?: boolean } = {},
+): SignatureVerdict {
+  const textExtension = nativeTextLive && declaredMime !== null ? nativeTextExtension(declaredMime) : null;
+  if (textExtension !== null) return verifyNativeText(textExtension, bytes);
   // `Object.hasOwn`, not a truthiness check on the lookup: `FAMILY_BY_MIME["constructor"]` walks
   // the prototype and answers with a function, which is truthy and is not a signature family.
   // The same trap that once turned a refusal into a 500 in shared/qualifiedDocumentInputs.ts.

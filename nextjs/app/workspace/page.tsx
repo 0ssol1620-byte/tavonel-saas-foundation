@@ -63,7 +63,7 @@ import {
 import type { TriageProcessingQuote } from "@/lib/intake-triage-client";
 import { INTAKE_APPROVAL_ROLLOUT_ENABLED } from "@/lib/intake-approval-rollout";
 import { collectDroppedWorkspaceFiles, prepareWorkspaceSelection, type WorkspaceSelection, type WorkspaceUploadFile } from "@/lib/workspace-intake";
-import { qualifiedDocumentInputs, sourceFamilyChips, uploadAcceptAttribute, validateQualifiedDocumentInput, normalizeDocumentMimeType } from "@/lib/qualified-input";
+import { sourceFamilyChips, uploadAcceptAttribute, uploadDeclaredType } from "@/lib/qualified-input";
 import { runBounded } from "@/lib/concurrent";
 import { buildPipeline, type DocumentListPartial, type LocalUpload } from "@/lib/pipeline";
 import { clearSourceVersionUnavailable, filterPollableSourceVersions, isCurrentSourceObservation, markSourceVersionUnavailable, matchesSanitizedSourceDigest, pruneUnavailableSourceVersions, qualifyProgress, qualifySourceVersionDescriptor, type OcrProgress, type VerifiedSourceObservation } from "@/lib/ocr-progress";
@@ -1664,7 +1664,7 @@ export default function WorkspacePage() {
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
         body: JSON.stringify({
           originalFilename: file.name,
-          declaredMimeType: file.type || "application/pdf",
+          declaredMimeType: uploadDeclaredType(file.name, file.type),
           requestedBytes: file.size,
           /*
             A PDF's counted page tree, so the route can refuse a file over the page ceiling before
@@ -1673,7 +1673,7 @@ export default function WorkspacePage() {
           */
           estimatedPages: estimateBillablePages({
             bytes: file.size,
-            mimeType: file.type || "application/pdf",
+            mimeType: uploadDeclaredType(file.name, file.type),
             ...refusablePageCount(measured),
           })?.pages,
         }),
@@ -2367,10 +2367,7 @@ export default function WorkspacePage() {
       const manifest = await Promise.all(files.map(async (file, index) => {
         const contentSha256 = `sha256:${bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer())))}`;
         const relativePath = (file as WorkspaceUploadFile).tavonelRelativePath || file.webkitRelativePath || file.name;
-        const declared = normalizeDocumentMimeType(file.type);
-        const mimeType = declared && validateQualifiedDocumentInput({ originalFilename: file.name, declaredMimeType: declared }).valid
-          ? declared
-          : Object.keys(qualifiedDocumentInputs).find((candidate) => validateQualifiedDocumentInput({ originalFilename: file.name, declaredMimeType: candidate }).valid) ?? "";
+        const mimeType = resolveUploadMime(file.name, file.type) ?? "";
         const measuredFile = triageApproval ? null : measured?.[index];
         const claimedPages = measuredFile?.pages ?? null;
         const claimedBasis = measuredFile && "basis" in measuredFile ? measuredFile.basis : null;
@@ -3980,11 +3977,7 @@ export default function WorkspacePage() {
                       files={stagedSelection.files.map(({ file }) => ({
                         file,
                         relativePath: (file as WorkspaceUploadFile).tavonelRelativePath || file.webkitRelativePath || file.name,
-                        mimeType: (() => {
-                          const declared = normalizeDocumentMimeType(file.type);
-                          if (declared && validateQualifiedDocumentInput({ originalFilename: file.name, declaredMimeType: declared }).valid) return declared;
-                          return Object.keys(qualifiedDocumentInputs).find((candidate) => validateQualifiedDocumentInput({ originalFilename: file.name, declaredMimeType: candidate }).valid) ?? "";
-                        })(),
+                        mimeType: resolveUploadMime(file.name, file.type) ?? "",
                       }))}
                       initialEstimate={stagedQuote ? { minimumUsd: stagedQuote.estimatedUsd, maximumUsd: stagedQuote.maximumUsd } : null}
                       selectionRevision={stagedSelectionRevision}
