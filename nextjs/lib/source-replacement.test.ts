@@ -39,6 +39,12 @@ vi.mock("@/lib/r2-synthetic-canary", async (importOriginal) => ({
 vi.mock("@/lib/active-world-source-access", () => ({
   loadActiveWorldSourceIds: async () => ({ ok: true, documentIds: ["11111111-1111-4111-8111-111111111111"] }),
 }));
+vi.mock("@/lib/world-read-model", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./world-read-model")>()),
+  loadWorldReadModel: async (_w: string, collectionId: string) => ({ ok: true, model: {
+    world: { manifestDigest: `sha256:${collectionId.at(-1)!.repeat(64)}` }, contract: {}, freshness: {}, evidence: [], objects: [],
+  } }),
+}));
 vi.mock("@/lib/retrieval-pipeline", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./retrieval-pipeline")>()),
   runRetrievalPipeline: pipeline,
@@ -47,7 +53,11 @@ vi.mock("@/lib/retrieval-pipeline", async (importOriginal) => ({
 import { POST as confirmRoute } from "../app/api/uploads/confirm/route";
 import { GET as listRoute } from "../app/api/v1/collections/route";
 import { POST as askRoute } from "../app/api/collections/[id]/ask/route";
-import { newerVersions, readSourceReplacements, recordSourceReplacement, supersessionOf, type SourceReplacement } from "./source-replacement";
+import { POST as searchRoute } from "../app/api/collections/[id]/search/route";
+import { GET as worldRoute } from "../app/api/v1/world/[id]/route";
+import { GET as lensRoute } from "../app/api/v1/world/[id]/[lens]/route";
+import { GET as openapiRoute } from "../app/api/openapi/route";
+import { newerVersions, readConnectorDocumentIds, supersessionText, readSourceReplacements, recordSourceReplacement, supersessionOf, type SourceReplacement } from "./source-replacement";
 import { resetLocalWorkspaceOperationsForTest } from "./workspace-operation-guard";
 
 const WORKSPACE = "pilot-replace";
@@ -212,5 +222,72 @@ describe("list_worlds and ask_world", () => {
     const answer = await ask();
     expect(answer.freshnessWarning.code).toBe("NEWER_SOURCE_VERSION_UPLOADED");
     expect(answer).not.toHaveProperty("supersededBy");
+  });
+});
+
+describe("search_world, get_world and the evidence lens", () => {
+  const params = { params: Promise.resolve({ id: OLD }) };
+  const search = async () => (await searchRoute(new Request(`https://tavonel.test/api/collections/${OLD}/search`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: "what changed?" }),
+  }), params)).json();
+  const getWorld = async () => (await worldRoute(new Request(`https://tavonel.test/api/v1/world/${OLD}`), params)).json();
+  const lens = async (name: string) => (await lensRoute(new Request(`https://tavonel.test/api/v1/world/${OLD}/${name}`),
+    { params: Promise.resolve({ id: OLD, lens: name }) })).json();
+
+  it("add no key until a replacement is recorded", async () => {
+    for (const body of [await search(), await getWorld(), await lens("evidence")]) {
+      expect(body.code).toMatch(/^(OK|SEARCH_EMPTY)$/);
+      expect(body).not.toHaveProperty("freshnessWarning");
+      expect(body).not.toHaveProperty("supersededBy");
+    }
+  });
+
+  it("warn on the old World and name its successor", async () => {
+    await record(V2, V1);
+    const expected = { supersededBy: { collectionId: NEW }, freshnessWarning: { code: "SOURCE_SUPERSEDED" } };
+    expect(await search()).toMatchObject(expected);
+    expect(await getWorld()).toMatchObject(expected);
+    expect(await lens("evidence")).toMatchObject(expected);
+    // Only the lens fetch and get_evidence read.
+    expect(await lens("objects")).not.toHaveProperty("freshnessWarning");
+  });
+
+  it("says it in a sentence that names the newer World, and nothing otherwise", () => {
+    expect(supersessionText({ code: "SEARCH_EMPTY" })).toBeNull();
+    expect(supersessionText({ supersededBy: { collectionId: NEW, manifestDigest: DIGEST("b") }, freshnessWarning: { code: "SOURCE_SUPERSEDED", message: "Old." } }))
+      .toBe(`Freshness warning (SOURCE_SUPERSEDED): Old. Newer World: ${NEW} (${DIGEST("b")}).`);
+  });
+});
+
+describe("connector documents", () => {
+  const answer = (rows: Record<string, unknown[] | number>) => vi.mocked(fetch).mockImplementation(async (url) => {
+    const target = new URL(String(url));
+    const held = rows[target.pathname.split("/").at(-1)!] ?? [];
+    expect(target.searchParams.get("workspace_key")).toBe(`eq.${WORKSPACE}`);
+    return typeof held === "number" ? new Response("{}", { status: held }) : Response.json(held);
+  });
+
+  it("are those either connector table holds, of the ids asked about", async () => {
+    answer({ connector_document_bindings: [{ document_id: V1 }], foundation_connection_source_versions: [{ document_id: V3 }] });
+    expect(await readConnectorDocumentIds(WORKSPACE, [V1, V2, V3, "doc-local-1"])).toEqual([V1, V3]);
+    expect(vi.mocked(fetch).mock.calls.every(([url]) => !String(url).includes("doc-local-1"))).toBe(true);
+  });
+
+  it("reads a long listing in bounded requests, and flags nothing when a read fails", async () => {
+    answer({ connector_document_bindings: 503, foundation_connection_source_versions: 404 });
+    const many = Array.from({ length: 301 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+    expect(await readConnectorDocumentIds(WORKSPACE, many)).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(6);
+  });
+});
+
+describe("OpenAPI", () => {
+  it("documents the optional replacesDocumentId and its outcome on the confirmation", async () => {
+    const contract = await (await openapiRoute(new Request("https://tavonel.test/openapi.json"))).json();
+    const post = contract.paths["/uploads/confirm"].post;
+    const body = post.requestBody.content["application/json"].schema;
+    expect(body.properties.replacesDocumentId).toMatchObject({ type: "string", format: "uuid" });
+    expect(body.required).not.toContain("replacesDocumentId");
+    expect(post.responses["200"].content["application/json"].schema.properties.replacement.properties.code.enum).toHaveLength(3);
   });
 });

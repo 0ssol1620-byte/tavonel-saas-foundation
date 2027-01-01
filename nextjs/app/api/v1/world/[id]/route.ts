@@ -8,6 +8,7 @@ import {
 } from "@/lib/consumer-context-api";
 import { memberCollectionScopeRefusal } from "@/lib/member-source-scope";
 import { authorizeFoundationRequest } from "@/lib/developer-auth";
+import { supersessionFields } from "@/lib/source-replacement-notice";
 import { loadWorldReadModel } from "@/lib/world-read-model";
 import { getFoundationActiveWorld } from "@/lib/world-store";
 
@@ -50,7 +51,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     if (scopeRefusal) return NextResponse.json({ code: scopeRefusal.code }, { status: scopeRefusal.status, headers: NO_STORE });
     const loaded = await loadWorldReadModel(auth.principal.workspaceKey, id, selected);
     if (!loaded.ok) return NextResponse.json({ code: loaded.code, bytes: loaded.bytes, bound: loaded.bound }, { status: loaded.status, headers: NO_STORE });
-    return NextResponse.json({ code: "OK", model: loaded.model }, { headers: NO_STORE });
+    const notice = await supersessionFields(auth.principal,
+      { collectionId: id, manifestDigest: loaded.model.world.manifestDigest }, { nameSuccessor: true });
+    return NextResponse.json({ code: "OK", model: loaded.model, ...notice }, { headers: NO_STORE });
   }
 
   // Bound: the World read is the resolved digest, never the preferred candidate. A named version
@@ -68,10 +71,12 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (scopeRefusal) return NextResponse.json({ code: scopeRefusal.code }, { status: scopeRefusal.status, headers: NO_STORE });
   const loaded = await loadWorldReadModel(auth.principal.workspaceKey, id, digest);
   if (!loaded.ok) return NextResponse.json({ code: loaded.code, bytes: loaded.bytes, bound: loaded.bound }, { status: loaded.status, headers: NO_STORE });
+  // Bound: the warning without another collection's id. Read before the release, which authorizes last.
+  const notice = await supersessionFields(auth.principal, { collectionId: id, manifestDigest: digest }, { nameSuccessor: false });
   const released = await releaseConsumerContext({
     request, principal: auth.principal, scope: "worlds:read", bound: binding, snapshot,
     served: worldModelSnapshot(loaded.model),
   });
   if (!released.ok) return NextResponse.json({ code: released.code }, { status: released.status, headers: NO_STORE });
-  return NextResponse.json({ code: "OK", model: loaded.model }, { headers: { ...released.headers } });
+  return NextResponse.json({ code: "OK", model: loaded.model, ...notice }, { headers: { ...released.headers } });
 }

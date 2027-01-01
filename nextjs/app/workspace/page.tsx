@@ -532,6 +532,8 @@ export default function WorkspacePage() {
     };
   }, []);
   const [documents, setDocuments] = useState<DocumentListItem[] | null>(null);
+  /** Listed sources a connector brought in: their new versions come from its sync, not a hand upload. */
+  const [connectorDocumentIds, setConnectorDocumentIds] = useState<readonly string[]>([]);
   const [documentInventoryState, setDocumentInventoryState] = useState<"loading" | "ready" | "unavailable">("loading");
   const [documentInventoryPartial, setDocumentInventoryPartial] = useState<DocumentListPartial | null>(null);
   /* The code the last inventory read was refused with. A workspace without file access is refused, not broken (hotfix 2026-11-10). */
@@ -1084,9 +1086,10 @@ export default function WorkspacePage() {
         setDocumentInventoryState("unavailable");
         return [];
       }
-      const json = (await response.json()) as { documents?: DocumentListItem[]; partial?: DocumentListPartial };
+      const json = (await response.json()) as { documents?: DocumentListItem[]; partial?: DocumentListPartial; connectorDocumentIds?: string[] };
       const next = json.documents ?? [];
       setDocuments(next);
+      setConnectorDocumentIds(json.connectorDocumentIds ?? []);
       setDocumentInventoryPartial(json.partial ?? null);
       setSelectedDocumentIds((current) => current.filter((documentId) =>
         next.some((item) => item.documentId === documentId && item.hasOcrJson),
@@ -4201,7 +4204,7 @@ export default function WorkspacePage() {
               blockedResolution={compileJob?.blockedResolution ?? null}
               sourceAction={intakeOpen ? { token: sessionToken, onStarted: onSourceRunStarted } : undefined}
               deleteAction={roleMayDelete(actingRole) ? { ids: (documents ?? []).map((item) => item.documentId).filter(isDeletableUploadId), token: sessionToken, onDeleted: onSourceDeleted } : undefined}
-              replaceAction={intakeOpen && !INTAKE_APPROVAL_ROLLOUT_ENABLED ? { ids: (documents ?? []).map((item) => item.documentId).filter(isDeletableUploadId), busy,
+              replaceAction={intakeOpen && !INTAKE_APPROVAL_ROLLOUT_ENABLED ? { ids: (documents ?? []).map((item) => item.documentId).filter((id) => isDeletableUploadId(id) && !connectorDocumentIds.includes(id)), busy,
                 onReplace: (documentId) => { replaceTargetRef.current = documentId; replaceRef.current?.click(); } } : undefined}
               focusId={focusSourceId}
               noComputeAccess={accessSource === "unentitled"}

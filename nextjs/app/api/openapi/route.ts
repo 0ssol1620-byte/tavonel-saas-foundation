@@ -158,6 +158,23 @@ const CONFIRMATION_RECEIPT = {
   ...bestEffort,
 } as const;
 
+/* The optional new-version statement on both confirmations, and what the answer says about it. */
+const REPLACES_DOCUMENT_ID = {
+  ...uuid,
+  description: "Optional. The documentId of an earlier upload in this workspace that this file is a new version of. Recorded only after the bytes are confirmed; Worlds built from the older source then carry supersededBy or freshnessWarning on reads.",
+} as const;
+const REPLACEMENT_OUTCOME = {
+  type: "object",
+  description: "Present only when replacesDocumentId was sent. recorded false does not undo the confirmation.",
+  required: ["recorded"],
+  properties: {
+    recorded: { type: "boolean" },
+    replacesDocumentId: uuid,
+    logicalSourceId: { type: "string" },
+    code: { type: "string", enum: ["REPLACEMENT_TARGET_INVALID", "REPLACEMENT_TARGET_NOT_FOUND", "REPLACEMENT_NOT_RECORDED"] },
+  },
+} as const;
+
 /** The refusals both confirmations share, read off app/api/uploads/confirm/route.ts; the approved one adds its approval checks. */
 function confirmErrors(conflicts: string[] = [], outages: string[] = []) {
   return {
@@ -432,9 +449,9 @@ export async function GET(request: Request) {
           tags: ["Documents"],
           "x-tavonel-scope": "documents:intake",
           description: "After the direct PUT succeeds, submit its digest with the same attempt, scope and member identity. The server verifies the stored object and commits confirmation and ledger state atomically. Do not treat the PUT response as confirmation.",
-          requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["documentId", "sourceSha256", "attemptKey", "scopeDigest", "fileKey"], additionalProperties: false, properties: { documentId: { type: "string", format: "uuid" }, sourceSha256: { type: "string", pattern: "^sha256:[a-f0-9]{64}$" }, attemptKey: { type: "string", minLength: 16, maxLength: 128 }, scopeDigest: { type: "string", pattern: "^sha256:[a-f0-9]{64}$" }, fileKey: { type: "string", minLength: 8, maxLength: 128 } } }, examples: { default: { value: { documentId: "33333333-3333-4333-8333-333333333333", sourceSha256: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", attemptKey: "att_0123456789abcdef0123456789abcdef", scopeDigest: "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", fileKey: "fk_0123456789abcdef0123456789abcdef01234567" } } } } } },
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["documentId", "sourceSha256", "attemptKey", "scopeDigest", "fileKey"], additionalProperties: false, properties: { documentId: { type: "string", format: "uuid" }, sourceSha256: { type: "string", pattern: "^sha256:[a-f0-9]{64}$" }, attemptKey: { type: "string", minLength: 16, maxLength: 128 }, scopeDigest: { type: "string", pattern: "^sha256:[a-f0-9]{64}$" }, fileKey: { type: "string", minLength: 8, maxLength: 128 }, replacesDocumentId: REPLACES_DOCUMENT_ID } }, examples: { default: { value: { documentId: "33333333-3333-4333-8333-333333333333", sourceSha256: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", attemptKey: "att_0123456789abcdef0123456789abcdef", scopeDigest: "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", fileKey: "fk_0123456789abcdef0123456789abcdef01234567" } } } } } },
           responses: {
-            "200": ok("The confirmed approval member and atomic admission receipt.", { type: "object", required: ["code", "result", "approvedFile"], properties: { code: { const: "UPLOAD_CONFIRMED" }, result: CONFIRMATION_RECEIPT, approvedFile: { $ref: "#/components/schemas/UploadApprovalFile" } } }, { code: "UPLOAD_CONFIRMED", result: { documentId: "33333333-3333-4333-8333-333333333333", status: "confirmed", confirmedAt: "2026-09-16T00:16:00.000Z" }, approvedFile: { fileKey: "fk_0123456789abcdef0123456789abcdef01234567", documentId: "33333333-3333-4333-8333-333333333333", fileState: "confirmed" } }),
+            "200": ok("The confirmed approval member and atomic admission receipt.", { type: "object", required: ["code", "result", "approvedFile"], properties: { code: { const: "UPLOAD_CONFIRMED" }, result: CONFIRMATION_RECEIPT, approvedFile: { $ref: "#/components/schemas/UploadApprovalFile" }, replacement: REPLACEMENT_OUTCOME } }, { code: "UPLOAD_CONFIRMED", result: { documentId: "33333333-3333-4333-8333-333333333333", status: "confirmed", confirmedAt: "2026-09-16T00:16:00.000Z" }, approvedFile: { fileKey: "fk_0123456789abcdef0123456789abcdef01234567", documentId: "33333333-3333-4333-8333-333333333333", fileState: "confirmed" } }),
             ...confirmErrors(["INTAKE_PRICE_STALE", "INTAKE_APPROVAL_SCOPE_MISMATCH", "INTAKE_RETRIAGE_REQUIRED", "INTAKE_TRIAGE_OBJECT_CHANGED"], ["INTAKE_APPROVAL_LINEAGE_UNAVAILABLE", "INTAKE_TRIAGE_ROLLOUT_DISABLED"]),
             "428": err("INTAKE_APPROVAL_REQUIRED"),
           },
@@ -2098,7 +2115,7 @@ const PER_FILE_CONFIRM = {
       required: true,
       content: {
         "application/json": {
-          schema: { type: "object", required: ["documentId"], properties: { documentId: uuid, sourceSha256: sha256Digest } },
+          schema: { type: "object", required: ["documentId"], properties: { documentId: uuid, sourceSha256: sha256Digest, replacesDocumentId: REPLACES_DOCUMENT_ID } },
           examples: { default: { value: { documentId: "00000000-0000-4000-8000-000000000000", sourceSha256: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" } } },
         },
       },
@@ -2106,7 +2123,7 @@ const PER_FILE_CONFIRM = {
     responses: {
       "200": ok(
         "The admission receipt: `result.status` is confirmed for the `documentId` you named.",
-        { type: "object", required: ["code", "result"], properties: { code: { const: "UPLOAD_CONFIRMED" }, result: CONFIRMATION_RECEIPT } },
+        { type: "object", required: ["code", "result"], properties: { code: { const: "UPLOAD_CONFIRMED" }, result: CONFIRMATION_RECEIPT, replacement: REPLACEMENT_OUTCOME } },
         { code: "UPLOAD_CONFIRMED", result: { documentId: "00000000-0000-4000-8000-000000000000", status: "confirmed", confirmedAt: "2026-09-16T00:16:00.000Z" } },
       ),
       ...confirmErrors(),

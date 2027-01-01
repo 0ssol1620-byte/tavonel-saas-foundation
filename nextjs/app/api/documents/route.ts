@@ -3,6 +3,7 @@ import { authorizeFoundationRequest, revalidateFoundationAuthorization } from "@
 import { checkConnectorSourceAccessForViewer } from "@/lib/connector-source-access";
 import { filterMemberReadableDocumentIds } from "@/lib/member-source-scope";
 import { readTombstonedUploadDocumentIds } from "@/lib/customer-source-lifecycle";
+import { readConnectorDocumentIds } from "@/lib/source-replacement";
 import { groupImmutableDocuments, selectCurrentDocumentVersions } from "@/lib/immutable-keys";
 import {
   ambiguousPipelineDocument,
@@ -166,6 +167,9 @@ export async function GET(request: Request) {
   const partial: DocumentListPartial | null = incompleteDocumentIds.length > 0 || quarantine.truncated
     ? { documentIds: incompleteDocumentIds, truncated: quarantine.truncated }
     : null;
+  // Only ids this response already lists; absent when none of them came from a connector.
+  const connectorDocumentIds = await readConnectorDocumentIds(workspaceId,
+    [...visibleDocumentIds, ...quarantine.documents.map((item) => item.documentId)]);
   // Every id the response names is access-checked, including the ones `partial` reports.
   const returnedDocumentIds = [
     ...visibleDocumentIds,
@@ -190,6 +194,7 @@ export async function GET(request: Request) {
       workspaceId,
       documents: [...hydrated, ...ambiguousDocumentIds.map(ambiguousPipelineDocument), ...quarantine.documents],
       ...(partial ? { partial } : {}),
+      ...(connectorDocumentIds.length > 0 ? { connectorDocumentIds } : {}),
     },
     { headers: { "Cache-Control": "no-store" } },
   );
