@@ -16,7 +16,11 @@ PROTOCOL-v4.md §5) moved to where no OCR witness exists yet:
                              render mode, no ink where the glyph sits (white text,
                              text under an image, clipped away), ink over less than
                              MIN_INK_COVERAGE of its pixel box (a clip or a later
-                             shape leaves a thin band), outside the page, shorter
+                             shape leaves a thin band), no ink of its own (that much
+                             ink does not appear when only its own text object is
+                             switched off and no other text is under it: white text
+                             under or over punctuation or dingbats borrows their
+                             ink), outside the page, shorter
                              than MIN_GLYPH_PX in the render by its page box or by
                              its em size from the text matrix (a 1 pt glyph turned
                              90 degrees and stretched), overlapping a glyph of
@@ -42,8 +46,15 @@ the decoded text, a page beyond the character ceiling -- is not a page decision.
 to OCR, exactly as before this module existed, and the receipt says why. Nothing from a layer that
 failed this way is ever returned.
 
+Whose ink a pixel is comes from `_own_ink`: every text object, form contents included,
+gets its own pattern of renders it is switched off (render mode 3) in. It does not read object
+bounds or Unicode: a Type3 glyph reports a box far smaller than what it paints, and a covering
+glyph can be mapped to a space. A page that needs more than MAX_OWN_INK_RENDERS renders goes to
+OCR. Two objects that draw the same letter on the same spot have no ink of their own and go to
+OCR too.
+
 No threshold here is calibrated. INK_DELTA, IMAGE_AREA_SHARE, MIN_GLYPH_PX, MIN_INK_COVERAGE,
-SAME_OBJECT_OVERLAP_SHARE and the zero tolerance are chosen, recorded in every receipt, and are
+SAME_OBJECT_OVERLAP_SHARE, MAX_OWN_INK_RENDERS and the zero tolerance are chosen, recorded in every receipt, and are
 what the canary measures.
 
 Rule 3 is a heuristic over hostile input. Completeness is NOT claimed: a PDF has more ways to
@@ -55,11 +66,14 @@ at the pinned pypdfium2 5.13.0 (the full table is ADR §3.2):
               1-2 pt type; a sentence stacked into one spot by TJ back-steps, Tc or two objects;
               a full clip or cover; a clip or white shapes leaving a 0.4-3 pt band of 14 pt
               type (since R3); 1 pt type stretched 30x and turned 90 degrees by Tm or cm (since
-              R3); 1-15 Tz squeeze of 14 pt type (since R3, by the em-size floor)
+              R3); 1-15 Tz squeeze of 14 pt type (since R3, by the em-size floor); white
+              text under or over punctuation, dingbats, a wide text stroke or a Type3 block
+              (by own ink)
   not caught  a band of 4 pt or more of 14 pt type; 20 Tz and above; faint text whose grey
               still clears INK_DELTA (0.70-0.75 on white); same-object overlap under
               SAME_OBJECT_OVERLAP_SHARE; a glyph map that lies -- /Differences plus /ToUnicode,
-              Type3 or an edited embedded font drawing one word while the layer says another.
+              Type3 or an edited embedded font drawing one word while the layer says another;
+              white text over dark stripes drawn as paths or images rather than text.
               No geometry rule can catch the last one: the render proves there is ink where a
               glyph sits, not that the ink is the glyph the layer names. Only an OCR witness can.
 
@@ -73,13 +87,14 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import itertools
 import math
 import os
 import re
 import unicodedata
 from collections.abc import Mapping
 from importlib.metadata import version
-from typing import Final
+from typing import Any, Final
 
 import pypdfium2 as pdfium  # type: ignore[import-untyped, unused-ignore]
 import pypdfium2.raw as pdfium_c  # type: ignore[import-untyped, unused-ignore]
@@ -104,6 +119,11 @@ MIN_GLYPH_PX: Final = 4.0
 # (REVIEW-PRODUCT-R3 B1). ponytail: uncalibrated, picked between those two; thin display faces
 # fall under it and go to OCR, bands wider than about 3 pt of 14 pt type pass. Shadow sets it.
 MIN_INK_COVERAGE: Final = 0.15
+# Extra renders one page may cost to find whose ink is whose. n renders tell C(n, n//2) text
+# objects apart, so 18 covers 48,620 of them; a page with more goes to OCR. At most 24: the
+# pattern is held in three 8-bit planes.
+MAX_OWN_INK_RENDERS: Final = 18
+_FORM_DEPTH: Final = 64  # deeper than PDFium's own form nesting limit
 # Two glyphs of one text object sharing at least this share of the smaller box are stacked, not
 # set. REVIEW-PRODUCT-R2 measured the largest same-object share at 0.0 for normal sentences, 8 pt
 # footnotes and kerning pairs, and 1.0 for a sentence stacked into one spot by TJ back-steps.
@@ -249,6 +269,65 @@ def _em_height(textpage: pdfium.PdfTextPage, index: int) -> float:
     return height
 
 
+def _ptr(raw: Any) -> int | None:
+    return ctypes.cast(raw, ctypes.c_void_p).value
+
+
+def _set_render_mode(obj: pdfium.PdfObject, mode: int) -> None:
+    if not pdfium_c.FPDFTextObj_SetTextRenderMode(obj.raw, mode):
+        raise TextLayerCorrupt("a text object's render mode cannot be set")
+
+
+def _differs(first: Image.Image, second: Image.Image) -> Image.Image:
+    return ImageChops.difference(first, second).point(lambda v: 255 if v > INK_DELTA else 0)
+
+
+def _own_ink(
+    page: pdfium.PdfPage, scale: float, with_text: Image.Image, objects: list[pdfium.PdfObject]
+) -> tuple[dict[int, int], Image.Image] | None:
+    """(code of each text object, image of who inks each pixel), or None over MAX_OWN_INK_RENDERS.
+
+    Every object gets a different code with the same number of bits set, and render k switches off
+    (Tr 3) the objects whose code has bit k. A pixel only one object inks therefore changes in
+    exactly that object's renders, so the RGB value it collects is that object's code. No code
+    contains another, so a pixel two objects share never reads as either. Nothing here trusts an
+    object's bounds, which PDFium takes from the font: a Type3 glyph can paint far outside them.
+
+    A pixel where switching text off uncovers other text is zeroed: white letters over black
+    punctuation change those pixels, but what a reader sees there is the punctuation.
+    """
+    width = 2
+    while math.comb(width, width // 2) < len(objects):
+        width += 1
+    if width > MAX_OWN_INK_RENDERS:
+        return None
+    patterns = itertools.combinations(range(width), width // 2)
+    codes = [sum(1 << bit for bit in bits) for bits in itertools.islice(patterns, len(objects))]
+    modes = [pdfium_c.FPDFTextObj_GetTextRenderMode(obj.raw) for obj in objects]
+
+    def without(off: list[int]) -> Image.Image:
+        for n in off:
+            _set_render_mode(objects[n], 3)
+        image = _grey(page, scale)
+        for n in off:
+            _set_render_mode(objects[n], modes[n])
+        return image
+
+    no_text = without(list(range(len(objects))))
+    # Folded in as they are rendered: a large page must not hold every render at once.
+    planes = [Image.new("L", with_text.size, 0) for _ in range(3)]
+    covering = Image.new("L", with_text.size, 0)
+    for k in range(width):
+        off = without([n for n, code in enumerate(codes) if code >> k & 1])
+        changed = _differs(with_text, off)
+        covering = ImageChops.lighter(covering, ImageChops.darker(changed, _differs(off, no_text)))
+        value = 1 << (k % 8)
+        planes[k // 8] = ImageChops.add(planes[k // 8], changed.point(lambda v: value if v else 0))
+    for plane in planes:
+        plane.paste(0, mask=covering)
+    return {_ptr(obj.raw) or 0: code for obj, code in zip(objects, codes)}, Image.merge("RGB", planes)
+
+
 def _unseen_glyphs(
     page: pdfium.PdfPage,
     textpage: pdfium.PdfTextPage,
@@ -280,25 +359,37 @@ def _unseen_glyphs(
             raise TextLayerCorrupt("a glyph has no text object")
         glyphs.append((left, bottom, right, top, owner))
         heights.append(min(top - bottom, _em_height(textpage, index)) * scale)
-    with_text = _grey(page, scale)
-    for obj in text_objects:
-        page.remove_obj(obj)
-        removed.append(obj)
-    without_text = _grey(page, scale)
-    if with_text.size != without_text.size:
-        raise TextLayerCorrupt("the page rendered at two sizes")
-    ink = ImageChops.difference(with_text, without_text).point(lambda v: 255 if v > INK_DELTA else 0)
-    pixels_w, pixels_h = ink.size
-    counts = dict.fromkeys(
-        ("off-page-glyphs", "glyphs-too-small", "overlapping-glyphs", "glyphs-without-ink", "glyphs-partly-inked"), 0
-    )
     on_page = [
         n for n, (left, bottom, right, top, _) in enumerate(glyphs)
         if left >= 0 and bottom >= 0 and right <= width and top <= height
     ]
     readable = [n for n in on_page if heights[n] >= MIN_GLYPH_PX]
     overlapping = _overlapping(glyphs, readable)
-    for n, (left, bottom, right, top, _) in enumerate(glyphs):
+    with_text = _grey(page, scale)
+    # Own ink costs several renders, so a page the geometry already sends to OCR skips it.
+    geometry_clean = not flags and len(readable) == len(glyphs) and not overlapping
+    own = None
+    if geometry_clean:
+        # Form text too: it can cover a glyph, or be uncovered by switching one off.
+        objects = list(page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_TEXT], max_depth=_FORM_DEPTH))
+        own = _own_ink(page, scale, with_text, objects)
+    top_level = {_ptr(obj.raw) for obj in text_objects}
+    for obj in text_objects:
+        page.remove_obj(obj)
+        removed.append(obj)
+    without_text = _grey(page, scale)
+    if with_text.size != without_text.size:
+        raise TextLayerCorrupt("the page rendered at two sizes")
+    ink = _differs(with_text, without_text)
+    pixels_w, pixels_h = ink.size
+    counts = dict.fromkeys(
+        (
+            "off-page-glyphs", "glyphs-too-small", "overlapping-glyphs", "glyphs-without-ink", "glyphs-partly-inked",
+            "glyphs-without-own-ink", "own-ink-unverifiable",
+        ),
+        0,
+    )
+    for n, (left, bottom, right, top, owner) in enumerate(glyphs):
         box = (
             max(0, math.floor(left * scale)),
             max(0, math.floor((height - top) * scale)),
@@ -318,6 +409,15 @@ def _unseen_glyphs(
                 counts["glyphs-without-ink"] += 1
             elif inked < MIN_INK_COVERAGE * area:
                 counts["glyphs-partly-inked"] += 1
+            elif geometry_clean and own is None:
+                counts["own-ink-unverifiable"] += 1
+            elif own is not None:
+                # Text inside a form is never removed above, so it is never proven here either.
+                code = own[0].get(owner, 0) if owner in top_level else 0
+                colour = (code & 255, code >> 8 & 255, code >> 16 & 255)
+                found = dict((value, number) for number, value in own[1].crop(box).getcolors(area) or ())
+                if not code or found.get(colour, 0) < MIN_INK_COVERAGE * area:
+                    counts["glyphs-without-own-ink"] += 1
     flags.extend(f"{name}:{count}" for name, count in counts.items() if count)
     return len(glyphs), sum(counts.values()), flags
 
@@ -553,6 +653,7 @@ def read_document(pdf_bytes: bytes, input_sha256: str, scale: float) -> dict[str
             "minGlyphPx": MIN_GLYPH_PX,
             "minInkCoverage": MIN_INK_COVERAGE,
             "sameObjectOverlapShare": SAME_OBJECT_OVERLAP_SHARE,
+            "maxOwnInkRenders": MAX_OWN_INK_RENDERS,
             "renderScale": scale,
         },
         "pages": pages,

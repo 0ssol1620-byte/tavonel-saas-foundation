@@ -48,11 +48,13 @@ v4 연구 arm의 `page_source`(PROTOCOL-v4.md §5)를, OCR 증인이 아직 없�
 |---:|---|---|---|
 | 1 | `ocr:no-text-layer` | 레이어에 글자·숫자가 하나도 없다 | 같다 |
 | 2 | `ocr:geometry-unsupported` | 회전 ≠ 0, CropBox ≠ MediaBox, MediaBox 원점 ≠ (0, 0) | 같다 |
-| 3 | `ocr:hidden-text-suspect` (플래그) | 아래 휴리스틱 중 하나에 걸리는 글자가 **하나라도** 있다(이것이 "보이지 않는 글자 전부"는 아니다. 아래 "휴리스틱의 범위" 표): 보이지 않는 render mode(Tr 3, 7), 글자 자리에 잉크가 없음(흰 글자, 그림·도형 아래 글자, clip으로 전부 가린 글자), 잉크가 글자 픽셀 상자의 0.15(`MIN_INK_COVERAGE`) 미만인 글자(clip이나 나중에 그린 도형이 얇은 띠만 남김), 쪽 밖 글자, 렌더 높이가 4 px(`MIN_GLYPH_PX`, 기본 배율 1.5에서 약 5 pt 글자의 x-height) 미만인 글자(높이는 쪽 좌표의 글자 상자 높이와, 텍스트 행렬의 가장 작은 특잇값 × 글꼴 크기로 잰 em 크기 중 작은 쪽), 다른 텍스트 객체의 글자 상자와 조금이라도 겹치는 글자(보이는 글자 위나 아래에 깐 흰 글자는 그 글자의 잉크를 빌려 쓴다), **같은** 텍스트 객체의 글자와 작은 상자 면적의 0.5(`SAME_OBJECT_OVERLAP_SHARE`) 이상을 함께 차지하는 글자(TJ 배열 하나가 글자마다 뒤로 돌아가면 문장 전체가 글자 한 칸에 쌓인다) | 연구 arm은 OCR 토큰과 비교해 레이어 토큰의 절반 넘게 안 보일 때만 거부했다. 여기는 증인이 렌더 자체이고 허용치가 0이다 |
+| 3 | `ocr:hidden-text-suspect` (플래그) | 아래 휴리스틱 중 하나에 걸리는 글자가 **하나라도** 있다(이것이 "보이지 않는 글자 전부"는 아니다. 아래 "휴리스틱의 범위" 표): 보이지 않는 render mode(Tr 3, 7), 글자 자리에 잉크가 없음(흰 글자, 그림·도형 아래 글자, clip으로 전부 가린 글자), 잉크가 글자 픽셀 상자의 0.15(`MIN_INK_COVERAGE`) 미만인 글자(clip이나 나중에 그린 도형이 얇은 띠만 남김), **자기 잉크**가 0.15 미만인 글자(구두점·dingbat 밑이나 위의 흰 글자, 아래 "누구의 잉크인가"), 쪽 밖 글자, 렌더 높이가 4 px(`MIN_GLYPH_PX`, 기본 배율 1.5에서 약 5 pt 글자의 x-height) 미만인 글자(높이는 쪽 좌표의 글자 상자 높이와, 텍스트 행렬의 가장 작은 특잇값 × 글꼴 크기로 잰 em 크기 중 작은 쪽), 다른 텍스트 객체의 글자 상자와 조금이라도 겹치는 글자(보이는 글자 위나 아래에 깐 흰 글자는 그 글자의 잉크를 빌려 쓴다), **같은** 텍스트 객체의 글자와 작은 상자 면적의 0.5(`SAME_OBJECT_OVERLAP_SHARE`) 이상을 함께 차지하는 글자(TJ 배열 하나가 글자마다 뒤로 돌아가면 문장 전체가 글자 한 칸에 쌓인다) | 연구 arm은 OCR 토큰과 비교해 레이어 토큰의 절반 넘게 안 보일 때만 거부했다. 여기는 증인이 렌더 자체이고 허용치가 0이다 |
 | 4 | `ocr:image-content` | 쪽 면적의 10% 이상을 그림 객체가 덮는다 | 새 규칙. 스캔 위에 일부만 있는 레이어(연구 arm의 `ocr:layer-sparse`)는 OCR 없이 알 수 없어서, 그림이 글자를 품을 수 있는 쪽은 지금처럼 OCR로 보낸다 |
 | 5 | `textlayer` | 나머지 | 같다 |
 
 **"렌더에 보이는가"를 재는 법.** 같은 쪽을 두 번 렌더한다. 한 번은 그대로, 한 번은 맨 위 수준의 텍스트 객체를 지우고. 두 그림의 회색 차이가 48단계를 넘는 픽셀을 잉크로 본다. 글자(문자·숫자)마다 그 글자 상자 안에 잉크가 있는지 본다. 없으면 보이지 않는 글자다. 이 검사는 잉크가 *누구의* 잉크인지 모른다. 또 잉크가 *얼마나* 있는지도 모른다. 그래서 검사를 더한다. 하나, 높이가 4 px 미만인 글자는 잉크가 있어도 사람이 읽을 수 없으므로 보이지 않는 글자로 센다. 높이는 쪽 좌표의 글자 상자 높이와 em 크기 중 작은 쪽이다. em 크기는 PDFium이 글자마다 주는 텍스트 행렬(`FPDFText_GetMatrix`, Tm·cm·Tz가 합쳐진 것)의 가장 작은 특잇값에 글꼴 크기(`FPDFText_GetFontSize`)를 곱한 값이다. 1 pt 글자를 진행 방향으로 30배 늘리고 90° 돌리면 쪽 상자는 높지만 em 크기는 1 pt다(REVIEW-PRODUCT-R3 B1). 같은 값이 Tz로 세게 누른 글자도 잡는다. 둘, 상자 안 잉크 픽셀이 글자 픽셀 상자 면적의 0.15 미만이면 보이지 않는 글자로 센다(`glyphs-partly-inked`). clip이나 나중에 그린 흰 도형이 14 pt 글자의 0.4–2 pt 띠만 남기면 상자마다 잉크가 있지만 그 비율은 0.02–0.12다. 정상 글자(Helvetica, Times, Courier, Helvetica-Bold, Times-Italic, 5–72 pt)는 가장 낮은 것이 Courier 72 pt `i`의 0.185였다. 0.15는 그 사이에서 고른 값이고 보정하지 않았다. 셋, 서로 다른 텍스트 객체(PDFium `FPDFText_GetTextObject`, 고정된 pypdfium2 5.13에 있다)의 글자 상자가 겹치면 두 글자 모두 보이지 않는 글자로 센다. 사람이 읽는 쪽에서는 두 텍스트 객체가 같은 자리에 글자를 놓지 않는다. 넷, 같은 텍스트 객체 안의 두 글자가 작은 상자 면적의 0.5 이상을 함께 차지하면 두 글자 모두 보이지 않는 글자로 센다. 이 경우 상자마다 잉크가 있고(옆 글자의 잉크다), 높이도 정상이고, 다른 객체도 가까이 없다. 그래도 렌더에는 점 하나만 남는다. REVIEW-PRODUCT-R2 probe에서 같은 객체 안 글자 쌍의 최댓값은 정상 문장, 8 pt 각주, kerning 쌍(`AVATAR Wolf`)이 0.0이었고, 쌓은 문장이 1.0이었다. 시험의 kerning 대조(`[(A) 80 (V) 80 …] TJ`)는 0.118이다. 0.5는 그 사이에서 고른 값이고 보정하지 않았다. 이 판정은 모델도 점수도 쓰지 않는다. 두 증인(레이어와 렌더)의 일치·불일치뿐이다. 스칼라 blind quality score로 경로를 고르지 않는다는 헌법 규칙을 지킨다.
+
+**누구의 잉크인가(2027-01-01, s60 CDR 감사).** 위의 잉크 검사와 겹침 검사는 문자·숫자만 글자로 센다. 그래서 흰 문장을 `|`, `#`, `_`, ZapfDingbats 사각형 같은 기호와 겹치면, 흰 글자가 기호의 잉크를 빌려 `textlayer`로 나갔다. 이제 다른 검사를 모두 통과한 글자는 **자기 객체의 잉크**를 한 번 더 증명해야 한다. 텍스트 객체를 render mode 3으로 끄고 렌더해, 바뀌는 픽셀을 그 객체의 잉크로 본다. 꺼서 **다른 글자의 잉크가 드러나는** 픽셀은 세지 않는다(검은 구두점 위의 흰 글자에서 사람이 보는 것은 구두점이다). 남은 픽셀이 글자 상자의 0.15 미만이면 `glyphs-without-own-ink`다. 객체마다 "몇 번째 렌더에서 꺼지는가"를 서로 다른 조합(같은 개수의 비트)으로 줘서, 렌더 n번으로 C(n, n/2)개 객체를 구분한다. 상한 `MAX_OWN_INK_RENDERS` = 18(객체 48,620개)을 넘는 쪽은 `own-ink-unverifiable`로 OCR에 간다. 객체의 bounds와 유니코드는 믿지 않는다. Type3 글자는 PDFium이 알려 주는 상자보다 훨씬 넓게 칠할 수 있고, 덮는 기호는 `/ToUnicode`로 공백이라고 적을 수 있다. 같은 글자를 같은 자리에 두 객체로 두 번 그린 쪽은 어느 쪽도 자기 잉크가 없어 OCR로 간다. 텍스트가 아니라 path나 그림으로 그린 어두운 줄무늬 위의 흰 글자는 이 검사도 못 잡는다.
 
 **OCR 증인 규칙도 남긴다.** 연구 arm의 규칙(|L| ≥ 20이고 |L − O| / |L| > 0.5 → hidden, |O| ≥ 20이고 |L| < 0.5|O| → sparse)은 `text_layer.ocr_witness_disagrees`로 들어 있다. OCR 판독이 있는 소비자가 shadow 단계에서 비교할 때 쓴다(§7).
 
@@ -71,6 +73,8 @@ v4 연구 arm의 `page_source`(PROTOCOL-v4.md §5)를, OCR 증인이 아직 없�
 | 두 텍스트 객체에 나눠 같은 자리에 쌓음, `Tc` −4 ~ −7.784로 쌓음, `Tm` 0.05배로 점 크기에 쌓음 | R3 probe | 잡힘 | R3 probe |
 | clip이나 나중에 그린 흰 사각형이 전부 가림 | R3 probe | 잡힘, `glyphs-without-ink` | 시험(흰 도형), R3 probe(clip) |
 | clip이 0.4–2.0 pt 띠만 남김, 흰 사각형 둘이 1.0–2.0 pt 띠만 남김(14 pt 글자) | R3 B1 | 잡힘(R3부터), `glyphs-partly-inked` | 시험 |
+| 흰 글자를 `\|`·`#`·`_`·ZapfDingbats 사각형 밑이나 위에 둠, 덮개를 `/ToUnicode`로 공백에 매핑, 덮개가 Form XObject 안, Type3 막대나 굵은 stroke 덮개 | s60 감사 | 잡힘(2027-01-01부터), `glyphs-without-own-ink` | 시험 |
+| 흰 글자를 path·그림으로 그린 어두운 줄무늬 위에 둠 | 2027-01-01 | **못 잡음**(규칙상) | 규칙 |
 | 같은 부분 가림이 3 pt 띠를 남김 | R3 이후 측정 | 잡힘(일부 글자가 0.15 아래) | 측정 |
 | 같은 부분 가림이 4 pt 이상 띠를 남김(14 pt 글자) | R3 이후 측정 | **못 잡음** | 측정 |
 | 1 pt 글자를 `Tm`(또는 `cm`)으로 30배 늘리고 90° 돌림 | R3 B1 | 잡힘(R3부터), `glyphs-too-small`(em 크기) | 시험 |
@@ -109,7 +113,7 @@ v4 연구 arm의 `page_source`(PROTOCOL-v4.md §5)를, OCR 증인이 아직 없�
 | `status`, `reason` | `extracted` 또는 `refused`와 그 이유 |
 | `inputSha256` | 인증된 원본 digest |
 | `extractor` | `pdfium`, pypdfium2 버전 |
-| `rules` | `inkDelta` 48, `imageAreaShare` 0.10, `unseenGlyphTolerance` 0, `minGlyphPx` 4, `minInkCoverage` 0.15, `sameObjectOverlapShare` 0.5, `renderScale`. 모두 보정하지 않은 값이다 |
+| `rules` | `inkDelta` 48, `imageAreaShare` 0.10, `unseenGlyphTolerance` 0, `minGlyphPx` 4, `minInkCoverage` 0.15, `sameObjectOverlapShare` 0.5, `maxOwnInkRenders` 18, `renderScale`. 모두 보정하지 않은 값이다 |
 | `pages[]` | 쪽 순서. `pageNumber1`, `path`, `flags`, `chars`, (규칙 3까지 간 쪽) `letters`, `unseenLetters`, `imageAreaShare` |
 | `pages[].text`, `textSha256`, `lines[]` | **`textlayer` 쪽에만** 있다. `lines[]`는 PDFium 줄마다 `text`와 글자 상자에서 잰 `bbox1000`(왼쪽 위 원점). 만들어 낸 상자는 없다 |
 | `pathCounts` | 경로별 쪽 수 |
@@ -155,6 +159,9 @@ OCR을 할지 정하는 곳은 Cloudflare worker(`quarantine-sidecar/foundation-
 | 한 TJ 배열이 글자마다 뒤로 돌아가 22글자를 한 칸에 쌓음 | `ocr:hidden-text-suspect` + `overlapping-glyphs`, 텍스트 없음 |
 | clip 0.4·1.0·2.0 pt 띠, 흰 도형이 남긴 1.0·2.0 pt 띠 | `ocr:hidden-text-suspect` + `glyphs-partly-inked`, 텍스트 없음 |
 | 1 pt 글자를 `Tm`·`cm`으로 30배 늘리고 90° 돌림, `5 Tz` | `ocr:hidden-text-suspect` + `glyphs-too-small`, 텍스트 없음 |
+| 흰 글자와 겹친 구두점·dingbat·Type3·stroke 덮개(위·아래), Form 안의 덮개 | `ocr:hidden-text-suspect`, 텍스트 없음 |
+| 대조: 밑줄 친 빈칸, 점선 목차, 글자마다 한 객체 | `textlayer` |
+| 객체 수가 렌더 상한을 넘음 | `ocr:hidden-text-suspect` + `own-ink-unverifiable` |
 | 대조: Courier 알파벳 한 줄(가장 낮은 정상 잉크 비율), `85 Tz` 표 글자 | `textlayer`, `minInkCoverage` 기록 |
 | 정상 문장, kerning 쌍(`AV`, `VA`, `TA`, `Wo`, TJ kern 80), 8 pt 각주, 서로 다른 객체의 이웃한 줄 | `textlayer` |
 | 떼어 낸 텍스트 객체 | 문서를 닫기 전에 닫는다. finalizer의 unraisable 예외 0 |
