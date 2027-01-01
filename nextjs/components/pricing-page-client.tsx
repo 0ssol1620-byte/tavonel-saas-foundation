@@ -706,7 +706,7 @@ const PURCHASE_FAQ: Array<[string, string, Route, string, string]> = [
   ["How much setup is required?", "Explore the public World and its evidence without a card. To evaluate your own sources, contact us to agree the scope and intake path before any processing or payment.", "/docs" as Route, "Documentation", "What it costs"],
   ["Will I be locked in?", "The package is open formats — canonical JSON, Turtle, JSON-LD, CSV and JSONL — and the two verifiers are readable scripts rather than a service, so a package can be checked and loaded without us.", "/docs/exports" as Route, "The package format", "What happens to my data"],
   ["Can I export?", "You can download the digest-bound public sample World today. Workspace exports are signed. Compiling and exporting your own sources requires an arranged evaluation.", "/reproducibility" as Route, "Public sample and checksums", "What happens to my data"],
-  ["Can I delete my data?", "Source material, derived artifacts and compiled packages are deleted on a verified request to privacy@tavonel.com. The categories and purposes are set out in the privacy notice.", "/privacy" as Route, "Storage and lifecycle", "What happens to my data"],
+  ["Can I delete my data?", "A workspace owner or administrator can request deletion of an uploaded source in the workspace. Everything else starts with a verified request to privacy@tavonel.com. Deletion is not instant: the privacy notice sets out the steps and timing.", "/privacy" as Route, "Storage and lifecycle", "What happens to my data"],
   /*
     BA-126 and BA-164. This row counted our own gaps on the page where a purchase is decided, and
     the count it used was ours: "the thirteen things such a review asks" is §45's internal list,
@@ -1310,12 +1310,11 @@ export default function PricingPageClient({
             </table>
             </div>
             <p className="fine">
-              Those are the plan differences. Once your source-processing access is approved,
-              every paid plan includes compiling, evidence, Ask, signed export, API and MCP access,
-              reviewing a candidate, activating a World and rolling one back, under the same
-              limits. The capability table under Plan limits and capability details compares those
-              plan entitlements. It does not open a closed
-              customer-data gate.
+              Those are the plan differences. Beyond them, every paid plan includes compiling,
+              evidence, Ask, signed export, API and MCP access, reviewing a candidate,
+              activating a World and rolling one back, under the same limits. The capability table
+              under Plan limits and capability details compares those plan entitlements.
+              {ownFilesOpen ? null : " It does not open a closed customer-data gate."}
             </p>
             <details className="status-fold pricing-depth" id="plan-details">
               <summary>Plan limits and capability details</summary>
