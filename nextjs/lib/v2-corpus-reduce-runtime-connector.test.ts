@@ -21,6 +21,10 @@ vi.mock("./r2-objects", async (original) => ({
   ...(await original<typeof import("./r2-objects")>()), listImmutableWorkspaceObjects, getWorkspaceOcrJson,
 }));
 vi.mock("./r2-synthetic-canary", () => ({ readR2SignerEnv: () => ({ bucket: "test" }) }));
+// Refusal counts are v2-corpus-reduce-runtime.test's subject: here nothing is ever counted.
+vi.mock("./v2-corpus-reduce-refusals", () => ({
+  readCorpusRefusal: async () => null, noteCorpusRefusal: async () => {}, clearCorpusRefusal: async () => {}, refusalHeld: () => false,
+}));
 vi.mock("./workspace-membership", () => ({ getWorkspaceMembership }));
 vi.mock("./supabase-admin", () => ({ readSupabaseAdminConfig: () => ({ url: "https://db.test" }), supabaseAdminRequest }));
 

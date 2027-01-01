@@ -36,6 +36,26 @@ End-to-end timing: the first remote MCP `search_world`/`ask_world` answer from a
 
 A routing row below with no producer above is defined, not sent.
 
+## External uptime monitor
+
+The production smoke workflow asks for a run every 15 minutes, but GitHub runs scheduled workflows on a best-effort basis.
+Measured on 2027-01-01 over the last 198 intervals between scheduled runs: shortest 2 h 53 min, median 6 h 52 min,
+longest 26 h 20 min. It is a periodic check, not outage detection. With `OPERATIONS_ALERT_WEBHOOK_URL` unset it also pages
+nobody; every run now says so in a warning and in its step summary.
+
+Checklist for a monitor outside GitHub and Vercel (none is configured by this repository):
+
+- [ ] `GET https://tavonel.com/api/healthz`: 200 and the body contains `"ok":true`. Every 1 to 5 minutes.
+- [ ] `GET https://tavonel.com/api/readyz`: 200 (503 is not ready). Every 1 to 5 minutes.
+- [ ] `GET https://tavonel.com/`: 200.
+- [ ] `GET https://tavonel.com/api/mcp`: expect **405**, the healthy answer while the remote MCP is on (404 means off).
+- [ ] Alert after 2 or 3 consecutive failures, and on recovery.
+- [ ] TLS certificate and domain expiry notices.
+- [ ] The alert reaches a phone a person reads; send one test alert and record who acknowledged it and when.
+- [ ] Set the repository secret `OPERATIONS_ALERT_WEBHOOK_URL` and the deployment variable of the same name, then run
+      "Production smoke" by hand with `origin` set to a bad host and confirm the page arrives.
+- [ ] Record the monitor's name, owner and dashboard link here.
+
 ## Minimum routing
 
 | Trigger                                       | Severity | Initial owner    | Escalation                             |

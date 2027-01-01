@@ -75,6 +75,19 @@ export async function alertCompileJobTurn(job: JobLike, turn: TurnLike, now = Da
   return Promise.all(sent);
 }
 
+/* ------------------------------------------------------------------ corpus_reduce */
+
+/** A corpus the tick stopped asking about (v2-corpus-reduce-refusals): one page per block. */
+export function alertCorpusReduceBlocked(
+  blocked: { workspaceKey: string; corpusId: string; code: string; count: number; blockedAt: string },
+  now = Date.now(),
+): Promise<AlertDelivery> {
+  return send(`corpus-reduce-blocked:${blocked.workspaceKey}:${blocked.corpusId}:${blocked.blockedAt}`, {
+    kind: "incident", severity: "warning", service: "web", observedAt: new Date(now).toISOString(),
+    summary: `Corpus ${blocked.corpusId} in ${blocked.workspaceKey} blocked after ${blocked.count} refusals: ${blocked.code}`,
+  }, now);
+}
+
 /* ------------------------------------------------------------------ OCR settlement */
 
 /**

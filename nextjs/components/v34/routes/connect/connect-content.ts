@@ -66,9 +66,9 @@ export const CLIENTS = {
   urlColumn: "By URL",
   rows: [
     ["Claude Desktop", "claude_desktop_config.json, read when the app starts", "Settings, Connectors, Add custom connector, then sign in"],
-    ["ChatGPT", "Remote URL only", "Plugins, Add custom MCP server, then sign in with OAuth"],
+    ["ChatGPT", "Remote URL only", "Plugins, the plus button, Add custom MCP server, then sign in with OAuth"],
     ["Claude Code", ".mcp.json at the root of the project you open", "claude mcp add with the http transport, then /mcp to sign in"],
-    ["Cursor", "The same config object, under the client's own path", ".cursor/mcp.json with the URL and a key in the Authorization header"],
+    ["Cursor", "The same config object, under the client's own path", ".cursor/mcp.json with the URL, then sign in with OAuth. Or send a key made with Use MCP read-only scopes in the Authorization header"],
     ["Codex", "~/.codex/config.toml in your home folder", "The URL in config.toml, then codex mcp login tavonel"],
     ["Another MCP client", "The same config object, under the client's own path", "A custom remote server with OAuth as its authentication"],
   ],
@@ -79,7 +79,7 @@ export const STEPS = {
   title: "From install to first read, step by step.",
   items: [
     { title: "Get the server", text: `Your client starts it from npm with npx -y ${MCP_PACKAGE_SPEC}. To read the file before it runs, download tavonel-mcp.mjs and check it against the published sha256 checksum.` },
-    { title: "Create a read key", text: "Open Developers in the workspace and create an API key with read scopes; the server reads with this key. This needs a paid plan or the free evaluation, which holds one read-only key." },
+    { title: "Create a read key", text: "Open Developers in the workspace and choose Use MCP read-only scopes before you create an API key; the server reads with this key. This needs a paid plan or the free evaluation, which holds one read-only key." },
     { title: "Register it", text: "Copy the block for your client from the setup tabs and put your key in place of the placeholder. Put the key in the env block of the config file, which keeps it out of your computer’s process list." },
     { title: "Check it", text: "With TAVONEL_API_KEY set in your shell, run the check command. It checks the key, the file version and one real read, and names which of the three failed. Restart the client afterwards, because it reads its config at launch." },
     { title: "Read a World", text: "List the tools the client now offers and read an active World with them. Every result carries its source version and the location inside it." },

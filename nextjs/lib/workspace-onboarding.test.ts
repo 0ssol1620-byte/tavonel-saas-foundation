@@ -11,6 +11,7 @@ import {
   judgeTrialSelection,
   lastAiRequest,
   trialAllowanceLine,
+  noSupportedFilesSentence,
   type WorkspaceStateInput,
 } from "./workspace-onboarding";
 import { failureSentence } from "./workspace-failure-copy";
@@ -423,7 +424,7 @@ describe("first five minutes, P1", () => {
     expect(line).toContain(PER_FILE_LIMIT_SENTENCE);
     expect(line).not.toMatch(/128|sources per run|Connect a source/);
     expect(line.startsWith("Your free evaluation covers 3 files and 50 pages")).toBe(true);
-    expect(line).toContain("A ZIP archive is not part of the evaluation.");
+    expect(line).toContain("A ZIP is unpacked in your browser, and the files inside it count toward these totals.");
     expect(trialAllowanceLine({ files: 1, pages: 1, worlds: 2 })).toContain("1 file and 1 page in total and activates 2 Worlds.");
   });
 
@@ -434,8 +435,32 @@ describe("first five minutes, P1", () => {
     expect(judgeTrialSelection(limits, 2, 64)).toBe("These files have 64 pages, and your free evaluation covers 50 pages in total. Remove a file, then upload.");
   });
 
+  it("holds a selection larger than one compile, which the evaluation does not split", () => {
+    const roomy = { files: 50, pages: 50, worlds: 1 };
+    expect(judgeTrialSelection(roomy, 12, 12)).toBeNull();
+    expect(judgeTrialSelection(roomy, 13, 13)).toBe("You chose 13 files, and your free evaluation compiles up to 12 files at a time. Remove 1, then upload.");
+  });
+
+  it("judges pages against what is left when bootstrap could read it", () => {
+    const spent = { ...limits, pagesLeft: 8 };
+    expect(judgeTrialSelection(spent, 1, 8)).toBeNull();
+    expect(judgeTrialSelection(spent, 2, 20)).toBe("These files have 20 pages, and your free evaluation has 8 pages left. Remove a file, then upload.");
+    // A file with no page count yet cannot fit into an allowance that is used up.
+    expect(judgeTrialSelection({ ...limits, pagesLeft: 0 }, 1, 0)).toBe("Your free evaluation has used all of its 50 pages, so these files cannot be uploaded.");
+    expect(judgeTrialSelection({ ...limits, pagesLeft: 0 }, 0, 0)).toBeNull();
+    expect(trialAllowanceLine(spent)).toContain("activates 1 World. 8 pages are left. ");
+    expect(trialAllowanceLine({ ...limits, pagesLeft: 50 })).not.toContain("left");
+  });
+
+  it("names the accepted formats when nothing chosen is accepted", () => {
+    const text = noSupportedFilesSentence(["notes.md", "table.CSV"]);
+    expect(text).toContain("Text files (.md, .txt, .csv, .json) are not accepted here yet.");
+    expect(text).toContain("PDF");
+    expect(noSupportedFilesSentence(["movie.mp4"])).not.toContain("Text files");
+  });
+
   it("wires the allowance into the drop, the preflight verdict and the upload guard, for a free evaluation only", () => {
-    expect(shell).toContain("{ limits: body.access.limits ?? null, failure: null }");
+    expect(shell).toContain("{ limits: body.access.limits ?? null, failure: null, trialRefusal: refusal }");
     expect(page).toContain('setTrialLimits(source === "trial" ? detail?.limits ?? null : null);');
     expect(page).toContain("judgeTrialSelection(trialLimits, stagedSelection?.files.length ?? 0, stagedPages)");
     expect(page).toContain("const stagedVerdict = corpusVerdict.ok && selectionRefusal ? { ok: false as const, message: selectionRefusal } : corpusVerdict;");

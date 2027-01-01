@@ -1,3 +1,16 @@
+/** The longest wait a provider's `Retry-After` can ask of this worker. */
+export const RETRY_AFTER_MAX_S = 300;
+
+/** `Retry-After` as whole seconds from now (delta-seconds or HTTP-date), capped; undefined when it names no wait. */
+export function parseRetryAfterSeconds(value: string | null, nowMs: number): number | undefined {
+  const text = value?.trim() ?? "";
+  // An HTTP-date starts with its weekday. Without that test `Date.parse` reads "-5" or "1.5" as a date.
+  const seconds = /^\d+$/.test(text) ? Number(text)
+    : /^[A-Za-z]{3}/.test(text) ? Math.ceil((Date.parse(text) - nowMs) / 1000)
+    : Number.NaN;
+  return seconds > 0 ? Math.min(seconds, RETRY_AFTER_MAX_S) : undefined;
+}
+
 export class PermanentReject extends Error {
   readonly retryable = false as const;
 

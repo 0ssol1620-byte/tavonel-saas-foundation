@@ -97,7 +97,7 @@ const REASONS: Record<string, Row> = {
     headline: "This document stopped at a reading check.",
     meaning: "The reader produced a review package instead of a result, so this document is not part of the compile.",
     next: "Remove it from the list and upload it again.",
-    source: [`${WORKER}:207`, "nextjs/lib/workspace-failure-copy.ts:224"],
+    source: [`${WORKER}:207`, "nextjs/lib/workspace-failure-copy.ts:226"],
   },
   READING_DID_NOT_FINISH: {
     headline: "Reading this document did not finish.",
@@ -146,13 +146,13 @@ const REASONS: Record<string, Row> = {
     headline: "Many statements on one topic may conflict.",
     meaning: "Comparing them takes more checks than a compile makes automatically.",
     next: SEE_EVIDENCE,
-    source: ["nextjs/lib/workspace-failure-copy.ts:284"],
+    source: ["nextjs/lib/workspace-failure-copy.ts:286"],
   },
   CONTRADICTION_PAIR_BUDGET_EXCEEDED: {
     headline: "Some possible conflicts were left unchecked.",
     meaning: "This compile had already used its automatic checks on other topics.",
     next: SEE_EVIDENCE,
-    source: ["nextjs/lib/workspace-failure-copy.ts:286"],
+    source: ["nextjs/lib/workspace-failure-copy.ts:288"],
   },
 };
 
