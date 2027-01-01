@@ -122,17 +122,17 @@ MAX_EXCERPT = 600
 PREVIEW_PER_MINUTE = 20
 UNDO_DEPTH = 20
 
-# Types the Foundation accepts today are exactly the agent's MIME table (13). md/txt/csv have no
-# cloud route yet, so they are local-only items. CN-04 replaces this with the generated route table.
+# The agent's MIME table includes md/txt/csv/json, and the agent uploads them. This bridge still has no
+# cloud route for md/txt/csv, so here they are local-only items. CN-04 replaces this with the generated route table.
 LOCAL_TEXT_SUFFIXES = (".md", ".txt", ".csv")
-NAME_GATED_SUFFIXES = LOCAL_TEXT_SUFFIXES + (".json",)  # every native text type the source agent lists
+NAME_GATED_SUFFIXES = LOCAL_TEXT_SUFFIXES + (".json",)  # every native text type: the ones the name gate below covers
 SENSITIVITY_HOLD = ("possible_secret", "credential_structure", "national_id", "possible_national_id", "us_ssn", "payment_card", "iban")
 MAX_FRAME_BYTES = 1 << 20  # one JSON-RPC line
 CLASSIFY_BUDGET_SECONDS = 120.0  # start value, uncalibrated: a whole content pass is cut here and reported incomplete
 EXCERPT_MAX_SOURCE_CHARS = 2_000_000
 DETECTOR_NOTICE = ("Detectors are uncalibrated heuristics. A count of zero does not mean none exist, and a held-back label is advice, not a guarantee. "
-                   "md, txt and csv files are read locally although the source agent's own allow-list does not include them; "
-                   "files with credential-like names are not read.")
+                   "md, txt and csv files are read locally and this bridge has no cloud route for them; "
+                   "md, txt, csv and json files with credential-like names are not read.")
 # For native text types a credential-like name is a second gate, on top of the source agent's exclusions (never opened).
 TEXT_NAME_GATE = ("*cookie*", "*token*", "*pwd*", "*bitwarden*", "*lastpass*", "*keepass*", "*1password*", "*id_rsa*", "*ssh*", "*shadow*", "pin.*", "pass.*", "*wifi*", "*bitcoin*", "*seed*", "*mnemonic*", "*wallet*", "*login*", "*keys*", "*key.*", "*keyfile*", "*config*", "*private*", "*recovery*",
                   "*backup*code*", "*2fa*", "*otp*", "*vault*", "*keychain*", "*session*", "*auth*", "*.env*", "*kdbx*", "*passw*", "*passphrase*", "*passport*", "*cred*", "*secret*")
@@ -1594,7 +1594,7 @@ def default_route(item: dict[str, Any], policy: str) -> tuple[str, str | None]:
     if cls in DENY_CLASSES:
         return "skipped", {"secret": "secret_detected", "encrypted": "encrypted"}.get(cls, cls)
     if cls == "plain_text":
-        return "local_native", None  # the only route today: no cloud route accepts md/txt/csv yet
+        return "local_native", None  # the only route today: this bridge has no cloud route for md/txt/csv
     if cls in ("scan_image", "scan_pdf"):
         return ("cloud_ocr", None) if policy == "cloud_allowed" else ("skipped", "needs_ocr_no_local_engine")
     return ("cloud_native", None) if policy == "cloud_allowed" else ("local_native", None)

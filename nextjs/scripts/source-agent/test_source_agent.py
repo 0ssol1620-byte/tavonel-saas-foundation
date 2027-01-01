@@ -2593,6 +2593,19 @@ class NativeTextSuffixTests(unittest.TestCase):
             self.assertEqual(agent.out_of_scope(f'keys/{name}'), 'excluded_credential_filename_pattern', name)
         self.assertIsNone(agent.out_of_scope('hr/service-account-policy.pdf'))
 
+    def test_credential_data_exports_are_excluded_by_name(self):
+        names = ('cookies.txt', 'www.example.com_cookies.txt', 'seed_phrase.txt', 'My Seed Phrase.txt', 'seedphrase.json',
+                 'logins.csv', 'logins.json', 'wallet.json', 'Wallet.TXT', 'api-token-notes.txt', 'api_tokens.csv', 'apitoken.json')
+        for name in names:
+            for judge in (agent.out_of_scope, agent.s3_out_of_scope):
+                self.assertEqual(judge(f'docs/{name}'), 'excluded_credential_filename_pattern', name)
+
+    def test_business_documents_about_the_same_subjects_stay_in_scope(self):
+        for name in ('cookie-policy.md', 'cookie-policy.txt', 'cookies.md', 'tokenomics.md', 'tokenomics.csv', 'tokens.json',
+                     'tokenizer.json', 'seed-funding.csv', 'seed-phrase-guide.pdf', 'login-page-copy.txt', 'wallet-share-report.csv',
+                     'wallet.pdf', 'api-token-policy.docx'):
+            self.assertIsNone(agent.out_of_scope(f'docs/{name}'), name)
+
     def test_mount_scan_skips_native_text_over_its_ceiling_only(self):
         ceiling = agent.FOUNDATION_MAX_NATIVE_TEXT_BYTES
         with tempfile.TemporaryDirectory() as directory:

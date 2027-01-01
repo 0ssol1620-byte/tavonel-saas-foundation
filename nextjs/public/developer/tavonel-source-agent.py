@@ -99,11 +99,18 @@ MIME_BY_SUFFIX = {
     ".tiff": "image/tiff",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
+# Names of browser, wallet and token exports. Only as data files, so that a page or document about the
+# same subject (cookie-policy.md, seed-phrase-guide.pdf, tokenomics.csv) stays in scope.
+_CREDENTIAL_DATA_STEMS = (
+    "*cookies", "*logins", "*wallet", "*seed[ _-]phrase*", "*seedphrase*", "*api[ _-]token*", "*apitoken*",
+)
+_CREDENTIAL_DATA_SUFFIXES = (".txt", ".csv", ".json")
+
 # The one exclusion policy: --dry-run-plan reports it and normal mounted sync applies it before
 # anything is opened, hashed or listed in a batch (policy_exclusion). No option lifts it; a root
 # .tavonelignore can only add exclusions. Version 3 widened the credential names (WO-LF-1).
 PLAN_POLICY = {
-    "version": 4,
+    "version": 5,
     "allowSuffixes": sorted(MIME_BY_SUFFIX),
     "excludeDirectoryNames": [
         ".aws", ".cache", ".git", ".gnupg", ".hg", ".mypy_cache", ".next", ".pytest_cache",
@@ -117,6 +124,7 @@ PLAN_POLICY = {
         "*.pfx", "*.keystore", "id_rsa*", "id_ed25519*", "id_ecdsa*", "id_dsa*",
         # Cloud key files are JSON, which is a supported type since version 4.
         "*service-account*.json", "*service_account*.json", "*serviceaccount*.json",
+        *(stem + suffix for stem in _CREDENTIAL_DATA_STEMS for suffix in _CREDENTIAL_DATA_SUFFIXES),
     ],
     "excludeSuffixes": [".cache", ".lock", ".log", ".pyc", ".pyo", ".tmp", ".swp", ".swo"],
     # Bounds on this planner's own work and output. These are not service admission
