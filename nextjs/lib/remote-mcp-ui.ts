@@ -22,6 +22,11 @@ import type { WorldReadModel } from "./world-read-model";
 
   A card is an addition: whatever fails while building one, the tool's result is what it was.
   The views are static and hold no tenant data, so reading them needs no token.
+
+  Resource metadata (UI_RESOURCE_META). Each view is one inline document that loads nothing: no request, no
+  external script, style, font or image (a page image is a data: URL), so both CSP domain lists are empty.
+  The app's domain goes in ChatGPT's alias key and not in `_meta.ui.domain`: that field's format differs by
+  host, and Claude refuses to draw a view whose value is not its own hash of the server URL.
 */
 
 export const UI_MIME_TYPE = "text/html;profile=mcp-app";
@@ -30,6 +35,10 @@ export const UI_DIFF_URI = "ui://tavonel/diff";
 export const UI_PROGRESS_URI = "ui://tavonel/compile-progress";
 export const UI_CARD_META_KEY = "tavonel.com/card";
 export const UI_PROGRESS_META_KEY = "tavonel.com/progress";
+export const UI_RESOURCE_META = {
+  ui: { prefersBorder: true, csp: { connectDomains: [] as string[], resourceDomains: [] as string[] } },
+  "openai/widgetDomain": "https://tavonel.com",
+};
 
 export const UI_TOOL_RESOURCES: Readonly<Record<string, string>> = {
   ask_world: UI_EVIDENCE_URI,
@@ -67,7 +76,7 @@ export function staticUiReply(message: unknown, options: { resourcesOn: boolean 
     }
     const view = VIEWS.find((entry) => entry.uri === uri);
     if (!view) return { jsonrpc: "2.0", id, error: { code: -32002, message: "NOT_FOUND", data: { code: "NOT_FOUND" } } };
-    return { jsonrpc: "2.0", id, result: { contents: [{ uri, mimeType: UI_MIME_TYPE, text: view.html, _meta: { ui: { prefersBorder: true } } }] } };
+    return { jsonrpc: "2.0", id, result: { contents: [{ uri, mimeType: UI_MIME_TYPE, text: view.html, _meta: UI_RESOURCE_META }] } };
   }
   if (options.resourcesOn) return null;
   if (method === "resources/list") return { jsonrpc: "2.0", id, result: { resources: listed() } };

@@ -21,6 +21,28 @@ jobs:
         with: { node-version: 22 }
       - id: probe
         run: node nextjs/scripts/operations-smoke.mjs
+      # s59 P1-6: an unset secret used to show only on a red run. Say it on every run,
+      # green ones included, as a run annotation and in the step summary.
+      - name: Report the alert receiver
+        if: always()
+        env:
+          OPERATIONS_ALERT_WEBHOOK_URL: ${{ secrets.OPERATIONS_ALERT_WEBHOOK_URL }}
+          FAILED_CHECKS: ${{ steps.probe.outputs.failed }}
+          PROBE_OUTCOME: ${{ steps.probe.outcome }}
+        run: |
+          receiver="set (delivery not verified by this step)"
+          if [ -z "$OPERATIONS_ALERT_WEBHOOK_URL" ]; then
+            receiver="UNCONFIGURED - a failed probe pages nobody"
+            echo "::warning title=Alert receiver unconfigured::ALERT_RECEIVER_UNCONFIGURED: secret OPERATIONS_ALERT_WEBHOOK_URL is unset, so a failed probe pages nobody."
+          fi
+          {
+            echo "### Production smoke"
+            echo "- Origin: $TAVONEL_ORIGIN"
+            echo "- Probe: ${PROBE_OUTCOME:-not run}"
+            echo "- Failed checks: ${FAILED_CHECKS:-none reported}"
+            echo "- Alert receiver: $receiver"
+            echo "- The schedule is best effort and can run hours apart. Outage detection needs an external uptime monitor: docs/runbooks/P0_INCIDENT_COST_ALERTS.md"
+          } >> "$GITHUB_STEP_SUMMARY"
       # A red run nobody watches is not monitoring. Page the same destination
       # OPERATIONS_ALERT_WEBHOOK_URL names for in-app alerts, and fail loudly
       # when the secret is missing rather than passing this step in silence.

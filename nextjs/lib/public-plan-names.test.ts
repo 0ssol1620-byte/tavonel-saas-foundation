@@ -356,6 +356,11 @@ const RENDERED_OFF: Record<string, () => Promise<string>> = {
     const { DOCS_SECTIONS } = await import("./docs-content");
     return stringsIn(DOCS_SECTIONS).join("\n");
   }),
+  // The World Rules files leave out the remote-only host while the switch is off; /docs/mcp prints every file that is left, beside the local server.
+  "lib/connect/world-rules.ts": () => switchedOff(async () => {
+    const { findDocsSection } = await import("./docs-content");
+    return stringsIn(findDocsSection("mcp")!.blocks).join("\n");
+  }),
   "components/v34/routes/connect/connect.tsx": () => switchedOff(async () => {
     const { default: Connect } = await import("@/components/v34/routes/connect/connect");
     return renderedText(renderToStaticMarkup(createElement(Connect)));

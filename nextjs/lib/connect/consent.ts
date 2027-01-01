@@ -12,7 +12,7 @@
   - file contents are sent only after a plan is approved (T-12), and approval is made by a person in the web app; the quote
     step before it does send a description of each file, and QUOTE_CONSENT says exactly what;
   - a sentence about the cloud route says what leaves, where it is processed, how long it stays and how to delete it,
-    and only what the repository documents say (no region is named for RunPod, because none is pinned; the OCR sentence names
+    and only what the repository documents say (no region is named for the search models, because none is pinned; the OCR sentence names
     the reader production runs, Mistral AI, because it receives the sanitized page images);
   - local-only says what the Bridge does, not what the AI app the person uses may do (it may send what it reads);
   - private contribution and catalog publication are two separate acts with two separate texts (D8).
@@ -25,7 +25,7 @@
 */
 
 /** Recorded on every ConsentRecord. Bump when any sentence below changes. */
-export const CONNECT_CONSENT_TEXT_VERSION = "connect-consent-v5";
+export const CONNECT_CONSENT_TEXT_VERSION = "connect-consent-v6";
 
 /** The device name is supplied by the computer being connected and is shown as unverified. */
 export const CONNECT_DEVICE_LABEL_UNVERIFIED = "(name not verified)";
@@ -71,8 +71,8 @@ export const ROUTE_CONSENT = {
   cloud: {
     stored:
       "File contents are stored with Cloudflare and checked on Google Cloud servers in Seoul before anything reads them.",
-    search: "TAVONEL's search models, which also run on RunPod GPU servers, read passages of your compiled documents and the questions you ask.",
-    region: "TAVONEL does not fix the region of the RunPod servers, so that processing may happen outside Korea.",
+    search: "TAVONEL's search models, which run on Cloudflare Workers AI, read passages of your compiled documents and the questions you ask.",
+    region: "TAVONEL does not fix the region where those search models run, so that processing may happen outside Korea.",
     kept: "TAVONEL keeps your files until you delete the source or your workspace, or until a legal duty requires otherwise.",
     protected: "Stored files are write-once and protected from removal for a set period after they are created, so a deletion is not instant.",
     delete:

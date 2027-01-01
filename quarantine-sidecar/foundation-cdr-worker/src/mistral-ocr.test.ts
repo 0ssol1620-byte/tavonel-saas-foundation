@@ -12,7 +12,8 @@ import {
   ocrReaderProvider,
   qualifyMistralOcrResponse,
 } from "./mistral-ocr";
-import { dispatchOcrAfterSanitize, OcrEvidenceRetryableError, type OcrDispatchEnv } from "./ocr";
+import { parseRetryAfterSeconds } from "./errors";
+import { dispatchOcrAfterSanitize, ocrFailureKind, OcrEvidenceRetryableError, type OcrDispatchEnv } from "./ocr";
 
 const IMMUTABLE = "immutable/ws_pilot/ws_pilot/doc_1/abcdabcdabcdabcdabcdabcdabcdabcd/sanitized.pdf";
 const OCR_JSON = "immutable/ws_pilot/ws_pilot/doc_1/abcdabcdabcdabcdabcdabcdabcdabcd/ocr.json";
@@ -286,6 +287,38 @@ describe("Mistral reader through the Foundation OCR dispatch", () => {
     const semantic = await dispatchOcrAfterSanitize(envFor(rejected), IMMUTABLE, mistralApi(2, { status: 422 }).fetcher);
     assert.equal(semantic.reasonCode, "OCR_HTTP_REJECTED");
     assert.equal(semantic.computeCredits, 2);
+  });
+
+  for (const ranges of [undefined, "8"]) {
+    it(`keeps a Mistral 429 and its Retry-After apart from a 5xx (page ranges ${ranges ?? "off"})`, async () => {
+      const dispatch = (fetcher: typeof fetch) => dispatchOcrAfterSanitize(
+        envFor(new FakeR2({ [IMMUTABLE]: PDF_BYTES }), ranges ? { FOUNDATION_OCR_PAGE_RANGE_SIZE: ranges } : {}), IMMUTABLE, fetcher);
+
+      const throttled = await dispatch(async () => new Response("slow down", { status: 429, headers: { "retry-after": "120" } }));
+      assert.equal(throttled.rateLimited, true);
+      assert.equal(throttled.retryAfterSeconds, 120);
+      assert.equal(throttled.computeCredits, 0);
+      assert.equal(ocrFailureKind(throttled.reasonCode), "transport");
+
+      const bare = await dispatch(async () => new Response("slow down", { status: 429 }));
+      assert.equal(bare.rateLimited, true);
+      assert.equal(bare.retryAfterSeconds, undefined);
+
+      const down = await dispatch(async () => new Response("down", { status: 503, headers: { "retry-after": "120" } }));
+      assert.equal(down.rateLimited, undefined);
+      assert.equal(down.retryAfterSeconds, undefined);
+    });
+  }
+
+  it("reads Retry-After as seconds or an HTTP-date, capped, and nothing else", () => {
+    const now = Date.parse("Fri, 01 Jan 2027 00:00:00 GMT");
+    assert.equal(parseRetryAfterSeconds("45", now), 45);
+    assert.equal(parseRetryAfterSeconds("Fri, 01 Jan 2027 00:02:00 GMT", now), 120);
+    assert.equal(parseRetryAfterSeconds("999999", now), 300);
+    assert.equal(parseRetryAfterSeconds("Sat, 02 Jan 2027 00:00:00 GMT", now), 300);
+    for (const value of [null, "", "0", "-5", "1.5", "soon", "Thu, 31 Dec 2026 23:59:00 GMT"]) {
+      assert.equal(parseRetryAfterSeconds(value, now), undefined, String(value));
+    }
   });
 
   for (const status of [400, 404, 408, 409, 413, 415, 422]) {

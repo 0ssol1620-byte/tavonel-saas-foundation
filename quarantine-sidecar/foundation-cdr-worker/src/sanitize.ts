@@ -685,7 +685,11 @@ type DisarmContext = {
   newRequestId: () => string;
 };
 
-type SanitizeOptions = { onTransportFailure?: "raise" | "defer" | "record" };
+type SanitizeOptions = {
+  onTransportFailure?: "raise" | "defer" | "record";
+  /** A 429 is deferred even when `onTransportFailure` is "record": the caller still has waits left for it. */
+  deferRateLimited?: boolean;
+};
 
 type Disarmed = {
   sanitized: ArrayBuffer;
@@ -1085,7 +1089,8 @@ async function readSanitized(
   if (transportFailure && onTransportFailure === "raise") {
     throw new RetryableError(`OCR is not available yet (${ocr.reasonCode})`);
   }
-  if (ocr.status !== "failed" || (transportFailure && onTransportFailure === "defer")) {
+  const defer = onTransportFailure === "defer" || (options.deferRateLimited === true && ocr.rateLimited === true);
+  if (ocr.status !== "failed" || (transportFailure && defer)) {
     return { ocr, recorded: false };
   }
 

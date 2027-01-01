@@ -4786,6 +4786,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // The edge-cache guard for the four public marketing pages. next.config.mjs keeps its own owner.
   affectedGroup('marketing-edge-cache', /^nextjs\/lib\/marketing-edge-cache\.test\.ts$/,
     { unitFiles: ['lib/marketing-edge-cache.test.ts'], nativeReuse: true }),
+  // s59: the guard for the /mcp and /signup redirects. next.config.mjs keeps its own owner.
+  affectedGroup('entry-redirects', /^nextjs\/lib\/entry-redirects\.test\.ts$/,
+    { unitFiles: ['lib/entry-redirects.test.ts'], nativeReuse: true }),
   // Public claims sync (2026-12-23): the trust disclosure rows and the published recipe smoke script, whose digest channel.json pins.
   affectedGroup('public-claims-sync-20261223', /^nextjs\/(?:lib\/public-trust-contract\.ts|public\/developer\/tavonel-recipe-smoke\.mjs)$/,
     { unitFiles: ['lib/developer-distribution.test.ts', 'lib/public-trust-contract.test.ts', 'lib/trust-provisions.test.ts'] }),
@@ -4816,6 +4819,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('connect-ui', /^nextjs\/(?:app\/connect\/(?:agent|device)\/page\.tsx|components\/connect(?:-agent)?\/[A-Za-z0-9.-]+|lib\/connect\/(?:agent-page-flag|approval|bridge-release|cn-int-contract\.test|envelope|ui-fixture|ui-port|ui-logic\.test|consent-ko|consent-locale(?:\.test)?|ui\/(?:agent-page|connect-ui)\.test)\.ts|e2e\/connect-agent\.spec\.ts)$/,
     { unitFiles: ['lib/connect/cn-int-contract.test.ts', 'lib/connect/consent-locale.test.ts', 'lib/connect/ui-logic.test.ts', 'lib/connect/consent.test.ts', 'lib/connect/host-setup.test.ts', 'lib/connect/ui/agent-page.test.ts', 'lib/connect/ui/connect-ui.test.ts'],
       browserFiles: ['e2e/connect-agent.spec.ts'] }),
+  // Always-on World Rules: the user-side rule files /connect and /docs/mcp print. The suite holds their wording and the two pages that show them.
+  affectedGroup('connect-world-rules', /^nextjs\/lib\/connect\/world-rules(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/connect/world-rules.test.ts', 'lib/docs-content.test.ts', 'lib/v34/routes-connect.test.ts'], nativeReuse: false }),
   affectedGroup('native-harness-docs', /^docs\/integration\/NATIVE_WORLD_[A-Z_]+\.md$/),
   affectedGroup('repository-docs', /^(?:docs\/(?!integration\/NATIVE_WORLD_)[A-Za-z0-9_./-]+\.md|[A-Za-z0-9_.-]+\.md)$/, { nativeReuse: true }),
   // ask-answerability-e2: the 10 exact paths above select 2 direct suites and no browser suite.
@@ -5130,8 +5136,8 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ['lib/tenant-key-contract.test.ts', 'lib/v2-store-adapters.test.ts'] }),
   // s56 PR4 (2026-12-30): the sharded-corpus planner, shard enqueue dispatcher, turn runner, plan sync, port bindings and tick behind TAVONEL_CORPUS_REDUCE, and the
   // runtime supplies and cron route that call them; compile-job-store reads only the flag, and its buildKey identity is covered by the two compile suites.
-  affectedGroup('v2-corpus-reduce', /^nextjs\/(?:lib\/v2-corpus-reduce(?:-(?:discovery|dispatch|job|parts|planner-sync|ports|retrieval|runner|runtime|tick-route))?(?:\.test)?\.ts|lib\/compile-job-store\.test\.ts|app\/api\/internal\/corpus-reduce-tick\/route\.ts)$/,
-    { unitFiles: ['lib/compile-job-idempotency.test.ts', 'lib/compile-job-store.test.ts', 'lib/v2-corpus-reduce-activate.test.ts', 'lib/v2-corpus-reduce-discovery.test.ts', 'lib/v2-corpus-reduce-dispatch.test.ts', 'lib/v2-corpus-reduce-job.test.ts', 'lib/v2-corpus-reduce-parts.test.ts', 'lib/v2-corpus-reduce-planner-sync.test.ts', 'lib/v2-corpus-reduce-ports.test.ts', 'lib/v2-corpus-reduce-retrieval.test.ts', 'lib/v2-corpus-reduce-runner.test.ts', 'lib/v2-corpus-reduce-runtime.test.ts', 'lib/v2-corpus-reduce-tick-route.test.ts', 'lib/v2-corpus-reduce.test.ts'] }),
+  affectedGroup('v2-corpus-reduce', /^nextjs\/(?:lib\/v2-corpus-reduce(?:-(?:discovery|dispatch|job|parts|planner-sync|ports|refusals|retrieval|runner|runtime|tick-route))?(?:\.test)?\.ts|lib\/compile-job-store\.test\.ts|app\/api\/internal\/corpus-reduce-tick\/route\.ts)$/,
+    { unitFiles: ['lib/compile-job-idempotency.test.ts', 'lib/compile-job-store.test.ts', 'lib/v2-corpus-reduce-activate.test.ts', 'lib/v2-corpus-reduce-discovery.test.ts', 'lib/v2-corpus-reduce-dispatch.test.ts', 'lib/v2-corpus-reduce-job.test.ts', 'lib/v2-corpus-reduce-parts.test.ts', 'lib/v2-corpus-reduce-planner-sync.test.ts', 'lib/v2-corpus-reduce-ports.test.ts', 'lib/v2-corpus-reduce-refusals.test.ts', 'lib/v2-corpus-reduce-retrieval.test.ts', 'lib/v2-corpus-reduce-runner.test.ts', 'lib/v2-corpus-reduce-runtime.test.ts', 'lib/v2-corpus-reduce-tick-route.test.ts', 'lib/v2-corpus-reduce.test.ts'] }),
   // s56 (2026-12-30): the stored corpus_reduce plan (repository, migration, rollback draft, fixtures and grant matrix row),
   // behind TAVONEL_CORPUS_REDUCE and imported by no route. No browser lane. Never nativeReuse.
   affectedGroup('v2-corpus-reduce-store',
@@ -5150,6 +5156,9 @@ export const AFFECTED_GROUPS = Object.freeze([
     /^(?:nextjs\/lib\/(?:source-display-name(?:\.test)?|remote-mcp-source-names)\.ts|supabase\/(?:migrations\/20270101100000_source_display_names|drafts\/rollback-20270101100000-source-display-names)\.sql)$/,
     { unitFiles: ['lib/source-display-name.test.ts', 'lib/remote-mcp.test.ts', 'lib/tenant-key-contract.test.ts'],
       database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql'] }),
+  // s59 (2027-01-01): the /api/mcp timeout watchdog, armed by the limiter check. No route, browser or database lane. Never nativeReuse.
+  affectedGroup('s59-mcp-call-watchdog', /^nextjs\/lib\/remote-mcp-call-watchdog(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/remote-mcp-audit-store.test.ts', 'lib/remote-mcp-call-watchdog.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp-observability.test.ts'] }),
   // s57 PR3 (2027-01-01): the deterministic World proposal library, imported by no route yet; usage-pricing prices its cost range.
   // No browser or database lane. Never nativeReuse.
   affectedGroup('mcp-world-proposal', /^nextjs\/lib\/world-proposal(?:\.test)?\.ts$/,

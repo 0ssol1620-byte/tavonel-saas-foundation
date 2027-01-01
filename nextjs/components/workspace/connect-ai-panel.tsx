@@ -39,10 +39,10 @@ const CLIENTS = [
     id: "chatgpt",
     label: "Add to ChatGPT",
     steps: [
-      "In ChatGPT, open Settings, then Apps & Connectors, then Advanced settings, and turn on Developer mode. It needs a plan that offers it.",
-      "Create a connector named TAVONEL with the MCP URL above and OAuth as its authentication.",
+      "In ChatGPT on the web, open Plugins, select the plus button, then Add custom MCP server. It needs a plan that offers it.",
+      "Name it TAVONEL, paste the MCP URL above under Connection, set authentication to OAuth and create the plugin.",
       "Sign in on the TAVONEL page that opens, check the read-only permissions and choose Allow.",
-      "In a chat, choose Developer mode, add TAVONEL and ask about your active World.",
+      "In a new chat, type @, pick TAVONEL and ask about your active World.",
     ],
   },
 ] as const;

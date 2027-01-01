@@ -56,16 +56,64 @@ export async function persistRemoteMcpAudit(input: { record: RemoteMcpAuditRecor
 
 /** Exactly "true" lets the purge route delete anything. Off (the default) the route is an authenticated no-op. */
 export const remoteMcpAuditPurgeEnabled = (env: Readonly<Record<string, string | undefined>> = process.env): boolean => env.TAVONEL_MCP_AUDIT_PURGE_ENABLED === "true";
-/** How long audit events and anonymous rollup counts are kept. A start value (the database floor is 30 days and refuses less); the owner records the real number. */
+/** How long audit events and anonymous rollup counts are kept unless the variable below says otherwise. A start value; the owner records the real number. */
 export const REMOTE_MCP_AUDIT_RETENTION_DAYS = 90;
+const DAY_MS = 86_400_000;
+
+/**
+ * TAVONEL_MCP_AUDIT_RETENTION_DAYS: unset or empty is 90; otherwise a whole number of days from 30 (the database floor) to 3650.
+ * Anything else is null and nothing is purged: a typo must not delete rows sooner than the owner meant.
+ */
+export function remoteMcpAuditRetentionDays(env: Readonly<Record<string, string | undefined>> = process.env): number | null {
+  const raw = env.TAVONEL_MCP_AUDIT_RETENTION_DAYS?.trim() ?? "";
+  if (raw === "") return REMOTE_MCP_AUDIT_RETENTION_DAYS;
+  const days = /^[0-9]{2,4}$/.test(raw) ? Number(raw) : 0;
+  return days >= 30 && days <= 3650 ? days : null;
+}
+
+export const remoteMcpAuditCutoff = (days: number, now = Date.now()) => new Date(now - days * DAY_MS).toISOString();
+
+/** How many 7-day windows before the cutoff the dry run reads (summarize_mcp_audit takes at most seven days at a time). */
+export const REMOTE_MCP_DRY_RUN_WEEKS = 26;
+
+/**
+ * What a purge would remove, without removing it: audit calls (event rows plus anonymous rollup counts) older than the cutoff,
+ * back to `countedSince`. Anything older than that is not counted, and limiter windows cannot be read at all (the tables give
+ * no API role a select). Null when the store cannot answer: never a short count.
+ */
+export async function countExpiredRemoteMcpAuditCalls(days: number, now = Date.now()): Promise<{ calls: number; countedSince: string } | null> {
+  const config = readSupabaseAdminConfig();
+  if (!config) return null;
+  let until = now - days * DAY_MS;
+  let calls = 0;
+  try {
+    for (let week = 0; week < REMOTE_MCP_DRY_RUN_WEEKS; week += 1, until -= 7 * DAY_MS) {
+      const response = await supabaseAdminRequest(config, "/rest/v1/rpc/summarize_mcp_audit", {
+        method: "POST",
+        body: JSON.stringify({ p_since: new Date(until - 7 * DAY_MS).toISOString(), p_until: new Date(until).toISOString() }),
+        signal: AbortSignal.timeout(5_000),
+      });
+      const rows = response.ok ? await response.json().catch(() => null) as unknown : null;
+      if (!Array.isArray(rows)) return null;
+      for (const row of rows) {
+        const n = Number((row as { calls?: unknown } | null)?.calls);
+        if (!Number.isSafeInteger(n) || n < 0) return null;
+        calls += n;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return { calls, countedSince: new Date(until).toISOString() };
+}
 
 export type RemoteMcpPurgeResult = { ok: true; audit: number; rollup: number; windows: number } | { ok: false; code: "AUDIT_PURGE_NOT_CONFIGURED" | "AUDIT_PURGE_FAILED" };
 
 /** public.purge_mcp_operational_rows with the documented cutoff, plus expired limiter windows. Counts only; never throws. */
-export async function purgeRemoteMcpOperationalRows(now = Date.now()): Promise<RemoteMcpPurgeResult> {
+export async function purgeRemoteMcpOperationalRows(now = Date.now(), days = REMOTE_MCP_AUDIT_RETENTION_DAYS): Promise<RemoteMcpPurgeResult> {
   const config = readSupabaseAdminConfig();
   if (!config) return { ok: false, code: "AUDIT_PURGE_NOT_CONFIGURED" };
-  const cutoff = new Date(now - REMOTE_MCP_AUDIT_RETENTION_DAYS * 86_400_000).toISOString();
+  const cutoff = remoteMcpAuditCutoff(days, now);
   try {
     const response = await supabaseAdminRequest(config, "/rest/v1/rpc/purge_mcp_operational_rows", {
       method: "POST",

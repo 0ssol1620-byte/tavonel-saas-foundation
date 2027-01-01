@@ -300,8 +300,10 @@ describe("one-paste client setup", () => {
   const clients = ["Claude Desktop", "Claude Code", "Cursor", "Codex"];
 
   it("offers the four clients for the local server, and again for the remote connector only while it is open", () => {
-    expect(tabNames(closed)).toEqual(clients);
-    expect(tabNames(open)).toEqual([...clients, "Claude Desktop", "ChatGPT", "Claude Code", "Cursor", "Codex"]);
+    /* The World Rules tabs follow the client setup tabs; ChatGPT there is also remote only. */
+    const rules = ["Claude Code", "Cursor", "Claude Desktop"];
+    expect(tabNames(closed)).toEqual([...clients, ...rules]);
+    expect(tabNames(open)).toEqual([...clients, "Claude Desktop", "ChatGPT", "Claude Code", "Cursor", "Codex", ...rules, "ChatGPT"]);
     expect(closed).not.toContain("ChatGPT");
     expect(closed).not.toContain("https://tavonel.com/api/mcp");
     expect(open).toContain("codex mcp login tavonel");

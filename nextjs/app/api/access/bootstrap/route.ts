@@ -15,6 +15,8 @@ const NO_ENTITLEMENT_TRIAL_CODES = new Set([
   "TRIAL_NOT_ACTIVE",
   "TRIAL_DEVICE_ALREADY_USED",
   "TRIAL_REVIEW_REQUIRED",
+  // An email-link account is signed in like any other: it reaches the workspace and can buy a plan.
+  "GOOGLE_SIGN_IN_REQUIRED",
 ]);
 // Grant failures that mean "we could not check", not "this workspace is not qualified yet".
 const GRANT_UNAVAILABLE_CODES = new Set([
@@ -122,6 +124,8 @@ export async function POST(request: Request) {
       && NO_ENTITLEMENT_TRIAL_CODES.has(access.code)) {
       return NextResponse.json({
         code: "ACCESS_READY_NO_ENTITLEMENT",
+        // Why no evaluation started, so the workspace can say it instead of only "no active plan".
+        trialRefusal: access.code,
         access: {
           source: "unentitled",
           accessPlan: null,

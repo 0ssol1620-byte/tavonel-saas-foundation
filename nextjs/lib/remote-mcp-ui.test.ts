@@ -136,7 +136,12 @@ describe("the views", () => {
     expect(list.map((entry) => [entry.uri, entry.mimeType])).toEqual([["ui://tavonel/evidence", UI_MIME_TYPE], ["ui://tavonel/diff", UI_MIME_TYPE], ["ui://tavonel/compile-progress", UI_MIME_TYPE]]);
     for (const entry of list) {
       const contents = (await rpc("resources/read", { uri: entry.uri as string }, null)).result!.contents as Json[];
-      expect(contents[0]).toMatchObject({ uri: entry.uri, mimeType: "text/html;profile=mcp-app", _meta: { ui: { prefersBorder: true } } });
+      expect(contents[0]).toMatchObject({ uri: entry.uri, mimeType: "text/html;profile=mcp-app" });
+      // Nothing external is allowed, and no `ui.domain`: its format differs by host (lib/remote-mcp-ui.ts).
+      expect(contents[0]!._meta).toStrictEqual({
+        ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: [] } },
+        "openai/widgetDomain": "https://tavonel.com",
+      });
     }
     expect((await rpc("resources/read", { uri: "ui://tavonel/nope" }, null)).error?.data?.code).toBe("NOT_FOUND");
   });

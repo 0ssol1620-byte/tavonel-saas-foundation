@@ -5,7 +5,7 @@ import { POST as mcp } from "../app/api/mcp/route";
 import { REMOTE_MCP_MOST_TOOLS } from "./docs-content";
 import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_LIVE_EXTENSION_TOOLS, MCP_TOOL_NAMES } from "./mcp-tools";
 import {
-  REMOTE_MCP_CANONICAL_TOOL_SCOPES,
+  REMOTE_MCP_CANONICAL_TOOL_SCOPES, REMOTE_MCP_SERVER_VERSION,
   REMOTE_MCP_STAGE2_TOOL_SCOPES,
   REMOTE_MCP_STAGE3_TOOL_SCOPES,
 } from "./remote-mcp";
@@ -58,6 +58,7 @@ describe("mcp server card", () => {
   it("names the canonical server and the live remote endpoint", () => {
     expect(card.serverInfo.name).toBe("com.tavonel/tavonel");
     expect(card.serverInfo.version).toBe("0.1.5");
+    expect(REMOTE_MCP_SERVER_VERSION).toBe(card.serverInfo.version);
     expect(card.transport).toEqual({ type: "streamable-http", endpoint: "https://tavonel.com/api/mcp" });
     expect(card.authentication.required).toBe(true);
     expect(card.authentication.schemes).toContain("oauth");
