@@ -2213,19 +2213,32 @@ export async function startOcrProgress(bucket: OcrR2Bucket, immutablePdfKey: str
   }
 }
 
-/** Moves an existing progress object on. Without one (a segment) nothing is written. Never throws. */
+/** R2 takes one write a second per key and refuses the next with 429 (error 10058). */
+const PROGRESS_RETRY_MS = 1_100;
+
+/**
+ * Moves an existing progress object on. Without one (a segment) nothing is written. Never throws.
+ *
+ * A change of `state` is the last word on the object, and a Mistral or text-layer read can finish
+ * within a second of the write before it, so that one is tried again after the limit has passed.
+ * A lost page count in between is replaced by the next write and is not worth waiting for.
+ */
 export async function updateOcrProgress(
   bucket: OcrR2Bucket, immutablePdfKey: string,
   change: { state?: OcrProgressDocument["state"]; pagesRead?: number; pageCount?: number; regionsFound?: number },
 ): Promise<void> {
-  try {
-    const key = ocrProgressSiblingKey(immutablePdfKey);
-    const object = await bucket.get(key);
-    if (!object) return;
-    const progress = JSON.parse(new TextDecoder().decode(await object.arrayBuffer())) as OcrProgressDocument;
-    await putProgress(bucket, key, { ...progress, ...change });
-  } catch {
-    // As above.
+  for (let attempts = change.state ? 3 : 1; attempts > 0; attempts -= 1) {
+    try {
+      const key = ocrProgressSiblingKey(immutablePdfKey);
+      const object = await bucket.get(key);
+      if (!object) return;
+      const progress = JSON.parse(new TextDecoder().decode(await object.arrayBuffer())) as OcrProgressDocument;
+      await putProgress(bucket, key, { ...progress, ...change });
+      return;
+    } catch {
+      // As above.
+      if (attempts > 1) await new Promise((resolve) => setTimeout(resolve, PROGRESS_RETRY_MS));
+    }
   }
 }
 
