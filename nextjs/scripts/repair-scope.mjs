@@ -5005,6 +5005,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('s57-discovery',
     /^nextjs\/(?:app\/api\/v1\/discovery\/route\.ts|lib\/discovery-summary\.ts|lib\/remote-mcp-discover(?:\.test)?\.ts)$/,
     { unitFiles: ['lib/remote-mcp-discover.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp.test.ts', 'lib/route-classification.test.ts', 'lib/tenant-isolation-negative.test.ts'] }),
+  // get_review (remote MCP, default off): the read shared with the agent MCP's get_review_status, the remote facade and its suite.
+  // The agent suite pins the shared verdict. No DB or browser lane. Never nativeReuse.
+  affectedGroup('remote-mcp-review',
+    /^nextjs\/lib\/(?:remote-mcp-review|review-status)(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/agent-mcp-tools-guidance.test.ts', 'lib/remote-mcp-review.test.ts'] }),
 // /api/v1/collections/compile delegation contract (2026-12-20, PR #500): one exact test path that pins the
   // v1 alias forwarding to the canonical compile route. Selects itself; no browser or DB lane. Never nativeReuse.
   affectedGroup('v1-compile-delegation', /^nextjs\/lib\/v1-compile-delegation\.test\.ts$/,
@@ -5125,6 +5130,10 @@ export const AFFECTED_GROUPS = Object.freeze([
     /^(?:nextjs\/lib\/v2-corpus-reduce-activate(?:\.test)?\.ts|supabase\/(?:migrations\/20261230030000_v2_corpus_reduce_activate_rpc|drafts\/rollback-20261230030000-v2-corpus-reduce-activate-rpc)\.sql)$/,
     { unitFiles: ['lib/remote-mcp-audit-migration.test.ts', 'lib/tenant-key-contract.test.ts', 'lib/v2-corpus-reduce-activate.test.ts', 'lib/v2-corpus-reduce-ports.test.ts'],
       database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql'] }),
+  // s57 PR3 (2027-01-01): the deterministic World proposal library, imported by no route yet; usage-pricing prices its cost range.
+  // No browser or database lane. Never nativeReuse.
+  affectedGroup('mcp-world-proposal', /^nextjs\/lib\/world-proposal(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/usage-pricing.test.ts', 'lib/world-proposal.test.ts'] }),
   // v35-library-eval: the 15 exact paths above select 7 direct suites and no browser suite.
   affectedGroup('v35-library-eval', new RegExp(`^(?:${exactPathAlternation(V35_LIBRARY_EVAL_AFFECTED_PATHS)})$`),
     { unitFiles: V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES }),
