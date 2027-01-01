@@ -438,3 +438,13 @@ describe("an unproven source origin names the files and asks for a re-upload, in
     expect(failureSentence("CUSTOMER_SOURCE_ORIGIN_UNPROVEN", 409)).not.toMatch(/servers could not/i);
   });
 });
+
+describe("why no free evaluation started", () => {
+  it("gives an email-link account its own sentence instead of a sign-in-again line", () => {
+    const sentence = failureSentence("GOOGLE_SIGN_IN_REQUIRED", 403);
+    expect(sentence).toContain("Google sign-in");
+    expect(sentence).toContain("contact page");
+    expect(sentence).not.toContain("Reference");
+    expect(failureSentence("TRIAL_NOT_AVAILABLE", 403)).not.toContain("Reference");
+  });
+});
