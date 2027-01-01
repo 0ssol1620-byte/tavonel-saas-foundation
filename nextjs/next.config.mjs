@@ -277,6 +277,9 @@ const nextConfig = {
       // 2026-11-10 (founder direction): /arena is retired. Measured results live on /benchmarks.
       { source: "/arena", destination: "/benchmarks", permanent: true },
       { source: "/docs/api", destination: "/api", permanent: true },
+      // Guessed addresses for connecting an assistant and signing up. Temporary, so neither path is pinned in a cache.
+      { source: "/mcp", destination: "/connect", permanent: false },
+      { source: "/signup", destination: "/login", permanent: false },
       ...SEC_EXHIBIT_REDIRECTS,
     ];
   },

@@ -1,6 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { FOUNDATION_R2_BUCKET, type R2SignerEnv } from "./r2-synthetic-canary";
 import { assertWorkspaceSanitizedPdfKey } from "./r2-presign";
+import { CORPUS_ID_PATTERN } from "./corpus-batching";
 import { readBoundedSourceBody } from "./bounded-source-body";
 import {
   immutableWorkspacePrefix,
@@ -232,6 +233,7 @@ async function signedS3PutJson(
   key: string,
   bytes: Buffer,
   now = new Date(),
+  createOnly = true,
 ) {
   const host = `${env.accountId}.r2.cloudflarestorage.com`;
   const canonicalUri = `/${env.bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
@@ -242,7 +244,7 @@ async function signedS3PutJson(
   const headers: Record<string, string> = {
     "content-type": "application/json",
     host,
-    "if-none-match": "*",
+    ...(createOnly ? { "if-none-match": "*" } : {}),
     "x-amz-content-sha256": payloadHash,
     "x-amz-date": xAmzDate,
   };
@@ -268,6 +270,45 @@ async function signedS3PutJson(
   } catch {
     return new Response(null, { status: 599 });
   }
+}
+
+/** Where v2-corpus-reduce-refusals keeps one corpus's count. Outside `immutable/`, so no inventory lists it. */
+const corpusRefusalKey = (workspaceId: string, corpusId: string) =>
+  /^pilot-[A-Za-z0-9]{1,16}$/.test(workspaceId) && CORPUS_ID_PATTERN.test(corpusId)
+    ? `corpus-reduce-refusals/${workspaceId}/${corpusId}.json` : null;
+
+export async function getCorpusRefusalJson(
+  env: R2SignerEnv,
+  workspaceId: string,
+  corpusId: string,
+  now = new Date(),
+): Promise<{ ok: true; json: unknown } | { ok: false; code: string }> {
+  if (env.bucket !== FOUNDATION_R2_BUCKET) return { ok: false, code: "BUCKET_NOT_FOUNDATION" };
+  const key = corpusRefusalKey(workspaceId, corpusId);
+  if (!key) return { ok: false, code: "CORPUS_KEY_INVALID" };
+  const response = await signedS3Get(env, `/${env.bucket}/${key}`, "", now);
+  if (response.status === 404) return { ok: false, code: "NOT_FOUND" };
+  if (!response.ok) return { ok: false, code: "GET_FAILED" };
+  try {
+    return { ok: true, json: await response.json() };
+  } catch {
+    return { ok: false, code: "NOT_JSON" };
+  }
+}
+
+/** Overwrites: the count moves. */
+export async function putCorpusRefusalJson(
+  env: R2SignerEnv,
+  workspaceId: string,
+  corpusId: string,
+  value: object,
+  now = new Date(),
+): Promise<{ ok: true } | { ok: false; code: string }> {
+  if (env.bucket !== FOUNDATION_R2_BUCKET) return { ok: false, code: "BUCKET_NOT_FOUNDATION" };
+  const key = corpusRefusalKey(workspaceId, corpusId);
+  if (!key) return { ok: false, code: "CORPUS_KEY_INVALID" };
+  const response = await signedS3PutJson(env, key, Buffer.from(JSON.stringify(value), "utf8"), now, false);
+  return response.ok ? { ok: true } : { ok: false, code: "PUT_FAILED" };
 }
 
 function parseListContents(xml: string): ImmutableObjectMeta[] {

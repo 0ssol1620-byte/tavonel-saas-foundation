@@ -59,8 +59,8 @@ describe("fixed wording", () => {
       cloud: {
         stored: "File contents are stored with Cloudflare and checked on Google Cloud servers in Seoul before anything reads them.",
         search:
-          "TAVONEL's search models, which also run on RunPod GPU servers, read passages of your compiled documents and the questions you ask.",
-        region: "TAVONEL does not fix the region of the RunPod servers, so that processing may happen outside Korea.",
+          "TAVONEL's search models, which run on Cloudflare Workers AI, read passages of your compiled documents and the questions you ask.",
+        region: "TAVONEL does not fix the region where those search models run, so that processing may happen outside Korea.",
         kept: "TAVONEL keeps your files until you delete the source or your workspace, or until a legal duty requires otherwise.",
         protected: "Stored files are write-once and protected from removal for a set period after they are created, so a deletion is not instant.",
         delete:
@@ -133,7 +133,7 @@ describe("fixed wording", () => {
   });
 
   it("the text version is named, so a record says which wording the person saw", () => {
-    expect(CONNECT_CONSENT_TEXT_VERSION).toBe("connect-consent-v5");
+    expect(CONNECT_CONSENT_TEXT_VERSION).toBe("connect-consent-v6");
   });
 });
 
@@ -234,7 +234,7 @@ describe("untruth guard: every sentence is bound to the fact it relies on", () =
     }
   });
 
-  it("no region is named for RunPod, and no retention figure is typed", () => {
+  it("no region is named for the search models, and no retention figure is typed", () => {
     expect(ROUTE_CONSENT.cloud.region).not.toMatch(/Seoul|Korea only|in Korea\b/);
     expect(ROUTE_CONSENT.cloud.protected).not.toMatch(/\d/);
   });

@@ -4132,7 +4132,7 @@
     {
       "name": "propose_worlds",
       "title": "Propose Worlds for a person to approve",
-      "description": "Proposes how to compile sources you already hold into Worlds: you name 2 to 6 Worlds and give each the documentId values (from list_sources) it should hold. Answers a draft from metadata only, an advisory page and credit range, and approval_url. It uploads, compiles and approves nothing: give the person approval_url; only they can approve, signed in, in a browser, within 15 minutes. Entity types are unverified guesses. Needs documents:read. A token limited to Worlds cannot use this tool. Read-only.",
+      "description": "Proposes how to compile sources you already hold into Worlds: you name 2 to 6 Worlds and give each the documentId values (from list_sources) it should hold. Answers a draft from metadata only, an advisory page and credit range, and approval_url. The range estimates processing; it is not a price or a charge. It uploads, compiles, charges and approves nothing: give the person approval_url; only they can approve, signed in, in a browser, within 15 minutes. Entity types are unverified guesses. Needs documents:read. A token limited to Worlds cannot use this tool. Read-only.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4289,14 +4289,6 @@
                 "type": "number",
                 "minimum": 0
               },
-              "low_usd": {
-                "type": "number",
-                "minimum": 0
-              },
-              "high_usd": {
-                "type": "number",
-                "minimum": 0
-              },
               "uncounted_files": {
                 "type": "integer",
                 "minimum": 0
@@ -4308,8 +4300,6 @@
               "high_pages",
               "low_credits",
               "high_credits",
-              "low_usd",
-              "high_usd",
               "uncounted_files"
             ],
             "additionalProperties": false

@@ -4,7 +4,7 @@ import {
 } from "./hmac";
 import { hasForbiddenPath, intakeCeilingStage, ocrPageRangeSiblingKey, ocrProgressSiblingKey, ocrSiblingKey } from "./keys";
 import { createMistralOcrTransport, ocrReaderProvider, type MistralOcrEnv } from "./mistral-ocr";
-import { RetryableError, isDocumentRejectStatus } from "./errors";
+import { RetryableError, isDocumentRejectStatus, parseRetryAfterSeconds } from "./errors";
 import { PdfSliceError, buildPdfChunk, planPdfChunks, type PdfByteSource, type PdfSlicePlan } from "./pdf-page-slicer";
 import { streamSha256Header } from "./stream-sha256";
 import { jevEscalationLog, jevTextEscalationEnabled, runJevTextEscalation } from "./jev-text-escalation";
@@ -88,6 +88,9 @@ export type OcrDispatchResult = {
   status: OcrDispatchStatus;
   key?: string;
   reason?: string;
+  /** The reader answered 429. Never persisted: it only chooses how the queue waits. */
+  rateLimited?: boolean;
+  retryAfterSeconds?: number;
   reasonCode?: OcrFailureCode;
   requestId?: string;
   inputSha256?: string;
@@ -1869,8 +1872,11 @@ async function postToReader(
     // Only 413/415/422 are an answer about this document. Anything else is the endpoint or the
     // request failing, and costs the customer nothing.
     const unavailable = !isDocumentRejectStatus(response.status);
+    const throttle = response.status === 429
+      ? { rateLimited: true, retryAfterSeconds: parseRetryAfterSeconds(response.headers.get("retry-after"), post.now().getTime()) }
+      : {};
     return { httpStatus: response.status, transient: [502, 503, 504].includes(response.status), failed: unavailable
-      ? { status: "failed", key: ocrKey, reasonCode: "OCR_HTTP_UNAVAILABLE", reason: `OCR returned HTTP ${response.status}`, requestId, inputSha256, computeCredits: 0 }
+      ? { status: "failed", key: ocrKey, reasonCode: "OCR_HTTP_UNAVAILABLE", reason: `OCR returned HTTP ${response.status}`, requestId, inputSha256, computeCredits: 0, ...throttle }
       : { status: "failed", key: ocrKey, reasonCode: "OCR_HTTP_REJECTED", reason: `OCR returned HTTP ${response.status}`, requestId, inputSha256, computeCredits: 2 } };
   }
   return { response, requestId };
@@ -2142,7 +2148,8 @@ async function obtainRange(
   if ("failed" in posted) {
     // An answer that did not hold is that answer; a request that never got one is a missing range.
     return ocrFailureKind(posted.failed.reasonCode) === "transport"
-      ? rangeFailure(run, "OCR_PAGES_INCOMPLETE", `${pages} were not read (${posted.failed.reasonCode})`, 0, posted.failed.requestId)
+      ? { ...rangeFailure(run, "OCR_PAGES_INCOMPLETE", `${pages} were not read (${posted.failed.reasonCode})`, 0, posted.failed.requestId),
+        ...(posted.failed.rateLimited ? { rateLimited: true, retryAfterSeconds: posted.failed.retryAfterSeconds } : {}) }
       : posted.failed;
   }
   const { requestId } = posted;

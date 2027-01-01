@@ -39,7 +39,8 @@ export const PROPOSE_TOOL_DEFINITION = {
   description:
     "Proposes how to compile sources you already hold into Worlds: you name 2 to 6 Worlds and give each the documentId values " +
     "(from list_sources) it should hold. Answers a draft from metadata only, an advisory page and credit range, and approval_url. " +
-    "It uploads, compiles and approves nothing: give the person approval_url; only they can approve, signed in, in a browser, " +
+    "The range estimates processing; it is not a price or a charge. " +
+    "It uploads, compiles, charges and approves nothing: give the person approval_url; only they can approve, signed in, in a browser, " +
     "within 15 minutes. Entity types are unverified guesses. Needs documents:read. A token limited to Worlds cannot use this tool. Read-only.",
   inputSchema: {
     type: "object",
@@ -75,8 +76,7 @@ export const PROPOSE_TOOL_DEFINITION = {
     starter_questions: STRINGS,
     ocr_skip_estimate: strict({ label: STRING, files_likely_skipping_ocr: COUNT, files_likely_needing_ocr: COUNT, files_undetermined: COUNT }),
     cost_range: strict({
-      label: STRING, low_pages: COUNT, high_pages: COUNT, low_credits: NUMBER, high_credits: NUMBER,
-      low_usd: NUMBER, high_usd: NUMBER, uncounted_files: COUNT,
+      label: STRING, low_pages: COUNT, high_pages: COUNT, low_credits: NUMBER, high_credits: NUMBER, uncounted_files: COUNT,
     }),
     evidence: strict({ documents: COUNT, with_ocr_output: COUNT, without_ocr_output: COUNT }),
     consent_checklist: STRINGS,
@@ -125,6 +125,7 @@ export function createProposeFacade(input: {
       event: "remote_mcp_proposal_issued", workspaceRef: remoteMcpWorkspaceRef(principal.workspaceKey),
       worlds: proposal.clusters.length, documents: evidence.documents, discoveryLinked: discoveryId !== undefined, expiresAt: issued.expiresAt,
     });
+    // No currency figure goes to the AI host: pages and credits, as on the approval screen.
     const { ocrSkipEstimate: ocr, costRange: cost } = proposal;
     return {
       status: STATUS,
@@ -143,7 +144,7 @@ export function createProposeFacade(input: {
       },
       cost_range: {
         label: cost.label, low_pages: cost.lowPages, high_pages: cost.highPages, low_credits: cost.lowCredits,
-        high_credits: cost.highCredits, low_usd: cost.lowUsd, high_usd: cost.highUsd, uncounted_files: cost.uncountedFiles,
+        high_credits: cost.highCredits, uncounted_files: cost.uncountedFiles,
       },
       evidence: { documents: evidence.documents, with_ocr_output: evidence.withOcrOutput, without_ocr_output: evidence.withoutOcrOutput },
       consent_checklist: proposal.consentChecklist.map((item) => item.text),

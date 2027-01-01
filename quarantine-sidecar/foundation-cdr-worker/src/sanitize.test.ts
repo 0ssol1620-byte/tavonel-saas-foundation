@@ -6,7 +6,7 @@ import { failureClasses } from "../../../shared/uskcEnums";
 import { PermanentReject, RetryableError } from "./errors";
 import { PRIVATE_CDR_ORIGIN, IDENTITY_BROKER } from "./identity";
 import { cdrRequestSignature, sha256DigestHeader } from "./hmac";
-import { OCR_COLD_START_RETRY_DELAYS_S, coldStartRetryDelay, handleQueue, handleRequest, type Env, retryBackoffDelay } from "./index";
+import { OCR_COLD_START_RETRY_DELAYS_S, coldStartRetryDelay, rateLimitRetryDelay, handleQueue, handleRequest, type Env, retryBackoffDelay } from "./index";
 import { cdrReceiptSiblingKey, immutableObjectKey, ocrReviewSiblingKey, ocrSiblingKey } from "./keys";
 import { OcrEvidenceRetryableError } from "./ocr";
 import {
@@ -804,6 +804,29 @@ describe("Worker HTTP and queue surface", () => {
     }
     assert.deepEqual(delays, [15, 30, 60, 60]);
     const terminal = await runQueueAttempt(new FakeR2({ [SOURCE_KEY]: SOURCE_BYTES }), 5, ocrTimeout);
+    assert.deepEqual(terminal.retries, []);
+    assert.equal(terminal.acks, 1);
+    assert.equal(terminal.settlements[0]?.outcome, "released");
+    assert.equal(terminal.settlements[0]?.actualCredits, 0);
+  });
+
+  it("waits out a 429 past the cold-start ladder, by Retry-After when that is longer, then records it at no charge", async () => {
+    assert.deepEqual(Array.from({ length: 5 }, (_, i) => rateLimitRetryDelay(i + 1)), [30, 60, 120, 240, undefined]);
+    assert.equal(rateLimitRetryDelay(1, 200), 200);
+    assert.equal(rateLimitRetryDelay(4, 5), 240);
+    assert.equal(rateLimitRetryDelay(1, 86_400), 300);
+
+    const throttled = (retryAfter?: string) => async () =>
+      new Response("slow down", { status: 429, headers: retryAfter ? { "retry-after": retryAfter } : {} });
+    for (const [attempt, header, delay] of [[1, undefined, 30], [1, "280", 280], [4, "7", 240]] as const) {
+      const r2 = new FakeR2({ [SOURCE_KEY]: SOURCE_BYTES });
+      const run = await runQueueAttempt(r2, attempt, throttled(header));
+      assert.deepEqual(run.retries, [delay], `attempt ${attempt}`);
+      assert.equal(run.acks, 0);
+      assert.deepEqual(run.settlements, []);
+    }
+
+    const terminal = await runQueueAttempt(new FakeR2({ [SOURCE_KEY]: SOURCE_BYTES }), 5, throttled("30"));
     assert.deepEqual(terminal.retries, []);
     assert.equal(terminal.acks, 1);
     assert.equal(terminal.settlements[0]?.outcome, "released");

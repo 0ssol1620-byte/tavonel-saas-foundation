@@ -11,6 +11,7 @@ import WorkspaceSwitchNotice from "@/components/workspace-switch-notice";
 import { useTrialAiAccess } from "@/components/workspace/connect-ai-panel";
 import type { ResumeAccess } from "@/lib/checkout-intent";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { failureSentence } from "@/lib/workspace-failure-copy";
 import styles from "@/app/workspace/workspace-ultimate.module.css";
 // WO-WS-2: <main> carries the V34 token layer's `.site`, so the workspace sheets can read every --v34-* name.
 import v34 from "@/components/v34/tokens.module.css";
@@ -68,9 +69,14 @@ export const SURFACE_TITLES: Record<WorkspaceSurface, string> = {
 };
 
 /** A free evaluation's allowance as bootstrap sends it: totals for the evaluation, not what is left. */
-export type TrialLimits = { files: number; pages: number; worlds: number };
+export type TrialLimits = { files: number; pages: number; worlds: number; pagesLeft?: number };
 /** What else the bootstrap said: the trial allowance, or the code a refused bootstrap answered with (null for a network failure). */
-export type AccessDetail = { limits: TrialLimits | null; failure: { code: string | null; status: number } | null };
+export type AccessDetail = {
+  limits: TrialLimits | null;
+  failure: { code: string | null; status: number } | null;
+  /** Why bootstrap started no free evaluation, as the server's code. */
+  trialRefusal?: string | null;
+};
 
 type AccessSummary = {
   source: "owner" | "paid" | "trial" | "unentitled";
@@ -153,6 +159,7 @@ export default function WorkspaceUltimateShell({
   const [privacyMode, setPrivacyMode] = useState(false);
   const [access, setAccess] = useState<AccessSummary | null>(null);
   const [sourcePending, setSourcePending] = useState<SourcePendingReason | null>(null);
+  const [trialRefusal, setTrialRefusal] = useState<string | null>(null);
   const pendingGo = useRef(false);
   const paletteRef = useRef<HTMLElement>(null);
   const moreRef = useRef<HTMLDetailsElement>(null);
@@ -182,20 +189,22 @@ export default function WorkspaceUltimateShell({
         credentials: "same-origin",
         headers: { authorization: `Bearer ${token}` },
       });
-      const body = await response.json().catch(() => null) as { access?: AccessSummary; sourcePending?: unknown; code?: unknown } | null;
+      const body = await response.json().catch(() => null) as { access?: AccessSummary; sourcePending?: unknown; code?: unknown; trialRefusal?: unknown } | null;
       if (current && response.ok && body?.access) {
         const reason = !body.access.customerDataEnabled && SOURCE_PENDING_REASONS.includes(body.sourcePending as string)
           ? body.sourcePending as SourcePendingReason
           : null;
         setAccess(body.access);
         setSourcePending(reason);
+        const refusal = typeof body.trialRefusal === "string" ? body.trialRefusal : null;
+        setTrialRefusal(refusal);
         const { source, billingExempt, processingStage } = body.access;
         const customerDataEnabled = body.access.customerDataEnabled === true;
         // P2-29: what a held checkout needs to know, read from the same bootstrap and nothing else.
         onAccess?.(source, customerDataEnabled, reason, {
           source, billingExempt: billingExempt === true, customerDataEnabled, sourcePending: reason,
           processingStage: processingStage === "production" || processingStage === "qualification" ? processingStage : null,
-        }, { limits: body.access.limits ?? null, failure: null });
+        }, { limits: body.access.limits ?? null, failure: null, trialRefusal: refusal });
       // WO-FIRST5-P1 (#9): a refused bootstrap keeps its code, so the page can say what it was instead of "Refresh".
       } else if (current) onAccess?.(null, null, null, null, { limits: null, failure: { code: typeof body?.code === "string" ? body.code : null, status: response.status } });
     })().catch(() => { if (current) onAccess?.(null, null, null, null, { limits: null, failure: { code: null, status: 0 } }); });
@@ -356,7 +365,13 @@ export default function WorkspaceUltimateShell({
           <div className={styles.headerAction}>{headerAction}</div>
         </header>
 
-        {access?.source === "unentitled" ? (
+        {access?.source === "unentitled" && trialRefusal ? (
+          <div className={styles.accessStrip} role="status">
+            <div><strong>Workspace ready</strong><span>No free evaluation</span></div>
+            <p>{failureSentence(trialRefusal, 403)}</p>
+            <Link href="/contact">Contact us</Link>
+          </div>
+        ) : access?.source === "unentitled" ? (
           <div className={styles.accessStrip} role="status">
             {/* FUNNEL-SIGNED-IN #5: before consent the one missing step is the terms, which the card
                 below offers, so the strip says that instead of "cannot be processed". */}

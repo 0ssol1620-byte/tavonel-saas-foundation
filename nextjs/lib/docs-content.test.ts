@@ -865,6 +865,7 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     const served = [
       ...Object.keys(remote.REMOTE_MCP_TOOL_SCOPES), ...Object.keys(remote.REMOTE_MCP_CANONICAL_TOOL_SCOPES),
       ...Object.keys(remote.REMOTE_MCP_STAGE2_TOOL_SCOPES), ...Object.keys(remote.REMOTE_MCP_STAGE3_TOOL_SCOPES),
+      ...Object.keys((await import("./remote-mcp-limits")).REMOTE_MCP_V2_TOOL_LIMITS), "discover_sources", "get_review", "propose_worlds",
     ];
     for (const name of served) expect(see, name).toContain(name);
     expect(see).toContain("depends on which groups the operator has switched on and on the scopes the token holds");
@@ -878,7 +879,7 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     // Vendor UI steps stay at the wording the page already carried; none has been run.
     for (const added of ["turn the TAVONEL connector on", "needs a plan that offers it", "choose Developer mode, add the connector"]) expect(guide, added).not.toContain(added);
     expect(guide).toContain("Settings › Connectors › Add custom connector, name TAVONEL, URL https://tavonel.com/api/mcp, then Connect.");
-    expect(guide).toContain("Settings › Apps & Connectors › Advanced settings › Developer mode on, then create a connector with the URL https://tavonel.com/api/mcp and OAuth authentication.");
+    expect(guide).toContain("ChatGPT on the web: open Plugins, select the plus button, then Add custom MCP server. Under Connection enter the URL https://tavonel.com/api/mcp, set authentication to OAuth");
     expect(guide).not.toMatch(/(has|have|was|were) (been )?(tested|verified|confirmed) (with|in|against)|verified (in|with) (Claude|ChatGPT)|works (in|with) (Claude|ChatGPT)/i);
   });
 });

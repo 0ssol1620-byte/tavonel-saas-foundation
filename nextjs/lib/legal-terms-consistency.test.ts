@@ -145,7 +145,8 @@ describe("the old drafts are archived everywhere they are reachable", () => {
     // 2026-12-21 change states that Zero Data Retention is active and the PDF is sent inline to /v1/ocr.
     // The 2026-12-22 change adds the MCP and external AI host connectors section to /privacy, and the
     // 2026-12-23 change names the OpenGateway shadow evaluation leg under International processing.
-    expect(LEGAL_LAST_UPDATED).toBe("2026-12-26");
+    // 2027-01-01 adds what is received from the AI host and corrects who runs the search models.
+    expect(LEGAL_LAST_UPDATED).toBe("2027-01-01");
     expect(LEGAL_DRAFT_NOTICE).not.toContain("Draft v1");
     expect(LEGAL_DRAFT_NOTICE).toContain("versioned self-service terms and processing addendum");
   });
@@ -192,6 +193,17 @@ describe("/privacy, /trust and /refunds state the same terms", () => {
     expect(privacy).toContain("governed by its provider&apos;s terms and privacy policy, not by this notice");
     // No claim the code does not back: a connector key is revoked or replaced, not rotated.
     expect(privacy).not.toMatch(/rotat/i);
+    // (4) what is received from the host, why and for how long, with no period the code does not apply
+    expect(privacy).toContain("<h3>What we receive from the AI host</h3>");
+    expect(privacy).toContain("does not write your question or search text to our database or application logs");
+    expect(privacy).toContain("which works for 15 minutes");
+    expect(privacy).toContain("An access key works for 1 hour and is stored only as a hash.");
+    expect(privacy).toContain("up to 30 days from its last use");
+    expect(privacy).not.toContain("90 days");
+    // (5) the search models are where the code sends them (lib/retrieval-runtime-config.ts)
+    expect(read("lib/retrieval-runtime-config.ts")).toContain('RETRIEVAL_MODEL_PROVIDER = "cloudflare"');
+    expect(privacy).toContain("search models that TAVONEL runs on Cloudflare Workers AI");
+    expect(privacy).not.toMatch(/RunPod also runs the search models/);
   });
 
   it("/privacy lists only session-storage keys the code writes and never sends", () => {

@@ -71,8 +71,11 @@ export const LEGAL_EFFECTIVE_DATE = "2026-08-30";
 
   2026-12-26: the shared training sentences (also on /privacy) say they cover TAVONEL's own use, and
   /subprocessors tables the OCR routes and each model provider's training terms. No data flow changed.
+
+  2027-01-01: /privacy's MCP section lists what is received from the AI host, why and for how long, and
+  names Cloudflare Workers AI, not RunPod, for the search models (the move was 2026-12-12).
 */
-export const LEGAL_LAST_UPDATED = "2026-12-26";
+export const LEGAL_LAST_UPDATED = "2027-01-01";
 
 /*
   SD-07. One draft label, on every legal document, until counsel signs it off.

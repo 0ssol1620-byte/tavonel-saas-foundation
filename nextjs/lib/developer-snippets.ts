@@ -144,7 +144,7 @@ export const REMOTE_CLIENT_SETUP: readonly ClientSetupEntry[] = [
   },
   {
     client: "Cursor",
-    where: "Save as .cursor/mcp.json in your project, then sign in when Cursor asks.",
+    where: "Save as .cursor/mcp.json in your project, then sign in when Cursor asks. To use a key instead, choose Use MCP read-only scopes when you create it and send it in the Authorization header.",
     snippets: [{
       language: "JSON",
       body: `{

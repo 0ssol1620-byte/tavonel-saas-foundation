@@ -17,6 +17,7 @@ import { notFound } from "next/navigation";
 import { PublicPageShell } from "@/components/public-page-shell";
 import BreadcrumbJsonLd, { DocBreadcrumb } from "@/components/breadcrumb-json-ld";
 import { DocsCopyButton } from "@/components/docs-copy-button";
+import { worldRuleDownloadHref } from "@/lib/connect/world-rules";
 import { DocsSnippet } from "@/components/docs-snippet";
 import { pathWithBreaks, withMarks } from "@/components/docs/marks";
 import { CodeTokens } from "@/components/docs/code-tokens";
@@ -59,19 +60,24 @@ export async function generateMetadata({ params }: { params: Promise<{ section: 
 }
 
 
-function CodeBlock({ label, body, id }: { label: string; body: string; id?: string }) {
+function CodeBlock({ label, body, id, download }: { label: string; body: string; id?: string; download?: string }) {
   return (
-    <figure className="docs-code" id={id}>
+    <figure className="docs-code" id={id} data-download={download ? "" : undefined}>
       <figcaption>
         <span>{label}</span>
         {/* BQ-137: named by what it copies, so eight blocks are not eight identical "Copy"s. */}
-        <DocsCopyButton value={body} label={`Copy ${label.toLowerCase()}`} />
+        {download ? (
+          <span className="docs-code-actions">
+            <a className="docs-copy" href={worldRuleDownloadHref(body)} download={download} aria-label={`Download ${download}`}>Download</a>
+            <DocsCopyButton value={body} label={`Copy ${label.toLowerCase()}`} />
+          </span>
+        ) : <DocsCopyButton value={body} label={`Copy ${label.toLowerCase()}`} />}
       </figcaption>
       {/*
         BQ-103: the block scrolls sideways, so it is focusable and named. A scroll container with
         no focusable child cannot be reached from a keyboard at all, let alone scrolled.
       */}
-      <pre tabIndex={0} role="group" aria-label={label}><code><CodeTokens body={body} /></code></pre>
+      <pre tabIndex={0} role="group" aria-label={label}><code>{download ? body : <CodeTokens body={body} />}</code></pre>
     </figure>
   );
 }
@@ -156,7 +162,7 @@ function Block({ block, endpoints, id }: { block: DocsBlock; endpoints: Map<stri
     case "steps":
       return <ol className="docs-steps">{block.items.map((item) => <li key={item}>{item}</li>)}</ol>;
     case "code":
-      return <CodeBlock label={block.label} body={block.body} id={id} />;
+      return <CodeBlock label={block.label} body={block.body} id={id} download={block.download} />;
     case "snippets":
       // One figure with a tab per language, the same control the endpoint blocks use.
       return <DocsSnippet snippets={block.items.map((item) => ({ ...item }))} />;
