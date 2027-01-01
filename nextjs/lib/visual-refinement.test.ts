@@ -78,7 +78,7 @@ describe("2026-09-20 visual refinement", () => {
   });
   it("makes /privacy's scrolling table frames keyboard reachable", () => {
     const page = read("app/privacy/page.tsx");
-    expect(page.match(/<div className="table-scroll" tabIndex=\{0\}>/g)).toHaveLength(2);
+    expect(page.match(/<div className="table-scroll" tabIndex=\{0\}>/g)).toHaveLength(3);
     expect(page).not.toMatch(/<div className="table-scroll">/);
   });
 });

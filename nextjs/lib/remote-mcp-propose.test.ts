@@ -163,6 +163,9 @@ describe("propose_worlds", () => {
     expect(out.status).toBe("NOT_APPROVED_NOTHING_UPLOADED_OR_COMPILED");
     expect(out.approval_url).toContain(`${ORIGIN}/workspace/approvals/proposal#token=${out.proposal_id}~`);
     expect(out.evidence).toEqual({ documents: 3, with_ocr_output: 0, without_ocr_output: 3 });
+    // An estimate in pages and credits only: no currency figure reaches the AI host.
+    expect(Object.keys(out.cost_range as Json).sort()).toEqual(["high_credits", "high_pages", "label", "low_credits", "low_pages", "uncounted_files"]);
+    expect(JSON.stringify(result)).not.toMatch(/usd/i);
     expect((out.worlds as Json[]).map((world) => [world.label, world.document_count, world.total_bytes])).toEqual([["Contracts", 2, 3000], ["Invoices", 1, 3000]]);
     expect(Date.parse(out.expires_at as string) - Date.now()).toBeLessThanOrEqual(PROPOSAL_ID_TTL_MS);
     expect(mocks.enqueue).not.toHaveBeenCalled();

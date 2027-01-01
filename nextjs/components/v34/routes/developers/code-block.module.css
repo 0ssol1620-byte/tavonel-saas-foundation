@@ -28,7 +28,13 @@
   gap: 8px;
 }
 
-/* The shared copy button, dressed in V34 tokens. No fill: a filled 8px button reads as the page's action. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The download link beside the copy button wears the same rule. The shared copy button, dressed in V34 tokens. No fill: a filled 8px button reads as the page's action. */
 .copy {
   display: inline-flex;
   align-items: center;
@@ -41,6 +47,7 @@
   background: transparent;
   color: var(--v34-fg);
   font-size: var(--v34-small);
+  text-decoration: none;
   cursor: pointer;
 }
 

@@ -95,22 +95,22 @@ export const CONSENT_FACTS: Readonly<Record<string, readonly ConsentFactBinding[
     { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 68, contains: "\"Seoul (asia-northeast3), set in the service configuration\"" },
   ],
   "ROUTE_CONSENT.cloud.search": [
-    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 69, contains: "[\"RunPod\", \"Scale-to-zero GPU OCR" },
+    { kind: "built", file: "nextjs/lib/retrieval-runtime-config.ts", line: 39, contains: "RETRIEVAL_MODEL_PROVIDER = \"cloudflare\"" },
+    { kind: "built", file: "nextjs/lib/embedder-adapter-cloudflare.ts", line: 7, contains: "Cloudflare Workers AI" },
   ],
   "ROUTE_CONSENT.cloud.region": [
-    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 69, contains: "[\"RunPod\", \"Scale-to-zero GPU OCR" },
-    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 69, contains: "Not pinned. The endpoints are addressed by id and TAVONEL sets no region for them" },
+    { kind: "built", file: "nextjs/lib/retrieval-runtime-config.ts", line: 39, contains: "RETRIEVAL_MODEL_PROVIDER = \"cloudflare\"" },
     { kind: "built", file: "nextjs/public/policy/TAVONEL_PROCESSING_ADDENDUM_2026-09-30.md", line: 19, contains: "The service does not guarantee that all document processing remains in Korea." },
   ],
   "ROUTE_CONSENT.cloud.kept": [
-    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 159, contains: "Data remains until workspace deletion, a verified deletion request, or a legal retention duty applies." },
+    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 193, contains: "Data remains until workspace deletion, a verified deletion request, or a legal retention duty applies." },
   ],
   "ROUTE_CONSENT.cloud.protected": [
-    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 159, contains: "A source is written once under a content hash" },
+    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 193, contains: "A source is written once under a content hash" },
     { kind: "built", file: "nextjs/public/policy/TAVONEL_PROCESSING_ADDENDUM_2026-09-30.md", line: 39, contains: "during which the storage provider refuses their removal" },
   ],
   "ROUTE_CONSENT.cloud.delete": [
-    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 181, contains: "A workspace owner or administrator can request" },
+    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 215, contains: "A workspace owner or administrator can request" },
     { kind: "built", file: "nextjs/public/policy/TAVONEL_PROCESSING_ADDENDUM_2026-09-30.md", line: 39, contains: "makes affected material eligible for physical purge" },
   ],
   "ROUTE_CONSENT.cloud.training": [

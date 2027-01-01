@@ -122,6 +122,8 @@ describe("workspace bootstrap source admission", () => {
     ["TRIAL_REVIEW_REQUIRED", 429],
     ["TRIAL_NOT_ACTIVE", 403],
     ["TRIAL_DISABLED", 403],
+    ["TRIAL_NOT_AVAILABLE", 403],
+    ["GOOGLE_SIGN_IN_REQUIRED", 403],
   ])("allows sign-in without granting compute after %s", async (code, status) => {
     accessMode.mockReturnValue("self_service");
     bootstrap.mockResolvedValue({ ok: false, code, status });
@@ -129,6 +131,7 @@ describe("workspace bootstrap source admission", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       code: "ACCESS_READY_NO_ENTITLEMENT",
+      trialRefusal: code,
       // The gate is open on this branch (a v1 decision is production): the stage says the workspace is
       // released, so a held checkout can resume (review B1). File access stays closed.
       access: { source: "unentitled", accessPlan: null, limits: null, customerDataEnabled: false, processingStage: "production" },
