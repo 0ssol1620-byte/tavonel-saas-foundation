@@ -1154,6 +1154,14 @@
       "credential": "oauth:client-id+token",
       "note": "W35-03b RFC 7009 revocation of a workflow access token by the client it was issued to, 404 while TAVONEL_WORKFLOW_MCP_ENABLED is not exactly true; every other method answers 405 and does nothing (OPTIONS too: a refusal, never a preflight answer). Answers 200 for an unknown or foreign token (no oracle)."
     },
+    "app/api/approvals/proposal/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "s57: the only way a propose_worlds proposal queues a compile. Same-origin (Origin required), JSON only, browser session only (a TAVONEL key or MCP token is refused), owner or admin, not a free evaluation, the person the HMAC proposal token was issued to. Replay queues nothing (compile jobs are unique per workspace and document set). 404 while TAVONEL_REMOTE_MCP_PROPOSE is not exactly true."
+    },
     "app/api/approvals/workflow/route.ts": {
       "type": "A-bearer",
       "methods": [
@@ -1172,6 +1180,7 @@
     "enforced": {
       "app/api/agent-mcp/route.ts": "refused:AGENT_MCP_MEMBER_UNAVAILABLE: the agent tools list Worlds without a scope, so a member's agent is refused",
       "app/api/agent-grants/[id]/activity/route.ts": "chokepoint-via:listGrantActivity: proposals under the grant are dropped when the viewer cannot read their documents (filterReadableProposals)",
+      "app/api/approvals/proposal/route.ts": "chokepoint-via:admitCompile: every proposed World's documents through checkConnectorSourceAccessForViewer (lib/compile-admission.ts); owner or admin only",
       "app/api/collections/[id]/ask/route.ts": "chokepoint: the active World's sources through checkConnectorSourceAccessForViewer; out of scope is 403",
       "app/api/collections/[id]/download/route.ts": "chokepoint: the package's sources through checkConnectorSourceAccessForViewer; out of scope is 403",
       "app/api/collections/[id]/promote/route.ts": "chokepoint: the candidate's sources through checkConnectorSourceAccessForViewer; out of scope is 403",

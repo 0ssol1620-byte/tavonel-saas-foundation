@@ -157,6 +157,7 @@ export const remoteMcpReviewToolEnabled = (env: Env = process.env): boolean => e
 
 export const remoteMcpToolScope = (name: string, canonical: boolean, stage2 = false, stage3 = false, env: Env = process.env): DeveloperScope | undefined =>
   (name === "discover_sources" && remoteMcpDiscoverEnabled(env) ? "documents:read" : undefined) ??
+  (name === "propose_worlds" && remoteMcpProposeEnabled(env) ? "documents:read" : undefined) ??
   remoteMcpV2ToolScope(name, env) ?? (name === "get_review" && remoteMcpReviewToolEnabled(env) ? "worlds:read" : Object.hasOwn(REMOTE_MCP_TOOL_SCOPES, name) ? REMOTE_MCP_TOOL_SCOPES[name]
     : canonical && Object.hasOwn(REMOTE_MCP_CANONICAL_TOOL_SCOPES, name) ? REMOTE_MCP_CANONICAL_TOOL_SCOPES[name]
     : stage2 && Object.hasOwn(REMOTE_MCP_STAGE2_TOOL_SCOPES, name) ? REMOTE_MCP_STAGE2_TOOL_SCOPES[name]
@@ -165,6 +166,12 @@ export const remoteMcpToolScope = (name: string, canonical: boolean, stage2 = fa
 
 /** discover_sources (lib/remote-mcp-discover.ts): listed and callable only while TAVONEL_REMOTE_MCP_DISCOVER is exactly "true". */
 export const remoteMcpDiscoverEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_DISCOVER === "true";
+
+/**
+ * propose_worlds (lib/remote-mcp-propose.ts) and the approval it links to (POST /api/approvals/proposal and its page): served only
+ * while TAVONEL_REMOTE_MCP_PROPOSE is exactly "true". The tool reads; approving is a signed-in person's act.
+ */
+export const remoteMcpProposeEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_PROPOSE === "true";
 
 /** Which of the v2 tools (lib/remote-mcp-v2-tools.ts) this deployment serves: each only while its own flag is exactly "true". */
 export const remoteMcpV2ToolFlags = (env: Env = process.env) => ({

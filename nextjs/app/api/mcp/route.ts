@@ -19,6 +19,7 @@ import {
   remoteMcpEnabled,
   remoteMcpListAuthRequired,
   remoteMcpOutputSchemasEnabled,
+  remoteMcpProposeEnabled,
   remoteMcpResourcesEnabled,
   remoteMcpReviewToolEnabled,
   remoteMcpStage2ToolsEnabled,
@@ -37,6 +38,7 @@ import { createStage3Facade } from "@/lib/remote-mcp-stage3";
 import { createV2ToolsFacade } from "@/lib/remote-mcp-v2-tools";
 import { DISCOVERY_REQUEST, DISCOVER_TOOL_NAME, createDiscoverFacade } from "@/lib/remote-mcp-discover";
 import { createReviewFacade, reviewStatusResponse } from "@/lib/remote-mcp-review";
+import { PROPOSE_REQUEST, PROPOSE_TOOL_NAME, createProposeFacade } from "@/lib/remote-mcp-propose";
 import { createTableLayoutFacade } from "@/lib/remote-mcp-table-layout";
 import { createResourcesHandler, isResourceMethod, remoteMcpResourceScope, withResourcesCapability } from "@/lib/remote-mcp-resources";
 import { pageImagesResponse } from "@/lib/remote-mcp-page-image";
@@ -73,6 +75,8 @@ export const maxDuration = 60;
 assertReadOnly(TOOLS);
 // discover_sources is not in the bridge's table, so its one request passes the same gate on its own.
 assertReadOnly([{ name: DISCOVER_TOOL_NAME, request: () => DISCOVERY_REQUEST }] as unknown as typeof TOOLS);
+// propose_worlds reads the source list and writes nothing.
+assertReadOnly([{ name: PROPOSE_TOOL_NAME, request: () => PROPOSE_REQUEST }] as unknown as typeof TOOLS);
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const MAX_BODY = 65_536;
@@ -391,7 +395,14 @@ async function answer(request: Request, seen: Seen) {
     : withV2;
   // get_review: built only while TAVONEL_REMOTE_MCP_REVIEW_STATUS is exactly "true".
   const reviewed = remoteMcpReviewToolEnabled() ? createReviewFacade({ handle: withDiscover, call, origin, principal }) : withDiscover;
-  const schemed = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(reviewed) : reviewed;
+  // propose_worlds: built only while TAVONEL_REMOTE_MCP_PROPOSE is exactly "true".
+  const proposed = remoteMcpProposeEnabled()
+    ? createProposeFacade({
+      handle: reviewed, call, origin, key: remoteMcpSealingKey(),
+      principal: principal && bearer.kind === "principal" ? { ...principal, userId: bearer.userId, worldLimited: bearer.worldLimited === true } : null,
+    })
+    : reviewed;
+  const schemed = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(proposed) : proposed;
   // WO-E2E-1: the page layout on search_world and ask_world, only while TAVONEL_REMOTE_MCP_TABLE_LAYOUT is exactly "true".
   const handle = remoteMcpTableLayoutEnabled() ? createTableLayoutFacade({ handle: schemed, call }) : schemed;
   const resources = resourcesOn ? createResourcesHandler({ call, principal, key: remoteMcpSealingKey() }) : null;

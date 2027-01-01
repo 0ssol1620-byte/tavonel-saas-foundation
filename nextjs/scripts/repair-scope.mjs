@@ -5005,6 +5005,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('s57-discovery',
     /^nextjs\/(?:app\/api\/v1\/discovery\/route\.ts|lib\/discovery-summary\.ts|lib\/remote-mcp-discover(?:\.test)?\.ts)$/,
     { unitFiles: ['lib/remote-mcp-discover.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp.test.ts', 'lib/route-classification.test.ts', 'lib/tenant-isolation-negative.test.ts'] }),
+  // World proposal approval (s57 PR4): the MCP tool propose_worlds (flag, default off), the session-only approval route, its
+  // page and the shared proposal-over-sources module, with the suite that drives the tool and the route. No DB
+  // lane and no browser suite of its own. Never nativeReuse.
+  affectedGroup('s57-propose-approval',
+    /^nextjs\/(?:app\/api\/approvals\/proposal\/route\.ts|app\/workspace\/approvals\/proposal\/page\.tsx|components\/proposal-approval\.tsx|lib\/world-proposal-sources\.ts|lib\/remote-mcp-propose(?:\.test)?\.ts)$/,
+    { unitFiles: ['lib/remote-mcp-limits.test.ts', 'lib/remote-mcp-propose.test.ts', 'lib/remote-mcp.test.ts', 'lib/route-classification.test.ts', 'lib/tenant-isolation-negative.test.ts', 'lib/world-proposal.test.ts'] }),
   // get_review (remote MCP, default off): the read shared with the agent MCP's get_review_status, the remote facade and its suite.
   // The agent suite pins the shared verdict. No DB or browser lane. Never nativeReuse.
   affectedGroup('remote-mcp-review',
