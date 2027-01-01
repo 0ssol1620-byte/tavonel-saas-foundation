@@ -807,6 +807,10 @@ export function apiErrorCode(code: string): ApiErrorCode {
  * the catalogue with an invented meaning.
  */
 export const API_RESULT_CODES: readonly string[] = [
+  // `replacement.code` inside the 2xx of POST /uploads/confirm: the upload stands, the replacement link was not made.
+  "REPLACEMENT_TARGET_INVALID",
+  "REPLACEMENT_TARGET_NOT_FOUND",
+  "REPLACEMENT_NOT_RECORDED",
   // Review clearances (2026-12-10): the 2xx answers of POST /collections/{id}/review-clearance.
   "CLEARANCE_RECORDED",
   "CLEARANCE_ALREADY_RECORDED",

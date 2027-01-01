@@ -265,7 +265,8 @@ describe("World routes", () => {
     const body = await (await listCollections(get("/api/v1/collections?limit=1"))).json();
     expect(body.collections).toEqual([{ collectionId: "col-b" }]);
     expect(body.page.nextCursor).toBe("col-b");
-    expect(h.request).not.toHaveBeenCalled();
+    // No scope read for an owner. The one read is the replacement table behind the superseded warning.
+    expect(h.request.mock.calls.map((call) => String(call[1]).split("?")[0])).toEqual(["/rest/v1/foundation_source_replacements"]);
   });
 });
 
