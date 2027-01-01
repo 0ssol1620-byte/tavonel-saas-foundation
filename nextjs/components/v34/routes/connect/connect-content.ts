@@ -89,6 +89,16 @@ export const STEPS = {
   checkLanguage: "BASH",
 } as const;
 
+/* The rule files themselves are in lib/connect/world-rules.ts. */
+export const WORLD_RULES = {
+  anchor: "world-rules",
+  eyebrow: "Always-on World Rules",
+  title: "Have your assistant check your World first.",
+  lead: "Connecting gives your assistant the tools. A short rule file on your side tells it to read your World before it answers from what it already knows, and to pass an abstention on as it stands.",
+  note: "The rules ask for a last line that names the World and page, so you can see whether your World was read.",
+  tabs: "Client for the World Rules",
+} as const;
+
 export const TOOLS = {
   eyebrow: "Read-only tools",
   title: "The tools every transport serves.",

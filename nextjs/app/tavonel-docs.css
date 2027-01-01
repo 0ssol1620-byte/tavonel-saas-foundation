@@ -114,6 +114,10 @@
 
   .docs-code pre { width: 100%; max-width: 100%; min-width: 0; margin: 0; padding: 14px 12px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--hairline-hi) transparent; color: var(--text-hi); font: 12px/1.65 var(--f-mono); }
 
+  /* A downloadable rule file is prose: it wraps, and its two controls stay together. */
+  .docs-code[data-download] pre { white-space: pre-wrap; overflow-wrap: break-word; }
+  .docs-code-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .docs-code-actions a { text-decoration: none; }
   .docs-code pre::-webkit-scrollbar { height: 8px; }
 
   .docs-code pre::-webkit-scrollbar-track { background: transparent; }

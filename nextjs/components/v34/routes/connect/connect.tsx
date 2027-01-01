@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
@@ -14,15 +15,18 @@ import { ToolList } from "@/components/v34/ui/tool-list";
 import { activationPolicy } from "@/lib/activation-policy";
 import { OAUTH_CONNECTOR_PROVIDERS, OAUTH_CONNECTOR_SCOPES, type OAuthConnectorProvider } from "@/lib/connector-oauth";
 import { configuredOAuthProviders } from "@/lib/connector-oauth-secrets";
+import { worldRuleHosts } from "@/lib/connect/world-rules";
 import { MCP_DOCTOR_COMMAND } from "@/lib/developer-snippets";
 import { MCP_LIVE_EXTENSION_TOOLS, MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { remoteMcpEnabled } from "@/lib/remote-mcp";
 import { v34Route } from "@/lib/v34/routes";
 import { ClientSetup } from "../developers/client-setup";
+import { ClientTabs } from "../developers/client-tabs";
 import { CodeBlock } from "../developers/code-block";
+import setup from "../developers/code-block.module.css";
 import {
   BRIDGE, CHANNEL_FILE, CLIENTS, DIAGRAM, EXPLORE_HREF, FINAL, HERO, REMOTE_TOOLS_TITLE, SERVER_FILE, SOURCES, SOURCE_AGENT_FILE,
-  SOURCE_AGENT_RUNBOOK, STEPS, TOOLS, TRANSPORTS, WORKSPACE_HREF,
+  SOURCE_AGENT_RUNBOOK, STEPS, TOOLS, TRANSPORTS, WORKSPACE_HREF, WORLD_RULES,
 } from "./connect-content";
 import { AGENT_OPERATIONS, CONNECTORS, CUSTOMER_RUN } from "./connect-sources";
 import s from "./connect.module.css";
@@ -145,6 +149,24 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
       />
 
       <ClientSetup remoteOpen={remoteOpen} />
+
+      <Section surface="deep" id={WORLD_RULES.anchor} eyebrow={WORLD_RULES.eyebrow} title={WORLD_RULES.title} lead={WORLD_RULES.lead}>
+        <div className={setup.group}>
+          <p className={setup.note}>{WORLD_RULES.note}</p>
+          <ClientTabs
+            label={WORLD_RULES.tabs}
+            tabs={worldRuleHosts(remoteOpen).map(({ host, files }) => ({
+              name: host,
+              content: files.map((file) => (
+                <Fragment key={file.filename}>
+                  <p className={setup.note}>{file.where}</p>
+                  <CodeBlock label={file.label} language={file.language} body={file.body} download={file.filename} />
+                </Fragment>
+              )),
+            }))}
+          />
+        </div>
+      </Section>
 
       <Section
         surface="deep"
