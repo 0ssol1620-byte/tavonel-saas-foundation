@@ -258,7 +258,11 @@ async function signedS3Request(
   try {
     return await fetch(`https://${host}${canonicalUri}${canonicalQuery ? `?${canonicalQuery}` : ""}`, {
       method,
-      headers: { ...headers, ...extraHeaders },
+      /*
+        Without this Node asks for gzip, R2 compresses text and JSON objects, and the answer has no
+        content-length. Unsigned on purpose: an intermediary may rewrite this header.
+      */
+      headers: { ...headers, ...extraHeaders, "accept-encoding": "identity" },
       body: body ? new Uint8Array(body) : undefined,
       signal: AbortSignal.timeout(8_000),
     });
@@ -421,13 +425,17 @@ export async function headFoundationQuarantineObject(
   const status = response?.status ?? 599;
   if (status === 404) return { ok: true as const, exists: false as const };
   if (status !== 200 || !response) return { ok: false as const, code: "HEAD_FAILED", status };
-  const contentLength = Number(response.headers.get("content-length") ?? "");
+  // A missing or unreadable length is a failed HEAD, never a size of zero.
+  const declaredLength = response.headers.get("content-length") ?? "";
+  const contentLength = Number(declaredLength);
+  if (!/^\d+$/.test(declaredLength) || !Number.isSafeInteger(contentLength)) {
+    return { ok: false as const, code: "HEAD_CONTENT_LENGTH_UNAVAILABLE", status };
+  }
   return {
     ok: true as const,
     exists: true as const,
     key,
-    /** Null only when R2 omitted the header; never a stand-in for an unknown size. */
-    sizeBytes: Number.isSafeInteger(contentLength) && contentLength >= 0 ? contentLength : null,
+    sizeBytes: contentLength,
     contentType: response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() || null,
     etag: response.headers.get("etag")?.replaceAll('"', "") || null,
   };
