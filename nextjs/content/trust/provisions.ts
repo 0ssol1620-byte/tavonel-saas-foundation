@@ -117,7 +117,7 @@ export const TRUST_PROVISIONS: readonly TrustProvision[] = [
     state: "not_provided",
     // Shared by /trust, /security and /enterprise: the OCR provider is described by role here, and
     // /subprocessors is the page that names it and maintains the vendor-specific terms.
-    line: "The database and the serverless functions are configured for Seoul and the object bucket carries an Asia-Pacific location hint, which is best-effort. Two processors have no pinned region: the RunPod endpoints (the GPU reader kept as the fallback, and the search models that embed and rerank) and an external OCR API. The provider's Zero Data Retention is active for our account, and the sanitized document is sent inside the OCR request itself instead of being uploaded as a file first. Zero Data Retention is that provider's own commitment and does not fix a region.",
+    line: "The database and the serverless functions are configured for Seoul and the object bucket carries an Asia-Pacific location hint, which is best-effort. Three processing services have no pinned region: the RunPod GPU reader kept as the fallback, the search models that embed and rerank, and an external OCR API. The provider's Zero Data Retention is active for our account, and the sanitized document is sent inside the OCR request itself instead of being uploaded as a file first. Zero Data Retention is that provider's own commitment and does not fix a region.",
     source: SUBPROCESSORS,
   },
   {
