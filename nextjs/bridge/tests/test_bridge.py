@@ -1128,7 +1128,7 @@ class DetectorGapTests(unittest.TestCase):
 
 class CredentialNameGateTests(Base):
     def test_credential_like_text_files_are_never_opened(self):
-        names = ["cookies.txt", "seed_phrase.txt", "logins.csv", "keys.txt", "prod_config.txt", "wallet-backup.md", "my passwords.txt", "api-token-notes.txt", "vault.csv"]
+        names = ["cookies.txt", "seed_phrase.txt", "logins.csv", "keys.txt", "prod_config.txt", "wallet-backup.md", "my passwords.txt", "api-token-notes.txt", "vault.csv", "cookies.json", "wallet.json"]
         for name in names:
             self.put(name, "hello there")
         self.put("meeting-notes.txt", "agenda for monday")
