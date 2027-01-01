@@ -4819,6 +4819,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('connect-ui', /^nextjs\/(?:app\/connect\/(?:agent|device)\/page\.tsx|components\/connect(?:-agent)?\/[A-Za-z0-9.-]+|lib\/connect\/(?:agent-page-flag|approval|bridge-release|cn-int-contract\.test|envelope|ui-fixture|ui-port|ui-logic\.test|consent-ko|consent-locale(?:\.test)?|ui\/(?:agent-page|connect-ui)\.test)\.ts|e2e\/connect-agent\.spec\.ts)$/,
     { unitFiles: ['lib/connect/cn-int-contract.test.ts', 'lib/connect/consent-locale.test.ts', 'lib/connect/ui-logic.test.ts', 'lib/connect/consent.test.ts', 'lib/connect/host-setup.test.ts', 'lib/connect/ui/agent-page.test.ts', 'lib/connect/ui/connect-ui.test.ts'],
       browserFiles: ['e2e/connect-agent.spec.ts'] }),
+  // Always-on World Rules: the user-side rule files /connect and /docs/mcp print. The suite holds their wording and the two pages that show them.
+  affectedGroup('connect-world-rules', /^nextjs\/lib\/connect\/world-rules(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/connect/world-rules.test.ts', 'lib/docs-content.test.ts', 'lib/v34/routes-connect.test.ts'], nativeReuse: false }),
   affectedGroup('native-harness-docs', /^docs\/integration\/NATIVE_WORLD_[A-Z_]+\.md$/),
   affectedGroup('repository-docs', /^(?:docs\/(?!integration\/NATIVE_WORLD_)[A-Za-z0-9_./-]+\.md|[A-Za-z0-9_.-]+\.md)$/, { nativeReuse: true }),
   // ask-answerability-e2: the 10 exact paths above select 2 direct suites and no browser suite.

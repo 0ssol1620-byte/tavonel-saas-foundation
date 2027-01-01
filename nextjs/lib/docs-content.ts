@@ -16,6 +16,7 @@ import {
   MCP_LIVE_TOOL_COUNT_WORD,
   MCP_TOOL_COUNT_WORD,
 } from "./mcp-tools";
+import { worldRuleHosts } from "./connect/world-rules";
 import {
   PROCESSING_CEILING,
   PROCESSING_CEILING_LIMITATIONS,
@@ -133,7 +134,8 @@ export type DocsBlock =
     one language while carrying another, and so the quickstart's bash/python/typescript parity
     is a property a test can assert rather than a habit.
   */
-  | { kind: "code"; label: string; language: DocsLanguage; body: string }
+  /* `download` is a file name: the block then also offers its body as that file. */
+  | { kind: "code"; label: string; language: DocsLanguage; body: string; download?: string }
   /*
     One step of the quickstart in three languages, as tabs rather than as three figures (BA-189).
 
@@ -1371,6 +1373,12 @@ console.log("compile job:", accepted.jobId);` },
       },
       { kind: "note", text: "The key lives in the client's env block or its secret facility, never in args — arguments show up in process listings. Give it a key scoped to reads and nothing else: the five read scopes, documents:read, collections:read, worlds:read, ask:read and collections:download, because the nine core tools between them use each one." },
       { kind: "note", text: RETENTION_SCOPE_CLAIM },
+      { kind: "heading", text: "Always-on World Rules" },
+      { kind: "prose", text: "Connecting gives a client the tools, and a model can still answer from what it already knows. These files go on your side: they tell the assistant to read your World first, to pass an abstention on with what it says is missing, and to end each answer with a line naming the World and page, so you can see whether your World was read. They are instructions your assistant follows, not a control the server enforces. The same files are on the Connect page." },
+      ...worldRuleHosts(remoteMcpEnabled()).flatMap(({ host, files }) => files.flatMap((file): DocsBlock[] => [
+        { kind: "prose", text: `${host}: ${file.where}` },
+        { kind: "code", label: file.label, language: "text", body: file.body, download: file.filename },
+      ])),
       { kind: "heading", text: "The tools it exposes" },
       // G3-006: this table was right and the count beside it was not, on three other surfaces.
       // Both come from lib/mcp-tools.ts now, pinned against the shipped server by a test.
