@@ -86,7 +86,7 @@ function failureCopy(detail: string) {
   name. The board does not decide which rows are eligible -- the page passes the ids it read
   from the document list, so eligibility and the compile call cannot drift apart.
 */
-export default function PipelineBoard({ rows, reading = {}, names = {}, onDismiss, selectableIds, selectedIds, onToggleSelected, customerDataAccess, noComputeAccess = false, compiledWorldActive = false, blocked, blockedResolution, sourceAction, deleteAction, focusId }: {
+export default function PipelineBoard({ rows, reading = {}, names = {}, onDismiss, selectableIds, selectedIds, onToggleSelected, customerDataAccess, noComputeAccess = false, compiledWorldActive = false, blocked, blockedResolution, sourceAction, deleteAction, replaceAction, focusId }: {
   rows: PipelineRow[];
   reading?: Record<string, OcrProgress>;
   names?: DocumentNames;
@@ -103,6 +103,8 @@ export default function PipelineBoard({ rows, reading = {}, names = {}, onDismis
   sourceAction?: { token: () => Promise<string | null>; onStarted: (started: ReprocessStartedBody) => void };
   /* Deletion of an open uploaded source. The page names the ids that may be deleted; absent, no row shows the control. */
   deleteAction?: { ids: readonly string[]; token: () => Promise<string | null>; onDeleted: (documentId: string, message: string) => void };
+  /* "Upload new version" on an open uploaded source: the page picks the file and states what it replaces. */
+  replaceAction?: { ids: readonly string[]; busy: boolean; onReplace: (documentId: string) => void };
   /* A source the page was opened for (/workspace/sources?source=<id>, the link an agent gives): its row is shown open. */
   focusId?: string | null;
 }) {
@@ -188,6 +190,7 @@ export default function PipelineBoard({ rows, reading = {}, names = {}, onDismis
               {row.observedAt ? <p className="fine board-row-observed">Source ready <time dateTime={row.observedAt}>{formatTimestamp(row.observedAt)}</time></p> : null}
               {progress && row.stages[2].state === "active" ? <ReadingView progress={progress} /> : null}
               {sourceAction && expanded ? <SourceReprocessControl documentId={row.id} token={sourceAction.token} onStarted={sourceAction.onStarted} /> : null}
+              {replaceAction && expanded && !row.transfer && replaceAction.ids.includes(row.id) ? <button type="button" className="board-more" disabled={replaceAction.busy} onClick={() => replaceAction.onReplace(row.id)}>Upload new version</button> : null}
               {deleteAction && expanded && !row.transfer && deleteAction.ids.includes(row.id) ? <SourceDeleteControl key={row.id} documentId={row.id} name={displayName(row.id, names, row.filename)} token={deleteAction.token} onDeleted={deleteAction.onDeleted} /> : null}
               <div className="board-stages board-stages-detail">{row.stages.map((stageItem) => <div className="board-stage" key={stageItem.key} data-s={stageItem.state}><span className="board-stage-k"><i aria-hidden="true" />{stageItem.label}</span><span className="board-stage-d">{stageItem.key === "compile" && stageItem.state === "active" && customerDataAccess !== "open" ? customerDataAccess === "closed" ? noComputeAccess ? "Reading complete · no active compute access" : "Reading complete · compilation requires a scoped pilot" : customerDataAccess === "checking" ? "Reading complete · checking access" : "Reading complete · source access unavailable" : stageItem.state === "failed" ? failureCopy(stageItem.detail) : stageItem.detail || "Not started"}</span></div>)}</div>
             </div>

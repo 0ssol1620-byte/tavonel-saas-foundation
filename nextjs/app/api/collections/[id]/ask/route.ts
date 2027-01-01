@@ -48,6 +48,7 @@ import {
   buildPublicRetrievalRoute,
   persistRetrievalModelAttempt,
 } from "@/lib/model-attempt-receipt";
+import { supersessionNotices } from "@/lib/source-replacement-notice";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -579,7 +580,11 @@ async function ask(request: Request, context: { params: Promise<{ id: string }> 
   */
   let released = answered.body;
   if (answered.status === 200) {
-    const signed = applyAnswerReceipt({ workspaceKey, collectionId: id, question, body: answered.body });
+    // Read at release, never cached with the answer: a replacement uploaded since still warns.
+    const notices = await supersessionNotices(auth.principal,
+      [{ collectionId: id, manifestDigest: active.world.manifestDigest, documentIds }], { nameSuccessor: !bound });
+    released = { ...released, ...notices.get(id) };
+    const signed = applyAnswerReceipt({ workspaceKey, collectionId: id, question, body: released });
     if (!signed.ok) return NextResponse.json({ code: signed.code }, { status: 503, headers: NO_STORE });
     released = signed.body;
   }
