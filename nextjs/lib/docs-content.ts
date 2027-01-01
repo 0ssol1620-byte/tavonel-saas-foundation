@@ -39,6 +39,7 @@ import {
   remoteMcpEnabled,
 } from "./remote-mcp";
 import { REMOTE_MCP_V2_TOOL_LIMITS } from "./remote-mcp-limits";
+import { trialAiAccessEnabled } from "./trial-ai-access";
 import {
   WORKFLOW_COHORT_MAX,
   WORKFLOW_ONTOLOGY_SCOPES,
@@ -1389,7 +1390,9 @@ console.log("compile job:", accepted.jobId);` },
       */
       ...(remoteMcpEnabled() ? ([
       { kind: "heading", text: "Remote MCP endpoint" },
-      { kind: "note", text: "**Who can connect.** An owner or admin of a workspace on a paid plan; other members are refused with 403 REMOTE_MCP_MEMBER_UNAVAILABLE. A free evaluation connects where trial AI access is on, with one remote MCP connection and one read-only API key at a time, inside its 7 days and 50 standard pages and the per-key rate limits; where it is off it is refused with 402 TRIAL_FEATURE_NOT_INCLUDED. While access is opening in stages, a workspace that is not yet admitted is refused with 403 REMOTE_MCP_COHORT_EXCLUDED. If the access settings cannot be read, the endpoint admits nobody and answers 503 REMOTE_MCP_COHORT_CONFIG_INVALID." },
+      { kind: "note", text: `**Who can connect.** An owner or admin of a workspace on a paid plan; other members are refused with 403 REMOTE_MCP_MEMBER_UNAVAILABLE. ${trialAiAccessEnabled()
+        ? "A free evaluation connects too, with one remote MCP connection and one read-only API key at a time, inside its 7 days and 50 standard pages and the per-key rate limits."
+        : "A free evaluation cannot connect and is refused with 402 TRIAL_FEATURE_NOT_INCLUDED."} While access is opening in stages, a workspace that is not yet admitted is refused with 403 REMOTE_MCP_COHORT_EXCLUDED. If the access settings cannot be read, the endpoint admits nobody and answers 503 REMOTE_MCP_COHORT_CONFIG_INVALID.` },
       { kind: "prose", text: `The same ${MCP_TOOL_COUNT_WORD} read-only tools are served over MCP Streamable HTTP, protocol revision 2025-06-18, at /api/mcp — for clients that connect by URL instead of launching a local process, such as ChatGPT connectors and other web agents. The live endpoint serves ${MCP_LIVE_TOOL_COUNT_WORD} read-only tools in all: the ${MCP_TOOL_COUNT_WORD} core reads plus ${MCP_LIVE_EXTENSION_COUNT_WORD} extension reads (search and fetch, plus further read tools; see the tables below), and none of them writes. The live endpoint also serves MCP resources (for each active World, an active-world, a compile-status and a recent-changes resource, through resources/list, resources/templates/list and resources/read), and none of them writes either. initialize and tools/list answer without a token; every tools/call and resources/* call needs one.` },
       { kind: "note", text: "Only the JSON response form of Streamable HTTP is served: each POST carries one JSON-RPC message and gets one JSON body back. There is no SSE stream (GET /api/mcp answers 405) and no Mcp-Session-Id, both of which the transport allows a server to omit. A client that insists on either will not connect." },
       { kind: "heading", text: "Search and fetch" },
@@ -1439,7 +1442,7 @@ console.log("compile job:", accepted.jobId);` },
       {
         kind: "steps",
         items: [
-          "ChatGPT: Settings › Apps & Connectors › Advanced settings › Developer mode on, then create a connector with the URL https://tavonel.com/api/mcp and OAuth authentication.",
+          "ChatGPT on the web: open Plugins, select the plus button, then Add custom MCP server. Under Connection enter the URL https://tavonel.com/api/mcp, set authentication to OAuth and create the plugin. OpenAI decides which accounts can add a custom server.",
           "The client registers itself and opens TAVONEL's consent page in your browser. Sign in, check the client's name and the address the token is sent to, and allow read-only access, as described under What the consent page shows below.",
           "The client receives an access token and lists the tools. Ask it to run list_worlds first, then search_world or ask_world with a collection id from that list.",
           "ChatGPT's deep research and company knowledge modes expect tools named search and fetch. This server offers them only where the operator has enabled them, as described under Search and fetch above; where they are not enabled, only the tools in the table above are served.",
@@ -1457,7 +1460,7 @@ console.log("compile job:", accepted.jobId);` },
       },
       { kind: "heading", text: "What the consent page shows" },
       { kind: "prose", text: "The page is titled Connect an AI client. It names the client and where the token goes: the client's name asks to read this workspace through the read-only MCP endpoint, and the access token goes to the client's redirect origin. Under that it lists four facts. **Read only:** it can list sources and active Worlds, search, ask and read evidence, and it cannot upload, compile, activate, roll back or change billing. **One workspace:** the token is bound to this workspace, says how long it lasts, and can be revoked under Workspace › Developers. **Name not verified:** the client chose its own name, so check the address before you allow it. **Scopes:** what the token will hold, from the five read scopes. The buttons are Allow read-only access and Deny." },
-      { kind: "prose", text: "Three variants. Signed out, the page reads Sign in to connect an AI client. with Sign in in a new tab and I have signed in. Where the operator has switched on per-World grants, the first button reads Choose Worlds and the next step lets you tick the Worlds the client may read, or all of them. When the workspace has no active World the page reads No active World yet. and offers Connect anyway. A free evaluation without trial AI access, or a workspace that is not admitted yet, gets a page that says Nothing was granted." },
+      { kind: "prose", text: "Three variants. Signed out, the page reads Sign in to connect an AI client. with Sign in in a new tab and I have signed in. Where the operator has switched on per-World grants, the first button reads Choose Worlds and the next step lets you tick the Worlds the client may read, or all of them. When the workspace has no active World the page reads No active World yet. and offers Connect anyway. A workspace that may not connect, such as one that is not admitted yet, gets a page that says Nothing was granted." },
       { kind: "heading", text: "What you should see after connecting" },
       {
         kind: "prose",

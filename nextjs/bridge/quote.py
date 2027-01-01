@@ -16,7 +16,7 @@ What this half decides, from the plan the person already reviewed:
     set, later items are held), in smaller_first or folder_order, as CN-04 and LI-1 do.
 
 Every sentence the person is shown comes from SENTENCES, which is lib/connect/consent.ts word for word
-(connect-consent-v5); tests compare each one with that file. Figures come from the server quote, never typed here.
+(connect-consent-v6); tests compare each one with that file. Figures come from the server quote, never typed here.
 Status IMPLEMENTED_NOT_PROVEN. Authored by Claude Sonnet 5.5 under the 2026-11-30 Connect design (CN-24).
 """
 
@@ -28,7 +28,7 @@ from typing import Any
 
 SCHEMA_QUOTE = "tavonel.bridge-quote.v1"
 SCHEMA_APPROVAL = "tavonel.bridge-approval.v1"
-CONSENT_TEXT_VERSION = "connect-consent-v5"  # lib/connect/consent.ts CONNECT_CONSENT_TEXT_VERSION
+CONSENT_TEXT_VERSION = "connect-consent-v6"  # lib/connect/consent.ts CONNECT_CONSENT_TEXT_VERSION
 QUOTE_TTL_SECONDS = 15 * 60  # plan-quote.ts PLAN_QUOTE_TTL_MS
 CLOCK_SKEW_SECONDS = 30  # plan-quote.ts PLAN_QUOTE_CLOCK_SKEW_MS
 APPROVAL_VALID_SECONDS = 60 * 60  # start value, uncalibrated: how long a typed approval may be acted on
@@ -51,8 +51,8 @@ SENTENCES = {
     "ROUTE_CONSENT.cloud_ocr.what": "These scans and image-only files are sent to TAVONEL as file contents, read by text recognition that TAVONEL runs on Mistral AI's OCR service, and then compiled.",
     "ROUTE_CONSENT.cloud_ocr.when": "File contents are sent only after you approve the plan, and the plan shows the pages and credits this uses first.",
     "ROUTE_CONSENT.cloud.stored": "File contents are stored with Cloudflare and checked on Google Cloud servers in Seoul before anything reads them.",
-    "ROUTE_CONSENT.cloud.search": "TAVONEL's search models, which also run on RunPod GPU servers, read passages of your compiled documents and the questions you ask.",
-    "ROUTE_CONSENT.cloud.region": "TAVONEL does not fix the region of the RunPod servers, so that processing may happen outside Korea.",
+    "ROUTE_CONSENT.cloud.search": "TAVONEL's search models, which run on Cloudflare Workers AI, read passages of your compiled documents and the questions you ask.",
+    "ROUTE_CONSENT.cloud.region": "TAVONEL does not fix the region where those search models run, so that processing may happen outside Korea.",
     "ROUTE_CONSENT.cloud.kept": "TAVONEL keeps your files until you delete the source or your workspace, or until a legal duty requires otherwise.",
     "ROUTE_CONSENT.cloud.protected": "Stored files are write-once and protected from removal for a set period after they are created, so a deletion is not instant.",
     "ROUTE_CONSENT.cloud.delete": "To delete a source, a workspace owner or administrator requests its deletion in the workspace; removal then follows the schedule in the processing addendum.",
