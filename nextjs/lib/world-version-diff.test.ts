@@ -1,3 +1,4 @@
+import type { PageWorldEvidence } from "./world-read-model";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { applyCandidatePatch } from "./collection-patch";
@@ -118,7 +119,7 @@ describe("comparing two versions of a World", () => {
     */
     const moved: WorldReadModel = {
       ...after,
-      evidence: after.evidence.map((item, index) => (index === 0 ? { ...item, bbox: [10, 20, 30, 40] as [number, number, number, number] } : item)),
+      evidence: after.evidence.map((item, index) => (index === 0 ? { ...(item as PageWorldEvidence), bbox: [10, 20, 30, 40] as [number, number, number, number] } : item)),
     };
     const diff = diffWorldVersions(after, moved);
     expect(diff.evidence.changed).toHaveLength(1);

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { applyCandidatePatch } from "./collection-patch";
 import { compileCollectionCandidate, type CollectionOcrInput } from "./collection-compiler";
-import { buildWorldReadModel, type WorldHistoryEntry, type WorldReadModel } from "./world-read-model";
+import { buildWorldReadModel, type PageWorldEvidence, type WorldHistoryEntry, type WorldReadModel } from "./world-read-model";
 import { countChanges, diffWorldVersions } from "./world-version-diff";
 import {
   describeChangeImpact,
@@ -193,13 +193,13 @@ describe("the two halves of an impact reading", () => {
     const moved: WorldReadModel = {
       ...after,
       evidence: after.evidence.map((item, index) => (index === 0
-        ? { ...item, bbox: [10, 20, 30, 40] as [number, number, number, number] }
+        ? { ...(item as PageWorldEvidence), bbox: [10, 20, 30, 40] as [number, number, number, number] }
         : item)),
     };
     const lines = readSourceDiff(diffWorldVersions(after, moved));
     const bbox = lines.find((line) => line.field === "bbox");
     expect(bbox).toBeDefined();
-    expect(bbox!.before).toBe(after.evidence[0].bbox.join(","));
+    expect(bbox!.before).toBe(after.evidence[0].bbox!.join(","));
     expect(bbox!.after).toBe("10,20,30,40");
     expect(bbox!.sourceId).toBe(after.evidence[0].sourceId);
     expect(bbox!.page).toBe(after.evidence[0].page);

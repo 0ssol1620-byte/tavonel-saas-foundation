@@ -1,3 +1,4 @@
+import { isPageEvidence } from "../../shared/sourceAnchor";
 import type { WorldEvidence, WorldObject, WorldReadModel } from "./world-read-model";
 import { isEvidenceBbox1000 } from "./world-selection";
 import type { WorkspaceStage } from "./workspace-ia";
@@ -679,7 +680,7 @@ export function deriveHeroStillView(input: {
   if (!claim) {
     return { ready: false, layout, reason: "claim_not_found" };
   }
-  const evidence = model.evidence.find((item) => item.id === evidenceId);
+  const evidence = model.evidence.filter(isPageEvidence).find((item) => item.id === evidenceId);
   if (!evidence) {
     return { ready: false, layout, reason: "evidence_not_found" };
   }
@@ -794,7 +795,7 @@ export function validateDemoDatasetReadiness(input: DemoDatasetReadinessInput): 
   const objectCount = input.model?.objects.length ?? 0;
   const relationCount = input.model?.relations.length ?? 0;
   const validEvidence = (input.model?.evidence ?? []).filter(
-    (item) => item.page >= 1 && isEvidenceBbox1000(item.bbox),
+    (item) => isPageEvidence(item) && item.page >= 1 && isEvidenceBbox1000(item.bbox),
   );
   const distinctEvidenceSources = new Set(validEvidence.map((item) => item.sourceId)).size;
   const worldActive =

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildContextPacket, type RankedRetrievalUnit } from "./context-packet";
 import { answerFromContextPacket, answerGroundedQuestion, CITED_EVIDENCE_NOT_IN_PACKET as INTEGRITY_REASON, EVIDENCE_EXCEEDS_ANSWER_LIMIT as ANSWER_REASON } from "./grounded-ask";
-import type { WorldEvidence } from "./world-read-model";
+import type { PageWorldEvidence, WorldEvidence } from "./world-read-model";
 import { askAbstentionCopy, askSourceCopy, CITED_EVIDENCE_NOT_IN_PACKET, EVIDENCE_EXCEEDS_ANSWER_LIMIT, qualifyAskWorldModel, resolveCitationRegion, type AskCitationSource } from "./workspace-ask-copy";
 
 const helper = readFileSync(new URL("./workspace-ask-copy.ts", import.meta.url), "utf8");
@@ -170,7 +170,7 @@ describe("workspace Ask abstention copy", () => {
 const BOX: [number, number, number, number] = [10, 20, 900, 800];
 const OTHER_BOX: [number, number, number, number] = [10, 820, 900, 990];
 
-function region(evidenceId: string, blockId: string, overrides: Partial<WorldEvidence> = {}): WorldEvidence {
+function region(evidenceId: string, blockId: string, overrides: Partial<PageWorldEvidence> = {}): WorldEvidence {
   return {
     id: `${evidenceId}:${blockId}`,
     sourceId: "source-a",
@@ -325,7 +325,7 @@ describe("resolving a cited source region against the active read model", () => 
       expect(resolveCitationRegion({ ...citation!, bbox1000 } as unknown as AskCitationSource, good)).toBeNull();
     }
     for (const bbox of [[10, 20, 900], [10, 20, 900, 800, 0], null]) {
-      expect(resolveCitationRegion(citation!, [region("evidence-a", "chunk-a", { bbox } as unknown as Partial<WorldEvidence>)])).toBeNull();
+      expect(resolveCitationRegion(citation!, [region("evidence-a", "chunk-a", { bbox } as unknown as Partial<PageWorldEvidence>)])).toBeNull();
     }
   });
 
@@ -379,9 +379,9 @@ describe("resolving a cited source region against the active read model", () => 
     // A row matching identity, version, page and box but with no usable sourceId of its own is refused,
     // even though the compiled citation carries no sourceId to compare.
     expect(resolve([withoutSourceId])).toBeNull();
-    expect(resolve([region("evidence-a", "chunk-a", { sourceId: null } as unknown as Partial<WorldEvidence>)])).toBeNull();
+    expect(resolve([region("evidence-a", "chunk-a", { sourceId: null } as unknown as Partial<PageWorldEvidence>)])).toBeNull();
     expect(resolve([region("evidence-a", "chunk-a", { sourceId: "" })])).toBeNull();
-    expect(resolve([region("evidence-a", "chunk-a", { sourceId: 7 } as unknown as Partial<WorldEvidence>)])).toBeNull();
+    expect(resolve([region("evidence-a", "chunk-a", { sourceId: 7 } as unknown as Partial<PageWorldEvidence>)])).toBeNull();
     expect(resolve([null, withoutSourceId, undefined])).toBeNull();
 
     // Another row sharing the resolved id still refuses the open, even when it is itself invalid

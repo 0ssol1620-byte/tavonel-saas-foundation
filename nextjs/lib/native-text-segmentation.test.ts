@@ -207,8 +207,9 @@ describe("a selection of a PDF and a native text", () => {
       expect.objectContaining({ sourceKind: "native_text", documentId: "doc-text", lineCount: 5, recordCount: null }),
     ]);
     expect(artifact.sourceDocuments[1]).not.toHaveProperty("pageCount");
-    // Ask and the read model see page evidence only, until they can show an anchor.
-    expect(parseChunks(artifact).map((chunk) => chunk.sourceId)).toEqual(["doc-pdf"]);
+    // Ask and the read model read both: the PDF chunk by page, the text chunk by anchor.
+    expect(parseChunks(artifact).map((chunk) => [chunk.sourceId, chunk.pageNumber1, chunk.sourceAnchor?.kind]))
+      .toEqual([["doc-pdf", 1, undefined], ["doc-text", null, "text_lines"]]);
 
     const stored = { ...artifact, coreExecution: { status: "completed" as const, runtime: "tavonel-python-core-v2",
       receipt: { requestId: "r", outputSha256: `sha256:${"f".repeat(64)}`, candidatePromotion: false as const } } };

@@ -8,6 +8,7 @@ import WorldDirectoryTree from "@/components/world-directory-tree";
 import WorldOntologyViewer from "@/components/world-ontology-viewer";
 import WorldVersionDiffPanel from "@/components/world-version-diff";
 import type { SelectedWorldEvidence, WorldEvidence, WorldReadModel } from "@/lib/world-read-model";
+import { sourceAnchorLabel } from "../../shared/sourceAnchor";
 import { displayName, documentReference, type DocumentNames } from "@/lib/document-names";
 import { shortReference } from "@/lib/plain-language";
 import { readWorldLensParams, writeWorldLensParams } from "@/lib/world-lens-url";
@@ -54,7 +55,10 @@ function selectWorldEvidence(model: WorldReadModel | null, evidenceId: string | 
   if (!model || !evidenceId) return null;
   const evidence = model.evidence.find((item) => item.id === evidenceId);
   if (!evidence) return null;
-  return { id: evidence.id, sourceId: evidence.sourceId, sourceVersionId: evidence.sourceVersionId, page: evidence.page, bbox: [...evidence.bbox], blockId: evidence.blockId, digest: evidence.digest };
+  const shared = { id: evidence.id, sourceId: evidence.sourceId, sourceVersionId: evidence.sourceVersionId, blockId: evidence.blockId, digest: evidence.digest };
+  return evidence.sourceAnchor
+    ? { ...shared, page: null, bbox: null, sourceAnchor: evidence.sourceAnchor }
+    : { ...shared, page: evidence.page, bbox: [...evidence.bbox] };
 }
 
 function EmptyState({ title, children }: { title: string; children: string }) {
@@ -64,7 +68,7 @@ function EmptyState({ title, children }: { title: string; children: string }) {
 function EvidenceCard({ evidence, selected, onSelect, names }: { evidence: WorldEvidence; selected: boolean; onSelect: (evidence: WorldEvidence) => void; names: DocumentNames }) {
   return (
     <button type="button" className={styles.evidenceCard} data-sensitive="content" data-selected={selected} aria-pressed={selected} onClick={() => onSelect(evidence)}>
-      <span title={documentReference(evidence.sourceId, names)}>{displayName(evidence.sourceId, names)} / p.{evidence.page}</span><strong>{evidence.excerpt}</strong><small>Region [{evidence.bbox.join(", ")}]</small>
+      <span title={documentReference(evidence.sourceId, names)}>{displayName(evidence.sourceId, names)} / {evidence.sourceAnchor ? sourceAnchorLabel(evidence.sourceAnchor) : `p.${evidence.page}`}</span><strong>{evidence.excerpt}</strong><small>{evidence.sourceAnchor ? "Text source" : `Region [${evidence.bbox.join(", ")}]`}</small>
     </button>
   );
 }
@@ -120,8 +124,10 @@ export default function WorldStudioUltimate({ names = {}, model: currentModel, i
   // Only the exact id asked for. An id this model does not hold stays unresolved, never a neighbour.
   const selection = model?.evidence.find((item) => item.id === activeEvidenceId) ?? null;
   const selectedObject = model?.objects.find((object) => object.id === selectedObjectId) ?? null;
-  const selectedSourceId = selection?.sourceId ?? null;
-  const selectedSourceVersionId = selection?.sourceVersionId ?? null;
+  // A native text source has no PDF to preview, so none is requested for its evidence.
+  const previewed = selection && !selection.sourceAnchor ? selection : null;
+  const selectedSourceId = previewed?.sourceId ?? null;
+  const selectedSourceVersionId = previewed?.sourceVersionId ?? null;
   const currentPreview = sourcePreview?.sourceId === selectedSourceId && sourcePreview?.versionId === selectedSourceVersionId ? sourcePreview : null;
   const previewBusy = !currentPreview || currentPreview.state === "loading";
   // A retry keeps its control in place, so the keyboard never loses it while the read is in flight.
@@ -325,7 +331,7 @@ export default function WorldStudioUltimate({ names = {}, model: currentModel, i
 
         <aside className={styles.inspector} aria-label="World selection inspector">
           {selection ? (
-            <><div className={styles.inspectorTitle}><span ref={evidenceHeadingRef} role="heading" aria-level={3} tabIndex={-1}>Selected evidence</span><button type="button" onClick={clearEvidence}>Clear</button></div><strong title={documentReference(selection.sourceId, names)}>{displayName(selection.sourceId, names)}</strong><dl><div><dt>Version</dt><dd title={selection.sourceVersionId}>ending {shortReference(selection.sourceVersionId)}</dd></div><div><dt>Page</dt><dd>{selection.page}</dd></div><div><dt>Region</dt><dd>[{selection.bbox.join(", ")}]</dd></div></dl><blockquote className={styles.excerpt} data-sensitive="content">{selection.excerpt}</blockquote><div className={styles.pagePreview} aria-label={`Actual source page ${selection.page} with evidence bounding box`}>{currentPreview?.state === "ready" ? <PdfEvidenceViewer key={JSON.stringify([selection.sourceId, selection.sourceVersionId, selection.page])} data={currentPreview.bytes} page={selection.page} bbox={selection.bbox} label={`${displayName(selection.sourceId, names)}, page ${selection.page}, exact evidence region`} /> : <span><span role="status" aria-busy={previewBusy}>{previewBusy ? "Opening source page…" : `Preview unavailable · page ${selection.page}`}</span>{currentPreview?.state === "unavailable" && <small>{PREVIEW_FAILURE_COPY[currentPreview.reason]}</small>}{previewRetryable && <button type="button" aria-disabled={previewBusy} onClick={retryPreview}>Retry</button>}</span>}</div></>
+            <><div className={styles.inspectorTitle}><span ref={evidenceHeadingRef} role="heading" aria-level={3} tabIndex={-1}>Selected evidence</span><button type="button" onClick={clearEvidence}>Clear</button></div><strong title={documentReference(selection.sourceId, names)}>{displayName(selection.sourceId, names)}</strong><dl><div><dt>Version</dt><dd title={selection.sourceVersionId}>ending {shortReference(selection.sourceVersionId)}</dd></div>{selection.sourceAnchor ? <div><dt>Location</dt><dd>{sourceAnchorLabel(selection.sourceAnchor)}</dd></div> : <><div><dt>Page</dt><dd>{selection.page}</dd></div><div><dt>Region</dt><dd>[{selection.bbox.join(", ")}]</dd></div></>}</dl><blockquote className={styles.excerpt} data-sensitive="content">{selection.excerpt}</blockquote>{!selection.sourceAnchor && <div className={styles.pagePreview} aria-label={`Actual source page ${selection.page} with evidence bounding box`}>{currentPreview?.state === "ready" ? <PdfEvidenceViewer key={JSON.stringify([selection.sourceId, selection.sourceVersionId, selection.page])} data={currentPreview.bytes} page={selection.page} bbox={selection.bbox} label={`${displayName(selection.sourceId, names)}, page ${selection.page}, exact evidence region`} /> : <span><span role="status" aria-busy={previewBusy}>{previewBusy ? "Opening source page…" : `Preview unavailable · page ${selection.page}`}</span>{currentPreview?.state === "unavailable" && <small>{PREVIEW_FAILURE_COPY[currentPreview.reason]}</small>}{previewRetryable && <button type="button" aria-disabled={previewBusy} onClick={retryPreview}>Retry</button>}</span>}</div>}</>
           ) : activeEvidenceId && model ? (
             <><div className={styles.inspectorTitle}><span>Selected evidence</span><button type="button" onClick={clearEvidence}>Clear</button></div><EmptyState title="Evidence not in this revision">{`${activeEvidenceId} is not part of ${revision ? "this source revision" : "this compiled World"}, so no source page is shown.`}</EmptyState></>
           ) : selectedObject ? (
@@ -335,7 +341,7 @@ export default function WorldStudioUltimate({ names = {}, model: currentModel, i
                   <ul>{selectedObject.evidenceRefs.map((ref, index) => {
                     const evidence = model?.evidence.find((item) => item.id === ref);
                     return <li key={`${ref}-${index}`}>{evidence
-                      ? <button type="button" aria-label={`Open evidence ${ref}, ${displayName(evidence.sourceId, names)} page ${evidence.page}`} onClick={() => { focusEvidenceHeading.current = true; selectEvidence(evidence); }}><b>{ref}</b><small>{displayName(evidence.sourceId, names)} · p.{evidence.page}</small></button>
+                      ? <button type="button" aria-label={`Open evidence ${ref}, ${displayName(evidence.sourceId, names)} ${evidence.sourceAnchor ? sourceAnchorLabel(evidence.sourceAnchor) : `page ${evidence.page}`}`} onClick={() => { focusEvidenceHeading.current = true; selectEvidence(evidence); }}><b>{ref}</b><small>{displayName(evidence.sourceId, names)} · {evidence.sourceAnchor ? sourceAnchorLabel(evidence.sourceAnchor) : `p.${evidence.page}`}</small></button>
                       : <p data-state="unresolved"><b>{ref}</b><small>{revision ? "Not in this source revision; no source is shown." : "Not in this compiled World; no source is shown."}</small></p>}</li>;
                   })}</ul>
                 )}

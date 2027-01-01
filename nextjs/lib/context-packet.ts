@@ -1,3 +1,6 @@
+import { validateSourceAnchor } from "../../shared/sourceAnchor";
+import type { NativeTextAnchor } from "./native-text-compile-input";
+
 // ContextPacket is the one runtime contract Web/API/MCP/CLI/agents all share — whatever
 // assembled it (today: the excerpt-concatenation fallback; later: lexical+dense+structure
 // -> RRF -> reranker -> World Gate) hands the generation layer exactly this shape, and
@@ -21,6 +24,8 @@ export type ContextPacketItem = {
   pageNumber1: number | null;
   bbox1000: [number, number, number, number] | null;
   authority: string;
+  /** Only on native text evidence, which has no page and no box; absent elsewhere. */
+  sourceAnchor?: NativeTextAnchor;
   retrieval: ContextPacketRetrievalRanks;
 };
 
@@ -49,6 +54,7 @@ export type RankedRetrievalUnit = {
   pageNumber1: number | null;
   bbox1000: [number, number, number, number] | null;
   authority: string;
+  sourceAnchor?: NativeTextAnchor;
   lexicalRank?: number;
   denseRank?: number;
   structureRank?: number;
@@ -84,6 +90,7 @@ export function buildContextPacket(units: RankedRetrievalUnit[], meta: ContextPa
       pageNumber1: unit.pageNumber1,
       bbox1000: unit.bbox1000,
       authority: unit.authority,
+      ...(unit.sourceAnchor ? { sourceAnchor: unit.sourceAnchor } : {}),
       retrieval: {
         lexicalRank: unit.lexicalRank ?? null,
         denseRank: unit.denseRank ?? null,
@@ -113,6 +120,11 @@ function validRetrieval(value: unknown): value is ContextPacketRetrievalRanks {
   );
 }
 
+function validSourceAnchorOfText(value: unknown): boolean {
+  const checked = validateSourceAnchor(value);
+  return checked.valid && checked.anchor.kind !== "pdf_region";
+}
+
 function validItem(value: unknown): value is ContextPacketItem {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
@@ -126,6 +138,7 @@ function validItem(value: unknown): value is ContextPacketItem {
     (item.pageNumber1 === null || (typeof item.pageNumber1 === "number" && Number.isInteger(item.pageNumber1))) &&
     (item.bbox1000 === null || validBbox(item.bbox1000)) &&
     typeof item.authority === "string" &&
+    (item.sourceAnchor === undefined || validSourceAnchorOfText(item.sourceAnchor)) &&
     validRetrieval(item.retrieval)
   );
 }

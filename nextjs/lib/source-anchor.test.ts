@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pdfRegionFromLegacy, validateSourceAnchor } from "../../shared/sourceAnchor";
+import { sourceAnchorLabel, pdfRegionFromLegacy, validateSourceAnchor } from "../../shared/sourceAnchor";
 
 const codeOf = (input: unknown) => {
   const decision = validateSourceAnchor(input);
@@ -66,5 +66,17 @@ describe("pdfRegionFromLegacy", () => {
 
   it("does not silently repair a contradicting page pair", () => {
     expect(pdfRegionFromLegacy({ pageIndex0: 5, pageNumber1: 1 })).toEqual({ valid: false, code: "PAGE_INVALID" });
+  });
+});
+
+describe("citation labels", () => {
+  it.each([
+    [{ kind: "text_lines", lineStart: 12, lineEnd: 18, headingPath: ["Setup", "Install"] }, "lines 12-18 · Setup > Install"],
+    [{ kind: "text_lines", lineStart: 3, lineEnd: 3 }, "line 3"],
+    [{ kind: "table_rows", sheetOrFile: "ledger.csv", rowStart: 4, rowEnd: 9 }, "ledger.csv rows 4-9"],
+    [{ kind: "json_pointer", pointer: "/items/3/price", lineStart: 12, lineEnd: 12 }, "/items/3/price (line 12)"],
+    [{ kind: "json_pointer", pointer: "" }, "whole document"],
+  ] as const)("reads %o as %s", (anchor, label) => {
+    expect(sourceAnchorLabel(anchor as Parameters<typeof sourceAnchorLabel>[0])).toBe(label);
   });
 });

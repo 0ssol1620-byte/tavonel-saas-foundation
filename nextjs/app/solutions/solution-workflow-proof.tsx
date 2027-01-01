@@ -44,7 +44,7 @@ export default function SolutionWorkflowProof({ kind, pick }: { kind: WorkflowKi
         <div className={styles.locator}>
           <dl>
             <div><dt>Printed page</dt><dd>{region.page}</dd></div>
-            <div><dt>Region box · 0–1000</dt><dd>{region.bbox.join(", ")}</dd></div>
+            <div><dt>Region box · 0–1000</dt><dd>{region.bbox?.join(", ")}</dd></div>
             <div><dt>Read representation</dt><dd>{document.representationKind === "original" ? "Original PDF" : "Reference-render PDF"}</dd></div>
           </dl>
           <Link href={`/${document.href.replace(/^\/+/, "")}#page=${region.page}` as Route}>Open the read PDF at this page</Link>

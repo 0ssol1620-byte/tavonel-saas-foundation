@@ -1,3 +1,4 @@
+import { sourceAnchorLabel } from "../../shared/sourceAnchor";
 import type { WorldReadModel } from "./world-read-model";
 
 /*
@@ -34,7 +35,8 @@ export type RelationDiff = {
 export type EvidenceDiff = {
   id: string;
   sourceId: string;
-  page: number;
+  /** Null for native text evidence, which is compared by its anchor. */
+  page: number | null;
   changes: FieldChange[];
 };
 
@@ -159,8 +161,9 @@ function relationFields(relation: WorldReadModel["relations"][number]): Fields {
 */
 function evidenceFields(evidence: WorldReadModel["evidence"][number]): Fields {
   return {
-    page: String(evidence.page),
-    bbox: evidence.bbox.join(","),
+    ...(evidence.sourceAnchor
+      ? { anchor: sourceAnchorLabel(evidence.sourceAnchor) }
+      : { page: String(evidence.page), bbox: evidence.bbox.join(",") }),
     digest: evidence.digest,
     sourceVersion: evidence.sourceVersionId,
     excerpt: evidence.excerpt,

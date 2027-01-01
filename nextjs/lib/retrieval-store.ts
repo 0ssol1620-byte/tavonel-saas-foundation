@@ -1,4 +1,7 @@
 import { isIsoDay } from "./iso-day";
+import { NATIVE_TEXT_INPUTS_LIVE } from "../../shared/nativeTextInputs";
+import { validateSourceAnchor } from "../../shared/sourceAnchor";
+import type { NativeTextAnchor } from "./native-text-compile-input";
 import { tokens, expandedTokens } from "./lexical-tokens";
 import type { RetrievalUnit } from "./retrieval-units";
 import type { RetrievalProfile } from "./retrieval-profile";
@@ -888,6 +891,20 @@ export async function findLatestCompletedRun(params: {
   };
 }
 
+/*
+  `source_anchor` is named in a read only while the native route is live. Its migration
+  (20270101090000) is a precondition of turning the gate on; PostgREST refuses the whole select for a
+  column that does not exist, so naming it earlier would break every PDF read too.
+*/
+const anchorColumn = () => (NATIVE_TEXT_INPUTS_LIVE ? ",source_anchor" : "");
+
+/** A stored anchor, or nothing: a value that is not a native text anchor locates no evidence. */
+function storedAnchor(value: unknown): { sourceAnchor?: NativeTextAnchor } {
+  if (value === null || value === undefined) return {};
+  const checked = validateSourceAnchor(value);
+  return checked.valid && checked.anchor.kind !== "pdf_region" ? { sourceAnchor: checked.anchor } : {};
+}
+
 export type StoredUnitRow = {
   unitId: string;
   unitType: string;
@@ -900,6 +917,8 @@ export type StoredUnitRow = {
   entityIds: string[];
   evidenceIds: string[];
   authority: string | null;
+  /** Only on native text evidence, which has no page and no box; absent elsewhere. */
+  sourceAnchor?: NativeTextAnchor;
   /** Valid-time interval [validFrom, validTo), YYYY-MM-DD; null when the unit records none. */
   validFrom: string | null;
   validTo: string | null;
@@ -929,6 +948,7 @@ function toStoredUnit(row: Record<string, unknown>): StoredUnitRow | null {
     validFrom: inverted ? null : rawValidFrom,
     validTo: inverted ? null : rawValidTo,
     invertedValidityInterval: inverted,
+    ...storedAnchor(row.source_anchor),
   };
 }
 
@@ -1096,7 +1116,7 @@ export async function loadUnitsByIds(
   if (admittedIds.length === 0) return { ok: true as const, value: [] };
 
   const query = new URLSearchParams({
-    select: "unit_id,unit_type,document_id,document_version_key,text,page_number1,bbox1000,claim_ids,entity_ids,evidence_ids,authority,valid_from,valid_to",
+    select: "unit_id,unit_type,document_id,document_version_key,text,page_number1,bbox1000,claim_ids,entity_ids,evidence_ids,authority,valid_from,valid_to" + anchorColumn(),
     workspace_key: `eq.${workspaceKey}`,
     compile_run_id: `eq.${compileRunId}`,
     unit_id: `in.(${admittedIds.join(",")})`,
@@ -1121,6 +1141,7 @@ export type StoredSectionChunk = {
   text: string;
   pageNumber1: number | null;
   bbox1000: [number, number, number, number] | null;
+  sourceAnchor?: NativeTextAnchor;
 };
 
 /** Upper bound on how many section chunks a reference-date lookup may return. */
@@ -1160,7 +1181,7 @@ export async function loadSectionChunksForDocument(params: {
   if (!quarantined.ok) return quarantined;
 
   const query = new URLSearchParams({
-    select: "unit_id,unit_type,document_id,text,page_number1,bbox1000",
+    select: "unit_id,unit_type,document_id,text,page_number1,bbox1000" + anchorColumn(),
     workspace_key: `eq.${workspaceKey}`,
     compile_run_id: `eq.${compileRunId}`,
     document_id: `eq.${documentId}`,
@@ -1203,7 +1224,7 @@ export async function loadSectionChunksForDocument(params: {
     const bbox1000 = rawBbox !== null && rawBbox.every((value) => Number.isFinite(value))
       ? rawBbox as [number, number, number, number]
       : null;
-    chunks.push({ unitId, documentId: rowDocumentId, text, pageNumber1: page, bbox1000 });
+    chunks.push({ unitId, documentId: rowDocumentId, text, pageNumber1: page, bbox1000, ...storedAnchor(row.source_anchor) });
   }
   chunks.sort((left, right) => (right.pageNumber1 ?? 0) - (left.pageNumber1 ?? 0) || left.unitId.localeCompare(right.unitId));
   return { ok: true as const, value: chunks.slice(0, limit) };
@@ -1245,7 +1266,7 @@ export async function loadSectionChunksOnPage(params: {
   if (!quarantined.ok) return quarantined;
 
   const query = new URLSearchParams({
-    select: "unit_id,unit_type,document_id,text,page_number1,bbox1000",
+    select: "unit_id,unit_type,document_id,text,page_number1,bbox1000" + anchorColumn(),
     workspace_key: `eq.${workspaceKey}`,
     compile_run_id: `eq.${compileRunId}`,
     document_id: `eq.${documentId}`,
@@ -1283,7 +1304,7 @@ export async function loadSectionChunksOnPage(params: {
     const bbox1000 = rawBbox !== null && rawBbox.every((value) => Number.isFinite(value))
       ? rawBbox as [number, number, number, number]
       : null;
-    chunks.push({ unitId, documentId: rowDocumentId, text, pageNumber1: page, bbox1000 });
+    chunks.push({ unitId, documentId: rowDocumentId, text, pageNumber1: page, bbox1000, ...storedAnchor(row.source_anchor) });
   }
   chunks.sort((left, right) => left.unitId.localeCompare(right.unitId));
   return { ok: true as const, value: chunks.slice(0, limit) };

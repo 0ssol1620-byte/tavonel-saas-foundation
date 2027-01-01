@@ -95,6 +95,9 @@ export const locatorKinds = [
   "media",
   "database",
   "api",
+  // Native text sources (docs/adr/ADR-native-text-source-anchors.md): line ranges, and CSV record ranges.
+  "text",
+  "delimited",
 ] as const;
 export type LocatorKind = (typeof locatorKinds)[number];
 

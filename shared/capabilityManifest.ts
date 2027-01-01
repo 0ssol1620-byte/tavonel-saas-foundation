@@ -9,6 +9,7 @@ import {
   type LocatorKind,
   type SourceFamily,
 } from "./uskcEnums";
+import { NATIVE_TEXT_INPUTS_LIVE } from "./nativeTextInputs";
 
 /**
  * What this deployment can read, declared once.
@@ -398,14 +399,72 @@ export const TEXT_INPUTS_LIVE = false;
 const DECLARED_ENTRIES = [...LIVE_ENTRIES, ...TEXT_ENTRIES] as const;
 
 /*
+  The native text rows (docs/adr/ADR-native-text-source-anchors.md), declared here and withheld
+  until `NATIVE_TEXT_INPUTS_LIVE`. These sources are never rendered or OCRed: the CDR returns the
+  canonical text and evidence is a line range, a record range or a JSON pointer.
+
+  They are not part of `DECLARED_INPUT_MANIFEST`, which is what the CDR's PDF route (`/v1/disarm`)
+  is held to; these MIME types go to `/v1/sanitize-text`. With the gate on, these rows replace any
+  PDF-route row for the same MIME (`text/plain`, `text/csv`).
+*/
+const NATIVE_TEXT_LIMITS = [
+  "read_from_source_text_without_ocr",
+  "utf8_encoding_required",
+  "at_most_5_mib_per_text_source",
+  "no_table_or_formula_extraction",
+  "no_visual_native_reconciliation",
+] as const;
+
+const nativeTextRow = <F extends SourceFamily, M extends string>(
+  sourceFamily: F,
+  mime: M,
+  extension: string,
+  locator: LocatorKind,
+  preserved: string,
+  limitation: string,
+) => ({
+  sourceFamily,
+  mime,
+  extensions: [extension],
+  status: "BEST_EFFORT" as const,
+  readerPlan: ["cdr_text_sanitizer_v1"] as const,
+  preserved: [preserved, "source_text"],
+  visual: [],
+  knownLimitations: [limitation, ...NATIVE_TEXT_LIMITS],
+  evidenceLocatorKinds: [locator],
+  qualifiedAt: null,
+  qualificationReceipt: null,
+});
+
+export const NATIVE_TEXT_ENTRIES = [
+  nativeTextRow("document", "text/markdown", "md", "text", "line_range", "markdown_is_read_as_text_not_rendered"),
+  nativeTextRow("document", "text/plain", "txt", "text", "line_range", "no_document_structure_in_plain_text"),
+  nativeTextRow("spreadsheet", "text/csv", "csv", "delimited", "row_range", "comma_delimiter_and_utf8_encoding_assumed"),
+  nativeTextRow("structured_data", "application/json", "json", "json", "json_pointer", "duplicate_json_keys_refused"),
+] as const;
+
+/*
   The gate is a literal, so the shipped entry *type* narrows with it rather than becoming a
   union of both states. `shared/qualifiedDocumentInputs.ts` extracts `QualifiedDocumentMime`
   from these entries, and a union that always included `text/plain` would type the intake
   whitelist as holding a key it does not hold while the gate is off.
 */
-type ShippedEntries = typeof TEXT_INPUTS_LIVE extends true
+type PdfRouteEntries = typeof TEXT_INPUTS_LIVE extends true
   ? typeof DECLARED_ENTRIES
   : typeof LIVE_ENTRIES;
+
+type ShippedEntries = typeof NATIVE_TEXT_INPUTS_LIVE extends true
+  ? readonly (PdfRouteEntries[number] | (typeof NATIVE_TEXT_ENTRIES)[number])[]
+  : PdfRouteEntries;
+
+const PDF_ROUTE_ENTRIES = (TEXT_INPUTS_LIVE ? DECLARED_ENTRIES : LIVE_ENTRIES) as PdfRouteEntries;
+
+/** The rows the site ships for a given native text gate. Exported so the gate-on list is testable while it is off. */
+export function shippedEntries(nativeTextLive: boolean): readonly CapabilityManifestEntry[] {
+  if (!nativeTextLive) return PDF_ROUTE_ENTRIES;
+  const native = new Set<string>(NATIVE_TEXT_ENTRIES.map((entry) => entry.mime));
+  return [...PDF_ROUTE_ENTRIES.filter((entry) => !native.has(entry.mime)), ...NATIVE_TEXT_ENTRIES];
+}
 
 /** Everything declared, gate or no gate: what `quarantine-sidecar` is held to. */
 export const DECLARED_INPUT_MANIFEST = {
@@ -415,7 +474,7 @@ export const DECLARED_INPUT_MANIFEST = {
 
 export const CAPABILITY_MANIFEST = {
   ...MANIFEST_HEAD,
-  entries: (TEXT_INPUTS_LIVE ? DECLARED_ENTRIES : LIVE_ENTRIES) as ShippedEntries,
+  entries: shippedEntries(NATIVE_TEXT_INPUTS_LIVE) as ShippedEntries,
 } as const satisfies CapabilityManifest;
 
 /**
@@ -668,6 +727,10 @@ export const CAPABILITY_TOKEN_LABEL: Record<string, string> = {
   page: "Page",
   paragraph_text: "Paragraph text",
   bbox1000: "Exact region",
+  line_range: "Line range",
+  row_range: "Row range",
+  json_pointer: "JSON path",
+  source_text: "Source text",
   // limitations
   read_through_cdr_sanitized_pdf_and_ocr: "Read as sanitized PDF, then OCR",
   converted_to_pdf_before_reading: "Converted to PDF before reading",
@@ -676,6 +739,11 @@ export const CAPABILITY_TOKEN_LABEL: Record<string, string> = {
   comma_delimiter_and_utf8_encoding_assumed: "Comma delimiter and UTF-8 assumed",
   cells_are_read_back_as_rendered_text: "Cells are read back as rendered text",
   no_document_structure_in_plain_text: "Plain text carries no document structure",
+  read_from_source_text_without_ocr: "Read from the source text, no OCR",
+  utf8_encoding_required: "UTF-8 only",
+  at_most_5_mib_per_text_source: "Up to 5 MiB per text source",
+  markdown_is_read_as_text_not_rendered: "Markdown is read as text, not rendered",
+  duplicate_json_keys_refused: "Duplicate JSON keys are refused",
   external_references_and_active_content_refused_before_conversion:
     "External references and active content are refused",
   laid_out_by_libreoffice_not_by_a_browser: "Laid out by LibreOffice, not by a browser",

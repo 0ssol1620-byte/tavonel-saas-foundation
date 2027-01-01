@@ -7,6 +7,9 @@ import {
   validateSuccess,
 } from "@/public/developer/tavonel-mcp.mjs";
 import { COLLECTION_ID_PATTERN } from "./immutable-keys";
+import { sourceAnchorLabel, validateSourceAnchor } from "../../shared/sourceAnchor";
+import { NATIVE_TEXT_INPUTS_LIVE } from "../../shared/nativeTextInputs";
+import type { NativeTextAnchor } from "./native-text-compile-input";
 import { sealClaims, unsealClaims } from "./sealed-claims";
 import { STABLE_ID, evidenceFamily } from "./remote-mcp-stages";
 import { parseTemporal } from "./world-activation-history";
@@ -47,6 +50,35 @@ const PAGE_LINKS_MAX = 5;
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
 
 const STRING_LIST = { type: "array", items: { type: "string" } } as const;
+
+/*
+  `metadata.anchors[]`, present only when a region is native text, which has no page or box: one entry
+  per such region. Declared and emitted only while the native route is live, so the published
+  tools/list is unchanged until then.
+*/
+const ANCHORS_SCHEMA = {
+  type: "array",
+  items: {
+    type: "object",
+    properties: {
+      evidence_id: { type: "string" },
+      source_version_id: { type: "string" },
+      kind: { type: "string", enum: ["text_lines", "table_rows", "json_pointer"] },
+      lineStart: { type: "integer", minimum: 1 },
+      lineEnd: { type: "integer", minimum: 1 },
+      charStart: { type: "integer", minimum: 0 },
+      charEnd: { type: "integer", minimum: 0 },
+      headingPath: STRING_LIST,
+      sheetOrFile: { type: "string" },
+      rowStart: { type: "integer", minimum: 1 },
+      rowEnd: { type: "integer", minimum: 1 },
+      headers: STRING_LIST,
+      pointer: { type: "string" },
+    },
+    required: ["evidence_id", "source_version_id", "kind"],
+    additionalProperties: false,
+  },
+} as const;
 
 /*
   outputSchema: exactly the structuredContent search() and fetchResult() below return (an error
@@ -121,6 +153,7 @@ const FETCH_OUTPUT_SCHEMA = {
         pages: { type: "array", items: { type: "integer", minimum: 1 } },
         bboxes: { type: "array", items: { type: "array", items: { type: "number" }, minItems: 4, maxItems: 4 } },
         evidence_ids: STRING_LIST,
+        ...(NATIVE_TEXT_INPUTS_LIVE ? { anchors: ANCHORS_SCHEMA } : {}),
         known_at: { type: ["string", "null"] },
         untrusted_content: { type: "boolean", const: true },
         instruction_like: { type: "boolean" },
@@ -231,8 +264,15 @@ function validatedSearchInput(raw: unknown) {
   return { query: query as string, worldId: worldId as string | undefined, knownAt: temporal.ok && temporal.knownAt !== null ? knownAt as string : null, limit: (limit as number | undefined) ?? SEARCH_DEFAULT };
 }
 
-const sourceTitle = (sourceVersionId: unknown, page: unknown) =>
-  `Source ${String(sourceVersionId)}${typeof page === "number" ? `, page ${page}` : ""}`;
+/** The native text anchor a row or packet item carries, or null: page evidence has none. */
+function nativeAnchor(value: unknown): NativeTextAnchor | null {
+  if (value === undefined || value === null) return null;
+  const checked = validateSourceAnchor(value);
+  return checked.valid && checked.anchor.kind !== "pdf_region" ? checked.anchor : null;
+}
+
+const sourceTitle = (sourceVersionId: unknown, page: unknown, anchor: NativeTextAnchor | null = null) =>
+  `Source ${String(sourceVersionId)}${typeof page === "number" ? `, page ${page}` : anchor ? `, ${sourceAnchorLabel(anchor)}` : ""}`;
 
 /** A link a signed-in member opens in their own session; it carries no credential. */
 const evidenceUrl = (origin: string, worldId: string, evidenceId: string) =>
@@ -399,7 +439,7 @@ export function createCanonicalFacade(input: {
         a: principal!.authorizationRevision, k: knownAt, exp: now() + TTL_MS,
         p: page, b: page !== null && isBbox(item.bbox1000) ? item.bbox1000 : null,
       }, key!);
-      return { id, title: sourceTitle(item.sourceVersionId, item.pageNumber1), url: evidenceUrl(origin, world, evidenceIds[0]!), text: item.text, trust: trustOf(typeof item.text === "string" ? item.text : "") };
+      return { id, title: sourceTitle(item.sourceVersionId, item.pageNumber1, nativeAnchor(item.sourceAnchor)), url: evidenceUrl(origin, world, evidenceIds[0]!), text: item.text, trust: trustOf(typeof item.text === "string" ? item.text : "") };
     });
     const held = Array.isArray(packet.heldConflicts) ? packet.heldConflicts as Json[] : [];
     // A superseded source is one more line of the declared `notices`: a new key would fail a client holding the closed schema.
@@ -506,9 +546,16 @@ export function createCanonicalFacade(input: {
     lens: Json[]; regions: Json[]; page: number | null; paging: Json; warning: string | null;
   }): Json {
     // One link per cited page, in the server-written heading: fetch's output schema is closed, its text is not.
-    const onPage = new Map(regions.map((entry) => [JSON.stringify([entry.sourceVersionId, entry.page]), entry]));
-    const pageLinks = [...onPage.values()].slice(0, PAGE_LINKS_MAX)
-      .map((entry) => pageLinkLine(Number.isSafeInteger(entry.page) ? entry.page as number : null, evidencePageUrl(origin, world, digest, String(entry.id))));
+    // A native text region is on no page: it gets its line, row or pointer label instead of a page link.
+    const anchored = regions.flatMap((entry) => { const anchor = nativeAnchor(entry.sourceAnchor); return anchor ? [{ entry, anchor }] : []; });
+    const paged = regions.filter((entry) => nativeAnchor(entry.sourceAnchor) === null);
+    const onPage = new Map(paged.map((entry) => [JSON.stringify([entry.sourceVersionId, entry.page]), entry]));
+    const pageLinks = [
+      ...[...onPage.values()].slice(0, PAGE_LINKS_MAX)
+        .map((entry) => pageLinkLine(Number.isSafeInteger(entry.page) ? entry.page as number : null, evidencePageUrl(origin, world, digest, String(entry.id)))),
+      ...anchored.slice(0, PAGE_LINKS_MAX)
+        .map(({ entry, anchor }) => `Cited ${sourceAnchorLabel(anchor)} in source ${String(entry.sourceVersionId)} (evidence ${String(entry.id)}).`),
+    ];
     const render = (links: string[]) => {
       const delivery = renderDelivery(
         regions.map((entry) => ({
@@ -533,15 +580,18 @@ export function createCanonicalFacade(input: {
     const first = regions[0]!;
     const result: Json = {
       id,
-      title: sourceTitle(first.sourceVersionId, first.page),
+      title: sourceTitle(first.sourceVersionId, first.page, nativeAnchor(first.sourceAnchor)),
       text: files.map((file: { text: string }) => file.text).join("\n"),
       url: evidenceUrl(origin, world, wanted[0]!),
       metadata: {
         world_id: world,
         manifest_digest: digest,
         source_version_ids: [...new Set(regions.map((entry) => entry.sourceVersionId))],
-        pages: regions.map((entry) => entry.page),
-        bboxes: regions.map((entry) => entry.bbox),
+        pages: paged.map((entry) => entry.page),
+        bboxes: paged.map((entry) => entry.bbox),
+        ...(NATIVE_TEXT_INPUTS_LIVE && anchored.length > 0 ? {
+          anchors: anchored.map(({ entry, anchor }) => ({ evidence_id: entry.id, source_version_id: entry.sourceVersionId, ...anchor })),
+        } : {}),
         evidence_ids: wanted,
         known_at: known,
         untrusted_content: true,

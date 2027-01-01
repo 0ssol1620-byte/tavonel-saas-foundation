@@ -38,6 +38,8 @@ const FROZEN = {
   ],
   LocatorKind: [
     "pdf", "image", "docx", "xlsx", "pptx", "email", "json", "xml", "code", "cad", "media", "database", "api",
+    // Appended for the native text route (ADR-native-text-source-anchors), after the 2026-09-06 contract.
+    "text", "delimited",
   ],
   ReaderRegistryStatus: ["candidate", "qualified", "retired"],
   FailureClass: [

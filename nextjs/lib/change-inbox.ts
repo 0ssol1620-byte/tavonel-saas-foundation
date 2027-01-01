@@ -125,7 +125,7 @@ export function summariseChangeImpact(diff: WorldVersionDiff): ChangeImpactCount
 export type SourceDiffLine = {
   evidenceId: string;
   sourceId: string;
-  page: number;
+  page: number | null;
   field: string;
   before: string;
   after: string;

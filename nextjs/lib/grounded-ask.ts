@@ -31,6 +31,7 @@ export type GroundedChunk = {
   evidenceId: string;
   pageNumber1: number;
   bbox1000: [number, number, number, number];
+  sourceAnchor?: never;
   authority: string;
   authorityTier: string;
   authorityScore: number;
@@ -46,7 +47,7 @@ export type GroundedChunk = {
 };
 
 /** A retrieval chunk of a native text source: located by anchor, with no page and no box. */
-export type NativeGroundedChunk = Omit<GroundedChunk, "pageNumber1" | "bbox1000"> & {
+export type NativeGroundedChunk = Omit<GroundedChunk, "pageNumber1" | "bbox1000" | "sourceAnchor"> & {
   pageNumber1: null;
   bbox1000: null;
   sourceAnchor: NativeTextAnchor;
@@ -60,8 +61,10 @@ export type GroundedAnswer = {
     evidenceId: string;
     sourceId: string;
     sourceVersionId: string;
-    pageNumber1: number;
-    bbox1000: [number, number, number, number];
+    /** Null, with `sourceAnchor` set, for native text evidence. */
+    pageNumber1: number | null;
+    bbox1000: [number, number, number, number] | null;
+    sourceAnchor?: NativeTextAnchor;
     authority: string;
     relevance: number;
     claimIds: string[];
@@ -126,7 +129,7 @@ function validBbox(value: unknown): value is [number, number, number, number] {
   The anchor that stands for one native chunk. A chunk may join several regions of one document, as a
   PDF chunk joins several boxes on a page, so its anchor is the one that covers them all.
 */
-function coveringAnchor(refs: unknown): NativeTextAnchor | null {
+export function coveringAnchor(refs: unknown): NativeTextAnchor | null {
   if (!Array.isArray(refs) || refs.length === 0) return null;
   const anchors: NativeTextAnchor[] = [];
   for (const ref of refs) {
@@ -161,13 +164,12 @@ function coveringAnchor(refs: unknown): NativeTextAnchor | null {
       ? { lineStart: Math.min(...starts), lineEnd: Math.max(...ends) } : {}) };
 }
 
-function parseChunk(value: unknown, native = false): GroundedChunk | NativeGroundedChunk | null {
+function parseChunk(value: unknown): GroundedChunk | NativeGroundedChunk | null {
   if (!value || typeof value !== "object") return null;
   const chunk = value as Record<string, unknown>;
   // A chunk with a page or a box is page evidence, and one without either is native text evidence.
-  const sourceAnchor = native && chunk.pageNumber1 === undefined && chunk.bbox1000 === undefined
+  const sourceAnchor = chunk.pageNumber1 === undefined && chunk.bbox1000 === undefined
     ? coveringAnchor(chunk.evidenceRefs) : null;
-  if (native !== (sourceAnchor !== null)) return null;
   if (
     typeof chunk.chunkId !== "string" ||
     typeof chunk.logicalId !== "string" ||
@@ -242,17 +244,8 @@ function parseChunk(value: unknown, native = false): GroundedChunk | NativeGroun
   };
 }
 
-/** Page evidence only. Ask, the read model and coverage read this; none of them shows an anchor yet. */
-export function parseChunks(artifact: AskArtifact): GroundedChunk[] {
-  return readChunks(artifact, false) as GroundedChunk[];
-}
-
-/** Native text chunks only, for the retrieval index. */
-export function parseNativeChunks(artifact: AskArtifact): NativeGroundedChunk[] {
-  return readChunks(artifact, true) as NativeGroundedChunk[];
-}
-
-function readChunks(artifact: AskArtifact, native: boolean) {
+/** Every chunk in file order: page evidence, and native text evidence located by anchor. */
+export function parseChunks(artifact: AskArtifact): (GroundedChunk | NativeGroundedChunk)[] {
   const file = artifact.package?.files?.find(
     item => item.path === "rag/chunks.jsonl"
   );
@@ -268,7 +261,7 @@ function readChunks(artifact: AskArtifact, native: boolean) {
   const parsed: (GroundedChunk | NativeGroundedChunk)[] = [];
   for (const row of rows) {
     try {
-      const chunk = parseChunk(JSON.parse(row), native);
+      const chunk = parseChunk(JSON.parse(row));
       if (chunk) parsed.push(chunk);
     } catch {
       return [];
@@ -435,6 +428,8 @@ export function answerGroundedQuestion(
     sourceVersionId: chunk.sourceVersionId,
     pageNumber1: chunk.pageNumber1,
     bbox1000: chunk.bbox1000,
+    // Absent on page evidence, so the signed bytes of a PDF answer do not move.
+    ...(chunk.sourceAnchor ? { sourceAnchor: chunk.sourceAnchor } : {}),
     authority: chunk.authority,
     relevance: Number(score.toFixed(6)),
     claimIds: chunk.claimIds,
@@ -519,6 +514,7 @@ export type PacketCitation = {
   sourceVersionId: string;
   pageNumber1: number | null;
   bbox1000: [number, number, number, number] | null;
+  sourceAnchor?: NativeTextAnchor;
   authority: string;
   claimIds: string[];
   entityIds: string[];
@@ -572,6 +568,7 @@ export function answerFromContextPacket(
       sourceVersionId: item.sourceVersionId,
       pageNumber1: item.pageNumber1,
       bbox1000: item.bbox1000 === null ? null : ([...item.bbox1000] as [number, number, number, number]),
+      ...(item.sourceAnchor ? { sourceAnchor: item.sourceAnchor } : {}),
       authority: item.authority,
       claimIds: [...item.claimIds],
       entityIds: [...item.entityIds],

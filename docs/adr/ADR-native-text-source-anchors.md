@@ -241,20 +241,30 @@ behind `NATIVE_TEXT_INPUTS_LIVE` (still `false`):
 - **Migration** `20270101090000_native_text_source_anchor.sql` (file only, **not applied**), with
   `record_foundation_compiled_claim_with_anchor`. No application code calls either claim function.
 
+A seventh Product-only step (s61) wires the read side, with the gate still `false`:
+
+- The retrieval store selects `source_anchor` (only while the gate is on), and the anchor travels through
+  `ContextPacketItem` and both Ask citation shapes. `parseChunks` returns page and native chunks in file
+  order. `buildWorldReadModel` accepts a chunk with no page only for a source the artifact declares as
+  `native_text`. Page evidence is checked as before.
+- Citation labels, `metadata.anchors[]` on MCP `fetch` (declared and emitted only with the gate on, as is
+  the OpenAPI change), locator kinds `text` and `delimited`, and the manifest rows (`NATIVE_TEXT_ENTRIES`).
+- Refused for native evidence rather than recorded with an invented page: a review decision, a label
+  correction, and the MCP `get_source_span` tool.
+
 Still missing before the gate may be turned on:
 (Newer status and the blockers this list misses: `docs/NATIVE_TEXT_GO_LIVE.md`.)
 
 - [ ] Apply migration `20270101090000`. It has only static tests: it has not run on a Postgres.
-- [ ] Read `source_anchor` back: retrieval store selects, `ContextPacketItem`, citations, `contentDigest`
-      rechecks. Selecting the column before the migration is applied breaks PDF reads too.
-- [ ] Surfaces that still see page evidence only. `parseChunks` skips native chunks, so the keyword
-      fallback of Ask and competency coverage answer a mixed World from its PDFs alone without saying so;
-      `buildWorldReadModel` returns null for a World with a native chunk (the viewer cannot open it);
-      collection label correction has not been exercised on one.
-- [ ] Viewer text pane, citation labels, MCP `metadata.anchors[]` with sealed id `v: 3`, OpenAPI.
+- [ ] Viewer text pane (the viewer shows the excerpt and its label, not the source text), and sealed MCP
+      result id `v: 3` (a v2 id fetches the whole evidence).
+- [ ] Review decisions for native evidence: the ledger requires a page and a box, so a native World's
+      review reasons cannot be decided.
+- [ ] The public `/world` style stage (`visual-world-model.ts`) draws page evidence only.
 - [ ] `canonicalDocuments[].blocks[].sourceRefs` and the knowledge model's refs are not re-checked by
       the projection; only units and chunks, which are what Product indexes, are.
-- [ ] Locator kinds `text` and `delimited` in both repositories, then the manifest rows.
+- [ ] Locator kinds `text` and `delimited` in the core repository.
+- [ ] Update the MCP `tools/list` digest pins and the server card in the change that turns the gate on.
 - [ ] One live fixture per format, compiled on the deployed Core. The response shape above is built
       from Core's source at `89449bd2`, not observed from a running Core.
 

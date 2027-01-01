@@ -1771,6 +1771,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       // compiler recorded, and "unclassified" is the honest value for a unit with none --
       // not a default that implies a classification decision was made.
       authority: unit?.authority ?? "unclassified",
+      ...(unit?.sourceAnchor ? { sourceAnchor: unit.sourceAnchor } : {}),
       lexicalRank: lexicalRankOf.get(candidate.unitId),
       denseRank: denseRankOf.get(candidate.unitId),
       structureRank: structureRankOf.get(candidate.unitId),

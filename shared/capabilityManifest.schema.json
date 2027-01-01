@@ -25,7 +25,7 @@
         "preserved": { "type": "array", "items": { "type": "string" }, "description": "source-native structures that survive into the canonical IR today (e.g. page, paragraph_text, bbox1000, cell, formula). Derived from what the pipeline actually emits, never aspirational." },
         "visual": { "type": "array", "items": { "type": "string" } },
         "knownLimitations": { "type": "array", "items": { "type": "string" } },
-        "evidenceLocatorKinds": { "type": "array", "items": { "enum": ["pdf", "image", "docx", "xlsx", "pptx", "email", "json", "xml", "code", "cad", "media", "database", "api"] } },
+        "evidenceLocatorKinds": { "type": "array", "items": { "enum": ["pdf", "image", "docx", "xlsx", "pptx", "email", "json", "xml", "code", "cad", "media", "database", "api", "text", "delimited"] } },
         "qualifiedAt": { "type": ["string", "null"], "format": "date" },
         "qualificationReceipt": { "anyOf": [ { "$ref": "#/$defs/Sha256" }, { "type": "null" } ] }
       },

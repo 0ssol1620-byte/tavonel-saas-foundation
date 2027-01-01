@@ -160,7 +160,7 @@ export default function SignedProductDemo({ demo }: { demo: SignedProductDemo })
                 <SampleFrame
                   demo={demo}
                   pageText={DEMO_SOURCE_PAGE}
-                  caption={`Page ${demo.answer.citation.pageNumber1} · bbox [${demo.answer.citation.bbox1000.join(", ")}]`}
+                  caption={`Page ${demo.answer.citation.pageNumber1} · bbox [${demo.answer.citation.bbox1000?.join(", ")}]`}
                 />
               </div>
               <a href={demo.answer.sourceHref} target="_blank" rel="noreferrer">Open the source page</a>

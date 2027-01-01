@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { API_VERSION } from "@/lib/api-version";
 import { PROCESSING_CEILING_LIMITATIONS } from "../../../../shared/intakeCeiling";
+import { NATIVE_TEXT_INPUTS_LIVE } from "../../../../shared/nativeTextInputs";
 import { API_ERROR_CODES, apiErrorCode } from "@/lib/api-error-codes";
 import { DEVELOPER_SCOPES } from "../../../lib/developer-contracts";
 import { resolveOpenApiOrigin } from "../../../lib/openapi-origin";
@@ -1844,6 +1845,18 @@ export async function GET(request: Request) {
             evidenceId: str, sourceVersionKey: str,
             page: int,
             bbox1000: { type: "array", items: int, minItems: 4, maxItems: 4, description: "The region in a 0-1000 page frame, so it is resolution-independent." },
+            // Native text evidence has no page or box. Published only while that route is live.
+            ...(NATIVE_TEXT_INPUTS_LIVE ? {
+              page: { type: ["integer", "null"], description: "Null only for native text evidence, which carries `sourceAnchor` instead." },
+              bbox1000: { type: ["array", "null"], items: int, minItems: 4, maxItems: 4, description: "The region in a 0-1000 page frame. Null only for native text evidence." },
+              sourceAnchor: {
+                type: "object",
+                description: "Only on native text evidence (.md, .txt, .csv, .json): `kind` is text_lines (lineStart, lineEnd, headingPath), table_rows (sheetOrFile, rowStart, rowEnd, headers) or json_pointer (pointer, lineStart, lineEnd).",
+                required: ["kind"],
+                properties: { kind: { enum: ["text_lines", "table_rows", "json_pointer"] } },
+                ...bestEffort,
+              },
+            } : {}),
             relevance: { type: "object", description: "Fallback path only. Not normalized against the compiled path's ranks — presenting one as the other would mean inventing a number neither path measured.", ...bestEffort },
           },
           ...bestEffort,
