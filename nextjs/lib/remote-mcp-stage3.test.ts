@@ -924,7 +924,15 @@ describe("what reaches a log", () => {
 */
 describe("an ask_world refusal as a rate-aware client reads it", () => {
   const ASK = { collectionId: WORLD, question: "What changed?" };
-  beforeEach(() => resetRemoteMcpLimits());
+  /*
+    The limiter counts in fixed windows of floor(now / 60 s). On the wall clock a run that crosses a minute boundary starts a
+    new count part-way through and the 21st call is served, so the clock is pinned inside one window.
+  */
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T12:00:00Z") });
+    resetRemoteMcpLimits();
+  });
+  afterEach(() => { vi.useRealTimers(); });
 
   it("keeps the numbers the launcher's pacing is sized against", () => {
     expect(REMOTE_MCP_TOOL_LIMITS.ask_world).toBe(20);

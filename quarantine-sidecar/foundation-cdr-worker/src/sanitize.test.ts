@@ -1911,6 +1911,35 @@ describe("OCR skip and progress around a whole document", () => {
     assert.equal(sibling(r2, result.ocr.key as string, "ocr-progress.json").state, "read");
   });
 
+  /** R2's limit of one write a second per key: a second progress write inside it throws 429. */
+  class RateLimitedProgressR2 extends FakeR2 {
+    private lastProgressWrite = 0;
+    override async put(...args: Parameters<FakeR2["put"]>): Promise<unknown> {
+      if (args[0].endsWith("/ocr-progress.json")) {
+        if (Date.now() - this.lastProgressWrite < 1_000) {
+          throw new Error("put: Reduce your concurrent request rate for the same object. (10058)");
+        }
+        this.lastProgressWrite = Date.now();
+      }
+      return super.put(...args);
+    }
+  }
+
+  for (const [path, overrides] of [["single request", {}], ["page ranges", { FOUNDATION_OCR_PAGE_RANGE_SIZE: "8" }]] as const) {
+    it(`closes ocr-progress.json as read when Mistral answers inside R2's write limit (${path})`, async () => {
+      const r2 = new RateLimitedProgressR2({ [SOURCE_KEY]: SOURCE_BYTES });
+      const env = envFor(r2, {
+        TAVONEL_OCR_PROVIDER: "mistral", MISTRAL_API_KEY: "SYNTHETIC-MISTRAL-KEY-not-a-secret", ...overrides,
+      } as Partial<Env>);
+      const result = await sanitizeObject(env, SOURCE_KEY, async (input, init) => String(input).endsWith("/ocr")
+        ? new Response(JSON.stringify({ pages: [{ index: 0, markdown: "read by ocr", dimensions: { width: 1000, height: 1000 } }] }))
+        : cleanCdrFetch(input, init));
+      assert.equal(result.ocr.status, "written");
+      const progress = sibling(r2, result.ocr.key as string, "ocr-progress.json");
+      assert.deepEqual([progress.state, progress.pagesRead, progress.pageCount], ["read", 1, 1]);
+    });
+  }
+
   it("keeps the CDR's refusal of the text layer in jev-ocr-route.json", async () => {
     const r2 = new FakeR2({ [SOURCE_KEY]: SOURCE_BYTES });
     const env = envFor(r2, {

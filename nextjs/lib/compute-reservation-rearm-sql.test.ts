@@ -100,12 +100,20 @@ const paidAccount = (credits: number) => db.exec(`insert into public.foundation_
 const trialAccount = () => db.exec(`insert into public.foundation_billing_accounts (workspace_key, user_id) values ('${WS}', '${USER}');
   insert into public.foundation_self_service_trials (user_id, workspace_key, expires_at) values ('${USER}', '${WS}', now() + interval '7 days')`);
 
+/*
+  lapse() back-dates a hold by 11 minutes. In the first 11 minutes of a UTC day that lands on the day
+  before, and the re-arm then charges the daily trial budget again. PGlite's now() reads the JS Date,
+  so a fixed midday keeps both on one day whenever the suite runs. Timers stay real for PGlite.
+*/
+const NOON = new Date("2026-12-31T12:00:00Z");
+
 beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: NOON });
   db = new PGlite();
   for (const part of SCHEMA) await db.exec(part);
   await db.exec(`insert into auth.users values ('${USER}'), ('${OTHER}')`);
 }, 120_000);
-afterAll(() => db.close());
+afterAll(async () => { await db.close(); vi.useRealTimers(); });
 
 beforeEach(async () => {
   await db.exec(`truncate public.foundation_compute_reservations, public.foundation_billing_accounts,
