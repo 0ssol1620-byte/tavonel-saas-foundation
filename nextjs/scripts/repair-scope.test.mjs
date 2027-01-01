@@ -11521,6 +11521,17 @@ test('affected s57-discovery owner: the route, the summary, the tool and its sui
   assert.ok(!AFFECTED_GROUPS.find(owner => owner.group === 's57-discovery').match.test('nextjs/lib/remote-mcp-discovery.ts'));
 });
 
+test('affected s57-propose-approval owner: the route, the page, the tool and its suite select the suite and no DB lane', () => {
+  const paths = ['nextjs/app/api/approvals/proposal/route.ts', 'nextjs/app/workspace/approvals/proposal/page.tsx', 'nextjs/components/proposal-approval.tsx',
+    'nextjs/lib/world-proposal-sources.ts', 'nextjs/lib/remote-mcp-propose.ts', 'nextjs/lib/remote-mcp-propose.test.ts'];
+  const map = affectedMap(paths.map(path => affectedRecord('A', [path], '000000', '100644')));
+  assert.deepEqual([map.failures, map.unmappedPaths, map.databaseTests], [[], [], []]);
+  assert.ok(map.unitFiles.includes('lib/remote-mcp-propose.test.ts'));
+  // The component sits under the broad components/ owner, whose lifecycle browser suite comes with it; this owner adds none.
+  assert.deepEqual(map.browserFiles, ['e2e/world-lifecycle.spec.ts']);
+  assert.ok(!AFFECTED_GROUPS.find(owner => owner.group === 's57-propose-approval').match.test('nextjs/lib/remote-mcp-proposal.ts'));
+});
+
 test('affected v2-mcp-tools owner: the facade and its suite select their suites and no browser or DB lane', () => {
   const paths = ['nextjs/lib/remote-mcp-v2-tools.ts', 'nextjs/lib/remote-mcp-v2-tools.test.ts'];
   for (const path of paths) {

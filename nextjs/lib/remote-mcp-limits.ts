@@ -55,7 +55,7 @@ export const REMOTE_MCP_TOOL_LIMITS: Readonly<Record<string, number>> = Object.f
   search_world: 60, ask_world: 20, download_package: 6, search: 60, fetch: 120,
   get_world_context: 60, get_revision_diff: 20, compare_vintages: 20, explore_graph: 60, query_facts: 60,
   get_changes: 20, trace_relationship: 30, get_source_span: 120, get_compile_status: 60, list_recent_changes: 20,
-  get_knowledge_freshness: 60, explain_answer: 60, discover_sources: 30, "resources/read": 60, "resources/list": 30, "resources/templates/list": 30,
+  get_knowledge_freshness: 60, explain_answer: 60, discover_sources: 30, propose_worlds: 20, "resources/read": 60, "resources/list": 30, "resources/templates/list": 30,
 });
 export const REMOTE_MCP_TOOL_LIMIT_DEFAULT = 30;
 /** The flagged v2 tools (lib/remote-mcp-v2-tools.ts). One ask_across_worlds asks up to 8 Worlds, so 3 a minute is about ask_world's 20 questions. */
