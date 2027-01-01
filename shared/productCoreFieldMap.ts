@@ -12,7 +12,7 @@ export const PRODUCT_CORE_FIELD_MAP_SCHEMA = "tavonel.product_core.field_map.v1"
 
 export const CORE_ENGINE_REF = {
   repository: "0ssol1620-byte/ai-knowledge-compiler",
-  commit: "bd0fb334aa6f1272f41a3351a99140a7b1be2593",
+  commit: "89449bd2c2392bcf74949f58b4c0c436d49aed13",
 } as const;
 
 export type FieldMapStatus = "mapped" | "product_owned" | "todo_unmapped";
@@ -28,8 +28,8 @@ export type ProductCoreFieldBinding = {
 };
 
 /**
- * Cross-language Product-to-Core field map discovered via gh api on Core
- * commit bd0fb334. Product never imports Python. Unmapped Core symbols stay
+ * Cross-language Product-to-Core field map, discovered via gh api on Core
+ * commit bd0fb334 and re-checked at `CORE_ENGINE_REF`. Product never imports Python. Unmapped Core symbols stay
  * explicit TODOs rather than silent guesses.
  */
 export const PRODUCT_CORE_FIELD_BINDINGS: readonly ProductCoreFieldBinding[] = [
