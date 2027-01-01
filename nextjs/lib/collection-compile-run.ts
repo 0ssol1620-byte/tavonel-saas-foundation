@@ -259,8 +259,8 @@ export async function runCollectionCompile(
 
 /*
   The native text path up to the Core boundary (ADR-native-text-source-anchors §4). Each source is
-  read and held to its own rules, so a defective one is named now. The Core request requires an OCR
-  object and a page per region, so a sound one is refused here too, before any dispatch or charge.
+  read and held to its own rules, so a defective one is named now. Nothing segments a text or stores
+  its anchors yet, so a sound one is refused here too, before any dispatch or charge.
 */
 async function refuseNativeTextCompile(
   signer: NonNullable<ReturnType<typeof readR2SignerEnv>>,

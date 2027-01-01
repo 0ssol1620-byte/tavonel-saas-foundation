@@ -3,7 +3,7 @@
 - Status: **Proposed**. PR1 (types, validators, tests) is implemented; nothing calls it.
 - Date: 2026-12-27
 - Product base: `85e48996`. Core read for this ADR: `0ssol1620-byte/ai-knowledge-compiler` `main`
-  (`5982afef` on the day of writing); the Product pins `CORE_ENGINE_REF` `bd0fb334`.
+  (`5982afef` on the day of writing); the Product pinned `CORE_ENGINE_REF` `bd0fb334` then.
 
 ## Problem
 
@@ -208,8 +208,34 @@ named in `COMPILE_DOCUMENT_DEFECTS`; a sound one is refused with
 per region (PR 3 above has not shipped) and no page is invented for text. The durable job worker still
 blocks a text source with `NATIVE_TEXT_COMPILE_UNSUPPORTED`, so the other documents of its job compile.
 
+A fifth Product-only step follows Core PR 3, merged as `89449bd2` (ai-knowledge-compiler#215), and
+moves `CORE_ENGINE_REF` there. `buildNativeTextCoreDocument`
+(`nextjs/lib/native-text-compile-input.ts`) builds the native route of `compile_request.v2`:
+`textManifestObjectKey`, `lineCount`, `recordCount` where the manifest has one, and regions located
+by anchor only. It applies Core's range and identifier checks first. Nothing calls it, so the
+refusals above are unchanged. Moving the pin deploys nothing, and which Core commit the deployment at
+`FOUNDATION_CORE_V2_URL` runs has to be checked there.
+
+Still missing from the PR 4 row, all off or absent until built:
+
+- [ ] Segmentation: regions with anchors from `sanitized.utf8` (md, txt, csv, json). Core does not
+      check that a pointer resolves, that character offsets fit, or that region text matches its
+      anchor, so the Product has to.
+- [ ] Migration of §5 (`source_anchor` on `foundation_retrieval_units` and
+      `foundation_compiled_claims`, and the new `record_foundation_compiled_claim` name).
+- [ ] Compile wiring: dispatch the document, including a selection that mixes PDF and text; the
+      durable job worker, which still blocks text; revision compiles, whose `PreviousUnit` carries
+      `sourceAnchor`.
+- [ ] Response handling: units and source refs with `sourceAnchor` and no page, through citation
+      checks, retrieval units, World packages and downloads.
+- [ ] Viewer text pane, citation labels, MCP `metadata.anchors[]` with sealed id `v: 3`, OpenAPI.
+- [ ] Locator kinds `text` and `delimited` in both repositories, then the manifest rows.
+- [ ] One live fixture per format, compiled on the deployed Core.
+
 Live rollout, in order. Each step is off again by reverting that step alone.
 
+0. Deploy Core at `89449bd2` or later and confirm the deployed commit. Merging is not deploying, and
+   an older Core refuses a text document.
 1. Founder: build and qualify the CDR image, then deploy it with `TAVONEL_CDR_NATIVE_TEXT: "1"`
    (`quarantine-sidecar/cdr-cloudrun/service.yaml`, and the pin in `tests/test_text_source.py`).
 2. Ship the PR 4 row above: migration, document listing, compile wiring, viewer, citations, MCP.

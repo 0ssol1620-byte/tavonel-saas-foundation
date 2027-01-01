@@ -8,6 +8,7 @@ import {
   type CompileReceipt,
 } from "../../shared/productCoreCompileEnvelope";
 import {
+  CORE_ENGINE_REF,
   PRODUCT_CORE_FIELD_BINDINGS,
   PRODUCT_CORE_FIELD_MAP_SCHEMA,
   ingestCoreJobWire,
@@ -68,6 +69,13 @@ const receipt = (): CompileReceipt => ({
 });
 
 describe("Product-Core field map", () => {
+  it("pins the Core commit the bindings were checked against", () => {
+    expect(CORE_ENGINE_REF).toEqual({
+      repository: "0ssol1620-byte/ai-knowledge-compiler",
+      commit: "89449bd2c2392bcf74949f58b4c0c436d49aed13",
+    });
+  });
+
   it("round-trips a valid job through Core field names and still validates", () => {
     const result = roundTripCompileJob(envelope());
     expect(result.accepted).toBe(true);

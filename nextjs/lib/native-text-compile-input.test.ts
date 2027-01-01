@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-import { prepareNativeTextCompileInput } from "./native-text-compile-input";
+import { buildNativeTextCoreDocument, prepareNativeTextCompileInput, type NativeTextCoreRegion } from "./native-text-compile-input";
 
 const FIVE_MIB = 5 * 1024 * 1024;
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -12,15 +12,15 @@ const prepare = (bytes: Uint8Array, format: unknown) => prepareNativeTextCompile
 
 describe("native text compile input", () => {
   it.each([
-    ["md", "# Title\n\nbody\n", 3],
-    ["txt", "first\nsecond\n", 2],
-    ["csv", "name,qty\npump,2\n", 2],
-    ["json", '{\n  "qty": 2\n}\n', 3],
-  ])("prepares .%s with its own text, digest and line count", async (format, text, lineCount) => {
+    ["md", "# Title\n\nbody\n", 3, null],
+    ["txt", "first\nsecond\n", 2, null],
+    ["csv", "name,qty\npump,2\n", 2, 2],
+    ["json", '{\n  "qty": 2\n}\n', 3, null],
+  ])("prepares .%s with its own text, digest and counts", async (format, text, lineCount, recordCount) => {
     const bytes = encode(text);
     const { versionKey } = source(bytes, format);
     expect(await prepare(bytes, format)).toEqual({ ok: true, input: {
-      documentId: "doc-a", versionKey, format, text, inputSha256: `sha256:${versionKey}`, lineCount, pageCount: 1,
+      documentId: "doc-a", versionKey, format, text, inputSha256: `sha256:${versionKey}`, lineCount, recordCount, pageCount: 1,
     } });
   });
 
@@ -52,5 +52,77 @@ describe("native text compile input", () => {
   it("prepares nothing with the gate as shipped", async () => {
     expect(await prepareNativeTextCompileInput(source(encode("text\n"), "txt")))
       .toEqual({ ok: false, code: "NATIVE_TEXT_INPUTS_DISABLED" });
+  });
+});
+
+describe("native text Core document", () => {
+  const inputFor = async (text: string, format: string) => {
+    const result = await prepare(encode(text), format);
+    if (!result.ok) throw new Error(result.code);
+    return result.input;
+  };
+  const keyFor = (versionKey: string) => `immutable/ws/ws/doc-a/${versionKey}/sanitized.utf8`;
+  const region = (anchor: NativeTextCoreRegion["anchor"], over: Partial<NativeTextCoreRegion> = {}): NativeTextCoreRegion => ({
+    regionId: "reg-1", order: 0, blockType: "paragraph", text: "pump 2", authority: "informal", anchor, ...over,
+  });
+  const rows = (rowEnd: number) => region({ kind: "table_rows", sheetOrFile: "ledger.csv", rowStart: 2, rowEnd });
+  const lines = (lineEnd: number) => region({ kind: "text_lines", lineStart: 1, lineEnd });
+  const csv = () => inputFor("name,qty\npump,2\n", "csv");
+  const md = () => inputFor("# Title\n\nbody\n", "md");
+
+  it("sends the manifest key and counts, and no OCR object, page or box", async () => {
+    const input = await csv();
+    const key = keyFor(input.versionKey);
+    expect(buildNativeTextCoreDocument(input, { textObjectKey: key }, [rows(2)])).toStrictEqual({ ok: true, document: {
+      nativeId: "doc-a", connectorType: "foundation-r2", immutableObjectKey: key,
+      textManifestObjectKey: key.replace("sanitized.utf8", "text-manifest.json"),
+      contentSha256: input.inputSha256, title: "Document doc-a", sourceFilename: "doc-a.csv",
+      lineCount: 2, recordCount: 2, regions: [rows(2)],
+    } });
+  });
+
+  it("omits recordCount where the manifest has none", async () => {
+    const input = await md();
+    const built = buildNativeTextCoreDocument(input, { textObjectKey: keyFor(input.versionKey), logicalSourceId: "src-1" }, [lines(3)]);
+    expect(built).toMatchObject({ ok: true, document: { nativeId: "src-1", lineCount: 3 } });
+    expect(built.ok && "recordCount" in built.document).toBe(false);
+  });
+
+  it.each([
+    ["a line past the end", md, lines(4)],
+    ["a record past the end", csv, rows(3)],
+    ["table rows where there are no records", md, rows(2)],
+    ["a pointer line past the end", md, region({ kind: "json_pointer", pointer: "", lineStart: 1, lineEnd: 4 })],
+  ])("refuses %s", async (_name, make, bad) => {
+    const input = await make();
+    expect(buildNativeTextCoreDocument(input, { textObjectKey: keyFor(input.versionKey) }, [bad]))
+      .toEqual({ ok: false, code: "ANCHOR_OUT_OF_RANGE" });
+  });
+
+  it.each([
+    ["no region", []],
+    ["a repeated region id", [lines(1), { ...lines(1), order: 1 }]],
+    ["a repeated order", [lines(1), { ...lines(1), regionId: "reg-2" }]],
+    ["blank text", [{ ...lines(1), text: " \n" }]],
+    ["an id Core refuses", [{ ...lines(1), regionId: "-r1" }]],
+    ["an id shorter than Core's three characters", [{ ...lines(1), regionId: "r1" }]],
+  ])("refuses %s", async (_name, regions) => {
+    const input = await md();
+    expect(buildNativeTextCoreDocument(input, { textObjectKey: keyFor(input.versionKey) }, regions))
+      .toEqual({ ok: false, code: "REGIONS_INVALID" });
+  });
+
+  it("refuses a page anchor and a malformed one", async () => {
+    const input = await md();
+    for (const anchor of [{ kind: "pdf_region", pageIndex0: 0, pageNumber1: 1, bbox1000: null }, { kind: "text_lines", lineStart: 2, lineEnd: 1 }]) {
+      expect(buildNativeTextCoreDocument(input, { textObjectKey: keyFor(input.versionKey) }, [region(anchor as never)]))
+        .toEqual({ ok: false, code: "ANCHOR_INVALID" });
+    }
+  });
+
+  it("refuses the key of another version", async () => {
+    const input = await md();
+    expect(buildNativeTextCoreDocument(input, { textObjectKey: keyFor("f".repeat(64)) }, [lines(1)]))
+      .toEqual({ ok: false, code: "TEXT_KEY_INVALID" });
   });
 });
