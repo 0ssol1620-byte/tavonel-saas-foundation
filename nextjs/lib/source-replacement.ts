@@ -133,3 +133,45 @@ export async function recordSourceReplacement(input: {
     return written.ok ? { recorded: true, replacesDocumentId, logicalSourceId } : notRecorded;
   } catch { return notRecorded; }
 }
+
+/** The two notice fields off an API body that may carry them, for a surface that rebuilds its own result. */
+export function supersessionFieldsOf(body: unknown): SupersessionNotice {
+  const { supersededBy, freshnessWarning } = (body ?? {}) as SupersessionNotice;
+  return { ...(supersededBy ? { supersededBy } : {}), ...(freshnessWarning ? { freshnessWarning } : {}) };
+}
+
+/** The notice as a sentence, for a tool result whose text is not the JSON body. Null when there is nothing to say. */
+export function supersessionText(body: unknown): string | null {
+  const { supersededBy, freshnessWarning } = supersessionFieldsOf(body);
+  if (!freshnessWarning) return null;
+  return `Freshness warning (${freshnessWarning.code}): ${freshnessWarning.message}`
+    + (supersededBy ? ` Newer World: ${supersededBy.collectionId} (${supersededBy.manifestDigest}).` : "");
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CONNECTOR_TABLES = ["connector_document_bindings", "foundation_connection_source_versions"] as const;
+const IDS_PER_READ = 150;
+
+/*
+  Which of these documents a connector brought in (cloud OAuth or a connected folder). Their ids look
+  like upload ids, but their versions come from the connector's own sync, so nobody is offered a
+  hand upload over them. Fails open to "none": this only hides a button.
+*/
+export async function readConnectorDocumentIds(workspaceKey: string, documentIds: readonly string[]): Promise<string[]> {
+  const config = readSupabaseAdminConfig();
+  const ids = documentIds.filter((id) => UUID.test(id));
+  if (!config || ids.length === 0) return [];
+  const chunks = Array.from({ length: Math.ceil(ids.length / IDS_PER_READ) },
+    (_, index) => ids.slice(index * IDS_PER_READ, (index + 1) * IDS_PER_READ));
+  const found = await Promise.all(CONNECTOR_TABLES.flatMap((table) => chunks.map(async (chunk): Promise<string[]> => {
+    try {
+      const response = await supabaseAdminRequest(config, `/rest/v1/${table}?${new URLSearchParams({
+        select: "document_id", workspace_key: `eq.${workspaceKey}`, document_id: `in.(${chunk.join(",")})`,
+      })}`, { signal: AbortSignal.timeout(5_000) });
+      const rows: unknown = response.ok ? await response.json() : null;
+      return Array.isArray(rows) ? rows.flatMap((row: { document_id?: unknown }) => typeof row?.document_id === "string" ? [row.document_id] : []) : [];
+    } catch { return []; }
+  })));
+  const managed = new Set(found.flat().map((id) => id.toLowerCase()));
+  return ids.filter((id) => managed.has(id.toLowerCase()));
+}

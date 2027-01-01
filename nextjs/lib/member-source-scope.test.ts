@@ -236,7 +236,8 @@ describe("World routes", () => {
     h.readModel.mockResolvedValue({ ok: true, model });
     const response = await worldRead(get(`/api/v1/world/${COLLECTION}`), routeParams({ id: COLLECTION }));
     expect(response.status).toBe(200);
-    expect(h.request).not.toHaveBeenCalled();
+    // No scope read for an owner. The one read is the replacement table behind the superseded warning.
+    expect(h.request.mock.calls.map((call) => String(call[1]).split("?")[0])).toEqual(["/rest/v1/foundation_source_replacements"]);
     expect(h.loadCandidate).not.toHaveBeenCalled();
   });
 

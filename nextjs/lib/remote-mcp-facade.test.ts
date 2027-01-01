@@ -29,6 +29,7 @@ const world = vi.hoisted(() => ({
   items: [] as Array<Record<string, unknown>>,
   calls: [] as Array<{ kind: string; url: string; body?: unknown; auth: string | null }>,
   searchStatus: 200,
+  notice: {} as Record<string, unknown>,
   held: [] as Array<Record<string, unknown>>,
 }));
 const mocks = vi.hoisted(() => ({
@@ -66,6 +67,7 @@ vi.mock("../app/api/v1/collections/[id]/search/route", () => ({
       code: world.items.length > 0 ? "SEARCH_RESULTS" : "SEARCH_EMPTY",
       retrievalPath: "compiled-retrieval-v1",
       degradations: [],
+      ...world.notice,
       activeWorld: { manifestDigest: world.digest, revision: 1, worldStateId: "ws-1" },
       ...(body.known_at ? { temporal: { knownAt: body.known_at, resolution: "world_activation_log", manifestDigest: OLD_DIGEST, activatedAt: "2026-01-01T00:00:00.000Z", current: false } } : {}),
       contextPacket: { worldId: id, worldVersion: "v1", retrievalProfile: "profile", question: "q", items: world.items, heldConflicts: world.held, abstentionReasons: world.items.length > 0 ? [] : ["NO_GROUNDED_REGION"] },
@@ -85,13 +87,14 @@ vi.mock("../app/api/v1/world/[id]/[lens]/route", () => ({
       // The route's own semantics: `ids` selects rows whose id is exactly one of them, no `ids` is the whole lens.
       const wanted = url.searchParams.get("ids");
       const rows = wanted === null ? world.rows : world.rows.filter((row) => wanted.split(",").includes(row.id as string));
-      return Response.json({ code: "OK", world: { manifestDigest: known ? OLD_DIGEST : world.digest }, evidence: rows });
+      return Response.json({ code: "OK", world: { manifestDigest: known ? OLD_DIGEST : world.digest }, evidence: rows, ...world.notice });
     }
     return Response.json({
       code: "OK",
       world: { manifestDigest: known ? OLD_DIGEST : world.digest },
       evidence: noIds ? [...world.evidence.values()] : ids.flatMap((value) => world.evidence.get(value) ?? []),
       selection: { requested: ids.length, found: 0, missing: [] },
+      ...world.notice,
     });
   },
 }));
@@ -152,6 +155,7 @@ beforeEach(() => {
   world.rows = null;
   world.calls = [];
   world.searchStatus = 200;
+  world.notice = {};
   world.held = [];
   principals["tvnl_live_a"] = { workspaceKey: A, scopes: READ_SCOPES, authorizationRevision: 4 };
   principals["tvnl_live_b"] = { workspaceKey: B, scopes: READ_SCOPES, authorizationRevision: 4 };
@@ -888,6 +892,43 @@ function readServer(body: unknown) {
 
 const readLens = { code: "OK", evidence: [readRow(`${READ_EV}:c1`), readRow(`${READ_EV}:c2`), readRow(`${READ_EV}0:c1`)] };
 const readIds = (text: string) => (JSON.parse(text).evidence as Array<{ id: string }>).map((entry) => entry.id);
+
+describe("a superseded source on search, fetch and search_world", () => {
+  const notice = {
+    supersededBy: { collectionId: `collection-${"f".repeat(32)}`, manifestDigest: `sha256:${"f".repeat(64)}` },
+    freshnessWarning: { code: "SOURCE_SUPERSEDED", message: "A newer active World holds the replacement." },
+  };
+
+  it("says it in fields search and fetch already declare, so the closed schemas are unchanged", async () => {
+    world.notice = notice;
+    const found = await search();
+    expect((found.result.structuredContent!.notices as string[]).at(-1)).toContain(notice.supersededBy.collectionId);
+    expect(schemaViolations(outputSchemaOf("search"), found.result.structuredContent)).toEqual([]);
+    for (const id of [resultsOf(found)[0]!.id, "ev_1"]) {
+      const fetched = await tool("fetch", { id });
+      expect(fetched.result.structuredContent!.text).toContain("SOURCE_SUPERSEDED");
+      expect(fetched.result.structuredContent!.text).toContain("Open the cited");
+      expect(schemaViolations(outputSchemaOf("fetch"), fetched.result.structuredContent)).toEqual([]);
+    }
+  });
+
+  it("still warns when the search of the old World comes back empty", async () => {
+    world.notice = notice;
+    world.items = [];
+    expect((await search()).result.structuredContent!.notices).toEqual([expect.stringContaining("SOURCE_SUPERSEDED")]);
+  });
+
+  it("says it in search_world's text too, whose text is not the JSON body", async () => {
+    const plain = (await tool("search_world", { collectionId: WORLD, query: "payment terms" })).result;
+    world.notice = notice;
+    const warned = (await tool("search_world", { collectionId: WORLD, query: "payment terms" })).result;
+    // The page links of the outer layer stay the last block, so the warning is found by what it says, not where it is.
+    const added = warned.content.filter((block) => block.text.includes("SOURCE_SUPERSEDED"));
+    expect(added).toHaveLength(1);
+    expect(added[0]!.text).toContain(notice.supersededBy.collectionId);
+    expect(warned.content.filter((block) => block !== added[0])).toEqual(plain.content);
+  });
+});
 
 describe("get_evidence by id", () => {
   it("returns the one row a chunk id names", async () => {

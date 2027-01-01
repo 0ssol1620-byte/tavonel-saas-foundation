@@ -71,3 +71,10 @@ export async function supersessionNotices(
   } catch { /* additive only */ }
   return notices;
 }
+
+/** The same two fields for a single World, to spread into a response body. Empty when it is current. */
+export async function supersessionFields(
+  viewer: ScopeViewer, world: WorldRef, options: { nameSuccessor: boolean },
+): Promise<SupersessionNotice> {
+  return (await supersessionNotices(viewer, [world], options)).get(world.collectionId) ?? {};
+}

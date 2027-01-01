@@ -7,6 +7,7 @@ import {
 } from "@/lib/consumer-context-api";
 import { memberCollectionScopeRefusal } from "@/lib/member-source-scope";
 import { authorizeFoundationRequest } from "@/lib/developer-auth";
+import { supersessionFields } from "@/lib/source-replacement-notice";
 import { loadWorldReadModel } from "@/lib/world-read-model";
 import { pageTokenKey, sealClaims, unsealClaims } from "@/lib/sealed-claims";
 import { getFoundationActiveWorld, getWorldFreshness } from "@/lib/world-store";
@@ -219,6 +220,11 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     };
   }
 
+  // The evidence lens is what `fetch` and get_evidence read, so it carries the warning search does.
+  if (lens === "evidence") {
+    Object.assign(body, await supersessionFields(auth.principal,
+      { collectionId: id, manifestDigest: loaded.model.world.manifestDigest }, { nameSuccessor: !binding.bound }));
+  }
   if (!binding.bound || !snapshot) return NextResponse.json(body, { headers: NO_STORE });
   // Acknowledged only for the World the model itself says it was built from.
   const released = await releaseConsumerContext({

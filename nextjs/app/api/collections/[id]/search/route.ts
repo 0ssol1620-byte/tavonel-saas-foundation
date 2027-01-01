@@ -19,6 +19,7 @@ import { DERIVED_DATA_REFUSED } from "@/lib/derived-data-admission";
 import {
   resolveConfiguredProductionRetrievalRuntime,
 } from "@/lib/retrieval-runtime-config";
+import { supersessionFields } from "@/lib/source-replacement-notice";
 import { readRetrievalIndexState, retrievalIndexNotice } from "@/lib/retrieval-index-status";
 import { getFoundationActiveWorld, getWorldFreshness, listFoundationWorldVersions } from "@/lib/world-store";
 import { parseTemporal, resolveWorldAtKnownAt, temporalBlock } from "@/lib/world-activation-history";
@@ -268,6 +269,9 @@ async function search(request: Request, context: { params: Promise<{ id: string 
     return NextResponse.json({ code: persisted.code }, { status: 503, headers: NO_STORE });
   }
   const publicRoute = buildPublicRetrievalRoute(attemptedRoles, result.diagnostics.degradations);
+  // Read before the late authorization below, like every other await on the way out.
+  const notice = await supersessionFields(auth.principal,
+    { collectionId: id, manifestDigest: served.manifestDigest }, { nameSuccessor: !bound });
 
   // A projected viewer's observedAt is read over the admitted sources only (WO-PROJ-K2 N2).
   const freshness = projection
@@ -292,6 +296,8 @@ async function search(request: Request, context: { params: Promise<{ id: string 
     degradations: publicRoute.degradationClasses,
     activeWorld,
     freshness,
+    // supersededBy / freshnessWarning, only when a source of this World has a newer version.
+    ...notice,
     ...(temporalMeta ? { temporal: temporalMeta } : {}),
     // The packet itself is the contract every surface shares (§20). It is returned whole
     // rather than reshaped per endpoint, so /search, /ask, MCP and the CLI cannot drift
