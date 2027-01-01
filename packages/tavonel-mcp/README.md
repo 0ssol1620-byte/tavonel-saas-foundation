@@ -35,12 +35,12 @@ Wire it into an MCP client as a stdio server:
 }
 ```
 
-Tools (9, all read-only): `list_sources`, `list_worlds`, `get_world`,
-`search_world`, `ask_world`, `get_object`, `get_relation`, `get_evidence`,
-`download_package`.
+Tools (10, all read-only). Nine read a compiled World: `list_sources`,
+`list_worlds`, `get_world`, `search_world`, `ask_world`, `get_object`,
+`get_relation`, `get_evidence`, `download_package`.
 
-This package adds one more, `discover_local_sources`, which the hosted server
-does not have.
+The tenth, `discover_local_sources`, counts local documents. It is in this
+package from 0.1.6; the hosted server does not have it.
 
 ## Counting local documents
 
@@ -109,7 +109,7 @@ verdicts, never response content.
 
 ## MCP Registry
 
-`package.json` carries `"mcpName": "com.tavonel/tavonel"` and version `0.1.5`,
+`package.json` carries `"mcpName": "com.tavonel/tavonel"` and version `0.1.6`,
 matching the `server.json` entry. Publish the package to npm first, then
 publish the registry entry with `mcp-publisher` — the registry verifies the
 `mcpName` inside the published tarball, and the versions must match exactly.

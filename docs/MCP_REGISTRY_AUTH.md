@@ -80,7 +80,7 @@ no redirect, and a body identical to the proof file.
 
 `server.json` carries one `packages` entry and one `remotes` entry:
 
-- `packages`: the npm package `tavonel-mcp` 0.1.5 (stdio); 0.1.0 has been on
+- `packages`: the npm package `tavonel-mcp` 0.1.6 (stdio, not yet published); 0.1.0 has been on
   npm since 2026-12-10. The registry lists it as `com.tavonel/tavonel`.
 - `remotes`: a `streamable-http` entry for the public read-only endpoint
   `https://tavonel.com/api/mcp`, in the only shape the 2025-12-11 schema defines
@@ -93,6 +93,8 @@ The registry's copy changes only when `mcp-publisher publish` runs. Editing this
 publishes nothing. As checked on 2026-12-25, npm's latest is 0.1.5 (published 2026-12-24) and
 the registry's latest record is also 0.1.5 (published 2026-12-24 22:02 UTC), which lists npm
 0.1.5 and the `remotes` entry. On npm, 0.1.4 is deprecated in favor of 0.1.5.
+
+`server.json` now carries 0.1.6, the next publish: npm first, then the registry.
 
 ## Login / publish — separate approval
 

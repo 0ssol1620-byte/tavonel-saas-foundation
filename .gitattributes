@@ -144,3 +144,6 @@ nextjs/public/.well-known/mcp-registry-auth text eol=lf
 # EDGAR public suite: check.mjs is a hashbang script and manifest.json is hashed (H4 = RFC 8785 JCS
 # and a printed raw-bytes sha256). Keep LF so the bytes match on Windows and Linux checkouts and CI.
 eval/edgar_public/* text eol=lf
+
+# npm publishes from a working tree: the packaged bin and docs must not pick up CRLF from a Windows checkout.
+packages/tavonel-mcp/** text eol=lf

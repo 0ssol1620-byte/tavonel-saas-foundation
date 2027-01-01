@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { MCP_PACKAGE_SPEC } from "./developer-snippets";
 import { DOCS_SECTIONS } from "./docs-content";
 import { DEEP_LINK_ACTS } from "./explore-story";
 import { QUICKSTART_BEFORE_AFTER, QUICKSTART_LOCAL, QUICKSTART_MCP_PACKAGE, QUICKSTART_PROMPTS, QUICKSTART_REMOTE, QUICKSTART_STANDING } from "./guide-content";
@@ -542,8 +543,8 @@ describe("the 5-minute start", () => {
   });
 
   it("pins the published MCP build in every local snippet", () => {
-    const published = (JSON.parse(readFileSync(resolve(nextjs, "../server.json"), "utf8")) as { version: string }).version;
-    expect(QUICKSTART_MCP_PACKAGE).toBe(`tavonel-mcp@${published}`);
+    // server.json may run ahead of npm until the next publish, so the snippets follow the published pin.
+    expect(QUICKSTART_MCP_PACKAGE).toBe(MCP_PACKAGE_SPEC);
     expect(QUICKSTART_LOCAL.map((snippet) => snippet.host)).toEqual(["Claude Desktop", "Claude Code", "Cursor", "Codex"]);
     for (const { body } of QUICKSTART_LOCAL) expect(body).toContain(QUICKSTART_MCP_PACKAGE);
   });
