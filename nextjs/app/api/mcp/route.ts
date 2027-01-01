@@ -19,6 +19,7 @@ import {
   remoteMcpListAuthRequired,
   remoteMcpOutputSchemasEnabled,
   remoteMcpResourcesEnabled,
+  remoteMcpReviewToolEnabled,
   remoteMcpStage2ToolsEnabled,
   remoteMcpStage3ToolsEnabled,
   remoteMcpTableLayoutEnabled,
@@ -33,6 +34,7 @@ import { createCanonicalFacade, createWorldReadFacade } from "@/lib/remote-mcp-f
 import { createStage2Facade, withBridgeOutputSchemas } from "@/lib/remote-mcp-stages";
 import { createStage3Facade } from "@/lib/remote-mcp-stage3";
 import { createV2ToolsFacade } from "@/lib/remote-mcp-v2-tools";
+import { createReviewFacade, reviewStatusResponse } from "@/lib/remote-mcp-review";
 import { createTableLayoutFacade } from "@/lib/remote-mcp-table-layout";
 import { createResourcesHandler, isResourceMethod, remoteMcpResourceScope, withResourcesCapability } from "@/lib/remote-mcp-resources";
 import { pageImagesResponse } from "@/lib/remote-mcp-page-image";
@@ -99,7 +101,8 @@ const INSTRUCTIONS = [
  *
  * Closed set: the seven requests the bridge's table makes, plus the one read of a compile job that
  * get_compile_status (TAVONEL_REMOTE_MCP_STAGE3_TOOLS) makes, the page images of an evidence card
- * (TAVONEL_REMOTE_MCP_UI_PAGE_IMAGES) and the compile job list of list_compile_jobs (TAVONEL_REMOTE_MCP_COMPILE_JOB_LIST). Anything else is refused, so
+ * (TAVONEL_REMOTE_MCP_UI_PAGE_IMAGES), the compile job list of list_compile_jobs (TAVONEL_REMOTE_MCP_COMPILE_JOB_LIST) and the review read
+ * of get_review (TAVONEL_REMOTE_MCP_REVIEW_STATUS). Anything else is refused, so
  * the dispatcher is a second read-only gate behind `assertReadOnly`.
  *
  * Runs inside the remote MCP dispatch context, the only place a `tvnl_mcp_` token authenticates
@@ -146,6 +149,9 @@ async function route(url: string, init: RequestInit): Promise<Response> {
   }
   if (method === "GET" && (match = /^\/api\/v1\/world\/([^/]+)\/page-images$/.exec(pathname)) && remoteMcpUiEnabled() && remoteMcpUiPageImagesEnabled()) {
     return pageImagesResponse(request, match[1]!);
+  }
+  if (method === "GET" && (match = /^\/api\/v1\/world\/([^/]+)\/review$/.exec(pathname)) && remoteMcpReviewToolEnabled()) {
+    return reviewStatusResponse(request, match[1]!);
   }
   if (method === "GET" && pathname === "/api/compile-jobs" && remoteMcpV2ToolFlags().listCompileJobs) return listCompileJobs(request);
   if (method === "GET" && (match = /^\/api\/compile-jobs\/([^/]+)$/.exec(pathname))) return getCompileJob(request, params({ jobId: match[1]! }));
@@ -374,7 +380,9 @@ async function answer(request: Request, seen: Seen) {
   // The v2 tools: built only while one of their flags is on.
   const v2 = remoteMcpV2ToolFlags();
   const withV2 = v2.findWorlds || v2.askAcrossWorlds || v2.listCompileJobs ? createV2ToolsFacade({ handle: staged3, call, principal, flags: v2 }) : staged3;
-  const schemed = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(withV2) : withV2;
+  // get_review: built only while TAVONEL_REMOTE_MCP_REVIEW_STATUS is exactly "true".
+  const reviewed = remoteMcpReviewToolEnabled() ? createReviewFacade({ handle: withV2, call, origin, principal }) : withV2;
+  const schemed = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(reviewed) : reviewed;
   // WO-E2E-1: the page layout on search_world and ask_world, only while TAVONEL_REMOTE_MCP_TABLE_LAYOUT is exactly "true".
   const handle = remoteMcpTableLayoutEnabled() ? createTableLayoutFacade({ handle: schemed, call }) : schemed;
   const resources = resourcesOn ? createResourcesHandler({ call, principal, key: remoteMcpSealingKey() }) : null;

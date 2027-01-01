@@ -5000,6 +5000,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('v2-mcp-tools',
     /^nextjs\/lib\/(?:remote-mcp-v2-tools|v2-evidence-metadata)(?:\.test)?\.ts$/,
     { unitFiles: ['app/api/compile-jobs/route.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp-v2-tools.test.ts', 'lib/v2-compile-jobs-ux.test.ts', 'lib/v2-cross-world-verdict.test.ts', 'lib/v2-evidence-metadata.test.ts', 'lib/v2-world-router.test.ts'] }),
+  // get_review (remote MCP, default off): the read shared with the agent MCP's get_review_status, the remote facade and its suite.
+  // The agent suite pins the shared verdict. No DB or browser lane. Never nativeReuse.
+  affectedGroup('remote-mcp-review',
+    /^nextjs\/lib\/(?:remote-mcp-review|review-status)(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/agent-mcp-tools-guidance.test.ts', 'lib/remote-mcp-review.test.ts'] }),
 // /api/v1/collections/compile delegation contract (2026-12-20, PR #500): one exact test path that pins the
   // v1 alias forwarding to the canonical compile route. Selects itself; no browser or DB lane. Never nativeReuse.
   affectedGroup('v1-compile-delegation', /^nextjs\/lib\/v1-compile-delegation\.test\.ts$/,
