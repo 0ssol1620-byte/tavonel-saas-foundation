@@ -70,7 +70,7 @@ type Appended = { layouts: PageLayout[]; status: "page_read" | "cited_regions_on
 /** How long the layer waits for its one extra evidence-lens read before returning the base result as it was. */
 export const LAYOUT_LENS_TIMEOUT_MS = 8000;
 
-async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+export async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("LENS_TIMEOUT")), ms); })]);
