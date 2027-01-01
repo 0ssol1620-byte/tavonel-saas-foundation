@@ -26,7 +26,7 @@ The Default column is what the code does with the variable unset, not what produ
 | `TAVONEL_REMOTE_MCP_UI_PAGE_IMAGES` | With `TAVONEL_REMOTE_MCP_UI`: the evidence card also carries up to 2 cited pages of `sanitized.pdf` as JPEG data URLs (at most 200 KiB of base64 each) in `_meta`, for every client of the deployment. A whole page holds more than the cited passage. Built under the caller's bearer (`worlds:read`, member and connector source access, World grants) with no public URL; any failure leaves the schematic card. Takes one of the workspace's export slots while rendering, with an 8 s deadline. Confirm the privacy wording covers page images before enabling. | off |
 | `TAVONEL_REMOTE_MCP_AUDIT_TABLE` | one durable audit row per call (`foundation_mcp_audit_events`, or the five-minute rollup for a call with no verified workspace) | off |
 | `TAVONEL_REMOTE_MCP_TOOL_LIMITS` | the per-tool and per-workspace limits below | off |
-| `TAVONEL_MCP_AUDIT_PURGE_ENABLED` | the purge route deletes audit events and rollup counts older than the retention window (otherwise it is an authenticated no-op) | off |
+| `TAVONEL_MCP_AUDIT_PURGE_ENABLED` | the purge route deletes audit events and rollup counts older than the retention window (otherwise it is an authenticated dry run) | off |
 | `TAVONEL_MCP_DURABLE_LIMITER` | the shared database counter, and the limit on client registration and the CIMD fetch | off |
 | `TAVONEL_REMOTE_MCP_WORLD_GRANTS` | World-granular grants (WO-MCP-3G): the consent page lets a person pick the Worlds a connection may read, the token endpoint writes a grant row per key, and `/api/mcp` reads that row on every call. A connection that names no World is unchanged. Needs migration `20261206085000`. Flag off refuses limited keys (fail closed), see World grants below. | off |
 | `TAVONEL_REMOTE_MCP_CIMD_ENABLED` | client ID metadata documents. Stays off until the durable limiter above is on (or a Vercel Firewall rate rule covers `/api/mcp/oauth/*`) | off |
@@ -118,13 +118,16 @@ result: the columns are closed sets or patterns, and there is no free-text or JS
 A call with no verified workspace (unauthenticated, a bad token, a foreign origin, a malformed request) is counted in
 `foundation_mcp_audit_rollup` in five-minute buckets and never stored one by one.
 
-- **Retention window: 90 days** for events and for the rollup (a start value; the owner records the real number). The database
-  refuses any cutoff inside 30 days. Limiter windows older than a day are dropped on use and by the same purge.
-- **Purging.** `POST|GET /api/internal/remote-mcp/purge` with the worker secret (`FOUNDATION_WORKER_SECRET` or `CRON_SECRET`)
-  calls `purge_mcp_operational_rows` with the 90-day cutoff and replies with counts only. It is an authenticated no-op
-  until `TAVONEL_MCP_AUDIT_PURGE_ENABLED` is exactly `true`. It is not in `vercel.json` (as with `deletions/retention`, which a
-  cron may also drive with GET, but none does): run it by hand, for example monthly, until the owner agrees to one more
-  scheduled invocation, then add `{ "path": "/api/internal/remote-mcp/purge", "schedule": "17 3 * * *" }`.
+- **Retention window: 90 days** for events and for the rollup (a start value; the owner records the real number).
+  `TAVONEL_MCP_AUDIT_RETENTION_DAYS` (not a flag: a whole number from 30 to 3650) changes it; unset is 90, and any other value
+  purges nothing and answers `REMOTE_MCP_PURGE_RETENTION_INVALID` (503). The database refuses any cutoff inside 30 days.
+  Limiter windows are kept one day, not 90: they are dropped on use and by the same purge.
+- **Purging.** `vercel.json` calls `GET /api/internal/remote-mcp/purge` daily at 03:17 UTC with `CRON_SECRET`
+  (`FOUNDATION_WORKER_SECRET` also works by hand). **It is a dry run until `TAVONEL_MCP_AUDIT_PURGE_ENABLED` is exactly
+  `true`**; `?dryRun=1` forces one after that. Each run logs one `remote_mcp_purge` line, counts only.
+  A dry run answers `expiredCalls`: audit calls (event rows plus anonymous counts) older than the cutoff, read through
+  `summarize_mcp_audit` back to `countedSince` (26 weeks). It does not count limiter windows, and `null` means the store
+  did not answer. Before setting the flag, record the retention window and check one dry run.
 - **Deleting a workspace.** `delete_mcp_audit_for_workspace(workspace_key)` removes every event of that workspace (the
   rollup holds no workspace). There is no workspace-deletion flow in the repository yet; the call belongs in step 2 of the
   verified-deletion list in `docs/runbooks/P0_RETENTION_DELETION_RESTORE.md`, where it is written down, and the flow that
@@ -149,11 +152,21 @@ alert is late, never false).
 | `rate_limited_spike` | warn | 100 `rate_limited` calls in 15 minutes |
 | `auth_failure_spike` | warn | 300 `unauthenticated`, `token_invalid` or `token_expired` calls in 15 minutes |
 | `origin_refused_spike` | warn | 50 `origin_refused` calls in 15 minutes |
+| `call_near_timeout` | warn | any `remote_mcp_call_near_timeout` in 15 minutes |
 | `dispatch_threw` | warn | three `remote_mcp_dispatch_threw` in 15 minutes |
 
 The objective is 99.5% of calls not ending `upstream_error` over 28 days (`remoteMcpErrorBudget` does the arithmetic).
 What is not built: the scheduled job that evaluates these rules and hands a firing one to the operations alert webhook, and a
 rendered dashboard from `REMOTE_MCP_DASHBOARD`. Until then an operator runs the panel queries by hand.
+
+## Call timeouts
+
+`/api/mcp` is killed at 60 s, and a killed call writes no SLI line and no audit row. At 50 s the endpoint writes
+`{"event":"remote_mcp_call_near_timeout","tool":…,"elapsedMs":…,"limitMs":60000}` for an authenticated `tools/call` or
+resource read that is still running (`nextjs/lib/remote-mcp-call-watchdog.ts`). The line holds no argument, result, token
+or workspace. A line followed by a `tavonel.remote_mcp_sli.v1` line of the same tool was slow but answered; one with none
+was killed. Time is counted from the limiter check, after authentication, so the function's own clock is a little ahead.
+A platform timeout with no such line means synchronous work held the event loop, or the time went before the limiter check.
 
 ## Server errors
 
