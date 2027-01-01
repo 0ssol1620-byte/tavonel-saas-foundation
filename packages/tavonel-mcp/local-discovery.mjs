@@ -36,6 +36,7 @@ export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 /** Kept equal to shared/nativeTextInputs.ts: a text source above this is refused at upload. */
 export const MAX_TEXT_UPLOAD_BYTES = 5 * 1024 * 1024;
 const TEXT_EXTENSIONS = new Set(["md", "txt", "csv", "json"]);
+const byteCeiling = (extension) => (TEXT_EXTENSIONS.has(extension) ? MAX_TEXT_UPLOAD_BYTES : MAX_UPLOAD_BYTES);
 
 /** Named in the result so a person sees why they are not counted as uploadable. Everything else is "other". */
 const KNOWN_UNSUPPORTED = new Set([
@@ -45,8 +46,8 @@ const KNOWN_UNSUPPORTED = new Set([
   "exe", "dll", "msi", "iso", "js", "ts", "py", "java", "c", "cpp", "go", "rs", "sql", "log",
 ]);
 
-/** A rough size-per-page guess for uploadable types. Images count as one page each. */
-const BYTES_PER_PAGE = { pdf: 100 * 1024, docx: 15 * 1024, odt: 15 * 1024, xlsx: 20 * 1024, ods: 20 * 1024, pptx: 150 * 1024, odp: 150 * 1024 };
+/** A rough size-per-page guess for uploadable types. Images count as one page each. Text is billed per 3,000 characters. */
+const BYTES_PER_PAGE = { pdf: 100 * 1024, docx: 15 * 1024, odt: 15 * 1024, xlsx: 20 * 1024, ods: 20 * 1024, pptx: 150 * 1024, odp: 150 * 1024, md: 3000, txt: 3000, csv: 3000, json: 3000 };
 
 export const LIMITS = Object.freeze({
   defaultDepth: 8,
@@ -330,7 +331,7 @@ export async function discoverLocalSources(input, { env = process.env, home = ho
   }
 
   const byExtension = new Map();
-  const large = { threshold_bytes: MAX_UPLOAD_BYTES, files: 0, bytes: 0 };
+  const large = { threshold_bytes: MAX_UPLOAD_BYTES, native_text_threshold_bytes: MAX_TEXT_UPLOAD_BYTES, files: 0, bytes: 0 };
   const uploadable = { files: 0, bytes: 0, estimated_pages: 0 };
   let totalBytes = 0;
   for (const file of files) {
@@ -340,7 +341,8 @@ export async function discoverLocalSources(input, { env = process.env, home = ho
     byExtension.set(file.extension, row);
     row.files += 1;
     row.bytes += file.size;
-    if (file.size > MAX_UPLOAD_BYTES) {
+    const ceiling = byteCeiling(file.extension);
+    if (file.size > ceiling) {
       large.files += 1;
       large.bytes += file.size;
     }
@@ -348,7 +350,7 @@ export async function discoverLocalSources(input, { env = process.env, home = ho
     const perPage = BYTES_PER_PAGE[file.extension];
     const pages = perPage ? Math.max(1, Math.ceil(file.size / perPage)) : 1;
     row.estimated_pages += pages;
-    if (file.size <= (TEXT_EXTENSIONS.has(file.extension) ? MAX_TEXT_UPLOAD_BYTES : MAX_UPLOAD_BYTES)) {
+    if (file.size <= ceiling) {
       uploadable.files += 1;
       uploadable.bytes += file.size;
       uploadable.estimated_pages += pages;

@@ -125,6 +125,7 @@ UNDO_DEPTH = 20
 # Types the Foundation accepts today are exactly the agent's MIME table (13). md/txt/csv have no
 # cloud route yet, so they are local-only items. CN-04 replaces this with the generated route table.
 LOCAL_TEXT_SUFFIXES = (".md", ".txt", ".csv")
+NAME_GATED_SUFFIXES = LOCAL_TEXT_SUFFIXES + (".json",)  # every native text type the source agent lists
 SENSITIVITY_HOLD = ("possible_secret", "credential_structure", "national_id", "possible_national_id", "us_ssn", "payment_card", "iban")
 MAX_FRAME_BYTES = 1 << 20  # one JSON-RPC line
 CLASSIFY_BUDGET_SECONDS = 120.0  # start value, uncalibrated: a whole content pass is cut here and reported incomplete
@@ -132,7 +133,7 @@ EXCERPT_MAX_SOURCE_CHARS = 2_000_000
 DETECTOR_NOTICE = ("Detectors are uncalibrated heuristics. A count of zero does not mean none exist, and a held-back label is advice, not a guarantee. "
                    "md, txt and csv files are read locally although the source agent's own allow-list does not include them; "
                    "files with credential-like names are not read.")
-# Local-text types are not on the source agent's allow-list, so a credential-like name is a second gate for them (never opened).
+# For native text types a credential-like name is a second gate, on top of the source agent's exclusions (never opened).
 TEXT_NAME_GATE = ("*cookie*", "*token*", "*pwd*", "*bitwarden*", "*lastpass*", "*keepass*", "*1password*", "*id_rsa*", "*ssh*", "*shadow*", "pin.*", "pass.*", "*wifi*", "*bitcoin*", "*seed*", "*mnemonic*", "*wallet*", "*login*", "*keys*", "*key.*", "*keyfile*", "*config*", "*private*", "*recovery*",
                   "*backup*code*", "*2fa*", "*otp*", "*vault*", "*keychain*", "*session*", "*auth*", "*.env*", "*kdbx*", "*passw*", "*passphrase*", "*passport*", "*cred*", "*secret*")
 
@@ -1649,7 +1650,9 @@ def build_items(plan_json: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[s
             continue
         suffix = _suffix_of(relative)
         base = {"path": relative, "suffix": suffix, "bytes": int(entry.get("sizeBytes", 0))}
-        if status == "eligible":
+        if status in ("eligible", "oversized") and suffix in NAME_GATED_SUFFIXES and credential_like_name(relative):
+            exclusions["excluded_credential_like_name_local_text"] += 1  # never opened
+        elif status == "eligible":
             items.append({**base, "state": "metadata"})
         elif status == "unsupported" and reason == "unsupported_file_type" and suffix in LOCAL_TEXT_SUFFIXES and base["bytes"] > 0:
             if credential_like_name(relative):
@@ -1742,7 +1745,7 @@ def classify_content(plan: dict[str, Any], root: dict[str, Any]) -> None:
                     continue
                 # The exclusion policy (and the local-text name gate) is applied again, by name, before the file is opened.
                 if agent.out_of_scope(item["path"], ignore) not in (None, "unsupported_file_type") or (
-                        item["suffix"] in LOCAL_TEXT_SUFFIXES and credential_like_name(item["path"])):
+                        item["suffix"] in NAME_GATED_SUFFIXES and credential_like_name(item["path"])):
                     final(item, "excluded_after_scan")
                     continue
                 try:
@@ -2092,7 +2095,7 @@ def tool_preview_redaction(args: dict[str, Any]) -> dict[str, Any]:
         with agent._anchored_root(Path(root["path"])) as held:
             ignore = agent._root_ignore(held)
             if agent.out_of_scope(item["path"], ignore) not in (None, "unsupported_file_type") or (
-                    item["suffix"] in LOCAL_TEXT_SUFFIXES and credential_like_name(item["path"])):
+                    item["suffix"] in NAME_GATED_SUFFIXES and credential_like_name(item["path"])):
                 raise BridgeError("ITEM_NOT_FOUND")
             with os.fdopen(held(item["path"]), "rb") as handle:
                 data = handle.read(MAX_FILE_BYTES + 1)

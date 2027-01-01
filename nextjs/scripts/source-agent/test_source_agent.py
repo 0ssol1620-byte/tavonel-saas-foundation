@@ -2445,7 +2445,7 @@ class S3PolicyTests(SyncFixture, unittest.TestCase):
     def test_only_report_pdf_reaches_events_and_uploads(self):
         extra = {'Team/.SSH/config.pdf': b'%PDF', 'a/.Git/x.pdf': b'%PDF', 'keys/server.PEM': b'k', 'docs/Client-Secret.docx': b'PK',
                  'deep/node_modules/y.pdf': b'%PDF', 'archive/.ENV.local': b'X=1', '.aws/credentials': b'k', '.gnupg/k.pdf': b'%PDF',
-                 'id_ed25519.png': b'k', 'vault/aws-credentials.xlsx': b'PK', 'notes.txt': b'text', 'a\\id_rsa.pdf': b'k', 'docs/../up.pdf': b'%PDF'}
+                 'id_ed25519.png': b'k', 'vault/aws-credentials.xlsx': b'PK', 'notes.rtf': b'text', 'a\\id_rsa.pdf': b'k', 'docs/../up.pdf': b'%PDF'}
         s3 = self.cloud({**SECRETS, **extra, 'report.pdf': b'%PDF-1.4'})
         self.assertEqual(list(agent.scan_s3(s3, self.args)), ['report.pdf'])
         self.assertEqual(s3.read, [])  # listing alone reads nothing
@@ -2481,7 +2481,7 @@ class S3PolicyTests(SyncFixture, unittest.TestCase):
         self.assertEqual(len(Client.bodies), 1)
 
     def test_legacy_s3_state_narrowed_by_the_policy_is_not_emitted_as_deletions(self):
-        objects = {**SECRETS, 'notes.txt': b'text', 'report.pdf': b'%PDF-1.4'}
+        objects = {**SECRETS, 'notes.rtf': b'text', 'report.pdf': b'%PDF-1.4'}
         self.cloud(objects)
         # What an agent before WO-LF-1B committed for this bucket: every key, and no policy fingerprint.
         legacy = {key: self.entry(data, key) for key, data in objects.items()}
@@ -2575,3 +2575,34 @@ class S3PolicyTests(SyncFixture, unittest.TestCase):
         self.assertEqual(sorted(set(s3.read)), [f'r{index}.pdf' for index in range(5)])
 
 if __name__=='__main__':unittest.main()
+
+
+class NativeTextSuffixTests(unittest.TestCase):
+    """.md, .txt, .csv and .json are inventoried, with their own 5 MiB ceiling."""
+
+    def test_native_text_types_are_in_scope_with_the_intake_mime(self):
+        expected = {'.md': 'text/markdown', '.txt': 'text/plain', '.csv': 'text/csv', '.json': 'application/json'}
+        for suffix, mime in expected.items():
+            self.assertEqual(agent.MIME_BY_SUFFIX[suffix], mime)
+            self.assertIn(suffix, agent.PLAN_POLICY['allowSuffixes'])
+            self.assertIsNone(agent.out_of_scope(f'docs/Note{suffix.upper()}'))
+        self.assertEqual(agent.out_of_scope('docs/rows.jsonl'), 'unsupported_file_type')
+
+    def test_cloud_key_json_is_excluded_by_name(self):
+        for name in ('service-account.json', 'gcp_service_account_prod.json', 'ServiceAccountKey.json', 'client_secret_1.json'):
+            self.assertEqual(agent.out_of_scope(f'keys/{name}'), 'excluded_credential_filename_pattern', name)
+        self.assertIsNone(agent.out_of_scope('hr/service-account-policy.pdf'))
+
+    def test_mount_scan_skips_native_text_over_its_ceiling_only(self):
+        ceiling = agent.FOUNDATION_MAX_NATIVE_TEXT_BYTES
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'edge.csv').write_bytes(b'x' * ceiling)
+            (root / 'big.txt').write_bytes(b'x' * (ceiling + 1))
+            (root / 'big.pdf').write_bytes(b'x' * (ceiling + 1))
+            report = {}
+            files = agent.scan_mount(root, 10**9, report=report)
+        self.assertEqual(sorted(files), ['big.pdf', 'edge.csv'])
+        self.assertEqual(files['edge.csv']['mimeType'], 'text/csv')
+        self.assertEqual(report['skipped'], {'big.txt': 'oversize'})
+

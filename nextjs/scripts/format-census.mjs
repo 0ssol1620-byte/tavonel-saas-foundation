@@ -153,7 +153,9 @@ function uploadVerdict(deps, stratum, ext, mime, filename = `census-synthetic.${
 /** Text facts about the source agent, read as text, never executed. */
 function sourceAgentFacts(deps) {
   const text = deps.readText("public/developer/tavonel-source-agent.py");
-  const block = /MIME_BY_SUFFIX = \{([^}]*)\}/.exec(text)?.[1] ?? "";
+  // Anchored to the line start: NATIVE_TEXT_MIME_BY_SUFFIX ends in the same name and is spread into this one.
+  const dict = (name) => new RegExp(`^${name} = \\{([^}]*)\\}`, "m").exec(text)?.[1] ?? "";
+  const block = dict("MIME_BY_SUFFIX").replace("**NATIVE_TEXT_MIME_BY_SUFFIX,", () => dict("NATIVE_TEXT_MIME_BY_SUFFIX"));
   const map = new Map([...block.matchAll(/"\.([a-z0-9]+)":\s*"([^"]+)"/g)].map((m) => [m[1], m[2]]));
   const ceiling = /FOUNDATION_MAX_SOURCE_BYTES = (\d+) \* 1024 \* 1024/.exec(text)?.[1];
   return {
