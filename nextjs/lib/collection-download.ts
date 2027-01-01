@@ -250,8 +250,14 @@ export function validateReviewableCollectionArtifact(
   // The required-v3 route rejects a complete metadata downgrade even when the
   // OCR disagreement count is zero. The mandatory Core source manifest detects
   // a missing projection-side sourceDocuments array in either rollout state.
+  // A native text source has no OCR read, so no reader binding. Only a source this artifact records
+  // as text, under the text key named by its own digest, is counted out.
+  const textDigests = new Set((sources ?? []).filter((source) => source.sourceKind === "native_text" &&
+    typeof source.textKey === "string" && typeof source.inputSha256 === "string" &&
+    source.textKey.endsWith(`/${source.inputSha256.slice("sha256:".length)}/sanitized.utf8`))
+    .map((source) => source.inputSha256));
   if (process.env.FOUNDATION_OCR_CONFLICT_V3_REQUIRED === "true" &&
-      v3CoreRows.length !== coreSourceRows.length) return null;
+      v3CoreRows.length !== coreSourceRows.filter((row) => !textDigests.has(row.sourceSha256)).length) return null;
   if (v3CoreRows.length && (!Array.isArray(sources) || sources.length !== coreSourceRows.length)) return null;
   for (const row of v3CoreRows) {
     if (Object.keys(row).sort().join(",") !==

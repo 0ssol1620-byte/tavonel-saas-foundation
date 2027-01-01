@@ -200,8 +200,9 @@ function classify(
       result.ready.push(documentId);
       continue;
     }
+    // Listed only with `NATIVE_TEXT_INPUTS_LIVE` on. A text waits for no reading: the compile cuts it itself.
     if (document.nativeText) {
-      result.blocked.push({ documentId, kind: "input", reason: "NATIVE_TEXT_COMPILE_UNSUPPORTED" });
+      result.ready.push(documentId);
       continue;
     }
     if (document.processingState === "operator_review") {
@@ -255,6 +256,7 @@ export async function runCompileJobTurn(job: CompileJob, deadlineAt = Number.POS
    an answer it cannot act on. */
 const COMPILE_DOCUMENT_DEFECT_CODES = new Set([
   "OCR_BINDING_INVALID", "OCR_REGIONS_REQUIRED", "JSON_TOO_LARGE", "COMPILE_INPUT_TOO_LARGE",
+  "NATIVE_TEXT_SOURCE_UNQUALIFIED",
 ]);
 
 /**

@@ -1159,3 +1159,19 @@ it("compiles every document of a qualified global job into one logical collectio
     { userId: "00000000-0000-4000-8000-000000000001", provenance: "durable_job", authorizationRevision: 1 }, undefined, []);
   vi.unstubAllEnvs();
 });
+
+describe("a native text source in a durable job", () => {
+  // The listing sets `nativeText` only with NATIVE_TEXT_INPUTS_LIVE on; the worker follows the listing.
+  const TEXT = { ...DOCUMENT("doc-a", "sanitized"), sanitizedKey: null, sanitizedSize: null,
+    nativeText: { key: "k/doc-a/sanitized.utf8", size: 10 } };
+
+  it("is ready without an OCR result and compiles beside a read PDF", async () => {
+    group.mockReturnValue([TEXT, DOCUMENT("doc-b", "ocr_ready")]);
+    runCompile.mockResolvedValue({ ok: false, status: 422, code: "COMPILE_DOCUMENT_DEFECTS",
+      payload: { defects: [{ documentId: "doc-a", code: "NATIVE_TEXT_SOURCE_UNQUALIFIED" }] } });
+    const turn = await runCompileJobTurn(job());
+    expect(runCompile).toHaveBeenCalledTimes(1);
+    expect(runCompile.mock.calls[0]![1]).toEqual(["doc-a", "doc-b"]);
+    expect(turn.blocked).toEqual([expect.objectContaining({ documentId: "doc-a", reason: "NATIVE_TEXT_SOURCE_UNQUALIFIED" })]);
+  });
+});

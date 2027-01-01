@@ -169,7 +169,7 @@ function rebuild(artifact: StoredArtifact, nodes: Nodes, edges: Edges, recount: 
     documentId: document.documentId,
     versionKey: document.versionKey,
     inputSha256: document.inputSha256,
-    sourceImmutableKey: document.sanitizedKey,
+    sourceImmutableKey: document.sourceKind === "native_text" ? document.textKey : document.sanitizedKey,
   }));
   /*
     The artifact's own blueprint, not the fallback's constant.

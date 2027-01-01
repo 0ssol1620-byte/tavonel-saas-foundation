@@ -203,6 +203,9 @@ export async function persistRetrievalUnits(input: PersistUnitsInput): Promise<S
   if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
   if (input.units.length === 0) return { ok: true as const, value: 0 };
 
+  // A bulk insert takes one column set, so a run with any native unit names the column on every row.
+  // A run without one keeps the row shape it had, and needs no `source_anchor` column.
+  const anchored = input.units.some((unit) => unit.sourceAnchor);
   const rows = input.units.map((unit) => ({
     unit_id: unit.unitId,
     workspace_key: input.workspaceKey,
@@ -224,6 +227,7 @@ export async function persistRetrievalUnits(input: PersistUnitsInput): Promise<S
     // it had before the temporal columns existed (the columns default to NULL).
     ...(unit.validFrom ? { valid_from: unit.validFrom } : {}),
     ...(unit.validTo ? { valid_to: unit.validTo } : {}),
+    ...(anchored ? { source_anchor: unit.sourceAnchor ?? null } : {}),
   }));
 
   const written = await insertRows(config, "/rest/v1/foundation_retrieval_units", rows, (batch) =>
