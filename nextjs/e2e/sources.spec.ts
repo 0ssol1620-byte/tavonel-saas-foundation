@@ -46,7 +46,7 @@ const TIER_LABEL: Record<string, string> = {
 
 const TIERS = Object.values(TIER_LABEL);
 
-type ManifestEntry = { mime: string; status: string; qualificationReceipt: string | null };
+type ManifestEntry = { mime: string; sourceFamily: string; status: string; qualificationReceipt: string | null };
 
 async function manifest(page: { request: { get(url: string): Promise<{ ok(): boolean; json(): Promise<unknown> }> } }) {
   const response = await page.request.get("/api/v1/capabilities");
@@ -73,16 +73,18 @@ test("prints the same capability manifest the API serves", async ({ page }) => {
     ).toHaveCount(1);
   }
 
-  // Every chip is a written label for one of the six frozen tiers, in the API's own row order.
+  // Every chip is a written label for one of the six frozen tiers, on the row of the MIME it was served for.
+  // The page orders rows by source family, so the pairing is by MIME rather than by position.
   const chips = await page.locator("table.src-matrix .src-tier").allInnerTexts();
   expect(chips).toHaveLength(served.entries.length);
   for (const chip of chips) {
     expect(TIERS).toContain(chip.trim());
     expect(chip.trim(), "a manifest identifier is being printed as a badge").not.toMatch(/[A-Z]_[A-Z]/);
   }
-  expect(chips.map((chip) => chip.trim())).toEqual(
-    served.entries.map((entry) => TIER_LABEL[entry.status]),
-  );
+  for (const entry of served.entries) {
+    const row = rows.filter({ has: page.getByText(entry.mime, { exact: true }) });
+    await expect(row.locator(".src-tier"), entry.mime).toHaveText(TIER_LABEL[entry.status]!);
+  }
 });
 
 test("shows no verified tier while no format carries a qualification receipt", async ({ page }) => {
@@ -339,8 +341,7 @@ test("filters the matrix by source family without changing any row's tier", asyn
 
   const documents = page.getByRole("button", { name: /Documents and PDFs/ });
   await expect(documents).toBeVisible();
-  const expected = served.entries.filter((entry) =>
-    ["pdf", "wordprocessingml", "opendocument.text"].some((mark) => entry.mime.includes(mark)));
+  const expected = served.entries.filter((entry) => entry.sourceFamily === "document");
   expect(expected.length, "the manifest still has a document family").toBeGreaterThan(0);
 
   await documents.click();
