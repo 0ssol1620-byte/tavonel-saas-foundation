@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { ANSWER_PATHS } from "@/lib/answer-paths";
 import { TRIAL_COMPILE_SENTENCE } from "@/lib/compile-limits";
+import { MCP_PACKAGE_SPEC } from "@/lib/developer-snippets";
 import { RESULT_BOARDS, gdpPacketSummary, type ResultBoard, type ResultRow } from "@/lib/e2e-results";
 import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
 import { TRIAL_ALLOWANCE } from "@/lib/site-navigation";
@@ -16,7 +17,6 @@ const ROOT = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8").replaceAll("\r\n", "\n");
 const llms = read("public/llms.txt");
 const full = read("public/llms-full.txt");
-const version = (JSON.parse(read("../server.json")) as { version: string }).version;
 
 const line = (board: ResultBoard, row: ResultRow) =>
   `- ${board.title} | ${row.name}: ${row.value.toFixed(row.places ?? 1)}% (${row.passed}/${row.total}). ${row.detail}`;
@@ -31,7 +31,7 @@ describe.each([["llms.txt", llms], ["llms-full.txt", full]])("%s", (_name, text)
   it("states the trial and the published connectors as the code does", () => {
     expect(text).toContain(`${TRIAL_ALLOWANCE.days}-day evaluation of up to ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} standard pages`);
     expect(text).toContain(TRIAL_COMPILE_SENTENCE);
-    expect(text).toContain(`tavonel-mcp@${version}`);
+    expect(text).toContain(MCP_PACKAGE_SPEC);
     expect(text).toContain("com.tavonel/tavonel");
     expect(text).toContain("/api/mcp-workflow");
     expect(text).toContain("Workflow connector");

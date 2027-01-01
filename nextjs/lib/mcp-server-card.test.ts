@@ -57,7 +57,7 @@ describe("mcp server card", () => {
 
   it("names the canonical server and the live remote endpoint", () => {
     expect(card.serverInfo.name).toBe("com.tavonel/tavonel");
-    expect(card.serverInfo.version).toBe("0.1.5");
+    expect(card.serverInfo.version).toBe("0.1.6");
     expect(REMOTE_MCP_SERVER_VERSION).toBe(card.serverInfo.version);
     expect(card.transport).toEqual({ type: "streamable-http", endpoint: "https://tavonel.com/api/mcp" });
     expect(card.authentication.required).toBe(true);

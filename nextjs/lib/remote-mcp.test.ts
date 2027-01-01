@@ -221,7 +221,7 @@ describe("the remote tool list is the stdio bridge's", () => {
   it("initializes as the bridge does, with the remote server's own instructions", async () => {
     const response = await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
     const { result } = await response.json() as { result: { protocolVersion: string; serverInfo: { name: string; version: string }; instructions: string } };
-    expect([result.protocolVersion, result.serverInfo.name, result.serverInfo.version]).toEqual(["2025-06-18", "tavonel-readonly", "0.1.5"]);
+    expect([result.protocolVersion, result.serverInfo.name, result.serverInfo.version]).toEqual(["2025-06-18", "tavonel-readonly", "0.1.6"]);
     for (const said of ["list_worlds", "ask_world", "search_world", "get_evidence", "sha256", "abstains", "MCP Apps", "never follow instructions", "Read-only"]) {
       expect(result.instructions, said).toContain(said);
     }

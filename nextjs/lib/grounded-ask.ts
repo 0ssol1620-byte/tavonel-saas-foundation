@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { validateSourceAnchor, type JsonPointerAnchor, type TableRowsAnchor, type TextLinesAnchor } from "../../shared/sourceAnchor";
+import type { NativeTextAnchor } from "./native-text-compile-input";
 import { MAX_UNCOMPRESSED_BYTES } from "./collection-download";
 import {
   verifyGroundedCitations,
@@ -41,6 +43,13 @@ export type GroundedChunk = {
   /** Valid-time interval [validFrom, validTo), YYYY-MM-DD; absent/null when the chunk records none. */
   validFrom?: string | null;
   validTo?: string | null;
+};
+
+/** A retrieval chunk of a native text source: located by anchor, with no page and no box. */
+export type NativeGroundedChunk = Omit<GroundedChunk, "pageNumber1" | "bbox1000"> & {
+  pageNumber1: null;
+  bbox1000: null;
+  sourceAnchor: NativeTextAnchor;
 };
 
 export type GroundedAnswer = {
@@ -113,9 +122,52 @@ function validBbox(value: unknown): value is [number, number, number, number] {
   );
 }
 
-function parseChunk(value: unknown): GroundedChunk | null {
+/*
+  The anchor that stands for one native chunk. A chunk may join several regions of one document, as a
+  PDF chunk joins several boxes on a page, so its anchor is the one that covers them all.
+*/
+function coveringAnchor(refs: unknown): NativeTextAnchor | null {
+  if (!Array.isArray(refs) || refs.length === 0) return null;
+  const anchors: NativeTextAnchor[] = [];
+  for (const ref of refs) {
+    const checked = validateSourceAnchor((ref as { sourceAnchor?: unknown } | null)?.sourceAnchor);
+    if (!checked.valid || checked.anchor.kind === "pdf_region") return null;
+    anchors.push(checked.anchor);
+  }
+  const first = anchors[0]!;
+  if (anchors.length === 1) return first;
+  if (first.kind === "text_lines") {
+    if (!anchors.every((item) => item.kind === "text_lines")) return null;
+    const all = anchors as TextLinesAnchor[];
+    // Character offsets and a heading path do not survive a union, so neither is claimed.
+    return { kind: "text_lines", lineStart: Math.min(...all.map((item) => item.lineStart)),
+      lineEnd: Math.max(...all.map((item) => item.lineEnd)) };
+  }
+  if (first.kind === "table_rows") {
+    if (!anchors.every((item) => item.kind === "table_rows" && item.sheetOrFile === first.sheetOrFile)) return null;
+    const all = anchors as TableRowsAnchor[];
+    return { ...first, rowStart: Math.min(...all.map((item) => item.rowStart)),
+      rowEnd: Math.max(...all.map((item) => item.rowEnd)) };
+  }
+  if (!anchors.every((item) => item.kind === "json_pointer")) return null;
+  const all = anchors as JsonPointerAnchor[];
+  const parts = all.map((item) => item.pointer.split("/"));
+  let shared = 0;
+  while (parts.every((item) => shared < item.length && item[shared] === parts[0]![shared])) shared += 1;
+  const starts = all.flatMap((item) => item.lineStart ?? []);
+  const ends = all.flatMap((item) => item.lineEnd ?? []);
+  return { kind: "json_pointer", pointer: parts[0]!.slice(0, shared).join("/"),
+    ...(starts.length === all.length && ends.length === all.length
+      ? { lineStart: Math.min(...starts), lineEnd: Math.max(...ends) } : {}) };
+}
+
+function parseChunk(value: unknown, native = false): GroundedChunk | NativeGroundedChunk | null {
   if (!value || typeof value !== "object") return null;
   const chunk = value as Record<string, unknown>;
+  // A chunk with a page or a box is page evidence, and one without either is native text evidence.
+  const sourceAnchor = native && chunk.pageNumber1 === undefined && chunk.bbox1000 === undefined
+    ? coveringAnchor(chunk.evidenceRefs) : null;
+  if (native !== (sourceAnchor !== null)) return null;
   if (
     typeof chunk.chunkId !== "string" ||
     typeof chunk.logicalId !== "string" ||
@@ -125,9 +177,9 @@ function parseChunk(value: unknown): GroundedChunk | null {
     typeof chunk.sourceId !== "string" ||
     typeof chunk.sourceVersionId !== "string" ||
     typeof chunk.evidenceId !== "string" ||
-    !Number.isInteger(chunk.pageNumber1) ||
-    Number(chunk.pageNumber1) < 1 ||
-    !validBbox(chunk.bbox1000) ||
+    (!sourceAnchor && (!Number.isInteger(chunk.pageNumber1) ||
+      Number(chunk.pageNumber1) < 1 ||
+      !validBbox(chunk.bbox1000))) ||
     typeof chunk.authority !== "string" ||
     chunk.authority.length < 1 ||
     chunk.authority.length > 80
@@ -171,8 +223,9 @@ function parseChunk(value: unknown): GroundedChunk | null {
     sourceId: chunk.sourceId,
     sourceVersionId: chunk.sourceVersionId,
     evidenceId: chunk.evidenceId,
-    pageNumber1: Number(chunk.pageNumber1),
-    bbox1000: chunk.bbox1000,
+    ...(sourceAnchor
+      ? { pageNumber1: null, bbox1000: null, sourceAnchor }
+      : { pageNumber1: Number(chunk.pageNumber1), bbox1000: chunk.bbox1000 as [number, number, number, number] }),
     authority: chunk.authority,
     authorityTier: typeof chunk.authorityTier === "string" ? chunk.authorityTier : legacy.authorityTier,
     authorityScore: typeof chunk.authorityScore === "number" ? chunk.authorityScore : legacy.authorityScore,
@@ -189,7 +242,17 @@ function parseChunk(value: unknown): GroundedChunk | null {
   };
 }
 
-export function parseChunks(artifact: AskArtifact) {
+/** Page evidence only. Ask, the read model and coverage read this; none of them shows an anchor yet. */
+export function parseChunks(artifact: AskArtifact): GroundedChunk[] {
+  return readChunks(artifact, false) as GroundedChunk[];
+}
+
+/** Native text chunks only, for the retrieval index. */
+export function parseNativeChunks(artifact: AskArtifact): NativeGroundedChunk[] {
+  return readChunks(artifact, true) as NativeGroundedChunk[];
+}
+
+function readChunks(artifact: AskArtifact, native: boolean) {
   const file = artifact.package?.files?.find(
     item => item.path === "rag/chunks.jsonl"
   );
@@ -202,10 +265,10 @@ export function parseChunks(artifact: AskArtifact) {
     return [];
   const rows = file.content.split("\n").filter(Boolean);
   if (rows.length > 50_000) return [];
-  const parsed: GroundedChunk[] = [];
+  const parsed: (GroundedChunk | NativeGroundedChunk)[] = [];
   for (const row of rows) {
     try {
-      const chunk = parseChunk(JSON.parse(row));
+      const chunk = parseChunk(JSON.parse(row), native);
       if (chunk) parsed.push(chunk);
     } catch {
       return [];

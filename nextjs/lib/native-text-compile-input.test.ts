@@ -63,9 +63,9 @@ describe("native text Core document", () => {
   };
   const keyFor = (versionKey: string) => `immutable/ws/ws/doc-a/${versionKey}/sanitized.utf8`;
   const region = (anchor: NativeTextCoreRegion["anchor"], over: Partial<NativeTextCoreRegion> = {}): NativeTextCoreRegion => ({
-    regionId: "reg-1", order: 0, blockType: "paragraph", text: "pump 2", authority: "informal", anchor, ...over,
+    regionId: "reg-1", order: 0, blockType: "paragraph", text: "pump,2", authority: "informal", anchor, ...over,
   });
-  const rows = (rowEnd: number) => region({ kind: "table_rows", sheetOrFile: "ledger.csv", rowStart: 2, rowEnd });
+  const rows = (rowEnd: number) => region({ kind: "table_rows", sheetOrFile: "doc-a.csv", rowStart: 2, rowEnd });
   const lines = (lineEnd: number) => region({ kind: "text_lines", lineStart: 1, lineEnd });
   const csv = () => inputFor("name,qty\npump,2\n", "csv");
   const md = () => inputFor("# Title\n\nbody\n", "md");
@@ -83,7 +83,8 @@ describe("native text Core document", () => {
 
   it("omits recordCount where the manifest has none", async () => {
     const input = await md();
-    const built = buildNativeTextCoreDocument(input, { textObjectKey: keyFor(input.versionKey), logicalSourceId: "src-1" }, [lines(3)]);
+    const built = buildNativeTextCoreDocument(input, { textObjectKey: keyFor(input.versionKey), logicalSourceId: "src-1" },
+      [{ ...lines(3), text: "# Title\n\nbody" }]);
     expect(built).toMatchObject({ ok: true, document: { nativeId: "src-1", lineCount: 3 } });
     expect(built.ok && "recordCount" in built.document).toBe(false);
   });
@@ -118,6 +119,12 @@ describe("native text Core document", () => {
       expect(buildNativeTextCoreDocument(input, { textObjectKey: keyFor(input.versionKey) }, [region(anchor as never)]))
         .toEqual({ ok: false, code: "ANCHOR_INVALID" });
     }
+  });
+
+  it("refuses a region that does not quote its anchor", async () => {
+    const input = await md();
+    expect(buildNativeTextCoreDocument(input, { textObjectKey: keyFor(input.versionKey) }, [lines(1)]))
+      .toEqual({ ok: false, code: "REGION_TEXT_MISMATCH" });
   });
 
   it("refuses the key of another version", async () => {

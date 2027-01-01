@@ -216,21 +216,46 @@ by anchor only. It applies Core's range and identifier checks first. Nothing cal
 refusals above are unchanged. Moving the pin deploys nothing, and which Core commit the deployment at
 `FOUNDATION_CORE_V2_URL` runs has to be checked there.
 
-Still missing from the PR 4 row, all off or absent until built:
+A sixth Product-only step (s59) wires the PR 4 row as far as it can go without a new surface, all
+behind `NATIVE_TEXT_INPUTS_LIVE` (still `false`):
 
-- [ ] Segmentation: regions with anchors from `sanitized.utf8` (md, txt, csv, json). Core does not
-      check that a pointer resolves, that character offsets fit, or that region text matches its
-      anchor, so the Product has to.
-- [ ] Migration of §5 (`source_anchor` on `foundation_retrieval_units` and
-      `foundation_compiled_claims`, and the new `record_foundation_compiled_claim` name).
-- [ ] Compile wiring: dispatch the document, including a selection that mixes PDF and text; the
-      durable job worker, which still blocks text; revision compiles, whose `PreviousUnit` carries
-      `sourceAnchor`.
-- [ ] Response handling: units and source refs with `sourceAnchor` and no page, through citation
-      checks, retrieval units, World packages and downloads.
+- **Segmentation and anchor checks** (`nextjs/lib/native-text-segmentation.ts`). md and txt: line
+  blocks with heading paths, and code point offsets inside a line longer than 2,000 characters. csv:
+  one region per record, header as row 1, `sheetOrFile` = `<documentId>.csv`. json: the source range
+  of a pointer (an object member includes its key), split into children above 720 characters.
+  `buildNativeTextCoreDocument` refuses a region that does not quote its anchor
+  (`REGION_TEXT_MISMATCH`).
+- **Compile.** The compile run sends native texts beside read PDFs in one request; the durable job
+  worker treats a listed text as ready; a revision compile accepts and sends `PreviousUnit`s with
+  `sourceAnchor`. A global collection still refuses text (`NATIVE_TEXT_COMPILE_UNSUPPORTED`).
+  `NATIVE_TEXT_CORE_CONTRACT_UNAVAILABLE` is gone: an older Core now answers the compile with its own
+  validation refusal.
+- **Response.** The projection refuses (`CORE_V2_PROJECTION_INVALID`) unless every unit of a text
+  source has an anchor that quotes it and no page, every PDF unit has no anchor, and every chunk citing
+  a text unit has no page or box and repeats the unit anchors in `evidenceRefs`. The artifact lists a
+  text source as `sourceKind: "native_text"` with no `sanitizedKey`, `ocrJsonKey` or `pageCount`.
+  The signed download passes, and its delivery copy prints `p?`.
+- **Retrieval units** carry `sourceAnchor` and no page. A chunk that joins several regions gets the
+  anchor covering them (a line or row range; for JSON the common pointer). The store names
+  `source_anchor` only when a run holds a text unit.
+- **Migration** `20270101090000_native_text_source_anchor.sql` (file only, **not applied**), with
+  `record_foundation_compiled_claim_with_anchor`. No application code calls either claim function.
+
+Still missing before the gate may be turned on:
+
+- [ ] Apply migration `20270101090000`. It has only static tests: it has not run on a Postgres.
+- [ ] Read `source_anchor` back: retrieval store selects, `ContextPacketItem`, citations, `contentDigest`
+      rechecks. Selecting the column before the migration is applied breaks PDF reads too.
+- [ ] Surfaces that still see page evidence only. `parseChunks` skips native chunks, so the keyword
+      fallback of Ask and competency coverage answer a mixed World from its PDFs alone without saying so;
+      `buildWorldReadModel` returns null for a World with a native chunk (the viewer cannot open it);
+      collection label correction has not been exercised on one.
 - [ ] Viewer text pane, citation labels, MCP `metadata.anchors[]` with sealed id `v: 3`, OpenAPI.
+- [ ] `canonicalDocuments[].blocks[].sourceRefs` and the knowledge model's refs are not re-checked by
+      the projection; only units and chunks, which are what Product indexes, are.
 - [ ] Locator kinds `text` and `delimited` in both repositories, then the manifest rows.
-- [ ] One live fixture per format, compiled on the deployed Core.
+- [ ] One live fixture per format, compiled on the deployed Core. The response shape above is built
+      from Core's source at `89449bd2`, not observed from a running Core.
 
 Live rollout, in order. Each step is off again by reverting that step alone.
 

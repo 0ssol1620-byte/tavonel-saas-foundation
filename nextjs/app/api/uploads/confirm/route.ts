@@ -20,6 +20,8 @@ import { intakePricingFingerprint } from "@/lib/usage-pricing";
 import { recordSourceDisplayName } from "@/lib/source-display-name";
 import { INTAKE_TRIAGE_ROLLOUT_ENABLED } from "@/lib/intake-triage-rollout";
 import { INTAKE_APPROVAL_ROLLOUT_ENABLED } from "@/lib/intake-approval-rollout";
+import { memberSourcesRefusal, type ScopeViewer } from "@/lib/member-source-scope";
+import { recordSourceReplacement } from "@/lib/source-replacement";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -148,6 +150,23 @@ async function confirmAdmission(value: {
   return { ok: true as const, result: admission, approvedFile };
 }
 
+/*
+  The optional `replacesDocumentId`: this confirmed upload is a new version of that one. Recorded
+  after the bytes are confirmed, so an abandoned upload never marks anything as replaced. A refusal
+  here is reported and does not undo the confirmation. Absent, the response is exactly what it was.
+*/
+async function statedReplacement(viewer: ScopeViewer, documentId: string, replacesDocumentId: unknown) {
+  if (replacesDocumentId === undefined) return {};
+  // A member may only supersede a source within their own scope.
+  if (typeof replacesDocumentId === "string" && DOCUMENT_ID_PATTERN.test(replacesDocumentId)
+    && await memberSourcesRefusal(viewer, [replacesDocumentId])) {
+    return { replacement: { recorded: false as const, code: "REPLACEMENT_TARGET_NOT_FOUND" as const } };
+  }
+  return { replacement: await recordSourceReplacement({
+    workspaceKey: viewer.workspaceKey, documentId, replacesDocumentId, userId: viewer.userId,
+  }) };
+}
+
 export async function POST(request: Request) {
   const declaredLength = Number(request.headers.get("content-length") ?? "0");
   if (!Number.isFinite(declaredLength) || declaredLength > MAX_BODY) {
@@ -163,7 +182,7 @@ export async function POST(request: Request) {
   );
   const body = parsed.value as {
     documentId?: unknown; sourceSha256?: unknown; attemptKey?: unknown; scopeDigest?: unknown; fileKey?: unknown;
-    connectionId?: unknown;
+    connectionId?: unknown; replacesDocumentId?: unknown;
     /*
       Optional, s59 P1-3b: the file's name, recorded after confirmation so a citation can name it.
       A file name is customer content and may be personal data: /privacy and /subprocessors must say
@@ -185,7 +204,9 @@ export async function POST(request: Request) {
   // Same rule as the capability: a revoked or paused connection confirms nothing more.
   const connection = await uploadConnectionRefusal(auth.principal.workspaceKey, body.connectionId);
   if (connection) return NextResponse.json({ code: connection.code }, { status: connection.status, headers });
-  if (!INTAKE_APPROVAL_ROLLOUT_ENABLED) return confirmLegacy(auth.principal, documentId, sourceSha256, body.displayFilename);
+  if (!INTAKE_APPROVAL_ROLLOUT_ENABLED) {
+    return confirmLegacy(auth.principal, documentId, sourceSha256, body.displayFilename, body.replacesDocumentId);
+  }
   const attemptKey = typeof body.attemptKey === "string" ? body.attemptKey : "";
   const scopeDigest = typeof body.scopeDigest === "string" ? body.scopeDigest : "";
   const fileKey = typeof body.fileKey === "string" ? body.fileKey : "";
@@ -329,7 +350,8 @@ export async function POST(request: Request) {
   if (!confirmed.ok) return NextResponse.json({ code: confirmed.code }, { status: confirmed.status, headers });
   await recordSourceDisplayName(auth.principal.workspaceKey, documentId, body.displayFilename);
 
-  return NextResponse.json({ code: "UPLOAD_CONFIRMED", result: confirmed.result, approvedFile: confirmed.approvedFile }, { headers });
+  const replacement = await statedReplacement(auth.principal, documentId, body.replacesDocumentId);
+  return NextResponse.json({ code: "UPLOAD_CONFIRMED", result: confirmed.result, approvedFile: confirmed.approvedFile, ...replacement }, { headers });
 }
 
 /*
@@ -338,7 +360,8 @@ export async function POST(request: Request) {
   recorded as absent, and nothing is checked against an approval that does not exist.
 */
 async function confirmLegacy(
-  principal: { workspaceKey: string; userId: string }, documentId: string, sourceSha256: string | null, displayFilename: unknown,
+  principal: ScopeViewer, documentId: string, sourceSha256: string | null,
+  displayFilename: unknown, replacesDocumentId: unknown,
 ) {
   // Approval may be revoked after a short-lived capability was issued.
   if (!await canAdmitCustomerSource(principal.workspaceKey, "direct_upload")) {
@@ -398,5 +421,6 @@ async function confirmLegacy(
   if (!confirmed.ok) return NextResponse.json({ code: confirmed.code }, { status: confirmed.status, headers });
   await recordSourceDisplayName(principal.workspaceKey, documentId, displayFilename);
 
-  return NextResponse.json({ code: "UPLOAD_CONFIRMED", result: confirmed.result }, { headers });
+  const replacement = await statedReplacement(principal, documentId, replacesDocumentId);
+  return NextResponse.json({ code: "UPLOAD_CONFIRMED", result: confirmed.result, ...replacement }, { headers });
 }

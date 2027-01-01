@@ -11,6 +11,7 @@ import {
   type CollectionOcrInput,
   type CollectionOcrRecognitionConflict,
 } from "./collection-compiler";
+import type { PdfSourceDocument } from "./collection-compiler";
 import {
   MAX_UNCOMPRESSED_BYTES,
   buildSignedCollectionZip,
@@ -331,7 +332,7 @@ describe("fictional OCR v3 review evidence", () => {
     const coreSourceId = `src_${"a".repeat(64)}`;
     const readerRevision = `sha256:${"b".repeat(64)}`;
     const readerBindingSha256 = `sha256:${"c".repeat(64)}`;
-    const source = artifact.sourceDocuments[0];
+    const source = artifact.sourceDocuments[0] as PdfSourceDocument;
     const sourceSha256 = source.inputSha256;
     const polygon: Array<[number, number]> = [[20, 40], [100, 40], [100, 80], [20, 80]];
     const conflict = (regionId: string, left: string, right: string): CollectionOcrRecognitionConflict => ({

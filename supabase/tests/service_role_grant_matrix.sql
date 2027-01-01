@@ -19,7 +19,7 @@
 -- source_fingerprints and document_relations (20261104090500).
 
 begin;
-select plan(98);
+select plan(99);
 
 -- ---------------------------------------------------------------------------
 -- 1. Every table in public, in catalog order.
@@ -89,6 +89,7 @@ select table_privs_are('public', 'foundation_mcp_rate_windows', 'service_role', 
 select table_privs_are('public', 'foundation_router_shadow_traces', 'service_role', array[]::text[]);
 select table_privs_are('public', 'foundation_self_service_trials', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
 select table_privs_are('public', 'foundation_source_display_names', 'service_role', array['SELECT', 'INSERT']::text[]);
+select table_privs_are('public', 'foundation_source_replacements', 'service_role', array['SELECT', 'INSERT']::text[]);
 select table_privs_are('public', 'foundation_trial_daily_budget', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
 select table_privs_are('public', 'foundation_trial_policy', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);
 select table_privs_are('public', 'foundation_trial_risk_events', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]);

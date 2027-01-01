@@ -468,8 +468,7 @@ export const API_ERROR_GROUPS: readonly ApiErrorGroup[] = [
       { code: "COMPILE_JOB_SLOT_CONFLICT", status: 409, meaning: "A part of this corpus is already held by a job over a different document set. Retrying does not clear it.", whatToDo: "Let the holding job settle, or cancel it, before resubmitting." },
       { code: "COMPILE_JOB_APPROVED_PLAN_REQUIRED", status: 409, meaning: "`POST /compile-jobs/{jobId}/retry` was refused: the job was created from an approved plan and the compile job ledger is enforced, so a re-run would have no cap and no charge.", whatToDo: "Have a new plan approved and submit the job from it." },
       { code: "OCR_NOT_READY", status: 409, meaning: "The sources have not finished being read.", whatToDo: "Retry rather than fail. Poll the job's events until reading completes." },
-      { code: "NATIVE_TEXT_COMPILE_UNSUPPORTED", status: 409, meaning: "A selected source is a native text file, which the compile runtime does not take yet. The payload names the documents. Nothing was charged.", whatToDo: "Remove the named documents and compile the rest." },
-      { code: "NATIVE_TEXT_CORE_CONTRACT_UNAVAILABLE", status: 503, meaning: "A selected source is a native text file. It was read and checked, but the compiler release cannot take a text source yet. The payload names the documents. Nothing was charged.", whatToDo: "Remove the named documents and compile the rest; retrying does not change the answer." },
+      { code: "NATIVE_TEXT_COMPILE_UNSUPPORTED", status: 409, meaning: "A selected source is a native text file, which this kind of compile does not take yet. The payload names the documents. Nothing was charged.", whatToDo: "Remove the named documents and compile the rest." },
       { code: "COMPILE_DOCUMENT_DEFECTS", status: 422, meaning: "One or more documents in the batch could not be read or bound, so the compile stopped before the compile runtime was called. The payload names each defective document and its reason.", whatToDo: "Read the job's blockers: remove the named documents, or continue with the documents that read cleanly." },
       { code: "OCR_RESULT_UNREADABLE", status: 409, meaning: "A document's OCR result could not be fetched from storage, so the reading has not finished.", whatToDo: "Retry rather than fail. Poll the job's events until the result can be fetched." },
       { code: "COMPILE_INPUT_TOO_LARGE", status: 413, meaning: "The selected documents' readings are more than one compile request can carry. Refused before the compile runtime was called; nothing was charged. The job's events name the document and the bytes.", whatToDo: "Compile fewer documents at a time." },
@@ -807,6 +806,10 @@ export function apiErrorCode(code: string): ApiErrorCode {
  * the catalogue with an invented meaning.
  */
 export const API_RESULT_CODES: readonly string[] = [
+  // `replacement.code` inside the 2xx of POST /uploads/confirm: the upload stands, the replacement link was not made.
+  "REPLACEMENT_TARGET_INVALID",
+  "REPLACEMENT_TARGET_NOT_FOUND",
+  "REPLACEMENT_NOT_RECORDED",
   // Review clearances (2026-12-10): the 2xx answers of POST /collections/{id}/review-clearance.
   "CLEARANCE_RECORDED",
   "CLEARANCE_ALREADY_RECORDED",

@@ -9450,7 +9450,8 @@ const V34_OWNER_PINS = Object.freeze([
   // WO-MCP-3G: the world-grant module and its two suites join developer-surface (30 -> 34 paths, 18 -> 20 Node suites).
   // WO-E2E-1: the page layout module and its two suites join developer-surface (34 -> 38 paths, 20 -> 22 Node suites).
   // CIMD: the production-fetch TLS suite and the authorize/token refusal suite join developer-surface (38 -> 40 paths, 22 -> 24 Node suites).
-  ['developer-surface', 40, '0849475b56dfa7ae', 24, '67895810eb6212f2', [], {}],
+  // s59 P1-3/P2: the page-links layer and its suite join developer-surface (40 -> 42 paths, 24 -> 25 Node suites).
+  ['developer-surface', 42, '5fafcab48db136c6', 25, '783b49ee1c4a4bb5', [], {}],
   ['tenant-isolation', 6, 'd41829069c62cb31', 5, '26b862fea9f1ef7b', [], {}],
   ['billing-reconciliation', 12, 'd98a2e522659cc4b', 7, '00d0f2f362aa3ea7', [], { 'scripts/billing/paddle-reconcile.test.mjs': V34_CI_VITEST }],
   ['v34-home', 2, '15569343b96c4a82', 1, '70918323898e7ed4', ['e2e/home-v34.spec.ts', 'e2e/upload-entry.spec.ts'], {}],

@@ -2,12 +2,12 @@ import { validateSourceAnchor, type JsonPointerAnchor, type TableRowsAnchor, typ
 import { NATIVE_TEXT_INPUTS_LIVE, nativeTextIntakeFormats } from "../../shared/nativeTextInputs";
 import { textBillingPages } from "../../shared/textBilling";
 import { parseTextSource, type TextSourceRefusal } from "../../shared/textSourceIntake";
+import { indexNativeText } from "./native-text-segmentation";
 
 /*
-  What one `sanitized.utf8` gives a compile (ADR-native-text-source-anchors). Nothing dispatches it
-  yet. Core `CORE_ENGINE_REF` accepts the document `buildNativeTextCoreDocument` returns, but nothing
-  segments a text into regions or stores their anchors, so `collection-compile-run.ts` prepares the
-  input and stops there. A page is never invented for text.
+  What one `sanitized.utf8` gives a compile (ADR-native-text-source-anchors): the checked text, its
+  regions (`native-text-segmentation.ts`) and the document Core's `compile_request.v2` takes. A page
+  is never invented for text. All of it is behind `NATIVE_TEXT_INPUTS_LIVE`.
 */
 
 export type NativeTextFormat = (typeof nativeTextIntakeFormats)[number];
@@ -90,7 +90,18 @@ export type NativeTextCoreDocumentRefusal =
   | "TEXT_KEY_INVALID"
   | "REGIONS_INVALID"
   | "ANCHOR_INVALID"
-  | "ANCHOR_OUT_OF_RANGE";
+  | "ANCHOR_OUT_OF_RANGE"
+  | "REGION_TEXT_MISMATCH";
+
+/** One native text source as a compile carries it, beside the OCR inputs of the PDF route. */
+export type NativeTextCollectionInput = NativeTextCompileInput & {
+  sourceKind: "native_text";
+  /** The `sanitized.utf8` object key. */
+  textKey: string;
+  /** Server-resolved logical connector identity, as on `CollectionOcrInput`. */
+  logicalSourceId?: string;
+  regions: NativeTextCoreRegion[];
+};
 
 // A region id becomes `SourceRef.native_object_id`, Core's `StableId`: three characters or more.
 const CORE_REGION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{2,255}$/;
@@ -105,7 +116,8 @@ function anchorInRange(anchor: NativeTextAnchor, { lineCount, recordCount }: Nat
 
 /**
  * Builds one document for `compile_request.v2` and applies Core's own refusals first, because Core
- * refuses the whole request. Nothing calls this yet. The caller supplies the regions.
+ * refuses the whole request. It also applies the one check Core cannot: every region has to quote
+ * what its anchor points at.
  */
 export function buildNativeTextCoreDocument(
   input: NativeTextCompileInput,
@@ -120,6 +132,7 @@ export function buildNativeTextCoreDocument(
     return { ok: false, code: "REGIONS_INVALID" };
   }
   const built: NativeTextCoreRegion[] = [];
+  const index = indexNativeText(input);
   for (const { regionId, order, blockType, text, anchor, authority } of regions) {
     // Core strips the text and then requires one character; its length limit counts code points.
     if (!CORE_REGION_ID.test(regionId) || !Number.isSafeInteger(order) || order < 0
@@ -129,6 +142,7 @@ export function buildNativeTextCoreDocument(
     const checked = validateSourceAnchor(anchor);
     if (!checked.valid || checked.anchor.kind === "pdf_region") return { ok: false, code: "ANCHOR_INVALID" };
     if (!anchorInRange(checked.anchor, input)) return { ok: false, code: "ANCHOR_OUT_OF_RANGE" };
+    if (!index.matches(checked.anchor, text)) return { ok: false, code: "REGION_TEXT_MISMATCH" };
     built.push({ regionId, order, blockType, text, anchor: checked.anchor, authority });
   }
   return {
