@@ -12,6 +12,7 @@ import { configuredOAuthProviders } from "@/lib/connector-oauth-secrets";
 import { FIRST_CALL_SNIPPETS } from "@/lib/developer-snippets";
 import { MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOLS, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { ConnectBody } from "@/components/v34/routes/connect/connect";
+import { ClientSetup } from "@/components/v34/routes/developers/client-setup";
 import {
   CONNECT_DESTINATIONS, EXPLORE_HREF, MCP_DOCS_HREF, WORKSPACE_HREF,
 } from "@/components/v34/routes/connect/connect-content";
@@ -271,6 +272,26 @@ describe("/connect running text holds a 56ch measure", () => {
       expect(widths.length, `${path} .${name} declares a measure`).toBeGreaterThan(0);
       for (const width of widths) expect(width, `${path} .${name}`).toBeLessThanOrEqual(56);
     }
+  });
+});
+
+describe("Workflow Control MCP note", () => {
+  const setup = (workflowOpen: boolean) => plain(renderToStaticMarkup(createElement(ClientSetup, { remoteOpen: true, workflowOpen })));
+
+  it("is printed only while that endpoint is on, with its prerequisite, cohort, approval page and the disk limit", () => {
+    const on = setup(true);
+    for (const words of ["https://tavonel.com/api/mcp-workflow", "owner or admin", "pilot for at most three workspaces", 'href="/approvals/workflow"', "cannot scan your local disk"]) {
+      expect(on).toContain(words);
+    }
+    expect(existsSync(join(root, "app/approvals/workflow/page.tsx"))).toBe(true);
+    const off = setup(false);
+    expect(off).not.toContain("mcp-workflow");
+    expect(off).not.toContain("/approvals/workflow");
+  });
+
+  it("names the read endpoint's full path beside the remote setup", () => {
+    expect(textOf(render(true))).toContain("tavonel.com/mcp returns a 404 error");
+    expect(closed).not.toContain("tavonel.com/mcp");
   });
 });
 

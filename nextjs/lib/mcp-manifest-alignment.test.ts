@@ -7,6 +7,7 @@ import { MCP_TOOL_NAMES } from "./mcp-tools";
 import { CANONICAL_TOOL_DEFINITIONS } from "./remote-mcp-facade";
 import { STAGE2_TOOL_DEFINITIONS } from "./remote-mcp-stages";
 import { SNAPSHOT_ID_PROPERTY, STAGE3_TOOL_DEFINITIONS } from "./remote-mcp-stage3";
+import { V2_TOOL_DEFINITIONS } from "./remote-mcp-v2-tools";
 import {
   REMOTE_MCP_CANONICAL_TOOL_SCOPES,
   REMOTE_MCP_PROTOCOL_VERSIONS,
@@ -46,6 +47,7 @@ const liveNames = [
   ...Object.keys(REMOTE_MCP_CANONICAL_TOOL_SCOPES),
   ...Object.keys(REMOTE_MCP_STAGE2_TOOL_SCOPES),
   ...Object.keys(REMOTE_MCP_STAGE3_TOOL_SCOPES),
+  ...Object.values(V2_TOOL_DEFINITIONS).map((tool) => tool.name),
 ];
 
 describe("server.json and the server card describe one server", () => {
@@ -116,11 +118,12 @@ describe("the server card's tools are well formed and match the shipped stdio se
     }
   });
 
-  it("publishes the fourteen extension tools exactly as the endpoint's definitions declare them", () => {
+  it("publishes the seventeen extension tools exactly as the endpoint's definitions declare them", () => {
     const definitions = [
       ...CANONICAL_TOOL_DEFINITIONS,
       ...STAGE2_TOOL_DEFINITIONS,
       ...STAGE3_TOOL_DEFINITIONS,
+      ...Object.values(V2_TOOL_DEFINITIONS),
     ];
     expect(definitions.map((tool) => tool.name)).toEqual(liveNames.slice(MCP_TOOL_NAMES.length));
     for (const definition of definitions) {
