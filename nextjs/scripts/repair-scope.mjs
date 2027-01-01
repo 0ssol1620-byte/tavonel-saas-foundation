@@ -5148,7 +5148,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // rollback draft, both libraries and their suite; the confirm, list and ask routes are endpoints owned elsewhere
   // and their suites run here too. Never nativeReuse.
   affectedGroup('source-replacement-s59',
-    /^(?:nextjs\/lib\/source-replacement(?:-notice|\.test)?\.ts|supabase\/(?:migrations\/20270101100000_source_replacements|drafts\/rollback-20270101100000-source-replacements)\.sql)$/,
+    /^(?:nextjs\/lib\/source-replacement(?:-notice|\.test)?\.ts|supabase\/(?:migrations\/20270101080000_source_replacements|drafts\/rollback-20270101080000-source-replacements)\.sql)$/,
     { unitFiles: ['lib/source-replacement.test.ts', 'lib/tenant-key-contract.test.ts'],
       database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql'] }),
   // s57 PR3 (2027-01-01): the deterministic World proposal library, imported by no route yet; usage-pricing prices its cost range.

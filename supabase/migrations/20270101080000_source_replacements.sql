@@ -6,7 +6,7 @@
 --
 -- NOT applied to the hosted project by this change. Until it is applied, uploads and reads behave exactly as before:
 -- the write reports REPLACEMENT_NOT_RECORDED and the read finds no rows.
--- Rollback: supabase/drafts/rollback-20270101100000-source-replacements.sql.
+-- Rollback: supabase/drafts/rollback-20270101080000-source-replacements.sql.
 --
 -- ADDITIVE ONLY: one new table. RLS is on with no policy and no client role holds a privilege; every server read must
 -- filter on workspace_key. Rows hold identifiers only, no content and no file names. A row is never updated.
