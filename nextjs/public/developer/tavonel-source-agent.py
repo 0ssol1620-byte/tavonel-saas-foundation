@@ -75,7 +75,16 @@ PLAN_SCHEMA = "tavonel.source-intake-plan.v2"
 # decode documents, so the page ceiling is disclosed there but never enforced.
 FOUNDATION_MAX_SOURCE_BYTES = 25 * 1024 * 1024
 FOUNDATION_MAX_SOURCE_PAGES = 200
+# Mirrors shared/nativeTextInputs.ts: text sources are read without OCR and have their own ceiling.
+FOUNDATION_MAX_NATIVE_TEXT_BYTES = 5 * 1024 * 1024
+NATIVE_TEXT_MIME_BY_SUFFIX = {
+    ".csv": "text/csv",
+    ".json": "application/json",
+    ".md": "text/markdown",
+    ".txt": "text/plain",
+}
 MIME_BY_SUFFIX = {
+    **NATIVE_TEXT_MIME_BY_SUFFIX,
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".gif": "image/gif",
     ".jpeg": "image/jpeg",
@@ -94,7 +103,7 @@ MIME_BY_SUFFIX = {
 # anything is opened, hashed or listed in a batch (policy_exclusion). No option lifts it; a root
 # .tavonelignore can only add exclusions. Version 3 widened the credential names (WO-LF-1).
 PLAN_POLICY = {
-    "version": 3,
+    "version": 4,
     "allowSuffixes": sorted(MIME_BY_SUFFIX),
     "excludeDirectoryNames": [
         ".aws", ".cache", ".git", ".gnupg", ".hg", ".mypy_cache", ".next", ".pytest_cache",
@@ -106,6 +115,8 @@ PLAN_POLICY = {
         ".env*", "*credential*", "*secret*", "*password*", "*passwd*",
         "token", "token.*", "*.token", "*.pem", "*.key", "*.p12",
         "*.pfx", "*.keystore", "id_rsa*", "id_ed25519*", "id_ecdsa*", "id_dsa*",
+        # Cloud key files are JSON, which is a supported type since version 4.
+        "*service-account*.json", "*service_account*.json", "*serviceaccount*.json",
     ],
     "excludeSuffixes": [".cache", ".lock", ".log", ".pyc", ".pyo", ".tmp", ".swp", ".swo"],
     # Bounds on this planner's own work and output. These are not service admission
@@ -124,6 +135,7 @@ PLAN_POLICY = {
         "authorityCommit": "WO-CEILING-3",
         "authorityBlob": "31f3d2a7e18a92ce0336e7d24b9e6cba50357f27",
         "maxSourceBytes": FOUNDATION_MAX_SOURCE_BYTES,
+        "maxNativeTextSourceBytes": FOUNDATION_MAX_NATIVE_TEXT_BYTES,
         "maxSourcePages": FOUNDATION_MAX_SOURCE_PAGES,
         "byteCeilingCheck": "local_metadata_size_only",
         "pageCeilingCheck": "disclosed_not_enforced_at_intake",
@@ -747,6 +759,12 @@ def policy_exclusion(relative: str, is_dir: bool, ignore: tuple[str, ...] = ()) 
     return None
 
 
+def source_byte_limit(name: str, limit: int) -> int:
+    """The byte ceiling for one file: `limit`, lowered for a native text type."""
+    native = Path(name).suffix.lower() in NATIVE_TEXT_MIME_BY_SUFFIX
+    return min(limit, FOUNDATION_MAX_NATIVE_TEXT_BYTES) if native else limit
+
+
 def out_of_scope(native_id: str, ignore: tuple[str, ...] = ()) -> str | None:
     """Why a synced file id is outside the inventory by name alone: an excluded ancestor, the file, or its type."""
     parts = native_id.split("/")
@@ -864,7 +882,7 @@ def scan_mount(
                     raise AgentError("source path escaped the mounted root")
                 if not stat_module.S_ISREG(metadata.st_mode):
                     continue
-                if metadata.st_size < 1 or metadata.st_size > limit:
+                if metadata.st_size < 1 or metadata.st_size > source_byte_limit(native_id, limit):
                     skipped[native_id] = "empty" if metadata.st_size < 1 else "oversize"
                     continue
                 candidates.append((native_id, metadata))
@@ -892,7 +910,7 @@ def scan_mount(
             except OSError as error:
                 scan_error(error)
                 raise
-            size, digest = _digest_descriptor(descriptor, limit)
+            size, digest = _digest_descriptor(descriptor, source_byte_limit(native_id, limit))
             files[native_id] = {
                 "revision": sha256(f"{digest}\x1f{size}"),
                 "sizeBytes": size,
@@ -1763,7 +1781,7 @@ def plan_mount(root: Path, *, clock=time.monotonic) -> dict[str, object]:
                     # Normal sync skips an empty file too; it has nothing to admit.
                     add(relative, "unsupported", "empty_file", **document)
                     continue
-                if size > max_source_bytes:
+                if size > source_byte_limit(name, max_source_bytes):
                     add(relative, "oversized", "exceeds_service_byte_ceiling_needs_review", **document)
                     continue
                 if candidate_bytes + size > int(budgets["candidateBytes"]):
@@ -1949,7 +1967,7 @@ def scan_s3(client: Any, args: argparse.Namespace, report: dict[str, Any] | None
                 raise AgentError("S3 inventory exceeded configured prefix")
             if s3_out_of_scope(key):
                 continue
-            if size < 1 or size > limit:
+            if size < 1 or size > source_byte_limit(key, limit):
                 skipped[key] = "empty" if size < 1 else "oversize"
                 continue
             etag = str(item.get("ETag") or "").strip('"')
@@ -2211,7 +2229,7 @@ def plan_s3(client: Any, bucket: str, prefix: str, *, clock=time.monotonic,
             add(key, "unsupported", "unsupported_file_type", sizeBytes=size)
             return True
         document = {"sizeBytes": size, "mimeType": MIME_BY_SUFFIX[suffix], "pageCount": None}
-        if size > max_source_bytes:
+        if size > source_byte_limit(key, max_source_bytes):
             add(key, "oversized", "exceeds_service_byte_ceiling_needs_review", **document)
             return True
         if candidate_bytes + size > int(budgets["candidateBytes"]):

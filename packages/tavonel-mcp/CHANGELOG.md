@@ -9,3 +9,6 @@
   name, path or content, and uploads nothing. Unset, it reads nothing.
 - The package now serves 10 tools: the same nine read tools as 0.1.5, plus this
   one. The hosted server does not have it.
+- `discover_local_sources` counts `.md`, `.txt`, `.csv` and `.json` as
+  uploadable, up to 5 MiB each. `large_files` reports that ceiling as
+  `native_text_threshold_bytes`.
