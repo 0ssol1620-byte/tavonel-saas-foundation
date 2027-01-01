@@ -116,6 +116,7 @@
 
   /* A downloadable rule file is prose: it wraps, and its two controls stay together. */
   .docs-code[data-download] pre { white-space: pre-wrap; overflow-wrap: break-word; }
+  .docs-code[data-download] pre code { width: auto; min-width: 0; }
   .docs-code-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .docs-code-actions a { text-decoration: none; }
   .docs-code pre::-webkit-scrollbar { height: 8px; }
