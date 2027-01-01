@@ -5144,6 +5144,13 @@ export const AFFECTED_GROUPS = Object.freeze([
     /^(?:nextjs\/lib\/v2-corpus-reduce-activate(?:\.test)?\.ts|supabase\/(?:migrations\/20261230030000_v2_corpus_reduce_activate_rpc|drafts\/rollback-20261230030000-v2-corpus-reduce-activate-rpc)\.sql)$/,
     { unitFiles: ['lib/remote-mcp-audit-migration.test.ts', 'lib/tenant-key-contract.test.ts', 'lib/v2-corpus-reduce-activate.test.ts', 'lib/v2-corpus-reduce-ports.test.ts'],
       database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql'] }),
+  // s59 P0-1 (2027-01-01): direct-upload succession and the superseded warning on list and ask. The migration, its
+  // rollback draft, both libraries and their suite; the confirm, list and ask routes are endpoints owned elsewhere
+  // and their suites run here too. Never nativeReuse.
+  affectedGroup('source-replacement-s59',
+    /^(?:nextjs\/lib\/source-replacement(?:-notice|\.test)?\.ts|supabase\/(?:migrations\/20270101100000_source_replacements|drafts\/rollback-20270101100000-source-replacements)\.sql)$/,
+    { unitFiles: ['lib/source-replacement.test.ts', 'lib/tenant-key-contract.test.ts'],
+      database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql'] }),
   // s57 PR3 (2027-01-01): the deterministic World proposal library, imported by no route yet; usage-pricing prices its cost range.
   // No browser or database lane. Never nativeReuse.
   affectedGroup('mcp-world-proposal', /^nextjs\/lib\/world-proposal(?:\.test)?\.ts$/,
