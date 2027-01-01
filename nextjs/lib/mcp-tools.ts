@@ -30,7 +30,7 @@ export const MCP_TOOLS: ReadonlyArray<readonly [string, string]> = [
 export const MCP_TOOL_NAMES: readonly string[] = MCP_TOOLS.map(([name]) => name);
 
 /** Spelled out, because "9 read-only tools" reads like a version number in running prose. */
-const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "twenty-one", "twenty-two", "twenty-three", "twenty-four", "twenty-five", "twenty-six"];
+const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "twenty-one", "twenty-two", "twenty-three", "twenty-four", "twenty-five", "twenty-six", "twenty-seven", "twenty-eight", "twenty-nine"];
 
 export function spellNumber(value: number): string {
   const word = NUMBERS[value];
@@ -41,13 +41,14 @@ export function spellNumber(value: number): string {
 export const MCP_TOOL_COUNT_WORD = spellNumber(MCP_TOOLS.length);
 
 /*
-  Launch audit (2026-12-13): the live remote endpoint serves the nine core reads plus seventeen
-  extension reads (canonical search/fetch, the five stage-2, seven stage-3 and three v2 reads), so
+  Launch audit (2026-12-13): the live remote endpoint serves the nine core reads plus twenty
+  extension reads (canonical search/fetch, the five stage-2, seven stage-3 and three v2 reads, then discover_sources,
+  get_review and propose_worlds), so
   copy that said only "nine" understated the live surface. The extension count cannot be read
   from lib/remote-mcp.ts here -- that module carries node:crypto and the developer store into
   every page that prints a count -- so it is named once here and pinned against the enforced
   scope tables by lib/mcp-server-card.test.ts, the same shape as the tool list above.
-  /connect lists the seventeen by name, so the count is the length of that list.
+  /connect lists the twenty by name, so the count is the length of that list.
 */
 export const MCP_LIVE_EXTENSION_TOOLS: ReadonlyArray<readonly [string, string]> = [
   ["search", "Matching source regions across active Worlds, each with an id to fetch."],
@@ -67,6 +68,9 @@ export const MCP_LIVE_EXTENSION_TOOLS: ReadonlyArray<readonly [string, string]> 
   ["find_worlds", "The Worlds whose names fit a query, an entity and a period, best first."],
   ["ask_across_worlds", "One question to several Worlds, with each one's cited regions side by side."],
   ["list_compile_jobs", "Recent compile jobs, with each one's state and counts."],
+  ["discover_sources", "Counts of the sources you may list, by status, size and OCR signal. No names or text."],
+  ["get_review", "One candidate's review and activation gate, with the link to the review screen."],
+  ["propose_worlds", "A draft of which sources go into which Worlds, for a signed-in person to approve."],
 ];
 export const MCP_LIVE_EXTENSION_TOOL_COUNT = MCP_LIVE_EXTENSION_TOOLS.length;
 export const MCP_LIVE_EXTENSION_COUNT_WORD = spellNumber(MCP_LIVE_EXTENSION_TOOL_COUNT);

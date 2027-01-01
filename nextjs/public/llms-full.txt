@@ -22,13 +22,13 @@ The npm package is `tavonel-mcp@0.1.5`. It needs Node.js 20 or later and a read-
 { "mcpServers": { "tavonel": { "command": "npx", "args": ["-y", "tavonel-mcp@0.1.5"], "env": { "TAVONEL_API_KEY": "<your key>" } } } }
 ```
 
-It has 9 tools (the remote connector below has 26), all read-only: list_sources, list_worlds, get_world, search_world, ask_world, get_object, get_relation, get_evidence, download_package.
+It has 9 tools (the remote connector below has 29), all read-only: list_sources, list_worlds, get_world, search_world, ask_world, get_object, get_relation, get_evidence, download_package.
 
 The server is listed in the official MCP Registry as `com.tavonel/tavonel`, version 0.1.5.
 
 ### Remote read-only connector
 
-https://tavonel.com/api/mcp speaks streamable HTTP with OAuth 2.1. Discovery is at /.well-known/oauth-authorization-server and /.well-known/oauth-protected-resource. It has 26 read-only tools (the local server above has 9) and grants no write or activation right.
+https://tavonel.com/api/mcp speaks streamable HTTP with OAuth 2.1. Discovery is at /.well-known/oauth-authorization-server and /.well-known/oauth-protected-resource. It has 29 read-only tools (the local server above has 9) and grants no write or activation right. Beside those 9 it serves: search, fetch, get_world_context, get_revision_diff, compare_vintages, explore_graph, query_facts, get_changes, trace_relationship, get_source_span, get_compile_status, list_recent_changes, get_knowledge_freshness, explain_answer, find_worlds, ask_across_worlds, list_compile_jobs, discover_sources, get_review, propose_worlds. discover_sources and propose_worlds are refused to a token limited to Worlds; propose_worlds returns a draft and an approval link that only a signed-in person can act on, and get_review records, clears and activates nothing.
 
 ### Workflow connector
 

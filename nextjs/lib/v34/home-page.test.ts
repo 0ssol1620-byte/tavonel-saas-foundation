@@ -371,7 +371,7 @@ describe("the landing rebuild: dark ground, mint light, glass cards", () => {
     const html = renderToStaticMarkup(createElement(HomeBody));
     const tools = html.match(/data-mcp-tools=""[^>]*>\s*<span[^>]*>(\d+)<\/span>/);
     expect(tools?.[1]).toBe(String(MCP_TOOLS.length + MCP_LIVE_EXTENSION_TOOL_COUNT));
-    expect(tools?.[1]).toBe("26");
+    expect(tools?.[1]).toBe("29");
   });
 
   it("still reads the verified corpus: 31 public sources, 567 records, 1,513 relationships, none of them printed", () => {

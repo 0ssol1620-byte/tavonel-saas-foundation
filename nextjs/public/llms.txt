@@ -12,14 +12,15 @@ Deployment state: a completed public Compiled World is open to read in full. An 
 
 Indexing: public product, documentation, research and trust pages are indexable. Authenticated, API-internal and workspace surfaces are excluded from search indexing.
 
-For agents connecting directly: the remote MCP endpoint is /api/mcp on tavonel.com (OAuth 2.1, read-only tools; discovery at /.well-known/oauth-authorization-server and /.well-known/oauth-protected-resource). It has 26 read-only tools; 9 of them are also published as the npm package `tavonel-mcp` for local stdio use. The HTTP API specification is served at /openapi.json. Tool documentation is under Documentation below; connecting to the read-only tools never grants write or activation rights.
+For agents connecting directly: the remote MCP endpoint is /api/mcp on tavonel.com (OAuth 2.1, read-only tools; discovery at /.well-known/oauth-authorization-server and /.well-known/oauth-protected-resource). It has 29 read-only tools; 9 of them are also published as the npm package `tavonel-mcp` for local stdio use. The HTTP API specification is served at /openapi.json. Tool documentation is under Documentation below; connecting to the read-only tools never grants write or activation rights.
 
 ## Connect an agent
 
 - Local stdio server: npm package `tavonel-mcp@0.1.5` (run `npx -y tavonel-mcp@0.1.5`), with a read-only key in TAVONEL_API_KEY.
 - Official MCP Registry: `com.tavonel/tavonel`, version 0.1.5.
 - Remote read-only connector: /api/mcp on tavonel.com (OAuth 2.1).
-- Read-only tool count: 26 remote + 9 local tools in the npm server.
+- Read-only tool count: 29 remote + 9 local tools in the npm server.
+- Remote-only tools, beside the 9 local ones: search, fetch, get_world_context, get_revision_diff, compare_vintages, explore_graph, query_facts, get_changes, trace_relationship, get_source_span, get_compile_status, list_recent_changes, get_knowledge_freshness, explain_answer, find_worlds, ask_across_worlds, list_compile_jobs, discover_sources, get_review, propose_worlds.
 - Workflow connector: /api/agent-mcp on tavonel.com is a separate OAuth connection for workspace owners and admins. It reads workflow state and prepares proposals for a person to confirm; it uploads, approves, activates and resolves nothing. It is served only where the operator has turned it on for the workspace.
 - Workflow Control MCP: /api/mcp-workflow on tavonel.com is a separate OAuth resource for setting up and starting a compile that a person has approved. It is limited to a small pilot group of workspaces; other workspaces are refused. It is a different server from the Workflow connector above.
 
