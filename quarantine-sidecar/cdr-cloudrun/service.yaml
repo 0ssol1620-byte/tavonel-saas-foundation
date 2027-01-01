@@ -64,10 +64,12 @@ spec:
             # by this service rather than as an infrastructure timeout by Cloud Run.
             - name: CLAMD_READ_TIMEOUT_SECONDS
               value: "20"
-            # Text-layer-first reading (docs/adr/ADR-2026-11-02-text-layer-first-cdr.md). Off:
-            # /v1/text-layer answers 503 and nothing changes. Turning it on is a founder decision.
+            # Text-layer-first reading (docs/adr/ADR-2026-11-02-text-layer-first-cdr.md). On since
+            # 2026-12-25: the live revision runs it on (00014-vof, 100% traffic) and the worker's
+            # OCR skip (TAVONEL_JEV_OCR_SKIP_ENABLED=1) asks /v1/text-layer before OCR. Pinned here
+            # so redeploying this definition cannot silently turn it off (503 = every page to OCR).
             - name: TAVONEL_CDR_TEXT_LAYER_FIRST
-              value: "0"
+              value: "1"
             # Native office cell reader (WO-E-TBL-1, native_reader.py). Off: /v1/native-read is
             # not registered and /v1/disarm is unchanged. On needs the reader's dependencies in the
             # image first (README "Native office cell reader"); until then it answers reader_absent.

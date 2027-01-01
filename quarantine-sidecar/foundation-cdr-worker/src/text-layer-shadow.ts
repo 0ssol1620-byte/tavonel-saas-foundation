@@ -19,7 +19,7 @@
  */
 import { qualifyTableRead } from "../../../shared/tableReadContract";
 import { cdrRequestSignature, sha256DigestHeader } from "./hmac";
-import { cdrAuthorization } from "./identity";
+import { cdrAuthorization, CdrIdentityError } from "./identity";
 import { routePage, type OcrRouteReason } from "./jev-ocr-skip";
 
 export const TEXT_LAYER_SHADOW_SCHEMA = "tavonel.text_layer_shadow.v1";
@@ -130,6 +130,19 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /** Our own short service strings, held to a shape a log line and a receipt can carry. */
 const boundedReason = (value: unknown) =>
   typeof value === "string" ? value.replace(/[^\w .:/()-]/g, "").slice(0, 160) : "unspecified";
+
+/**
+ * The swallowed error's own words, held to the same shape. Without it every transport failure
+ * reads the same in `jev-ocr-route.json` (`cdr_text_layer_transport`), whether an identity secret
+ * was wrong, the identity broker refused, or the socket never opened.
+ */
+function failureDetail(error: unknown): string {
+  if (error instanceof CdrIdentityError) return boundedReason(`cdridentity ${error.stage}: ${error.safeDetail}`);
+  const record = error && typeof error === "object" ? error as { name?: unknown; message?: unknown } : null;
+  const name = record && typeof record.name === "string" && record.name ? record.name : "Error";
+  const message = record && typeof record.message === "string" ? record.message : String(error);
+  return boundedReason(`${name}: ${message}`);
+}
 
 /** OCR text per page from the stored ocr.json, in reading order. */
 function ocrPages(payload: unknown): string[] | null {
@@ -277,9 +290,10 @@ export async function prefetchTextLayer(input: TextLayerSourceInput): Promise<st
       await storeTableRead(input, fetched.layer, fetched.layer.pages as Record<string, unknown>[], fetched.textLayerSha256);
     }
     return null;
-  } catch {
-    log({ status: "error", reason: "prefetch failed", stage: "prefetch" });
-    return "prefetch_failed";
+  } catch (error) {
+    const detail = failureDetail(error);
+    log({ status: "error", reason: "prefetch failed", detail, stage: "prefetch" });
+    return `prefetch_failed: ${detail}`;
   }
 }
 
@@ -297,15 +311,19 @@ async function requestTextLayer(input: TextLayerSourceInput): Promise<FetchedTex
   const url = textLayerUrl(input.env.TAVONEL_CDR_URL);
   if (!url || !input.env.TAVONEL_CDR_HMAC) return unavailable("cdr_text_layer_not_configured");
 
+  // Called unbound, never as `input.fetcher(...)`: workerd's global fetch throws "Illegal invocation"
+  // for any other `this` (ocr.ts postToReader). As a member call every prefetch failed there, before
+  // any request left the worker, and the skip fell back to full OCR without a trace.
+  const { fetcher } = input;
   let response: Response;
   try {
     const timestamp = input.now().toISOString();
     const requestId = input.newRequestId();
     const signature = await cdrRequestSignature(input.env.TAVONEL_CDR_HMAC, timestamp, requestId, input.inputSha256);
-    const authorization = await cdrAuthorization(url, input.env.FOUNDATION_CDR_IDENTITY_HMAC, input.fetcher);
+    const authorization = await cdrAuthorization(url, input.env.FOUNDATION_CDR_IDENTITY_HMAC, fetcher);
     const form = new FormData();
     form.append("source", new Blob([input.source.bytes], { type: input.source.contentType }), input.source.filename);
-    response = await input.fetcher(url, {
+    response = await fetcher(url, {
       method: "POST",
       headers: {
         ...(authorization ? { authorization } : {}),
@@ -318,8 +336,8 @@ async function requestTextLayer(input: TextLayerSourceInput): Promise<FetchedTex
       redirect: "manual",
       signal: AbortSignal.timeout(60_000),
     });
-  } catch {
-    return unavailable("cdr_text_layer_transport");
+  } catch (error) {
+    return unavailable(`cdr_text_layer_transport: ${failureDetail(error)}`);
   }
   if (response.status !== 200) {
     await response.body?.cancel().catch(() => undefined);

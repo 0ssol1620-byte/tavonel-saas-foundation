@@ -90,7 +90,7 @@ The container suite verifies structured no-store health and disarm failure with 
 
 ## Text-layer-first reading (`/v1/text-layer`, 기본 꺼짐)
 
-`TAVONEL_CDR_TEXT_LAYER_FIRST`가 `"1"`일 때만 동작한다. 미설정이나 `"0"`이면 서명 검증 뒤 503(서비스 쪽 사정이지 문서의 문제가 아니다)이고, 그 밖의 값이면 서비스가 부팅하지 않는다. `service.yaml`은 `"0"`으로 배포한다. 결정과 경계는 `docs/adr/ADR-2026-11-02-text-layer-first-cdr.md`에 있다.
+`TAVONEL_CDR_TEXT_LAYER_FIRST`가 `"1"`일 때만 동작한다. 미설정이나 `"0"`이면 서명 검증 뒤 503(서비스 쪽 사정이지 문서의 문제가 아니다)이고, 그 밖의 값이면 서비스가 부팅하지 않는다. `service.yaml`은 `"1"`로 고정한다(2026-12-25부터 라이브 리비전이 켜 둔 상태를 유지). 결정과 경계는 `docs/adr/ADR-2026-11-02-text-layer-first-cdr.md`에 있다.
 
 `/v1/disarm`과 같은 서명 요청, digest 확인, 악성코드 검사, 패키지·HTML 거부, LibreOffice 변환, 쪽·픽셀 상한을 거친 뒤 같은 프로세스에서 네트워크 없이 PDFium으로 원본의 텍스트 레이어를 읽는다(`text_layer.py`). 쪽마다 `textlayer`, `ocr:no-text-layer`, `ocr:geometry-unsupported`, `ocr:hidden-text-suspect`, `ocr:image-content` 중 하나로 정하고 JSON receipt(`tavonel.cdr_text_layer.v1`)를 돌려준다. 아래 휴리스틱 중 하나에 걸리는 글자가 하나라도 있는 쪽은 OCR로 보내고 플래그를 단다: 잉크 없음, 잉크가 글자 픽셀 상자의 0.15 미만(얇은 띠만 남긴 clip·도형), 쪽 밖, Tr 3·7, 렌더 높이 4 px 미만(쪽 상자 높이와 텍스트 행렬로 잰 em 크기 중 작은 쪽), 다른 텍스트 객체의 글자와 겹침, 같은 텍스트 객체의 글자와 작은 상자 면적의 0.5 이상 겹침.
 
