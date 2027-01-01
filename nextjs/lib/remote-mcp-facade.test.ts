@@ -907,6 +907,7 @@ describe("a superseded source on search, fetch and search_world", () => {
     for (const id of [resultsOf(found)[0]!.id, "ev_1"]) {
       const fetched = await tool("fetch", { id });
       expect(fetched.result.structuredContent!.text).toContain("SOURCE_SUPERSEDED");
+      expect(fetched.result.structuredContent!.text).toContain("Open the cited");
       expect(schemaViolations(outputSchemaOf("fetch"), fetched.result.structuredContent)).toEqual([]);
     }
   });
@@ -921,9 +922,11 @@ describe("a superseded source on search, fetch and search_world", () => {
     const plain = (await tool("search_world", { collectionId: WORLD, query: "payment terms" })).result;
     world.notice = notice;
     const warned = (await tool("search_world", { collectionId: WORLD, query: "payment terms" })).result;
-    expect(warned.content.slice(0, -1)).toEqual(plain.content);
-    expect(warned.content.at(-1)!.text).toContain("SOURCE_SUPERSEDED");
-    expect(warned.content.at(-1)!.text).toContain(notice.supersededBy.collectionId);
+    // The page links of the outer layer stay the last block, so the warning is found by what it says, not where it is.
+    const added = warned.content.filter((block) => block.text.includes("SOURCE_SUPERSEDED"));
+    expect(added).toHaveLength(1);
+    expect(added[0]!.text).toContain(notice.supersededBy.collectionId);
+    expect(warned.content.filter((block) => block !== added[0])).toEqual(plain.content);
   });
 });
 

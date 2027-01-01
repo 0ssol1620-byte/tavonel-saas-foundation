@@ -15,10 +15,11 @@ import { describe, expect, it } from "vitest";
 
   server.json lists the tavonel-mcp npm package (stdio transport) because
   the package exists in this repo under packages/tavonel-mcp and is
-  published to npm (latest is 0.1.5, the version the manifests here carry)
+  published to npm (latest there is 0.1.5; the manifests here carry 0.1.6,
+  the next publish)
   (the registry holds com.tavonel/tavonel 0.1.0 without remotes, 0.1.1,
   the entry that adds them, and 0.1.2, the entry that adds the
-  page-seal v2_2 `icons`; this file is 0.1.5).
+  page-seal v2_2 `icons`; this file is 0.1.6).
   It also lists one `remotes` entry, the public
   read-only endpoint at /api/mcp, in the only shape the 2025-12-11 schema
   defines (type and url). The remotes test pins that entry and that the
@@ -72,7 +73,7 @@ describe("the server.json registry entry", () => {
     expect(doc.name).toBe("com.tavonel/tavonel");
     expect(doc.title).toBe("Tavonel");
     // 0.1.2 is already in the registry, which refuses a repeated version.
-    expect(doc.version).toBe("0.1.5");
+    expect(doc.version).toBe("0.1.6");
   });
 
   it("describes the server in at most 100 characters", () => {
@@ -133,12 +134,12 @@ describe("the server.json registry entry", () => {
       {
         registryType: "npm",
         identifier: "tavonel-mcp",
-        version: "0.1.5",
+        version: "0.1.6",
         transport: { type: "stdio" },
       },
     ]);
     const pkg = npmPackage();
-    // packages[].version is the npm version and follows the package manifest; not the entry version, though both are 0.1.5 here.
+    // packages[].version is the npm version and follows the package manifest; not the entry version, though both are 0.1.6 here.
     expect(packages[0].version).toBe(pkg.version);
     expect(pkg.mcpName).toBe(doc.name);
   });

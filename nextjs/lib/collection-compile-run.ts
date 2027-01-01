@@ -18,6 +18,8 @@ import { readConnectorCompileIdentities } from "./connector-compile-identity";
 import { readCoreRuntimeEnv } from "./core-runtime";
 import {
   dispatchProductCoreV2,
+  isNativeTextInput,
+  type ProductCoreCompileInput,
   type CoreReasonDigest,
   productCoreV2CollectionId,
   legacyProductCoreV2CollectionId,
@@ -33,7 +35,8 @@ import { readCustomerSourceAuthorization, type SourceAuthorizationResult } from 
 import { readCustomerSourceScope } from "./customer-source-scope";
 import { appendServiceAuditEvent } from "./enterprise-store";
 import { checkCurrentSourceVersions, collectionCandidateKey, groupImmutableDocuments, selectCurrentDocumentVersions } from "./immutable-keys";
-import { prepareNativeTextCompileInput } from "./native-text-compile-input";
+import { buildNativeTextCoreDocument, prepareNativeTextCompileInput, type NativeTextCollectionInput } from "./native-text-compile-input";
+import { indexNativeText } from "./native-text-segmentation";
 import { getWorkspaceCollectionCandidate, getWorkspaceOcrJson, getWorkspaceSanitizedText, listImmutableWorkspaceObjects, MAX_DERIVED_JSON_BYTES, putSerializedCollectionCandidate, serializeCollectionCandidate, type JsonSizeLimit } from "./r2-objects";
 import { readR2SignerEnv } from "./r2-synthetic-canary";
 import { getFoundationActiveWorld } from "./world-store";
@@ -258,36 +261,49 @@ export async function runCollectionCompile(
 }
 
 /*
-  The native text path up to the Core boundary (ADR-native-text-source-anchors §4). Each source is
-  read and held to its own rules, so a defective one is named now. Nothing segments a text or stores
-  its anchors yet, so a sound one is refused here too, before any dispatch or charge.
+  The native text inputs of one compile (ADR-native-text-source-anchors): each source is read, held
+  to its own rules and cut into regions that quote their anchors. A defective one is named, as a
+  defective OCR body is. The Core request bound is on the serialized request; the budget here only
+  stops a selection that cannot fit from being read to the end.
 */
-async function refuseNativeTextCompile(
+async function readNativeTextInputs(
   signer: NonNullable<ReturnType<typeof readR2SignerEnv>>,
   workspaceId: string,
   documents: readonly DocumentListItem[],
-): Promise<CollectionCompileRun> {
+): Promise<
+  | { ok: true; inputs: NativeTextCollectionInput[]; defects: CompileDocumentDefect[]; bytes: number }
+  | { ok: false; run: CollectionCompileRun }
+> {
+  const inputs: NativeTextCollectionInput[] = [];
   const defects: CompileDocumentDefect[] = [];
-  // Only what the answer names is kept: the texts themselves are dropped one by one.
-  const prepared: { documentId: string; format: string; lineCount: number; pageCount: number }[] = [];
+  let bytes = 0;
   for (const { documentId, versionKey, nativeText } of documents) {
-    const read = await getWorkspaceSanitizedText(signer, workspaceId, nativeText!.key);
+    const textKey = nativeText!.key;
+    const read = await getWorkspaceSanitizedText(signer, workspaceId, textKey);
     if (!read.ok && read.code === "SOURCE_READ_FAILED") {
-      return { ok: false, status: 503, code: read.code, payload: { documentIds: [documentId] }, retryAfterSeconds: 5 };
+      return { ok: false, run: { ok: false, status: 503, code: read.code, payload: { documentIds: [documentId] }, retryAfterSeconds: 5 } };
     }
-    const result = read.ok
+    const prepared = read.ok
       ? await prepareNativeTextCompileInput({ documentId, versionKey, format: read.format, bytes: read.bytes })
       : null;
-    if (!result?.ok) {
+    if (!read.ok || !prepared?.ok) {
       defects.push({ documentId, code: "NATIVE_TEXT_SOURCE_UNQUALIFIED" });
       continue;
     }
-    const { format, lineCount, pageCount } = result.input;
-    prepared.push({ documentId, format, lineCount, pageCount });
+    bytes += read.bytes.byteLength;
+    if (bytes > COMPILE_INPUT_MAX_OCR_BYTES) {
+      const sizeLimit = { object: "compile-input" as const, bytes, bound: COMPILE_INPUT_MAX_OCR_BYTES, documentId };
+      defects.push({ documentId, code: "COMPILE_INPUT_TOO_LARGE", sizeLimit });
+      return { ok: false, run: { ok: false, status: 422, code: "COMPILE_DOCUMENT_DEFECTS", payload: { defects } } };
+    }
+    const segmented = indexNativeText(prepared.input).segment();
+    if (!segmented.ok || !buildNativeTextCoreDocument(prepared.input, { textObjectKey: textKey }, segmented.regions).ok) {
+      defects.push({ documentId, code: "NATIVE_TEXT_SOURCE_UNQUALIFIED" });
+      continue;
+    }
+    inputs.push({ ...prepared.input, sourceKind: "native_text", textKey, regions: segmented.regions });
   }
-  if (defects.length > 0) return { ok: false, status: 422, code: "COMPILE_DOCUMENT_DEFECTS", payload: { defects } };
-  return { ok: false, status: 503, code: "NATIVE_TEXT_CORE_CONTRACT_UNAVAILABLE",
-    payload: { documentIds: prepared.map((item) => item.documentId), documents: prepared } };
+  return { ok: true, inputs, defects, bytes };
 }
 
 async function compileOnce(
@@ -373,6 +389,18 @@ async function compileOnce(
   shadow.listed = documents;
   // Listed only with the native text gate on. Never waits for OCR: no result is ever written for text.
   const nativeTexts = documentIds.flatMap((id) => documents.filter((item) => item.documentId === id && item.nativeText));
+  const nativeIds = new Set(nativeTexts.map((item) => item.documentId));
+  if (nativeTexts.length > 0 && globalCollection) {
+    // The global collection's budgets and release binding are qualified on OCR input only.
+    return { ok: false, status: 409, code: "NATIVE_TEXT_COMPILE_UNSUPPORTED", payload: { documentIds: [...nativeIds] } };
+  }
+  const selected = documentIds.filter((id) => !nativeIds.has(id))
+    .map((id) => documents.find((item) => item.documentId === id && item.hasOcrJson));
+  if (selected.some((item) => !item?.sanitizedKey || !item.ocrJsonKey)) {
+    return { ok: false, status: 409, code: "OCR_NOT_READY", payload: {}, retryAfterSeconds: 5 };
+  }
+  let native: { inputs: NativeTextCollectionInput[]; defects: CompileDocumentDefect[]; bytes: number } =
+    { inputs: [], defects: [], bytes: 0 };
   if (nativeTexts.length > 0) {
     if (compileJobAuthorityEnabled()) {
       const beforeText = await authorizeCompileJobSourceAccess({ jobId: compileJobId!, workspaceKey: workspaceId,
@@ -380,11 +408,9 @@ async function compileOnce(
       if (!beforeText.ok) return { ok: false, status: beforeText.code === "COMPILE_JOB_AUTHORITY_DENIED" ? 403 : 503,
         code: beforeText.code, payload: {} };
     }
-    return refuseNativeTextCompile(signer, workspaceId, nativeTexts);
-  }
-  const selected = documentIds.map((id) => documents.find((item) => item.documentId === id && item.hasOcrJson));
-  if (selected.some((item) => !item?.sanitizedKey || !item.ocrJsonKey)) {
-    return { ok: false, status: 409, code: "OCR_NOT_READY", payload: {}, retryAfterSeconds: 5 };
+    const read = await readNativeTextInputs(signer, workspaceId, nativeTexts);
+    if (!read.ok) return read.run;
+    native = read;
   }
 
   const fetched: Awaited<ReturnType<typeof getWorkspaceOcrJson>>[] = [];
@@ -396,11 +422,11 @@ async function compileOnce(
     if (!beforeOcr.ok) return { ok: false, status: beforeOcr.code === "COMPILE_JOB_AUTHORITY_DENIED" ? 403 : 503,
       code: beforeOcr.code, payload: {} };
   }
-  let fetchedBytes = 0;
+  let fetchedBytes = native.bytes;
   let fetchedRegions = 0;
   // Per-document defects found while reading and validating this batch. A defect names one
   // document; the batch is refused with them only after the whole set has been judged.
-  const defects: CompileDocumentDefect[] = [];
+  const defects: CompileDocumentDefect[] = [...native.defects];
   const fanout = globalCollection ? 1 : 4;
   const budget = globalCollection ? GLOBAL_COLLECTION_MAX_BYTES : COMPILE_INPUT_MAX_OCR_BYTES;
   // Every read is bounded by what is left of this compile's budget; global reads are sequential.
@@ -536,8 +562,10 @@ async function compileOnce(
   if (gate.scope === "connector") {
     const bindings = await readConnectorCompileIdentities(workspaceId, documentIds);
     if (!bindings.ok) return { ok: false, status: 409, code: bindings.code, payload: {} };
-    for (const input of verifiedInputs) input.logicalSourceId = bindings.identities.get(input.documentId)!;
+    for (const input of [...verifiedInputs, ...native.inputs]) input.logicalSourceId = bindings.identities.get(input.documentId)!;
   }
+  // What Core is sent and what the World is projected from: read PDFs first, then native texts.
+  const compileInputs: ProductCoreCompileInput[] = [...verifiedInputs, ...native.inputs];
   if (globalCollection && !judgeGlobalCollectionInput(verifiedInputs)) {
     return { ok: false, status: 413, code: "GLOBAL_COLLECTION_RESOURCE_LIMIT", payload: {} };
   }
@@ -550,7 +578,8 @@ async function compileOnce(
   // change what is dispatched, stored or returned, and it never throws.
   await organizeLibraryAtIntake(workspaceId, verifiedInputs, process.env);
 
-  const expectedVersions = selected.map((item) => ({ documentId: item!.documentId, versionKey: item!.versionKey }));
+  const expectedVersions = [...selected, ...nativeTexts]
+    .map((item) => ({ documentId: item!.documentId, versionKey: item!.versionKey }));
   const revalidate = async (phase: "before_core" | "after_core"): Promise<CollectionCompileRun | null> => {
     if (compileJobAuthorityEnabled()) {
       const jobAuthority = await authorizeCompileJobSourceAccess({ jobId: compileJobId!, workspaceKey: workspaceId,
@@ -607,7 +636,7 @@ async function compileOnce(
   if (coreV2 && revisionCompileEnabled()) {
     const active = await getFoundationActiveWorld(
       workspaceId,
-      productCoreV2CollectionId(workspaceId, verifiedInputs, logicalCollectionKey),
+      productCoreV2CollectionId(workspaceId, compileInputs, logicalCollectionKey),
     );
     if (!active.ok && active.code !== "ACTIVE_WORLD_NOT_FOUND") {
       return { ok: false, status: 503, code: active.code, payload: {} };
@@ -615,7 +644,7 @@ async function compileOnce(
     if (!active.ok && logicalCollectionKey === undefined) {
       // An exact old binding is evidence of a legacy collection, not permission to migrate
       // its history. Refuse instead of silently presenting the same work as a new collection.
-      const legacy = await getFoundationActiveWorld(workspaceId, legacyProductCoreV2CollectionId(workspaceId, verifiedInputs));
+      const legacy = await getFoundationActiveWorld(workspaceId, legacyProductCoreV2CollectionId(workspaceId, compileInputs));
       if (legacy.ok) return {
         ok: false, status: 409, code: "COLLECTION_IDENTITY_MIGRATION_REQUIRED",
         payload: { legacyCollectionId: legacy.world.collectionId },
@@ -653,7 +682,7 @@ async function compileOnce(
   let compiled: Awaited<ReturnType<typeof dispatchProductCoreV2>> | null = await dispatchProductCoreV2(
     coreV2,
     workspaceId,
-    verifiedInputs,
+    compileInputs,
     new Date(),
     previousActiveWorld,
     customerDataGate,
@@ -682,7 +711,7 @@ async function compileOnce(
       },
     };
   }
-  const projected = projectProductCoreV2Candidate(compiled.result, verifiedInputs, revisionCompileEnabled(), workspaceId);
+  const projected = projectProductCoreV2Candidate(compiled.result, compileInputs, revisionCompileEnabled(), workspaceId);
   if (!projected) return { ok: false, status: 502, code: "CORE_V2_PROJECTION_INVALID", payload: {} };
   const artifact: CollectionCandidateArtifact = projected;
   const coreExecution: CollectionCompileSuccess["coreExecution"] = {
@@ -776,10 +805,14 @@ async function compileOnce(
         principalIsSourceAccessGrant: false,
         coverage: {
           status: "incomplete",
-          observedBoundaries: ["ocr_input_read_and_validated", "core_collection_response_validated"],
+          observedBoundaries: [
+            ...(verifiedInputs.length > 0 ? ["ocr_input_read_and_validated"] : []),
+            ...(native.inputs.length > 0 ? ["native_text_input_read_and_validated"] : []),
+            "core_collection_response_validated",
+          ],
           unobservedBoundaries: ["cdr", "raw_source_read", "external_transport", "per_file_core_processing", "settlement", "negative_effects"],
         },
-        sources: verifiedInputs.map((input) => ({
+        sources: compileInputs.map((input) => ({
           documentId: input.documentId,
           fileKey: null,
           fileKeyBinding: "unknown",
@@ -788,7 +821,9 @@ async function compileOnce(
             ? `sha256:${createHash("sha256").update(input.logicalSourceId).digest("hex")}` : input.documentId,
           versionKey: input.versionKey,
           sanitizedInputSha256: input.inputSha256,
-          ocrInputRead: "observed_and_validated",
+          ...(isNativeTextInput(input)
+            ? { ocrInputRead: "not_applicable", textInputRead: "observed_and_validated" }
+            : { ocrInputRead: "observed_and_validated" }),
           coreResult: "collection_response_observed",
           perFileProcessing: "unknown",
           charge: "unknown",

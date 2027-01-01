@@ -1391,15 +1391,48 @@ describe("native text sources (s56 source anchors PR5)", () => {
     expect(dispatched).not.toHaveBeenCalled();
   });
 
-  it("prepares a sound source and stops before Core, which takes no text yet", async () => {
+  it("cuts a sound source into anchored regions and sends it on the native route, with no page", async () => {
     nativeGate.live = true;
-    expect(await run()).toEqual({ ok: false, status: 503, code: "NATIVE_TEXT_CORE_CONTRACT_UNAVAILABLE", payload: {
-      documentIds: [DOCUMENT], documents: [{ documentId: DOCUMENT, format: "md", lineCount: 2, pageCount: 1 }],
-    } });
+    dispatched.mockResolvedValue({ ok: false, code: "CORE_V2_UNAVAILABLE" });
+    expect(await run()).toMatchObject({ ok: false, status: 503, code: "CORE_V2_UNAVAILABLE" });
     expect(sanitizedText).toHaveBeenCalledWith(expect.any(Object), WS, `${textPrefix}/sanitized.utf8`);
     expect(fetched).not.toHaveBeenCalled();
-    expect(dispatched).not.toHaveBeenCalled();
+    expect(dispatched.mock.calls[0]![2]).toEqual([expect.objectContaining({
+      sourceKind: "native_text", documentId: DOCUMENT, textKey: `${textPrefix}/sanitized.utf8`, lineCount: 2,
+      regions: [expect.objectContaining({ text: "# title\nbody",
+        anchor: { kind: "text_lines", lineStart: 1, lineEnd: 2, headingPath: ["title"] } })],
+    })]);
     expect(registered).not.toHaveBeenCalled();
+  });
+
+  it("compiles a read PDF and a text in one request", async () => {
+    nativeGate.live = true;
+    const pdf = "0c0c0c0c-0000-4000-8000-00000000000b";
+    const pdfPrefix = `immutable/${WS}/${WS}/${pdf}/${VERSION}`;
+    listed.mockResolvedValue({ ok: true, objects: [
+      ...["sanitized.utf8", "text-manifest.json", "cdr-receipt.json"]
+        .map((name) => ({ key: `${textPrefix}/${name}`, size: bytes.byteLength })),
+      { key: `${pdfPrefix}/sanitized.pdf`, size: 1024 },
+      { key: `${pdfPrefix}/ocr.json`, size: 512 },
+    ] });
+    fetched.mockResolvedValue({ ok: true, json: { ...ocrResult("tavonel.ocr_result.v2", [{
+      regionId: "native-p0001", pageIndex0: 0, pageNumber1: 1, order: 0, blockType: "paragraph",
+      text: "The pump was inspected and the reading stayed inside the policy limits.",
+      bbox1000: [1, 1, 999, 999], confidence: 1, authority: "informal",
+    }]), sourceImmutableKey: `${pdfPrefix}/sanitized.pdf` } });
+    dispatched.mockResolvedValue({ ok: false, code: "CORE_V2_UNAVAILABLE" });
+    expect(await runCollectionCompile(WS, [DOCUMENT, pdf], undefined, JOB_ID)).toMatchObject({ code: "CORE_V2_UNAVAILABLE" });
+    expect(dispatched.mock.calls[0]![2].map((item) => item.documentId)).toEqual([pdf, DOCUMENT]);
+  });
+
+  it("does not take a text into a global collection", async () => {
+    nativeGate.live = true;
+    vi.stubEnv("TAVONEL_GLOBAL_COLLECTION_COMPILE", "1");
+    vi.stubEnv("TAVONEL_GLOBAL_COLLECTION_CORE_RELEASE_SHA256", `sha256:${"a".repeat(64)}`);
+    expect(await runCollectionCompile(WS, [DOCUMENT], `global-corpus/corpus-${"a".repeat(32)}`, JOB_ID))
+      .toMatchObject({ ok: false, status: 409, code: "NATIVE_TEXT_COMPILE_UNSUPPORTED" });
+    expect(sanitizedText).not.toHaveBeenCalled();
+    expect(dispatched).not.toHaveBeenCalled();
   });
 
   it.each([

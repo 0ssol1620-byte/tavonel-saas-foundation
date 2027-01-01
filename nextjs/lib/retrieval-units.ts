@@ -1,6 +1,7 @@
 import { canonicalize, sha256, stableId, type CollectionCandidateArtifact } from "./collection-compiler";
 import { coreCollectionSourceBinding, isCoreCollectionPackage } from "./collection-source-access";
-import { parseChunks, type GroundedChunk } from "./grounded-ask";
+import { parseChunks, parseNativeChunks, type GroundedChunk, type NativeGroundedChunk } from "./grounded-ask";
+import type { NativeTextAnchor } from "./native-text-compile-input";
 import {
   annotateRelativeDates,
   extractReferenceDate,
@@ -30,6 +31,8 @@ export type RetrievalUnit = {
   authority: string | null;
   authorityScore: number | null;
   contentDigest: string;
+  /** Only on native text evidence, which has no page and no box; omitted elsewhere. */
+  sourceAnchor?: NativeTextAnchor;
   /** Valid-time interval [validFrom, validTo), YYYY-MM-DD; omitted when the source chunk carries none. */
   validFrom?: string | null;
   validTo?: string | null;
@@ -52,9 +55,10 @@ function buildUnit(
     authorityScore: number | null;
     validFrom?: string | null;
     validTo?: string | null;
+    sourceAnchor?: NativeTextAnchor;
   },
 ): RetrievalUnit {
-  const { validFrom, validTo, ...baseFields } = fields;
+  const { validFrom, validTo, sourceAnchor, ...baseFields } = fields;
   // Only non-null validity enters the digest: adding the columns must not change the
   // contentDigest (or unit identity) of every undated unit already compiled.
   const validity = {
@@ -67,6 +71,8 @@ function buildUnit(
     worldManifestDigest: candidate.manifestDigest,
     ...baseFields,
     ...validity,
+    // As with validity: present only when the unit has one, so no PDF unit's digest moves.
+    ...(sourceAnchor ? { sourceAnchor } : {}),
   };
   return {
     unitId: stableId("retrieval-unit", candidate.collectionId, unitType, discriminator),
@@ -132,18 +138,26 @@ function nodeLabel(candidate: CollectionCandidateArtifact, nodeId: string): stri
   return candidate.ontology.nodes.find((node) => node.id === nodeId)?.label ?? null;
 }
 
+/** The chunk rows a view is compiled from: page evidence, and native text evidence. */
+type RetrievalChunk = GroundedChunk | NativeGroundedChunk;
+
+function anchorOf(chunk: RetrievalChunk) {
+  return "sourceAnchor" in chunk ? { sourceAnchor: chunk.sourceAnchor } : {};
+}
+
 // One SectionView unit per OCR region (the finest document-structure granularity
 // currently available — see collection-compiler.ts's per-region rag chunk emission).
 // True hierarchical sections (heading levels, numbered clauses like "3.2 Payment Terms")
 // require Reader-layer structure detection that does not exist yet; this is the honest v1
 // approximation, not the final shape.
-export function compileSectionViewUnits(candidate: CollectionCandidateArtifact, chunks: GroundedChunk[]): RetrievalUnit[] {
+export function compileSectionViewUnits(candidate: CollectionCandidateArtifact, chunks: RetrievalChunk[]): RetrievalUnit[] {
   return chunks.flatMap((chunk) => {
     // OCR markdown tables cannot carry rowspans, so Mistral places a merged first-column
     // group label on whichever row it anchored to. Re-align those labels before the
     // region text becomes a retrievable unit; anything not confidently recognized is
     // returned byte-for-byte unchanged (see table-normalization.ts).
-    const text = normalizeMarkdownTableGroupLabels(chunk.text).text;
+    // A native text is quoted as written: nothing was read off a page, so nothing is re-aligned.
+    const text = "sourceAnchor" in chunk ? chunk.text : normalizeMarkdownTableGroupLabels(chunk.text).text;
     return buildUnits(candidate, "section", chunk.chunkId, {
       documentId: chunk.sourceId,
       documentVersionKey: chunk.sourceVersionId,
@@ -157,6 +171,7 @@ export function compileSectionViewUnits(candidate: CollectionCandidateArtifact, 
       authorityScore: chunk.authorityScore,
       validFrom: chunk.validFrom ?? null,
       validTo: chunk.validTo ?? null,
+      ...anchorOf(chunk),
     });
   });
 }
@@ -168,7 +183,7 @@ export function compileSectionViewUnits(candidate: CollectionCandidateArtifact, 
 // provenance rather than one unit arbitrarily picking a "first" location.
 export function compileClaimViewUnits(
   candidate: CollectionCandidateArtifact,
-  chunks: GroundedChunk[],
+  chunks: RetrievalChunk[],
   chunkReferenceDates?: ReadonlyMap<string, string>,
 ): RetrievalUnit[] {
   const units: RetrievalUnit[] = [];
@@ -195,6 +210,7 @@ export function compileClaimViewUnits(
         authorityScore: chunk.authorityScore,
         validFrom: chunk.validFrom ?? null,
         validTo: chunk.validTo ?? null,
+        ...anchorOf(chunk),
       }));
     }
   }
@@ -206,7 +222,7 @@ export function compileClaimViewUnits(
 // collection (see collection-compiler.ts's shared entityIds map) — so an entity mentioned
 // in three documents gets three units here, each with its own document/page/bbox
 // provenance, rather than one unit that could only point at a single location.
-export function compileEntityViewUnits(candidate: CollectionCandidateArtifact, chunks: GroundedChunk[]): RetrievalUnit[] {
+export function compileEntityViewUnits(candidate: CollectionCandidateArtifact, chunks: RetrievalChunk[]): RetrievalUnit[] {
   const units: RetrievalUnit[] = [];
   for (const chunk of chunks) {
     for (const entityId of chunk.entityIds) {
@@ -229,6 +245,7 @@ export function compileEntityViewUnits(candidate: CollectionCandidateArtifact, c
         authorityScore: chunk.authorityScore,
         validFrom: chunk.validFrom ?? null,
         validTo: chunk.validTo ?? null,
+        ...anchorOf(chunk),
       }));
     }
   }
@@ -244,7 +261,7 @@ export function compileTableViewUnits(): RetrievalUnit[] {
   return [];
 }
 
-const VIEW_COMPILERS: Record<RetrievalViewKind, (candidate: CollectionCandidateArtifact, chunks: GroundedChunk[]) => RetrievalUnit[]> = {
+const VIEW_COMPILERS: Record<RetrievalViewKind, (candidate: CollectionCandidateArtifact, chunks: RetrievalChunk[]) => RetrievalUnit[]> = {
   section: compileSectionViewUnits,
   claim: compileClaimViewUnits,
   entity: compileEntityViewUnits,
@@ -285,10 +302,10 @@ function coreSourceTranslation(candidate: CollectionCandidateArtifact) {
 }
 
 function inProductNamespace(
-  chunks: GroundedChunk[],
+  chunks: RetrievalChunk[],
   translation: ReadonlyMap<string, { documentId: string; documentVersionKey: string }>,
-): GroundedChunk[] | null {
-  const mapped: GroundedChunk[] = [];
+): RetrievalChunk[] | null {
+  const mapped: RetrievalChunk[] = [];
   for (const chunk of chunks) {
     const product = translation.get(`${chunk.sourceId}\n${chunk.sourceVersionId}`);
     // A row naming a source the manifest does not bind is refused, never guessed at.
@@ -328,9 +345,9 @@ function lastReferenceDateInText(text: string): string | null {
 }
 
 function normalizeChunksForCompile(
-  chunks: GroundedChunk[],
+  chunks: RetrievalChunk[],
   options: CompileTemporalNormalizationOptions,
-): { chunks: GroundedChunk[]; chunkReferenceDates: Map<string, string> } {
+): { chunks: RetrievalChunk[]; chunkReferenceDates: Map<string, string> } {
   const activeDateByDoc = new Map<string, string | null>();
   const chunkReferenceDates = new Map<string, string>();
   const normalized = chunks.map((chunk) => {
@@ -356,7 +373,8 @@ export function compileRetrievalUnits(
   views: RetrievalViewKind[],
   options?: CompileRetrievalUnitsOptions,
 ): RetrievalUnitCompileResult {
-  const parsed = parseChunks(candidate);
+  // A document is either PDF or native text, so appending keeps each document's own chunk order.
+  const parsed: RetrievalChunk[] = [...parseChunks(candidate), ...parseNativeChunks(candidate)];
   const translation = coreSourceTranslation(candidate);
   const translatedChunks = translation ? inProductNamespace(parsed, translation) : parsed;
   if (!translatedChunks) return { units: [], skippedViews: [], refusal: "SOURCE_BINDING_UNRESOLVED" };

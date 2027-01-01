@@ -98,7 +98,7 @@ export const remoteMcpStage3ToolsEnabled = (env: Env = process.env): boolean => 
 /** WO-MCP-3F: MCP Resources (active-world, compile-status, recent-changes). Exactly "true" turns resources/list, resources/templates/list and resources/read on. */
 export const remoteMcpResourcesEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_RESOURCES === "true";
 /** `serverInfo.version` of /api/mcp: the server card's and the MCP Registry's (a test holds them equal), not the stdio file's channel version. */
-export const REMOTE_MCP_SERVER_VERSION = "0.1.5";
+export const REMOTE_MCP_SERVER_VERSION = "0.1.6";
 
 /** MCP Apps (lib/remote-mcp-ui.ts): exactly "true" serves the ui://tavonel views, links their tools and adds card data to those results. Any other value is off. */
 export const remoteMcpUiEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_UI === "true";

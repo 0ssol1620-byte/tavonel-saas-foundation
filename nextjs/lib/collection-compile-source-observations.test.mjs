@@ -56,7 +56,7 @@ function compileFixture(options = {}) {
     "./compile-job-authority": { compileJobAuthorityEnabled: () => false, classifyCompileJobSources: async () => ({ ok: true, scope: "direct_upload" }) },
     "./connector-compile-identity": { readConnectorCompileIdentities: async () => ({ ok: true, identities: new Map([[DOC, "native/private?token=DO_NOT_RECORD"]]) }) },
     "./core-runtime": { readCoreRuntimeEnv: () => null },
-    "./core-runtime-v2": { readProductCoreV2Env: () => ({}), revisionCompileEnabled: () => false,
+    "./core-runtime-v2": { readProductCoreV2Env: () => ({}), revisionCompileEnabled: () => false, isNativeTextInput: () => false,
       dispatchProductCoreV2: async () => { activity.push("core-return"); return options.coreFailure ? { ok: false, code: "CORE_TEST_UNAVAILABLE" }
         : { ok: true, result: { status: "completed", runtime: "synthetic", candidate: { worldStateId: null }, receipt } }; },
       projectProductCoreV2Candidate: () => artifact },
@@ -72,6 +72,7 @@ function compileFixture(options = {}) {
       putSerializedCollectionCandidate: async () => { activity.push("persist"); return { ok: true, status: "written", bytes: 10 }; } },
     // Loaded by the compile, never reached here: these sources are PDFs.
     "./native-text-compile-input": {},
+    "./native-text-segmentation": {},
     "./r2-synthetic-canary": { readR2SignerEnv: () => ({ secretAccessKey: "DO_NOT_RECORD_TOKEN" }) },
     "./world-store": {},
     // B1 annotation as it behaves with TAVONEL_SOURCE_DEDUP_MODE unset (process.env is {} here): no store call, no note.

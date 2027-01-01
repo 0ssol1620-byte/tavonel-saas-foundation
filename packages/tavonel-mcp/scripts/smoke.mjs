@@ -85,5 +85,6 @@ const names = (toolsList.result?.tools || []).map((t) => t.name);
 const missing = EXPECTED_TOOLS.filter((t) => !names.includes(t));
 if (missing.length > 0) fail(`missing tools: ${missing.join(', ')} (got: ${names.join(', ')})`);
 if (!names.includes('discover_local_sources')) fail(`the package server does not offer discover_local_sources (got: ${names.join(', ')})`);
+if (names.length !== EXPECTED_TOOLS.length + 1) fail(`expected ${EXPECTED_TOOLS.length + 1} tools, got ${names.length}: ${names.join(', ')}`);
 console.log(`stdio ok: server ${init.result.serverInfo.name} ${init.result.serverInfo.version}, ${names.length} tools`);
 console.log('SMOKE PASS');

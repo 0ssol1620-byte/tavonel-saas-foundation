@@ -11,8 +11,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 /*
   WO-D18-3 (U13, M5-03): one signed answer receipt, four surfaces. The same signed Ask body goes
   out through REST JSON, `tavonel-cli.mjs`, the stdio bridge and remote `POST /api/mcp`; every
-  surface must hand back an identical body, and each receipt must verify offline with the
-  published verifier. One changed answer byte must fail it. The CLI also keeps its key to the
+  surface must hand back an identical signed body, and each receipt must verify offline with the
+  published verifier. Remote MCP alone adds the unsigned sibling `page_links`; nothing else may differ. One changed answer byte must fail it. The CLI also keeps its key to the
   environment: no flag, no file, no echo.
 
   Not proved: the production signer (TAVONEL_ASK_RECEIPT_SIGNED is unset there) and parity on a
@@ -174,8 +174,13 @@ async function viaRemote() {
 describe("D18 signed answer receipt parity", () => {
   it("sends one signed receipt through REST, CLI, stdio MCP and remote MCP, identical and verifiable offline", async () => {
     const bodies = { rest: await viaRest(), cli: await viaCli(), stdio: await viaStdio(), remote: await viaRemote() };
+    const pageLinks = [{
+      evidence_id: "evidence-notice", page: 2,
+      url: `${ORIGIN}/workspace/world?collection=${COLLECTION}&manifest=${encodeURIComponent(DIGEST)}&lens=evidence`,
+    }];
     for (const [surface, body] of Object.entries(bodies)) {
-      expect(body, surface).toEqual(signedBody);
+      // The remote body is verified below as received, page_links included.
+      expect(body, surface).toEqual(surface === "remote" ? { ...signedBody, page_links: pageLinks } : signedBody);
       expect(body.signedReceipt, surface).toEqual(signedBody.signedReceipt);
       const result = verify(body);
       expect(result.status, `${surface}: ${result.stderr}`).toBe(0);

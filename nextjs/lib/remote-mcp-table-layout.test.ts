@@ -132,7 +132,7 @@ describe("the flag is exactly the string true", () => {
     expect(remoteMcpTableLayoutEnabled({ TAVONEL_REMOTE_MCP_TABLE_LAYOUT: "true" })).toBe(true);
   });
 
-  it("off, search_world, ask_world and fetch carry no layout and make no lens read", async () => {
+  it("off, search_world, ask_world and fetch carry no layout and make no layout lens read", async () => {
     for (const value of [undefined, "", "TRUE", "1"]) {
       vi.stubEnv("TAVONEL_REMOTE_MCP_TABLE_LAYOUT", value);
       world.calls = [];
@@ -143,7 +143,8 @@ describe("the flag is exactly the string true", () => {
         expect(result._meta, String(value)).toBeUndefined();
         expect(result.content.map((block) => block.text).join("\n"), String(value)).not.toContain("Layout rebuilt");
       }
-      expect(calls("lens"), String(value)).toEqual([]);
+      // One read per call, by the page links (lib/remote-mcp-page-links.ts): the layout adds none.
+      expect(calls("lens"), String(value)).toHaveLength(2);
     }
   });
 });
