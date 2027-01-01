@@ -59,8 +59,10 @@ const REMOTE_MCP_GROUP_SIZES = {
   stage2: Object.keys(REMOTE_MCP_STAGE2_TOOL_SCOPES).length,
   stage3: Object.keys(REMOTE_MCP_STAGE3_TOOL_SCOPES).length,
   v2: Object.keys(REMOTE_MCP_V2_TOOL_LIMITS).length,
+  // discover_sources, get_review and propose_worlds: one flag each, outside the scope tables; lib/mcp-server-card.test.ts holds the total.
+  review: 3,
 } as const;
-export const REMOTE_MCP_MOST_TOOLS = MCP_TOOLS.length + REMOTE_MCP_GROUP_SIZES.canonical + REMOTE_MCP_GROUP_SIZES.stage2 + REMOTE_MCP_GROUP_SIZES.stage3 + REMOTE_MCP_GROUP_SIZES.v2;
+export const REMOTE_MCP_MOST_TOOLS = MCP_TOOLS.length + REMOTE_MCP_GROUP_SIZES.canonical + REMOTE_MCP_GROUP_SIZES.stage2 + REMOTE_MCP_GROUP_SIZES.stage3 + REMOTE_MCP_GROUP_SIZES.v2 + REMOTE_MCP_GROUP_SIZES.review;
 
 /*
   The canonical tool-failure codes of the remote MCP (lib/remote-mcp-errors.ts), with the words the
@@ -1570,7 +1572,7 @@ console.log("compile job:", accepted.jobId);` },
         head: ["Surface", "Where", "Tools", "Sign-in"],
         rows: [
           ["stdio server (npm `tavonel-mcp` 0.1.5, or the downloaded file)", "A process your client launches: `npx -y tavonel-mcp`, or `node tavonel-mcp.mjs`", `The ${MCP_TOOL_COUNT_WORD} in the table above, all read-only.`, "An API key with the five read scopes, in the client's env block."],
-          ["Remote read-only connector", "https://tavonel.com/api/mcp", `The same ${MCP_TOOL_COUNT_WORD}, plus up to ${REMOTE_MCP_GROUP_SIZES.canonical} (search and fetch), ${REMOTE_MCP_GROUP_SIZES.stage2} and ${REMOTE_MCP_GROUP_SIZES.stage3} (two further groups of read tools) and ${REMOTE_MCP_GROUP_SIZES.v2} more (find_worlds, ask_across_worlds, list_compile_jobs), each group only where the operator has enabled it: up to ${REMOTE_MCP_MOST_TOOLS} in all. All read-only. On tavonel.com all ${MCP_LIVE_TOOL_COUNT_WORD} are on, with interactive cards on six.`, "OAuth with PKCE, or an API key that holds only the five read scopes."],
+          ["Remote read-only connector", "https://tavonel.com/api/mcp", `The same ${MCP_TOOL_COUNT_WORD}, plus up to ${REMOTE_MCP_GROUP_SIZES.canonical} (search and fetch), ${REMOTE_MCP_GROUP_SIZES.stage2} and ${REMOTE_MCP_GROUP_SIZES.stage3} (two further groups of read tools) and ${REMOTE_MCP_GROUP_SIZES.v2} more (find_worlds, ask_across_worlds, list_compile_jobs) and ${REMOTE_MCP_GROUP_SIZES.review} for source review and planning (discover_sources, get_review, propose_worlds), each group only where the operator has enabled it: up to ${REMOTE_MCP_MOST_TOOLS} in all. All read-only. On tavonel.com all ${MCP_LIVE_TOOL_COUNT_WORD} are on, with interactive cards on seven.`, "OAuth with PKCE, or an API key that holds only the five read scopes."],
           ["Workflow connector", "https://tavonel.com/api/agent-mcp", "No count is published. It reads workflow state and prepares proposals for a person to confirm; it uploads, approves, activates and resolves nothing.", "A separate OAuth connection for workspace owners and admins, served only where the operator has turned it on for the workspace."],
           ["Workflow control endpoint (pilot)", "https://tavonel.com/api/mcp-workflow", "No count is published. It plans a setup, starts or cancels a compile a person approved, and saves ontology drafts for a person to review.", "Its own OAuth connection, for a pilot cohort of workspaces."],
         ],

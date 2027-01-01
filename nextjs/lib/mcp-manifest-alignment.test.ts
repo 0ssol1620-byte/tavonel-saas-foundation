@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TOOLS as STDIO_TOOLS } from "../public/developer/tavonel-mcp.mjs";
 import { READ_ONLY_TOOLS } from "../scripts/mcp-host-harness.mjs";
 import { MCP_TOOL_NAMES } from "./mcp-tools";
-import { CANONICAL_TOOL_DEFINITIONS } from "./remote-mcp-facade";
+import { DISCOVER_TOOL_DEFINITION } from "./remote-mcp-discover";
+import { CANONICAL_TOOL_DEFINITIONS, createWorldReadFacade } from "./remote-mcp-facade";
+import { PROPOSE_TOOL_DEFINITION } from "./remote-mcp-propose";
+import { REVIEW_TOOL_DEFINITION } from "./remote-mcp-review";
 import { STAGE2_TOOL_DEFINITIONS } from "./remote-mcp-stages";
 import { SNAPSHOT_ID_PROPERTY, STAGE3_TOOL_DEFINITIONS } from "./remote-mcp-stage3";
 import { V2_TOOL_DEFINITIONS } from "./remote-mcp-v2-tools";
@@ -48,6 +51,9 @@ const liveNames = [
   ...Object.keys(REMOTE_MCP_STAGE2_TOOL_SCOPES),
   ...Object.keys(REMOTE_MCP_STAGE3_TOOL_SCOPES),
   ...Object.values(V2_TOOL_DEFINITIONS).map((tool) => tool.name),
+  DISCOVER_TOOL_DEFINITION.name,
+  REVIEW_TOOL_DEFINITION.name,
+  PROPOSE_TOOL_DEFINITION.name,
 ];
 
 describe("server.json and the server card describe one server", () => {
@@ -104,26 +110,31 @@ describe("the server card's tools are well formed and match the shipped stdio se
     }
   });
 
-  it("describes the nine core tools as the stdio server the channel pins does, plus the one remote-only argument", () => {
+  it("describes the nine core tools as the stdio server the channel pins does, plus the remote-only additions", async () => {
     expect(STDIO_TOOLS.map((tool: Tool) => tool.name)).toEqual([...MCP_TOOL_NAMES]);
-    for (const stdio of STDIO_TOOLS as Tool[]) {
+    // The remote endpoint's world-read layer rewrites get_world and get_evidence in tools/list (lib/remote-mcp-facade.ts).
+    const remote = await createWorldReadFacade({ handle: async () => ({ result: { tools: STDIO_TOOLS } }) })({ method: "tools/list" }) as { result: { tools: Tool[] } };
+    for (const stdio of remote.result.tools) {
       const published = card.tools.find((tool) => tool.name === stdio.name);
       expect(published, stdio.name).toBeDefined();
       expect(published!.description, stdio.name).toBe(stdio.description);
       // The stage-3 layer of the remote endpoint (lib/remote-mcp-stage3.ts) adds snapshot_id to search_world's
-      // input schema in tools/list; the stdio server has no such argument. That is the only permitted difference.
+      // input schema in tools/list; the stdio server has no such argument.
       const expected = structuredClone(stdio.inputSchema);
       if (stdio.name === "search_world") expected.properties.snapshot_id = SNAPSHOT_ID_PROPERTY;
       expect(published!.inputSchema, stdio.name).toEqual(expected);
     }
   });
 
-  it("publishes the seventeen extension tools exactly as the endpoint's definitions declare them", () => {
+  it("publishes the twenty extension tools exactly as the endpoint's definitions declare them", () => {
     const definitions = [
       ...CANONICAL_TOOL_DEFINITIONS,
       ...STAGE2_TOOL_DEFINITIONS,
       ...STAGE3_TOOL_DEFINITIONS,
       ...Object.values(V2_TOOL_DEFINITIONS),
+      DISCOVER_TOOL_DEFINITION,
+      REVIEW_TOOL_DEFINITION,
+      PROPOSE_TOOL_DEFINITION,
     ];
     expect(definitions.map((tool) => tool.name)).toEqual(liveNames.slice(MCP_TOOL_NAMES.length));
     for (const definition of definitions) {
