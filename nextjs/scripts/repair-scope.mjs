@@ -4142,6 +4142,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // source_anchor migration with its rollback draft. Product code all the same, so never nativeReuse.
   affectedGroup('native-text-pr4-wiring-s59', /^(?:nextjs\/lib\/native-text-segmentation(?:\.test)?\.ts|nextjs\/lib\/native-text-source-anchor-migration\.test\.ts|supabase\/(?:migrations\/20270101090000_native_text_source_anchor|drafts\/rollback-20270101090000-native-text-source-anchor)\.sql)$/,
     { unitFiles: ['lib/collection-compile-run.test.ts', 'lib/collection-download.test.ts', 'lib/compile-job-worker.test.ts', 'lib/core-runtime-v2.test.ts', 'lib/native-text-compile-input.test.ts', 'lib/native-text-segmentation.test.ts', 'lib/native-text-source-anchor-migration.test.ts', 'lib/retrieval-units.test.ts'] }),
+  // s61: native text on the read side (store, read model, Ask, remote MCP) plus the locator kinds and the gated manifest rows.
+  // The two server/foundation suites and the schema copy run in the root `vitest run`. Product code, so never nativeReuse.
+  affectedGroup('native-text-read-path-s61', /^(?:nextjs\/lib\/(?:change-inbox|context-packet)\.ts|nextjs\/lib\/native-text-read-path\.test\.ts|server\/foundation\/(?:capabilityManifest|uskcEnums)\.test\.ts|shared\/(?:capabilityManifest\.ts|capabilityManifest\.schema\.json|uskcEnums\.ts))$/,
+    { unitFiles: ['lib/capability-manifest-route.test.ts', 'lib/capability-tier-badges.test.ts', 'lib/change-inbox.test.ts', 'lib/connect/route-table.test.ts', 'lib/context-packet.test.ts', 'lib/native-text-read-path.test.ts', 'lib/remote-mcp-facade.test.ts', 'lib/retrieval-store.test.ts', 'lib/v34/routes-compiler.test.ts', 'lib/world-read-model-core-v2.test.ts'] }),
   // s58: the Product-Core field map and its Core commit pin. Only its root suite imports it (`vitest run` at the
   // repository root), so it names no unit suite here. Never nativeReuse.
   affectedGroup('product-core-field-map-s58', /^(?:shared\/productCoreFieldMap\.ts|server\/foundation\/productCoreFieldMap\.test\.ts)$/),

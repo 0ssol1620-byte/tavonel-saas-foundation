@@ -457,7 +457,7 @@ export function buildExploreAnswerViews(
       const region = evidence.find(
         (item) =>
           item.sourceId === citation.sourceId &&
-          item.bbox1000.join(",") === citation.bbox1000.join(","),
+          item.bbox1000.join(",") === citation.bbox1000?.join(","),
       );
       if (!region) {
         throw new Error(`explore_answer_citation_unresolved: ${answer.question} / ${citation.sourceId}`);

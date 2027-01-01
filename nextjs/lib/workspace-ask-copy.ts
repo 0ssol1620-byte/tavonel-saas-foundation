@@ -102,6 +102,7 @@ export type AskCitationSource = {
   sourceVersionId: string;
   pageNumber1: number | null;
   bbox1000: readonly number[] | null;
+  sourceAnchor?: object;
 };
 
 /* The fields of an active read-model evidence region (WorldEvidence) the resolver reads. */
@@ -110,8 +111,9 @@ export type ActiveSourceRegion = {
   blockId: string;
   sourceId: string;
   sourceVersionId: string;
-  page: number;
-  bbox: readonly number[];
+  page: number | null;
+  bbox: readonly number[] | null;
+  sourceAnchor?: object;
 };
 
 function validBbox(value: unknown): value is readonly [number, number, number, number] {
@@ -119,6 +121,10 @@ function validBbox(value: unknown): value is readonly [number, number, number, n
     && value.every((coordinate) => Number.isInteger(coordinate) && coordinate >= 0 && coordinate <= 1000)
     && value[0] < value[2] && value[1] < value[3];
 }
+
+/* Key order is not kept by a database round trip, so anchors are compared by sorted keys. */
+const anchorKey = (anchor: unknown) => JSON.stringify(anchor, (_key, value: unknown) =>
+  isObject(value) ? Object.fromEntries(Object.entries(value).sort(([left], [right]) => left.localeCompare(right))) : value);
 
 function nonEmpty(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
@@ -130,7 +136,8 @@ function nonEmpty(value: unknown): value is string {
  * A region is the citation's only when its id is exactly `${citation.evidenceId}:${blockId}`
  * (the id the read model builds -- never a prefix test, never a split on the first colon, since
  * ids may contain colons) and its version, page and all four box coordinates are equal, plus
- * its sourceId when the citation carries one. Nothing else is authority: not sourceId and page,
+ * its sourceId when the citation carries one. A native text citation has no page or box and must
+ * instead carry an anchor equal to the region's. Nothing else is authority: not sourceId and page,
  * not a nearby box, not another of the citation's evidence ids, not a version mapping. Missing
  * or malformed fields, no read model, no match, or more than one match -- including a region id
  * shared by two regions -- all return null, and the citation stays listed but unopenable.
@@ -139,10 +146,11 @@ export function resolveCitationRegion(
   citation: AskCitationSource,
   evidence: readonly ActiveSourceRegion[] | null | undefined,
 ): string | null {
-  const { evidenceId, sourceId, sourceVersionId, pageNumber1: page, bbox1000: bbox } = citation;
+  const { evidenceId, sourceId, sourceVersionId, pageNumber1: page, bbox1000: bbox, sourceAnchor } = citation;
+  const anchored = isObject(sourceAnchor) && page === null && bbox === null;
   if (
     !Array.isArray(evidence) || !nonEmpty(evidenceId) || !nonEmpty(sourceVersionId) ||
-    !Number.isInteger(page) || (page as number) < 1 || !validBbox(bbox) ||
+    (!anchored && (!Number.isInteger(page) || (page as number) < 1 || !validBbox(bbox))) ||
     (sourceId !== undefined && !nonEmpty(sourceId))
   ) return null;
   // Rows are checked at runtime too: a null, non-object or sourceId-less row never resolves and
@@ -152,9 +160,12 @@ export function resolveCitationRegion(
     const region = row;
     const regionBbox: unknown = region.bbox;
     return nonEmpty(region.blockId) && region.id === `${evidenceId}:${region.blockId}` &&
-      region.sourceVersionId === sourceVersionId && region.page === page &&
+      region.sourceVersionId === sourceVersionId &&
       nonEmpty(region.sourceId) && (sourceId === undefined || region.sourceId === sourceId) &&
-      Array.isArray(regionBbox) && regionBbox.length === 4 && bbox.every((coordinate, index) => regionBbox[index] === coordinate);
+      (anchored
+        ? region.page === null && regionBbox === null && anchorKey(region.sourceAnchor) === anchorKey(sourceAnchor)
+        : region.page === page && Array.isArray(regionBbox) && regionBbox.length === 4 && validBbox(bbox) &&
+          bbox.every((coordinate, index) => regionBbox[index] === coordinate));
   });
   if (matches.length !== 1) return null;
   const id = matches[0]!.id;

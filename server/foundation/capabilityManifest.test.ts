@@ -17,7 +17,9 @@ import {
   deriveUploadWhitelist,
   isAcceptedAtUpload,
   TEXT_INPUTS_LIVE,
+  shippedEntries,
 } from "../../shared/capabilityManifest";
+import { NATIVE_TEXT_INPUTS_LIVE, nativeTextIntakeFormats, textSourceInputs } from "../../shared/nativeTextInputs";
 import { qualifiedDocumentInputs, validateQualifiedDocumentInput } from "../../shared/qualifiedDocumentInputs";
 import {
   capabilityStatuses,
@@ -38,8 +40,11 @@ const schemaPath = join(root, "shared", "capabilityManifest.schema.json");
  * The schema is not ours to improve. Every lane copies it verbatim and pins it by digest, so a
  * repository that quietly relaxed a rule -- allowing a VERIFIED tier without a receipt, say --
  * fails here rather than shipping a manifest the other repository would reject.
+ *
+ * Re-pinned once since: the native text route appends the locator kinds `text` and `delimited`
+ * (docs/adr/ADR-native-text-source-anchors.md). The contract copy in the core repository needs the same.
  */
-const FROZEN_SCHEMA_SHA256 = "4795fe89bf72a60684f9fb28f54ebc39a57d7c867fcd7c33a177369eed1378a4";
+const FROZEN_SCHEMA_SHA256 = "2bb2ddca8d475d4fc314d278124d126e833f4c0e7b127da002836a75cf3305e6";
 
 /*
   The frozen enumerations, transcribed from `contract/enums.v1.json` of the same contract.
@@ -62,7 +67,7 @@ const FROZEN = {
     "geometry", "assembly", "acl", "thread", "timestamp", "ast", "dependency_graph",
   ],
   LocatorKind: [
-    "pdf", "image", "docx", "xlsx", "pptx", "email", "json", "xml", "code", "cad", "media", "database", "api",
+    "pdf", "image", "docx", "xlsx", "pptx", "email", "json", "xml", "code", "cad", "media", "database", "api", "text", "delimited",
   ],
   FailureClass: [
     "UNSUPPORTED_FORMAT", "ENCRYPTED_SOURCE", "CORRUPT_SOURCE", "MALWARE_QUARANTINED", "PARSER_TIMEOUT",
@@ -483,5 +488,32 @@ describe("no surface restates the format list", () => {
   it.each(derivedSurfaces)("%s names no format list of its own", (relativePath) => {
     const source = readFileSync(join(root, relativePath), "utf8");
     expect(restated.exec(source)?.[0] ?? null, `${relativePath} restates the format list`).toBeNull();
+  });
+});
+
+describe("the native text rows", () => {
+  it("are declared and withheld: the shipped manifest is the PDF route alone", () => {
+    expect(NATIVE_TEXT_INPUTS_LIVE).toBe(false);
+    expect(CAPABILITY_MANIFEST.entries).toEqual(shippedEntries(false));
+    for (const item of CAPABILITY_MANIFEST.entries) expect(item.readerPlan).not.toContain("cdr_text_sanitizer_v1");
+    expect(CAPABILITY_MANIFEST.entries.map((item) => item.mime)).not.toContain("text/markdown");
+  });
+
+  it("with the gate on, add one schema-valid row per intake format and replace no PDF-route format", () => {
+    const live = { ...CAPABILITY_MANIFEST, entries: shippedEntries(true) };
+    expect(() => assertDistinctMimes(live)).not.toThrow();
+    expect(violations(live)).toEqual([]);
+    const native = live.entries.filter((item) => item.readerPlan.includes("cdr_text_sanitizer_v1"));
+    expect(native.map((item) => [item.mime, item.extensions[0], item.evidenceLocatorKinds[0]])).toEqual([
+      ["text/markdown", "md", "text"], ["text/plain", "txt", "text"],
+      ["text/csv", "csv", "delimited"], ["application/json", "json", "json"],
+    ]);
+    // Each row's MIME and extension are ones intake binds, and every intake format has a row.
+    for (const item of native) {
+      const source = textSourceInputs[item.extensions[0] as (typeof nativeTextIntakeFormats)[number]];
+      expect(source.mimeTypes as readonly string[]).toContain(item.mime);
+    }
+    expect(native.map((item) => item.extensions[0])).toEqual([...nativeTextIntakeFormats]);
+    expect(live.entries.filter((item) => !native.includes(item))).toEqual(shippedEntries(false));
   });
 });

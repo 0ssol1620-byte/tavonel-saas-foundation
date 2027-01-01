@@ -3781,7 +3781,7 @@ test('affected grounded-ask admission: workspace page overlaps workspace-lifecyc
   assert.ok(plan.deferredGroups.includes('native-world-race-fresh-run'));assert.equal(plan.fullQualification,'pending');
 });
 test('affected grounded-ask admission: adjacent paths, bad spellings and modes refuse; workspace siblings stay lifecycle-only', () => {
-  for (const path of ['nextjs/lib/context-packet.ts','nextjs/lib/context-packet-builder.test.ts','nextjs/lib/grounded-ask-packet.ts','nextjs/lib/grounded-ask-route.ts','nextjs/lib/grounded-asks.ts',
+  for (const path of ['nextjs/lib/context-packet-assembly.ts','nextjs/lib/context-packet-builder.test.ts','nextjs/lib/grounded-ask-packet.ts','nextjs/lib/grounded-ask-route.ts','nextjs/lib/grounded-asks.ts',
     'nextjs/lib/grounded-ask.tsx','nextjs/lib/grounded-ask.test.tsx','nextjs/lib/grounded-ask.spec.ts','nextjs/lib/grounded-ask/index.ts','nextjs/lib/grounded-ask.ts.bak','nextjs/lib/Grounded-Ask.ts',
     'nextjs/lib/ask-route-limits.ts','nextjs/lib/workspace-ask-copy.tsx','nextjs/lib/workspace-ask.ts','nextjs/components/workspace-ask-copy.ts','nextjs/e2e/grounded-ask.spec.ts',
     'nextjs/app/api/collections/[id]/ask/route.ts','lib/grounded-ask.ts','nextjs/nextjs/lib/grounded-ask.ts']) {
@@ -3803,7 +3803,7 @@ test('affected grounded-ask admission: adjacent paths, bad spellings and modes r
 });
 test('affected grounded-ask admission: a rename with an unknown endpoint refuses in either direction; recognized renames union both endpoints', () => {
   for (const paths of [['nextjs/lib/grounded-ask.ts','nextjs/lib/grounded-ask-v2.ts'],['nextjs/app/workspace/page.tsx','nextjs/app/answer/page.tsx'],
-    ['nextjs/lib/ask-answer.ts','nextjs/lib/grounded-ask.ts'],['nextjs/lib/context-packet.ts','nextjs/lib/context-packet.test.ts']]) {
+    ['nextjs/lib/ask-answer.ts','nextjs/lib/grounded-ask.ts'],['nextjs/lib/context-packet-assembly.ts','nextjs/lib/context-packet.test.ts']]) {
     const unknown=paths.find(path=>!AFFECTED_ASK_PATHS.includes(path)),map=affectedMap([affectedRecord('R090',paths)]);
     assert.deepEqual([map.failures,map.unmappedPaths],[[`unmapped changed endpoint: ${unknown}`],[unknown]],paths.join(' -> '));
     assert.throws(()=>affectedAskPlan(map),/clean fail-closed map/,paths.join(' -> '));
@@ -3823,7 +3823,7 @@ test('affected grounded-ask admission: a missing selected Ask suite at head and 
   }
   const deleted=buildAffectedMap({headSha:affectedHeadSha,records:[affectedRecord('D',['nextjs/lib/workspace-ask-copy.test.ts'],'100644','000000')],headHasFile:path=>path!=='nextjs/lib/workspace-ask-copy.test.ts'});
   assert.deepEqual([deleted.groups,deleted.failures],[['grounded-ask'],['selected owner check is absent at head: lib/workspace-ask-copy.test.ts']]);
-  for (const [records,unknown] of [[[affectedRecord('M',['nextjs/lib/grounded-ask.ts']),affectedRecord('M',['nextjs/lib/context-packet.ts'])],'nextjs/lib/context-packet.ts'],
+  for (const [records,unknown] of [[[affectedRecord('M',['nextjs/lib/grounded-ask.ts']),affectedRecord('M',['nextjs/lib/context-packet-assembly.ts'])],'nextjs/lib/context-packet-assembly.ts'],
     [[affectedRecord('M',['nextjs/lib/docs-content.ts']),affectedRecord('M',['nextjs/lib/workspace-ask-copy.ts']),affectedRecord('A',['nextjs/lib/grounded-ask-route.ts'],'000000')],'nextjs/lib/grounded-ask-route.ts']]) {
     const map=affectedMap(records);
     assert.deepEqual([map.failures,map.unmappedPaths],[[`unmapped changed endpoint: ${unknown}`],[unknown]]);
@@ -6695,7 +6695,7 @@ test('affected preflight report admission: lookalikes, operations, pipeline, API
     'nextjs/lib/__snapshots__/preflight-report.test.ts.snap','nextjs/lib/pipeline.tsx','nextjs/lib/pipeline-v2.test.ts',
     'nextjs/components/operations-ultimate.tsx','nextjs/components/preflight-report.tsx','nextjs/e2e/preflight-report.spec.ts',
     'nextjs/app/api/v1/preflight-report/route.ts','nextjs/app/api/preflight-report/route.ts',
-    'shared/capabilityManifest.ts','shared/intakeCeiling.ts',
+    'shared/capabilityManifest.tsx','shared/intakeCeiling.ts',
     'nextjs/nextjs/lib/preflight-report.ts','lib/preflight-report.ts','lib/preflight-report.test.ts','preflight-report.ts']) {
     if (assertUxProgramEndpoint(path)) continue;
     assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),[],path);
@@ -8154,7 +8154,7 @@ test('affected table-read-intake-ceiling owner: 6 exact paths select 8 direct su
   const plan = affectedAskPlan(affectedMap(TABLE_READ_INTAKE_CEILING_AFFECTED_PATHS.map(path => affectedRecord('M', ['' + path]))));
   assert.deepEqual([plan.unitFiles, plan.browserFiles, plan.runDetailIntegrity, plan.runCdrWorkerChecks], [[...suites].sort(), [...browsers].sort(), false, false]);
   assert.deepEqual([...new Set(planBrowserRuns(plan.browserFiles, false).map(run => run.project))].sort(), []);
-  for (const adjacent of ['shared/capabilityManifest.ts', 'shared/intakeCeiling.test.ts', 'shared/tableReadContract.js', 'nextjs/shared/intakeCeiling.ts', 'nextjs/lib/fixtures/table-read/other.json', 'nextjs/lib/table-read-contract.ts', 'nextjs/lib/fixtures/table-read/synthetic-no-table.json.bak']) {
+  for (const adjacent of ['shared/capabilityManifest.tsx', 'shared/intakeCeiling.test.ts', 'shared/tableReadContract.js', 'nextjs/shared/intakeCeiling.ts', 'nextjs/lib/fixtures/table-read/other.json', 'nextjs/lib/table-read-contract.ts', 'nextjs/lib/fixtures/table-read/synthetic-no-table.json.bak']) {
     const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
     assert.throws(() => affectedAskPlan(unknown), /clean fail-closed map/, adjacent);

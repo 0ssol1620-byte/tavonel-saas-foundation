@@ -559,6 +559,7 @@ export const API_ERROR_GROUPS: readonly ApiErrorGroup[] = [
       { code: "REVIEW_REQUEST_TOO_LARGE", status: 413, meaning: "The review body exceeded its bound.", whatToDo: "Shorten the reason." },
       { code: "REVIEW_EVIDENCE_NOT_FOUND", status: 404, meaning: "The evidence id is not in the World version named by the digest.", whatToDo: "Read the `evidence` lens for that manifest digest and use an id from it." },
       { code: "REVIEW_WORLD_CHANGED", status: 409, meaning: "The World changed between reading the evidence and recording the decision, so the decision was not written against a version it may not describe.", whatToDo: "Re-read the evidence at the current digest and decide again." },
+      { code: "REVIEW_NATIVE_TEXT_UNSUPPORTED", status: 422, meaning: "The evidence is from a text source, which has no page or box for the review record, so nothing was written.", whatToDo: "Correct the source file, upload it again and compile." },
       { code: "REVIEW_PATCH_INVALID", status: 400, meaning: "An Edit decision carried a patch that did not validate.", whatToDo: "Check the patch shape against the evidence you read." },
       { code: "REVIEW_RECEIPT_INVALID", meaning: "The decision receipt did not validate, so nothing was recorded.", whatToDo: "Retry. Nothing partial was written." },
       { code: "REVIEW_STORE_NOT_CONFIGURED", status: 503, meaning: "The review store is not configured.", whatToDo: "Nothing a caller can send." },

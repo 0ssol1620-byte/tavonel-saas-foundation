@@ -10,6 +10,7 @@
   spilled into a tenth stylesheet on /explore and its Lighthouse LCP crossed 3,000 ms. Reading the
   picks from here keeps the same IDs and the same build-time throw, without the stylesheets.
 */
+import { isPageEvidence } from "../../shared/sourceAnchor";
 import {
   EXPLORE_SAMPLE_QUESTIONS,
   exploreSampleAnswers,
@@ -42,7 +43,7 @@ export function solutionWorkflowPick(kind: WorkflowKind, pick: ProofPick): Proof
 // outputs, customer results or extra fixture files sit beside the shared sample.
 export function solutionWorkflowEvidence(kind: WorkflowKind, pick: ProofPick) {
   const selectedPick = solutionWorkflowPick(kind, pick);
-  const region = exploreSampleWorld.evidence.find((item) => {
+  const region = exploreSampleWorld.evidence.filter(isPageEvidence).find((item) => {
     const source = exploreSampleSources.find((entry) => entry.documentId === item.sourceId);
     return source?.form === selectedPick.form && item.page > 2 && selectedPick.match.test(item.excerpt);
   });
@@ -58,7 +59,7 @@ export function solutionWorkflowEvidence(kind: WorkflowKind, pick: ProofPick) {
   const answer = exploreSampleAnswers.find((item) => item.question === question);
   const isReturnedPassage = answer?.citations.some((citation) =>
     citation.sourceId === region.sourceId && citation.pageNumber1 === region.page
-      && citation.bbox1000.every((value, index) => value === region.bbox[index]));
+      && citation.bbox1000?.every((value, index) => value === region.bbox[index]));
   if (kind === "source-grounded-assistants" && !isReturnedPassage) {
     throw new Error("solution_workflow_passage_not_returned_for_question");
   }

@@ -190,3 +190,24 @@ export function pdfRegionFromLegacy(region: {
     bbox1000: region.bbox1000 ?? null,
   });
 }
+
+/** The citation label of a native text anchor (ADR §6): `lines 12-18 · Setup > Install`, `ledger.csv rows 4-9`, `/items/3/price (line 12)`. */
+export function sourceAnchorLabel(anchor: TextLinesAnchor | TableRowsAnchor | JsonPointerAnchor): string {
+  const range = (one: string, start: number, end: number) => (start === end ? `${one} ${start}` : `${one}s ${start}-${end}`);
+  if (anchor.kind === "text_lines") {
+    const lines = range("line", anchor.lineStart, anchor.lineEnd);
+    return anchor.headingPath?.length ? `${lines} · ${anchor.headingPath.join(" > ")}` : lines;
+  }
+  if (anchor.kind === "table_rows") return `${anchor.sheetOrFile} ${range("row", anchor.rowStart, anchor.rowEnd)}`;
+  const pointer = anchor.pointer === "" ? "whole document" : anchor.pointer;
+  return anchor.lineStart !== undefined && anchor.lineEnd !== undefined
+    ? `${pointer} (${range("line", anchor.lineStart, anchor.lineEnd)})` : pointer;
+}
+
+/*
+  Narrows read-model evidence to the rows that are on a page. It lives here, with no imports, because
+  client components need it and `world-read-model.ts` is server code.
+*/
+export function isPageEvidence<T extends { page: number | null }>(evidence: T): evidence is Extract<T, { page: number }> {
+  return evidence.page !== null;
+}

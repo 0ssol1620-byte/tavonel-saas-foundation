@@ -130,7 +130,7 @@ describe("WorldSelection isolation and Citation -> Graph focus sync", () => {
       worldVersionId: MODEL_V12.world.manifestDigest,
       objectId: claim.id,
       evidenceId: ev.id,
-      page: ev.page,
+      page: ev.page!,
     });
     expect(valid).toEqual({
       worldVersionId: MODEL_V12.world.manifestDigest,

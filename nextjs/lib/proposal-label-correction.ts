@@ -176,6 +176,8 @@ export const labelCorrectionExecutor: ProposalExecutor<LabelPatchInput> = failCl
     if (!model.ok) return readModelFailure(model);
     const evidence = model.model.evidence.find((item) => item.id === input.evidenceId);
     if (!evidence) return failure("PATCH_EVIDENCE_NOT_FOUND", 422);
+    // The review ledger records a page and a box. Refused before anything is written.
+    if (evidence.sourceAnchor) return failure("PATCH_NATIVE_TEXT_UNSUPPORTED", 422);
     const stored = await loadPreferredCollectionCandidate(signer, workspaceKey, input.collectionId, input.baseManifestDigest);
     if (!stored.ok) return stored.code === "NOT_FOUND" ? NOT_FOUND : UNAVAILABLE;
     const applied = applyCandidatePatch(stored.value.artifact, { objectId: input.objectId, before: input.before, after: input.after },
@@ -231,6 +233,8 @@ export const labelCorrectionExecutor: ProposalExecutor<LabelPatchInput> = failCl
     if (!model.ok) return readModelFailure(model);
     const evidence = model.model.evidence.find((item) => item.id === input.evidenceId);
     if (!evidence) return failure("PATCH_EVIDENCE_NOT_FOUND", 422);
+    // The review ledger records a page and a box. Refused before anything is written.
+    if (evidence.sourceAnchor) return failure("PATCH_NATIVE_TEXT_UNSUPPORTED", 422);
     const recorded = await recordFoundationReviewDecision({
       workspaceKey, collectionId: input.collectionId, manifestDigest: candidate, evidenceId: input.evidenceId,
       sourceId: evidence.sourceId, sourceVersionId: evidence.sourceVersionId, pageNumber: evidence.page, bbox1000: evidence.bbox,

@@ -93,6 +93,8 @@ export async function POST(request: Request) {
   }
   const evidence = loaded.model.evidence.find((item) => item.id === evidenceId);
   if (!evidence) return refuse("REVIEW_EVIDENCE_NOT_FOUND", 404);
+  // The review ledger records a page and a box. Refused before anything is written.
+  if (evidence.sourceAnchor) return refuse("REVIEW_NATIVE_TEXT_UNSUPPORTED", 422);
 
   /*
     An edit that carries a correction applies it, and produces a new candidate.

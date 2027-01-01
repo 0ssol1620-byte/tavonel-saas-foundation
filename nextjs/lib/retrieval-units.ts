@@ -1,6 +1,6 @@
 import { canonicalize, sha256, stableId, type CollectionCandidateArtifact } from "./collection-compiler";
 import { coreCollectionSourceBinding, isCoreCollectionPackage } from "./collection-source-access";
-import { parseChunks, parseNativeChunks, type GroundedChunk, type NativeGroundedChunk } from "./grounded-ask";
+import { parseChunks, type GroundedChunk, type NativeGroundedChunk } from "./grounded-ask";
 import type { NativeTextAnchor } from "./native-text-compile-input";
 import {
   annotateRelativeDates,
@@ -374,7 +374,7 @@ export function compileRetrievalUnits(
   options?: CompileRetrievalUnitsOptions,
 ): RetrievalUnitCompileResult {
   // A document is either PDF or native text, so appending keeps each document's own chunk order.
-  const parsed: RetrievalChunk[] = [...parseChunks(candidate), ...parseNativeChunks(candidate)];
+  const parsed: RetrievalChunk[] = parseChunks(candidate);
   const translation = coreSourceTranslation(candidate);
   const translatedChunks = translation ? inProductNamespace(parsed, translation) : parsed;
   if (!translatedChunks) return { units: [], skippedViews: [], refusal: "SOURCE_BINDING_UNRESOLVED" };

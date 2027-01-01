@@ -36,7 +36,7 @@ async function render(workspaceKey: string, userId: string, worldId: string, dig
   const pages = new Map<string, { documentId: string; versionKey: string; page: number }>();
   for (const id of evidenceIds) {
     const row = loaded.model.evidence.find((entry) => entry.id === id);
-    if (row) pages.set(`${row.sourceVersionId}:${row.page}`, { documentId: row.sourceId, versionKey: row.sourceVersionId, page: row.page });
+    if (row && row.page !== null) pages.set(`${row.sourceVersionId}:${row.page}`, { documentId: row.sourceId, versionKey: row.sourceVersionId, page: row.page });
     if (pages.size === PAGE_IMAGES_MAX) break;
   }
   if (!pages.size) return [];

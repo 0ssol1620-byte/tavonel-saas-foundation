@@ -267,7 +267,7 @@ export default function ChangeInbox({ model, collectionId, names }: Props) {
                           {sourceLines.map((entry) => (
                             <li key={`${entry.evidenceId}:${entry.field}`}>
                               <span className={styles.where}>
-                                {displayName(entry.sourceId, names)} · page {entry.page}
+                                {displayName(entry.sourceId, names)}{entry.page === null ? "" : ` · page ${entry.page}`}
                               </span>
                               <b>{fieldLabel(entry.field)}</b>
                               <s data-sensitive="content">{entry.before || "—"}</s>

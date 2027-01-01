@@ -17,6 +17,9 @@ import {
   type WorldFreshness,
   type WorldVersionRow,
 } from "./world-store";
+import { isPageEvidence } from "../../shared/sourceAnchor";
+import { coveringAnchor } from "./grounded-ask";
+import type { NativeTextAnchor } from "./native-text-compile-input";
 
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
 /*
@@ -39,22 +42,33 @@ export type ReadValue<T> =
 export type WorldFactStatus = "active" | "candidate" | "research";
 export type WorldObjectType = "Document" | "Topic" | "Entity" | "Claim" | "Evidence";
 
-export type WorldEvidence = {
+type WorldEvidenceFields = {
   id: string;
   sourceId: string;
   sourceVersionId: string;
-  page: number;
-  bbox: [number, number, number, number];
   blockId: string;
   excerpt: string;
   authority: string;
   digest: string;
 };
 
-export type SelectedWorldEvidence = Pick<
-  WorldEvidence,
-  "id" | "sourceId" | "sourceVersionId" | "page" | "bbox" | "blockId" | "digest"
->;
+export type PageWorldEvidence = WorldEvidenceFields & {
+  page: number;
+  bbox: [number, number, number, number];
+  sourceAnchor?: never;
+};
+
+/** Native text evidence: nothing is on a page, and the anchor says which lines, rows or key. */
+export type NativeWorldEvidence = WorldEvidenceFields & {
+  page: null;
+  bbox: null;
+  sourceAnchor: NativeTextAnchor;
+};
+
+export type WorldEvidence = PageWorldEvidence | NativeWorldEvidence;
+
+type Selected<E extends WorldEvidence> = Pick<E, "id" | "sourceId" | "sourceVersionId" | "page" | "bbox" | "sourceAnchor" | "blockId" | "digest">;
+export type SelectedWorldEvidence = Selected<PageWorldEvidence> | Selected<NativeWorldEvidence>;
 
 export type WorldObject = {
   id: string;
@@ -220,15 +234,16 @@ export function selectWorldEvidence(
   if (!model || !evidenceId) return null;
   const evidence = model.evidence.find((item) => item.id === evidenceId);
   if (!evidence) return null;
-  return {
+  const shared = {
     id: evidence.id,
     sourceId: evidence.sourceId,
     sourceVersionId: evidence.sourceVersionId,
-    page: evidence.page,
-    bbox: [...evidence.bbox],
     blockId: evidence.blockId,
     digest: evidence.digest,
   };
+  return isPageEvidence(evidence)
+    ? { ...shared, page: evidence.page, bbox: [...evidence.bbox] }
+    : { ...shared, page: null, bbox: null, sourceAnchor: evidence.sourceAnchor };
 }
 
 type BuildContext = {
@@ -519,7 +534,17 @@ function validBbox(value: unknown): value is [number, number, number, number] {
   return Array.isArray(value) && value.length === 4 && value.every((coordinate) => Number.isInteger(coordinate) && coordinate >= 0 && coordinate <= 1000) && value[0] < value[2] && value[1] < value[3];
 }
 
-function parseEvidence(content: string, model: CanonicalModel): WorldEvidence[] | null {
+/** The product document ids the artifact itself declares as native text: the only sources with no pages. */
+function nativeTextSourceIds(value: unknown): Set<string> {
+  const documents = (value as { sourceDocuments?: unknown } | null)?.sourceDocuments;
+  if (!Array.isArray(documents)) return new Set();
+  return new Set(documents.flatMap((raw) => {
+    const document = raw as { sourceKind?: unknown; documentId?: unknown } | null;
+    return document?.sourceKind === "native_text" && typeof document.documentId === "string" ? [document.documentId] : [];
+  }));
+}
+
+function parseEvidence(content: string, model: CanonicalModel, nativeIds: ReadonlySet<string>): WorldEvidence[] | null {
   const sourceById = new Map(model.inputBinding.map((binding) => [binding.documentId, binding]));
   const evidenceIds = model.evidenceIds;
   const result: WorldEvidence[] = [];
@@ -534,12 +559,22 @@ function parseEvidence(content: string, model: CanonicalModel): WorldEvidence[] 
     if (!raw || typeof raw !== "object") return null;
     const chunk = raw as Record<string, unknown>;
     const source = typeof chunk.sourceId === "string" ? sourceById.get(chunk.sourceId) : undefined;
+    /*
+      A native text chunk has no page and no box, and an anchor on every evidence ref. Only a source
+      the artifact declares as native text may be read that way, and it may be read no other way: a
+      PDF row that lost its page still refuses the model.
+    */
+    const native = source !== undefined && nativeIds.has(source.productDocumentId);
+    const sourceAnchor = native && chunk.pageNumber1 === undefined && chunk.bbox1000 === undefined
+      ? coveringAnchor(chunk.evidenceRefs) : null;
+    const located = native
+      ? sourceAnchor !== null
+      : Number.isInteger(chunk.pageNumber1) && Number(chunk.pageNumber1) >= 1 && validBbox(chunk.bbox1000);
     if (
       typeof chunk.chunkId !== "string" || !SAFE_ID.test(chunk.chunkId) || ids.has(chunk.chunkId) ||
       !source || chunk.sourceVersionId !== source.versionKey ||
       typeof chunk.evidenceId !== "string" || !evidenceIds.has(chunk.evidenceId) ||
-      !Number.isInteger(chunk.pageNumber1) || Number(chunk.pageNumber1) < 1 ||
-      !validBbox(chunk.bbox1000) || typeof chunk.text !== "string" || chunk.text.trim().length === 0 ||
+      !located || typeof chunk.text !== "string" || chunk.text.trim().length === 0 ||
       typeof chunk.authority !== "string" || chunk.authority.length === 0
     ) return null;
     ids.add(chunk.chunkId);
@@ -555,8 +590,9 @@ function parseEvidence(content: string, model: CanonicalModel): WorldEvidence[] 
       */
       sourceId: source.productDocumentId,
       sourceVersionId: source.productVersionKey,
-      page: chunk.pageNumber1 as number,
-      bbox: chunk.bbox1000,
+      ...(sourceAnchor
+        ? { page: null, bbox: null, sourceAnchor }
+        : { page: chunk.pageNumber1 as number, bbox: chunk.bbox1000 as [number, number, number, number] }),
       blockId: chunk.chunkId,
       excerpt: chunk.text,
       authority: chunk.authority,
@@ -695,7 +731,7 @@ export function buildWorldReadModel(value: unknown, collectionId: string, contex
   const canonical = parseCanonicalModel(canonicalFile.content, collectionId)
     ?? parseProjectedKnowledgeModel(value, collectionId);
   if (!canonical) return null;
-  const evidence = parseEvidence(chunksFile.content, canonical);
+  const evidence = parseEvidence(chunksFile.content, canonical, nativeTextSourceIds(value));
   if (!evidence) return null;
 
   const status = context.activeManifestDigest === artifact.manifestDigest ? "active" : "candidate";

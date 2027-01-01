@@ -301,7 +301,7 @@ describe("the World is compiled output", () => {
       expect(document, evidence.id).toBeTruthy();
       expect(evidence.page).toBeGreaterThanOrEqual(1);
       expect(evidence.page).toBeLessThanOrEqual(document!.pageCount);
-      const [left, top, right, bottom] = evidence.bbox;
+      const [left, top, right, bottom] = evidence.bbox!;
       expect(left).toBeLessThan(right);
       expect(top).toBeLessThan(bottom);
       expect(bottom).toBeLessThanOrEqual(1000);
@@ -331,7 +331,7 @@ function rawTextOf(citation: SampleCitation) {
     (chunk) =>
       chunk.sourceId === citation.sourceId &&
       chunk.pageNumber1 === citation.pageNumber1 &&
-      chunk.bbox1000.join(",") === citation.bbox1000.join(","),
+      chunk.bbox1000!.join(",") === citation.bbox1000!.join(","),
   );
   expect(matches, `${citation.sourceId} p${citation.pageNumber1}`).toHaveLength(1);
   return matches[0].text;
@@ -399,7 +399,7 @@ describe("the Ask panel is answered by the retriever", () => {
     for (const answer of exploreSampleAnswers) {
       for (const citation of answer.citations) {
         const match = exploreSampleWorld.evidence.find(
-          (item) => item.sourceId === citation.sourceId && item.bbox.join(",") === citation.bbox1000.join(","),
+          (item) => item.sourceId === citation.sourceId && item.bbox!.join(",") === citation.bbox1000!.join(","),
         );
         expect(match, `${answer.question} -> ${citation.sourceId}`).toBeTruthy();
         expect(match!.page).toBe(citation.pageNumber1);

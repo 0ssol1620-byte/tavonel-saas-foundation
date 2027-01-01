@@ -1,3 +1,4 @@
+import { isPageEvidence } from "../../shared/sourceAnchor";
 import type { WorldObject, WorldReadModel } from "./world-read-model";
 
 /*
@@ -353,7 +354,8 @@ export function toVisualWorldModel(
     state,
   }));
 
-  const evidence: VisualEvidence[] = world.evidence.map((item) => {
+  // The stage draws page regions; native text evidence has no page to draw.
+  const evidence: VisualEvidence[] = world.evidence.filter(isPageEvidence).map((item) => {
     const document = documents.find((candidate) => candidate.documentId === item.sourceId);
     return {
       id: item.id,

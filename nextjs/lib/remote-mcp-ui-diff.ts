@@ -126,9 +126,11 @@ function overlap(a: Set<string>, b: Set<string>) {
   return shared === 0 ? 0 : shared / (a.size + b.size - shared);
 }
 function iou(a: Row["bbox"], b: Row["bbox"]) {
+  // Native text evidence has no box: only its words can pair it.
+  if (!a || !b) return 0;
   const width = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), height = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
   if (width <= 0 || height <= 0) return 0;
-  const area = (box: Row["bbox"]) => (box[2] - box[0]) * (box[3] - box[1]);
+  const area = (box: NonNullable<Row["bbox"]>) => (box[2] - box[0]) * (box[3] - box[1]);
   return (width * height) / (area(a) + area(b) - width * height);
 }
 
@@ -141,7 +143,7 @@ function replacedRows(removed: Row[], added: Row[]): Array<[Row, Row]> {
     if (left > 0) carried.set(row.excerpt, left - 1);
     return left === 0;
   });
-  const byPage = new Map<number, Array<{ row: Row; words: Set<string> }>>();
+  const byPage = new Map<number | null, Array<{ row: Row; words: Set<string> }>>();
   for (const row of added) {
     if ((carried.get(row.excerpt) ?? 0) === 0) continue;
     const list = byPage.get(row.page) ?? [];

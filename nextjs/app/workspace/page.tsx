@@ -136,6 +136,8 @@ import FounderTestResetPanel from "@/components/founder-test-reset-panel";
 import { Screen } from "@/components/v34/ui/screen";
 import WorldPicture from "@/components/workspace/world-picture";
 import { homeWorldKey, pickHomeWorld, pictureScreenStatus, readHomeWorldModel, type HomeWorldRead } from "@/lib/workspace-world-picture";
+import { sourceAnchorLabel } from "../../../shared/sourceAnchor";
+import type { NativeTextAnchor } from "@/lib/native-text-compile-input";
 import { activationScreenStatus, AI_SETUP_SCREEN_STATUS, askScreenStatus, attentionScreenStatus, evidenceScreenStatus, homeWorldFact, readyScreenStatus, reviewScreenStatus, worldScreenStatus, type WorkspaceWorlds } from "./screen-status";
 import {
   buildReviewQueue,
@@ -218,6 +220,7 @@ type GroundedAnswer = {
     sourceVersionId: string;
     pageNumber1: number | null;
     bbox1000: [number, number, number, number] | null;
+    sourceAnchor?: NativeTextAnchor;
     authority: string;
     authorityTier?: string;
     relevance?: number;
@@ -4751,10 +4754,10 @@ export default function WorkspacePage() {
                             <q>{citation.excerpt}</q>
                             {/* WO-FIRST5-P1 (#17): the ids, the box and the score breakdown are for checking, not for reading first. */}
                             <details>
-                              <summary>Page {citation.pageNumber1 ?? sourceCopy.missing} · source details</summary>
+                              <summary>{citation.sourceAnchor ? sourceAnchorLabel(citation.sourceAnchor) : <>Page {citation.pageNumber1 ?? sourceCopy.missing}</>} · source details</summary>
                               <b>{citation.evidenceId}</b>
                               <span>
-                                Page {citation.pageNumber1 ?? sourceCopy.missing} · bbox {citation.bbox1000 ? `[${citation.bbox1000.join(", ")}]` : sourceCopy.missing} · {citation.authorityTier ?? citation.authority}
+                                {citation.sourceAnchor ? sourceAnchorLabel(citation.sourceAnchor) : <>Page {citation.pageNumber1 ?? sourceCopy.missing} · bbox {citation.bbox1000 ? `[${citation.bbox1000.join(", ")}]` : sourceCopy.missing}</>} · {citation.authorityTier ?? citation.authority}
                                 {citation.claimIds?.length ? ` · ${citation.claimIds.length} claim${citation.claimIds.length === 1 ? "" : "s"}` : ""}
                               </span>
                               {citation.relevanceBreakdown && citation.relevance !== undefined ? (

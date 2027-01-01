@@ -529,6 +529,8 @@ export function createStage3Tools(input: Stage3Input) {
       const family = evidenceFamily(model.evidence, id);
       const span = family[0];
       if (!span) return refuse("NOT_FOUND: no such evidence in this World");
+      // This tool answers with a page and a box. Native text has neither, and fetch returns its anchor.
+      if (span.sourceAnchor) return refuse("SOURCE_SPAN_NOT_PAGED: this evidence is from a text source with no page or box; use fetch with this evidence id");
       const rowIds = new Set(family.map((item) => item.id));
       const cites = (item: { evidenceRefs: string[] }) => item.evidenceRefs.some((entry) => rowIds.has(entry));
       const excerpt = typeof span.excerpt === "string" ? span.excerpt : "";
@@ -657,7 +659,7 @@ export function createStage3Tools(input: Stage3Input) {
         return {
           evidence_id: id, found: span !== undefined, matching_evidence_ids: family.slice(0, EVIDENCE_IDS_MAX).map((item) => item.id),
           source_id: span?.sourceId ?? null, source_version_id: span?.sourceVersionId ?? null, page: span?.page ?? null,
-          bbox: span ? [...span.bbox] : null, block_id: span?.blockId ?? null, digest: span?.digest ?? null,
+          bbox: span?.bbox ? [...span.bbox] : null, block_id: span?.blockId ?? null, digest: span?.digest ?? null,
           supports: span
             ? {
               objects: model.objects.filter(cites).sort((a, b) => byText(a.id, b.id)).slice(0, EVIDENCE_IDS_MAX).map(ref),

@@ -110,7 +110,7 @@ export function reconcileWorldSelectionAgainstModel(
   return {
     worldVersionId: model.world.manifestDigest,
     ...(objectExists && selection.objectId ? { objectId: selection.objectId } : {}),
-    ...(evidence ? { evidenceId: evidence.id, page: evidence.page } : {}),
+    ...(evidence ? { evidenceId: evidence.id, ...(evidence.page === null ? {} : { page: evidence.page }) } : {}),
   };
 }
 
@@ -200,7 +200,7 @@ export function resolveCitationFocus(
       worldVersionId: model.world.manifestDigest,
       ...(targetObject ? { objectId: targetObject.id } : {}),
       evidenceId: evidence.id,
-      page: evidence.page,
+      ...(evidence.page === null ? {} : { page: evidence.page }),
     },
     evidence,
     targetObject,
@@ -346,7 +346,7 @@ export function reduceWorldShowcaseState(
         selection: {
           worldVersionId: action.model.world.manifestDigest,
           objectId: object.id,
-          ...(firstEvidence ? { evidenceId: firstEvidence.id, page: firstEvidence.page } : {}),
+          ...(firstEvidence ? { evidenceId: firstEvidence.id, ...(firstEvidence.page === null ? {} : { page: firstEvidence.page }) } : {}),
         },
       };
     }
