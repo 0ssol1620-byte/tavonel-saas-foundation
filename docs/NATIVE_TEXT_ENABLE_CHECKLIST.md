@@ -36,7 +36,16 @@
 | `connect/plan-quote.test.ts` | 같은 핀 (2건) |
 
 앞의 4개가 기존 "꺼짐" 고정 파일이고, 뒤의 2개는 Connect route table이 게이트를 읽게 되면서 추가됐다.
-#835가 머지된 뒤에는 manifest 행이 늘어 더 깨질 수 있다(예: `mcp-local-discovery.test.ts`). 스위치 PR에서 전체를 다시 돌린다.
+### #835까지 합쳐서 켜면 (2027-01-02 모사: 이 브랜치 + #835 `952adf7d8`, 게이트 `true`)
+
+위 표보다 훨씬 많이 깨진다. 루트 `tsc`는 통과했고 `nextjs` `tsc`는 1건 실패했다.
+
+- `tsc`: `lib/connect/route-table.test.ts:41`의 `readerPlan.includes(OCR_READER_ID)`가 `never`(TS2345). manifest 타입이 넓어진 결과.
+- `format-census`: `scripts/format-census.mjs`가 text 형식의 signature family를 몰라 빈 fixture를 만든다(`CENSUS_FIXTURE_BASELINE_REFUSED:csv`). 스크립트에 text fixture가 필요하다.
+- 그 밖에 실패가 확인된 파일(출력 앞 60줄까지만 봤으므로 전체 목록이 아니다): `capability-tier-badges`, `cookbook-content`, `landing-v2-*`(문구와 runtime), `mcp-local-discovery`, `mcp-manifest-alignment`, `mcp-server-card`, `remote-mcp-stages`, `production-posture`, `retrieval-sota-flag-off`, 그리고 위 표의 파일.
+- 이 PR의 게이트 켬 테스트(`magic-bytes`, `native-text-gate-on`, `connect-ingest-upload-routes`, 108개)는 이 상태에서도 통과했다.
+
+스위치 PR은 #835 머지 뒤에 만들고 전체를 다시 돌린다.
 
 - [ ] 아직 manifest만 보는 곳: `app/api/openapi/route.ts`의 `declaredMimeType` enum 2곳, `lib/agent-mcp-tools-workflow.ts`의 `accepts`, 업로드 거절 문구(`acceptedFormatSentence`). #835의 manifest 행이 들어오면 따라오는지 확인.
 - [ ] 로컬 도구의 확장자 목록: `packages/tavonel-mcp/local-discovery.mjs`의 `UPLOADABLE_EXTENSIONS`(npm 릴리스 필요), `nextjs/public/developer/tavonel-source-agent.py`의 `MIME_BY_SUFFIX`.
