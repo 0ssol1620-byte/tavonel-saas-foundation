@@ -20,9 +20,19 @@ vi.mock("./collection-compile-run", async (original) => ({
 vi.mock("./compile-job-authority", async (original) => ({
   ...(await original<typeof import("./compile-job-authority")>()), classifyCompileJobSources,
 }));
+/** The refusal objects, by corpus. */
+const refusals = new Map<string, unknown>();
 vi.mock("./r2-objects", async (original) => ({
   ...(await original<typeof import("./r2-objects")>()), listImmutableWorkspaceObjects, getWorkspaceOcrJson,
+  getCorpusRefusalJson: async (_env: unknown, ws: string, corpus: string) => refusals.has(`${ws}/${corpus}`)
+    ? { ok: true, json: refusals.get(`${ws}/${corpus}`) } : { ok: false, code: "NOT_FOUND" },
+  putCorpusRefusalJson: async (_env: unknown, ws: string, corpus: string, value: unknown) => {
+    refusals.set(`${ws}/${corpus}`, value);
+    return { ok: true };
+  },
 }));
+const alertCorpusReduceBlocked = vi.fn<(...args: any[]) => any>();
+vi.mock("./operations-alert-triggers", () => ({ alertCorpusReduceBlocked }));
 vi.mock("./r2-synthetic-canary", () => ({ readR2SignerEnv: () => ({ bucket: "test" }) }));
 vi.mock("./workspace-membership", () => ({ getWorkspaceMembership }));
 const runCorpusRetrievalIndex = vi.fn<(...args: any[]) => any>();
@@ -63,6 +73,7 @@ let tables: Record<string, unknown[]>;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  refusals.clear();
   vi.stubEnv("TAVONEL_CORPUS_REDUCE", "true");
   vi.spyOn(console, "error").mockImplementation(() => {});
   tables = { foundation_workspace_members: [{ user_id: OWNER }] };
@@ -323,5 +334,121 @@ describe("corpus_reduce plain tick auto-sync", () => {
     expect(await runCorpusReduceTick({ deadline: 0 }))
       .toEqual({ outcome: "ran", corpora: [], autoSync: { outcome: "ran", corpora: [] } });
     expect(supabaseAdminRequest.mock.calls.some(([, path]) => String(path).includes("foundation_compile_jobs"))).toBe(false);
+  });
+});
+
+describe("corpus_reduce refusal loop", () => {
+  const TICK = 5 * 60_000;
+  const start = Date.parse("2027-01-01T00:00:00Z");
+  const stored = () => refusals.get(`${WORKSPACE}/${CORPUS}`) as
+    { code: string; count: number; blockedAt?: string } | undefined;
+  const events = (name: string) => vi.mocked(console.error).mock.calls
+    .filter(([line]) => String(line).includes(`"event":"${name}"`)).length;
+  /** One unplanned corpus, as the enrollment of every plain tick finds it. */
+  const ticks = async (from: number, count: number) => {
+    let last: unknown;
+    for (let i = from; i < from + count; i += 1) {
+      vi.setSystemTime(start + i * TICK);
+      const result = await runCorpusReduceTick();
+      if (result.outcome !== "ran" || result.autoSync?.outcome !== "ran") throw new Error(JSON.stringify(result));
+      last = result.autoSync.corpora;
+    }
+    return last;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const answer = supabaseAdminRequest.getMockImplementation()!;
+    supabaseAdminRequest.mockImplementation(async (config: unknown, path: string, init?: RequestInit) => {
+      if (path.includes("v2_corpus_reduce_plans")) {
+        return new Response(JSON.stringify(init?.method === "POST" ? [JSON.parse(String(init.body))] : []));
+      }
+      if (path.includes("foundation_compile_jobs") && path.includes("batch_index")) {
+        return new Response(JSON.stringify([{ workspace_key: WORKSPACE, corpus_id: CORPUS }]));
+      }
+      return answer(config, path, init);
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["a release row that is not there", 12, "SCOPED_RELEASE_NOT_FOUND",
+      () => readCompileAuthorization.mockResolvedValue({ ok: false, code: "SCOPED_RELEASE_NOT_FOUND" })],
+    ["a reading that never arrives", 12, "OCR_NOT_READY",
+      () => listImmutableWorkspaceObjects.mockResolvedValue({ ok: true, objects: [] })],
+    ["a stored reading that cannot bind, sooner", 3, "OCR_BINDING_INVALID",
+      () => getWorkspaceOcrJson.mockResolvedValue({ ok: false, code: "NOT_JSON" })],
+    ["a workspace with no owner", 12, "CORPUS_ACTOR_UNRESOLVED",
+      () => { tables.foundation_workspace_members = []; }],
+  ])("stops asking about %s after %i ticks, and says so once", async (_name, limit, code, arrange) => {
+    arrange();
+    await ticks(0, limit - 1);
+    expect(stored()).toMatchObject({ code, count: limit - 1 });
+    expect(stored()).not.toHaveProperty("blockedAt");
+    expect(alertCorpusReduceBlocked).not.toHaveBeenCalled();
+
+    await ticks(limit - 1, 1);
+    expect(stored()).toMatchObject({ code, count: limit, blockedAt: expect.any(String) });
+    expect(alertCorpusReduceBlocked).toHaveBeenCalledTimes(1);
+    expect(events("corpus_reduce_blocked")).toBe(1);
+    expect(events("corpus_reduce_supply_refused")).toBe(limit);
+
+    readCorpusParts.mockClear();
+    // Nothing is read or logged while the block holds.
+    expect(await ticks(limit, 20)).toEqual([]);
+    expect(readCorpusParts).not.toHaveBeenCalled();
+    expect(events("corpus_reduce_supply_refused")).toBe(limit);
+
+    // Six hours on it is asked once more, and refused without a second log line or page.
+    await ticks(limit + 72, 1);
+    expect(stored()).toMatchObject({ count: limit + 1 });
+    await ticks(limit + 73, 5);
+    expect(stored()).toMatchObject({ count: limit + 1 });
+    expect(alertCorpusReduceBlocked).toHaveBeenCalledTimes(1);
+    expect(events("corpus_reduce_supply_refused")).toBe(limit);
+  });
+
+  it("plans a blocked corpus at its re-check once the cause is gone, and starts the count again", async () => {
+    readCompileAuthorization.mockResolvedValue({ ok: false, code: "SCOPED_RELEASE_NOT_FOUND" });
+    await ticks(0, 12);
+    readCompileAuthorization.mockResolvedValue({ ok: true });
+    expect(await ticks(12 + 72, 1)).toEqual([{ ...candidate, reason: "enroll", sync: "planned" }]);
+    expect(stored()).toEqual({ count: 0 });
+
+    readCompileAuthorization.mockResolvedValue({ ok: false, code: "SCOPED_RELEASE_NOT_FOUND" });
+    await ticks(12 + 73, 1);
+    expect(stored()).toMatchObject({ count: 1 });
+  });
+
+  it("reads a blocked corpus the operator names", async () => {
+    readCompileAuthorization.mockResolvedValue({ ok: false, code: "SCOPED_RELEASE_NOT_FOUND" });
+    await ticks(0, 12);
+    readCompileAuthorization.mockResolvedValue({ ok: true });
+    readCorpusParts.mockClear();
+    expect(await runCorpusReduceTick({ mode: "sync", only: candidate }))
+      .toMatchObject({ corpora: [{ sync: "planned" }] });
+    expect(readCorpusParts).toHaveBeenCalled();
+    expect(stored()).toEqual({ count: 0 });
+  });
+
+  it("counts a corpus once a tick, and never for running out of time", async () => {
+    getWorkspaceOcrJson.mockResolvedValue({ ok: false, code: "GET_FAILED" });
+    await ticks(0, 1);
+    expect(stored()).toMatchObject({ code: "OCR_READ_FAILED", count: 1 });
+    refusals.clear();
+    // The first plan runs out of its share of the budget; so does the second try.
+    getWorkspaceOcrJson.mockImplementation(async () => {
+      vi.setSystemTime(Date.now() + 60_000);
+      return { ok: true, json: ocr(0), byteLength: 1 };
+    });
+    readCorpusParts.mockImplementation(async () => {
+      vi.setSystemTime(Date.now() + 60_000);
+      return { ok: true, value: [{ documentIds: DOCS }] };
+    });
+    await runCorpusReduceTick({ deadline: Date.now() + 30_000 });
+    expect(stored()).toBeUndefined();
   });
 });

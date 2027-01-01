@@ -292,10 +292,10 @@ export function mistralWholeDocumentBody(
   };
 }
 
-const refusal = (status: number, message: string): Response =>
+const refusal = (status: number, message: string, retryAfter?: string | null): Response =>
   new Response(JSON.stringify({ status: "refused", message }), {
     status,
-    headers: { "content-type": "application/json", "cache-control": "no-store" },
+    headers: { "content-type": "application/json", "cache-control": "no-store", ...(retryAfter ? { "retry-after": retryAfter } : {}) },
   });
 
 const jsonResponse = (body: unknown): Response =>
@@ -357,7 +357,7 @@ export function base64Slices(bytes: Uint8Array): string[] {
  *
  * A failure is classified the way the worker classifies a reader: a Mistral answer about the
  * document (413, 415, 422) is a refusal, while every other status is the request or the provider
- * failing and stays retryable.
+ * failing and stays retryable. A 429 stays a 429; the rest of those become a 502.
  */
 async function readWholeDocument(
   env: MistralOcrEnv, fetcher: MistralFetch, source: Blob, declaredDigest: string, signal?: AbortSignal,
@@ -406,6 +406,8 @@ async function readWholeDocument(
     return refusal(502, "Mistral OCR did not answer");
   }
   if (!answer.ok) {
+    // A throttle is passed through with its wait, so the queue can space the next delivery by it.
+    if (answer.status === 429) return refusal(429, "Mistral OCR returned HTTP 429", answer.headers.get("retry-after"));
     return refusal(isDocumentRejectStatus(answer.status) ? 422 : 502, `Mistral OCR returned HTTP ${answer.status}`);
   }
   let document = qualifyMistralOcrResponse(await readJson(answer), requested);

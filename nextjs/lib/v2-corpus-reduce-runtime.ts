@@ -39,6 +39,9 @@ import {
   createCorpusReducePorts, createCorpusSyncPorts, readCorpusTombstones, type CorpusCompileActor,
 } from "./v2-corpus-reduce-ports";
 import { syncCorpusPlan, type CorpusSyncResult } from "./v2-corpus-reduce-planner-sync";
+import {
+  clearCorpusRefusal, noteCorpusRefusal, readCorpusRefusal, refusalHeld, type CorpusRefusal,
+} from "./v2-corpus-reduce-refusals";
 import { fail, validWorkspace, type V2Result } from "./v2-postgrest";
 import { getWorkspaceMembership } from "./workspace-membership";
 
@@ -130,18 +133,54 @@ async function connectorRefusal(workspaceKey: string, documentIds: readonly stri
   }
 }
 
+/** `onRefusal` takes the refusal code in place of the default log line. */
+type ReadOptions = { deadline?: number; onRefusal?: (code: string) => void };
+
+/** The corpora whose refusal this tick has already counted: a second try in the same tick adds nothing. */
+type Counted = Set<string>;
+
+const countedKey = (candidate: CorpusCandidate) => `${candidate.workspaceKey}/${candidate.corpusId}`;
+
+/** One refusal: logged until the corpus is blocked, counted once a tick, and quiet while the block holds. */
+async function refused(candidate: CorpusCandidate, refusal: CorpusRefusal | null, code: string, counted: Counted) {
+  if (counted.has(countedKey(candidate))) return;
+  if (!refusal?.blockedAt) skipped(candidate, code);
+  if (refusalHeld(refusal, Date.now())) return;
+  // The deadline code is not counted, so the tick's second try still may be.
+  if (code !== "CORPUS_READ_DEADLINE") counted.add(countedKey(candidate));
+  await noteCorpusRefusal(candidate, refusal, code);
+}
+
+/** readCorpusDocuments for a tick: its answer moves the corpus's refusal count. */
+async function readTrackedDocuments(
+  candidate: CorpusCandidate,
+  refusal: CorpusRefusal | null,
+  deadline: number | undefined,
+  counted: Counted,
+): Promise<V2Result<CorpusDocument[]>> {
+  let code: string | undefined;
+  const read = await readCorpusDocuments(candidate, { deadline, onRefusal: (refusedWith) => { code = refusedWith; } });
+  if (read.ok) {
+    if (refusal) await clearCorpusRefusal(candidate);
+  } else if (code) {
+    await refused(candidate, refusal, code, counted);
+  }
+  return read;
+}
+
 /**
  * Every live document of the corpus with its compile figures, or a refusal. Never a partial list: the planner removes
  * whatever is left out. Deleted documents are dropped before anything of theirs is read.
  */
 export async function readCorpusDocuments(
   candidate: CorpusCandidate,
-  options: { deadline?: number } = {},
+  options: ReadOptions = {},
 ): Promise<V2Result<CorpusDocument[]>> {
   if (!corpusReduceEnabled()) return fail("V2_STORE_DISABLED");
   const { workspaceKey, corpusId } = candidate;
+  const { onRefusal = (code: string) => skipped(candidate, code) } = options;
   const refuse = (code: string) => {
-    skipped(candidate, code);
+    onRefusal(code);
     return fail("V2_STORE_FAILED");
   };
   if (!validWorkspace(workspaceKey) || !CORPUS_ID_PATTERN.test(corpusId)) return refuse("CORPUS_IDENTITY_UNSUPPORTED");
@@ -173,13 +212,13 @@ export async function readCorpusDocuments(
 export async function measureCorpusDocuments(
   candidate: CorpusCandidate,
   members: readonly string[],
-  options: { deadline?: number } = {},
+  options: ReadOptions = {},
 ): Promise<V2Result<CorpusDocument[]>> {
   if (!corpusReduceEnabled()) return fail("V2_STORE_DISABLED");
   const { workspaceKey } = candidate;
-  const { deadline = Number.POSITIVE_INFINITY } = options;
+  const { deadline = Number.POSITIVE_INFINITY, onRefusal = (code: string) => skipped(candidate, code) } = options;
   const refuse = (code: string) => {
-    skipped(candidate, code);
+    onRefusal(code);
     return fail("V2_STORE_FAILED");
   };
   if (!validWorkspace(workspaceKey)) return refuse("CORPUS_IDENTITY_UNSUPPORTED");
@@ -221,6 +260,7 @@ export async function measureCorpusDocuments(
     if (Date.now() >= deadline) return refuse("CORPUS_READ_DEADLINE");
     const batch = await Promise.all(selected.slice(offset, offset + OCR_READ_FANOUT).map(async (document) => {
       const fetched = await getWorkspaceOcrJson(signer, workspaceKey, document.ocrJsonKey!);
+      if (!fetched.ok && fetched.code === "GET_FAILED") return "unread" as const;
       if (!fetched.ok || fetched.json === null || typeof fetched.json !== "object") return null;
       const body = fetched.json as Record<string, unknown>;
       if (ocrSchemaUnbound(body)) return null;
@@ -237,6 +277,8 @@ export async function measureCorpusDocuments(
       };
     }));
     for (const entry of batch) {
+      // A failed GET may succeed next time; only a stored body that does not bind is permanent.
+      if (entry === "unread") return refuse("OCR_READ_FAILED");
       if (!entry) return refuse("OCR_BINDING_INVALID");
       documents.push(entry);
     }
@@ -263,18 +305,19 @@ type AutoSyncReport = Extract<CorpusAutoSyncResult, { outcome: "ran" }>["corpora
  * turn taken, so a refused read (owner, tombstones, documents) leaves the corpus exactly as it was. A `planned` row it
  * writes is built by the next tick.
  */
-async function autoSyncCorpus(found: AutoSyncCandidate, deadline: number): Promise<AutoSyncReport> {
+async function autoSyncCorpus(found: AutoSyncCandidate, deadline: number, counted: Counted): Promise<AutoSyncReport> {
   const candidate = { workspaceKey: found.workspaceKey, corpusId: found.corpusId };
   const report: AutoSyncReport = { ...found, sync: "skipped" };
   // One corpus that throws must not stop the others.
   try {
+    const refusal = await readCorpusRefusal(candidate);
     // A plan nobody can be named to build is not written.
     if (!await resolveCorpusCompileActor(candidate.workspaceKey)) {
-      skipped(candidate, "CORPUS_ACTOR_UNRESOLVED");
+      await refused(candidate, refusal, "CORPUS_ACTOR_UNRESOLVED", counted);
       return report;
     }
     report.sync = (await syncCorpusPlan(
-      createCorpusSyncPorts({ ...candidate, readDocuments: () => readCorpusDocuments(candidate, { deadline }) }),
+      createCorpusSyncPorts({ ...candidate, readDocuments: () => readTrackedDocuments(candidate, refusal, deadline, counted) }),
       candidate,
     )).outcome;
   } catch (error) {
@@ -289,20 +332,26 @@ export function createCorpusReduceJobPorts(
   input: { mode?: CorpusTickMode; only?: CorpusCandidate; deadline?: number } = {},
 ): CorpusJobPorts {
   const { mode = "build", only, deadline } = input;
+  const counted: Counted = new Set();
   return {
     listCandidates: async () => only
       ? { ok: true, value: [only] }
       : listCorpusReduceCandidates({}, mode === "sync" ? CORPUS_SYNC_STATUSES : CORPUS_BUILD_STATUSES),
     async open(candidate) {
       const actor = await resolveCorpusCompileActor(candidate.workspaceKey);
+      const refusal = await readCorpusRefusal(candidate);
       if (!actor) {
-        skipped(candidate, "CORPUS_ACTOR_UNRESOLVED");
+        await refused(candidate, refusal, "CORPUS_ACTOR_UNRESOLVED", counted);
         return null;
       }
+      if (refusal?.code === "CORPUS_ACTOR_UNRESOLVED") await clearCorpusRefusal(candidate);
+      // A block stops the document read only; the build turns go on. A corpus named by the operator is read anyway.
+      const held = !only && refusalHeld(refusal, Date.now());
       return {
         runner: createCorpusReducePorts({ ...candidate, actor }),
-        ...(mode === "sync"
-          ? { sync: createCorpusSyncPorts({ ...candidate, readDocuments: () => readCorpusDocuments(candidate, { deadline }) }) }
+        ...(mode === "sync" && !held
+          ? { sync: createCorpusSyncPorts({ ...candidate,
+            readDocuments: () => readTrackedDocuments(candidate, refusal, deadline, counted) }) }
           : {}),
       };
     },
@@ -328,7 +377,11 @@ export async function runCorpusReduceTick(
 
   const listed = Date.now() < deadline ? await listCorpusAutoSyncCandidates() : { ok: true as const, value: [] };
   if (!listed.ok) console.error(JSON.stringify({ event: "corpus_reduce_discovery_failed", code: listed.code }));
-  const found = listed.ok ? listed.value : [];
+  // A blocked corpus waits for its re-check without taking the first-plan share or a read.
+  const due = await Promise.all((listed.ok ? listed.value : []).map(async (candidate) =>
+    refusalHeld(await readCorpusRefusal(candidate), Date.now()) ? null : candidate));
+  const found = due.filter((candidate): candidate is AutoSyncCandidate => candidate !== null);
+  const counted: Counted = new Set();
   const corpora: AutoSyncReport[] = [];
   const autoSync: CorpusAutoSyncResult = listed.ok
     ? { outcome: "ran", corpora }
@@ -337,7 +390,7 @@ export async function runCorpusReduceTick(
   const first = found.find((candidate) => candidate.reason === "enroll");
   if (first && Date.now() < deadline) {
     const now = Date.now();
-    corpora.push(await autoSyncCorpus(first, now + (deadline - now) * FIRST_PLAN_BUDGET_SHARE));
+    corpora.push(await autoSyncCorpus(first, now + (deadline - now) * FIRST_PLAN_BUDGET_SHARE, counted));
   }
   // A plan written just now is left to the next tick.
   const fresh = corpora[0]?.sync === "planned" ? corpora[0] : undefined;
@@ -355,10 +408,10 @@ export async function runCorpusReduceTick(
 
   for (const candidate of found) {
     if (Date.now() >= deadline) break;
-    if (candidate !== first) corpora.push(await autoSyncCorpus(candidate, deadline));
+    if (candidate !== first) corpora.push(await autoSyncCorpus(candidate, deadline, counted));
     // A read that did not fit its share gets what the builds left over.
     else if (corpora[0]?.sync === "store_error" || corpora[0]?.sync === "error") {
-      corpora[0] = await autoSyncCorpus(candidate, deadline);
+      corpora[0] = await autoSyncCorpus(candidate, deadline, counted);
     }
   }
   // Last, with what is left of the budget. Its failure is reported and never loses the tick's other work.
