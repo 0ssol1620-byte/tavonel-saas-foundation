@@ -1,4 +1,5 @@
 import { CAPABILITY_MANIFEST, describeAcceptedFormats } from "../../shared/capabilityManifest";
+import { NATIVE_TEXT_READ_SENTENCE, OCR_READ_SENTENCE } from "../../shared/nativeTextInputs";
 import { activationPolicy } from "./activation-policy";
 import { TRAINING_DATA_CLAIM } from "./security-claims";
 import { ACCESS_CTA, BRAND_LINE, EXPLORE_CTA, KO_CHROME, SELF_SERVE_CTA } from "./site-navigation";
@@ -323,7 +324,7 @@ const EN: LandingV2Copy = {
     */
     support:
       "Documents, spreadsheets, decks and scans are accepted at upload. What comes out is a structured, evidence-bound World.",
-    note: "Every accepted source is sanitized to PDF and read the same way, so a paragraph keeps its page and its region.",
+    note: `${OCR_READ_SENTENCE} ${NATIVE_TEXT_READ_SENTENCE}`,
   },
 
   evidence: {

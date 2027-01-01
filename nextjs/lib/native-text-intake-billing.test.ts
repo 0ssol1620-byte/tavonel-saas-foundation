@@ -40,18 +40,13 @@ const accepted = (["md", "txt", "csv", "json"] as const).flatMap((format) =>
   textSourceInputs[format].mimeTypes.map((mime) => [`a${textSourceInputs[format].extension}`, mime] as const));
 
 describe("native text intake gate", () => {
-  it("ships off, and never beside the LibreOffice text gate", () => {
-    expect(NATIVE_TEXT_INPUTS_LIVE).toBe(false);
+  it("ships on, and never beside the LibreOffice text gate", () => {
+    expect(NATIVE_TEXT_INPUTS_LIVE).toBe(true);
     expect(TEXT_INPUTS_LIVE && NATIVE_TEXT_INPUTS_LIVE).toBe(false);
   });
 
-  it.each(accepted)("refuses %s (%s) by default", (originalFilename, declaredMimeType) => {
+  it.each(accepted)("accepts %s (%s) as shipped", (originalFilename, declaredMimeType) => {
     expect(validateQualifiedDocumentInput({ originalFilename, declaredMimeType }))
-      .toEqual({ valid: false, code: "UNQUALIFIED_MIME" });
-  });
-
-  it.each(accepted)("accepts %s (%s) when the gate is on", (originalFilename, declaredMimeType) => {
-    expect(validateQualifiedDocumentInput({ originalFilename, declaredMimeType }, { nativeTextLive: true }))
       .toEqual({ valid: true, normalizedMimeType: declaredMimeType, originalFilename });
   });
 

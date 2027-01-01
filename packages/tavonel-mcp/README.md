@@ -46,7 +46,7 @@ package from 0.1.6; the hosted server does not have it.
 
 `discover_local_sources` counts what is in folders on your computer: file types,
 numbers, sizes, a rough page estimate, exact duplicates, files over the 25 MiB
-upload limit, and skipped entries. It uploads, compiles and changes nothing.
+upload limit (5 MiB for `.md`, `.txt`, `.csv` and `.json`), and skipped entries. It uploads, compiles and changes nothing.
 
 It reads nothing until you name the folders:
 

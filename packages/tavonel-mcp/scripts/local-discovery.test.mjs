@@ -142,11 +142,11 @@ test('counts, sizes, pages, oversized files and duplicates add up', async () => 
   const result = await scan(dir);
   assert.equal(result.complete, true);
   assert.deepEqual(result.totals, { files: 8, bytes: 4000 + 10 + 5 + MAX_UPLOAD_BYTES + 1 });
-  assert.deepEqual(result.uploadable, { files: 5, bytes: 4010, estimated_pages: 5 });
+  assert.deepEqual(result.uploadable, { files: 6, bytes: 4015, estimated_pages: 6 });
   const rows = Object.fromEntries(result.by_extension.map((row) => [row.extension, row]));
   assert.deepEqual(rows.pdf, { extension: 'pdf', files: 5, bytes: 4000 + MAX_UPLOAD_BYTES + 1, uploadable_type: true, estimated_pages: 4 + 257 });
   assert.equal(rows.jpg.estimated_pages, 1);
-  assert.equal(rows.txt.uploadable_type, false);
+  assert.equal(rows.txt.uploadable_type, true);
   assert.deepEqual(result.large_files, { threshold_bytes: MAX_UPLOAD_BYTES, files: 1, bytes: MAX_UPLOAD_BYTES + 1 });
   assert.deepEqual(result.duplicates, { checked: true, groups: 1, redundant_files: 2, redundant_bytes: 2000, unchecked_files: 0 });
   assert.equal((await scan(dir, { detect_duplicates: false })).duplicates.checked, false);

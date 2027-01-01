@@ -28,14 +28,18 @@ export const LOCAL_ROOTS_ENV = "TAVONEL_LOCAL_ROOTS";
 
 /** Kept equal to shared/qualifiedDocumentInputs.ts by nextjs/lib/mcp-local-discovery.test.ts. */
 export const UPLOADABLE_EXTENSIONS = Object.freeze([
-  "pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "jpg", "jpeg", "png", "tif", "tiff", "gif",
+  "pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "jpg", "jpeg", "png", "tif", "tiff", "gif", "md", "txt", "csv", "json",
 ]);
 /** Kept equal to shared/intakeCeiling.ts by the same test. A larger file is refused at upload. */
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
+/** Kept equal to shared/nativeTextInputs.ts: a text source above this is refused at upload. */
+export const MAX_TEXT_UPLOAD_BYTES = 5 * 1024 * 1024;
+const TEXT_EXTENSIONS = new Set(["md", "txt", "csv", "json"]);
+
 /** Named in the result so a person sees why they are not counted as uploadable. Everything else is "other". */
 const KNOWN_UNSUPPORTED = new Set([
-  "txt", "md", "csv", "tsv", "json", "jsonl", "xml", "yaml", "yml", "html", "htm", "rtf", "eml", "msg",
+  "tsv", "jsonl", "xml", "yaml", "yml", "html", "htm", "rtf", "eml", "msg",
   "doc", "xls", "ppt", "hwp", "hwpx", "pages", "numbers", "key", "epub", "bmp", "webp", "heic", "svg",
   "zip", "7z", "rar", "tar", "gz", "mp3", "wav", "mp4", "mov", "avi", "dwg", "dxf", "psd", "ai",
   "exe", "dll", "msi", "iso", "js", "ts", "py", "java", "c", "cpp", "go", "rs", "sql", "log",
@@ -344,7 +348,7 @@ export async function discoverLocalSources(input, { env = process.env, home = ho
     const perPage = BYTES_PER_PAGE[file.extension];
     const pages = perPage ? Math.max(1, Math.ceil(file.size / perPage)) : 1;
     row.estimated_pages += pages;
-    if (file.size <= MAX_UPLOAD_BYTES) {
+    if (file.size <= (TEXT_EXTENSIONS.has(file.extension) ? MAX_TEXT_UPLOAD_BYTES : MAX_UPLOAD_BYTES)) {
       uploadable.files += 1;
       uploadable.bytes += file.size;
       uploadable.estimated_pages += pages;

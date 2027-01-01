@@ -4150,6 +4150,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // The two server/foundation suites and the schema copy run in the root `vitest run`. Product code, so never nativeReuse.
   affectedGroup('native-text-read-path-s61', /^(?:nextjs\/lib\/(?:change-inbox|context-packet)\.ts|nextjs\/lib\/native-text-read-path\.test\.ts|server\/foundation\/(?:capabilityManifest|uskcEnums)\.test\.ts|shared\/(?:capabilityManifest\.ts|capabilityManifest\.schema\.json|uskcEnums\.ts))$/,
     { unitFiles: ['lib/capability-manifest-route.test.ts', 'lib/capability-tier-badges.test.ts', 'lib/change-inbox.test.ts', 'lib/connect/route-table.test.ts', 'lib/context-packet.test.ts', 'lib/native-text-read-path.test.ts', 'lib/remote-mcp-facade.test.ts', 'lib/retrieval-store.test.ts', 'lib/v34/routes-compiler.test.ts', 'lib/world-read-model-core-v2.test.ts'] }),
+  // s61: the native text switch's artifact, its root suite, the Cloud Run parity suite (Python, run by hand) and the
+  // /sources census pin. Never nativeReuse.
+  affectedGroup('native-text-switch-s61', /^(?:nextjs\/lib\/capability-tier-badges\.test\.ts|server\/foundation\/capabilityManifestInputs\.test\.ts|shared\/capabilityInputs\.generated\.json|quarantine-sidecar\/cdr-cloudrun\/tests\/test_text_inputs_and_manifest_parity\.py)$/,
+    { unitFiles: ['lib/capability-tier-badges.test.ts'] }),
   // s58: the Product-Core field map and its Core commit pin. Only its root suite imports it (`vitest run` at the
   // repository root), so it names no unit suite here. Never nativeReuse.
   affectedGroup('product-core-field-map-s58', /^(?:shared\/productCoreFieldMap\.ts|server\/foundation\/productCoreFieldMap\.test\.ts)$/),

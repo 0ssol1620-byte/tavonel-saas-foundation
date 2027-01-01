@@ -21,6 +21,7 @@ import { zipSync } from "fflate";
 
 import { CAPABILITY_MANIFEST, DECLARED_INPUT_MANIFEST, TEXT_INPUTS_LIVE } from "../../shared/capabilityManifest.ts";
 import { PROCESSING_CEILING } from "../../shared/intakeCeiling.ts";
+import { nativeTextExtension } from "../../shared/nativeTextInputs.ts";
 import { validateQualifiedDocumentInput } from "../../shared/qualifiedDocumentInputs.ts";
 import { MAX_FILES, MAX_SYNC_ARCHIVE_BYTES, expandArchive, inspectCentralDirectory } from "../lib/archive-expand.ts";
 import { listOAuthSourcePage } from "../lib/connector-oauth-adapters.ts";
@@ -89,13 +90,17 @@ const HEADERS = {
   png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
   tiff: [0x49, 0x49, 0x2a, 0x00],
   gif: [0x47, 0x49, 0x46, 0x38, 0x39, 0x61],
+  // Native text has no signature: the "header" is a whole small text file, and for JSON a whole value.
+  text: [...Buffer.from("census,synthetic\n", "latin1")],
+  json: [...Buffer.from('{"census":1}', "latin1")],
 };
 const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]; // password-protected OOXML is wrapped in this
 const ascii = (text) => [...Buffer.from(text, "latin1")];
 const bytes = (...parts) => Uint8Array.from(parts.flat());
 const FAMILY = (mime) => (mime === "application/pdf" ? "pdf"
   : mime.startsWith(`${OOXML}.`) || mime.startsWith("application/vnd.oasis.opendocument.") ? "zip"
-    : mime === "image/jpeg" ? "jpeg" : mime === "image/png" ? "png" : mime === "image/tiff" ? "tiff" : mime === "image/gif" ? "gif" : null);
+    : mime === "image/jpeg" ? "jpeg" : mime === "image/png" ? "png" : mime === "image/tiff" ? "tiff" : mime === "image/gif" ? "gif"
+        : mime === "application/json" ? "json" : nativeTextExtension(mime) !== null ? "text" : null);
 
 export const realDeps = {
   validateInput: validateQualifiedDocumentInput,

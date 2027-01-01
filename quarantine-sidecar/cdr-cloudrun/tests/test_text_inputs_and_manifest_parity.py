@@ -45,6 +45,7 @@ from app import (  # noqa: E402
     validate_input,
 )
 from fastapi import HTTPException  # noqa: E402
+from text_source import INPUTS as TEXT_ROUTE_INPUTS  # noqa: E402
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 CANONICAL_INPUTS = REPOSITORY_ROOT / "shared" / "capabilityInputs.generated.json"
@@ -79,9 +80,14 @@ class CanonicalInputParityTest(unittest.TestCase):
         """
         canonical = self.canonical()
         site = dict(canonical["siteUploadWhitelist"])  # type: ignore[arg-type]
+        # Native text types go to /v1/sanitize-text, which has its own table.
+        text_route = {
+            mime: {extension} for extension, mimes in TEXT_ROUTE_INPUTS.values() for mime in mimes
+        }
         for mime, extensions in site.items():
-            self.assertIn(mime, ALLOWED_INPUTS, f"the site accepts {mime} and this service does not")
-            self.assertEqual(set(extensions), ALLOWED_INPUTS[mime])
+            accepted = text_route.get(mime) or ALLOWED_INPUTS.get(mime)
+            self.assertIsNotNone(accepted, f"the site accepts {mime} and this service does not")
+            self.assertEqual(set(extensions), accepted)
 
     def test_a_stale_artifact_is_detected_rather_than_ignored(self) -> None:
         """The failure path: the comparison has to notice a list that no longer matches."""

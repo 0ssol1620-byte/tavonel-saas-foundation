@@ -219,7 +219,7 @@ describe("tokens, targets and states", () => {
     bear fails.
   */
   const IN_SENTENCE: Record<string, { file: string; lines: number[] }> = {
-    inline: { file: "components/v34/routes/contact/contact.tsx", lines: [35, 39, 43, 47, 51, 55] },
+    inline: { file: "components/v34/routes/contact/contact.tsx", lines: [36, 40, 44, 48, 52, 56] },
   };
 
   it("gives every link class alone in a row a 24px target, every link class inside a sentence a plain inline box at every width, and each a hover and a focus state", () => {

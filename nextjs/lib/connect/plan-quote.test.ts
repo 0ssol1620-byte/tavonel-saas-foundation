@@ -122,10 +122,10 @@ describe("per-route pages, credits and USD from the existing quote functions", (
     expect(q.summary.join(" ")).toContain("$1.32 (up to $1.98)");
   });
 
-  it("md, txt and csv: the cloud route is not available yet, the local one is offered, and nothing is priced", async () => {
+  it("html: the cloud route is not available yet, the local one is offered, and nothing is priced", async () => {
     const plan = planOf([
-      item("m1", { mime: "text/markdown", route: "local_native", claimedPages: null, claimedBasis: null }),
-      item("m2", { mime: "text/csv", route: "cloud_native", claimedPages: null, claimedBasis: null }),
+      item("m1", { mime: "text/html", route: "local_native", claimedPages: null, claimedBasis: null }),
+      item("m2", { mime: "text/html", route: "cloud_native", claimedPages: null, claimedBasis: null }),
     ]);
     const q = await must(input(plan));
     expect(q.routes.local_native).toMatchObject({ items: 1, credits: 0, usdCents: 0 });
@@ -253,7 +253,7 @@ describe("approval is refused unless the quote is the one that was shown", () =>
     expect(await approval(plan, { ...q, digest: ("sha256:" + "0".repeat(64)) as PlanQuote["digest"] }, { issued: issuedRecord(q) })).toMatchObject({ code: "PROPOSAL_PREVIEW_CHANGED" });
   });
   it("refuses an item on a route the manifest does not open for its type", async () => {
-    const plan = planOf([item("a1"), item("m2", { mime: "text/csv", claimedPages: null, claimedBasis: null })]);
+    const plan = planOf([item("a1"), item("m2", { mime: "text/html", claimedPages: null, claimedBasis: null })]);
     const q = await must(input(plan));
     expect(await approval(plan, q, { approve: { mode: "all" } })).toMatchObject({ ok: false, code: "ROUTE_NOT_AVAILABLE" });
     expect(await approval(plan, q, { approve: { mode: "subset", itemIds: ["m2"] } })).toMatchObject({ ok: false, code: "ROUTE_NOT_AVAILABLE" });

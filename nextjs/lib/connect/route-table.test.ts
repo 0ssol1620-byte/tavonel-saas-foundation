@@ -22,9 +22,10 @@ const brief = (rows = routeTable()) =>
 
 describe("route table pinned to the capability manifest", () => {
   // This is the test that fails when the manifest changes: the live accepted set and every row it yields are written out.
-  it("pins the live accepted types (13 extensions) so a manifest change is a visible edit here", () => {
+  it("pins the live accepted types (17 extensions) so a manifest change is a visible edit here", () => {
     const accepted = CAPABILITY_MANIFEST.entries.filter((e) => e.status !== "UNSUPPORTED");
     expect(accepted.map((e) => e.mime).sort()).toEqual([
+      "application/json",
       "application/pdf",
       "application/vnd.oasis.opendocument.presentation",
       "application/vnd.oasis.opendocument.spreadsheet",
@@ -36,9 +37,16 @@ describe("route table pinned to the capability manifest", () => {
       "image/jpeg",
       "image/png",
       "image/tiff",
+      "text/csv",
+      "text/markdown",
+      "text/plain",
     ]);
-    expect(accepted.flatMap((e) => e.extensions)).toHaveLength(13);
-    expect(CAPABILITY_MANIFEST.entries.every((e) => e.status === "UNSUPPORTED" || e.readerPlan.includes(OCR_READER_ID))).toBe(true);
+    expect(accepted.flatMap((e) => e.extensions)).toHaveLength(17);
+    // Every accepted row is read by OCR except the four native text rows, which are never OCRed.
+    const withoutOcr = accepted.filter((e) => !(e.readerPlan as readonly string[]).includes(OCR_READER_ID));
+    expect(withoutOcr.map((e) => [e.mime, ...e.readerPlan])).toEqual(
+      ["text/markdown", "text/plain", "text/csv", "application/json"].map((mime) => [mime, "cdr_text_sanitizer_v1"]),
+    );
   });
 
   it("derives exactly these rows today (engine not installed)", () => {
@@ -55,15 +63,17 @@ describe("route table pinned to the capability manifest", () => {
       "image/tiff": "not_applicable|available|not_available_yet",
       "image/gif": "not_applicable|available|not_available_yet",
       "application/zip": "not_available_yet|not_applicable|not_available_yet",
-      "text/plain": "not_available_yet|not_applicable|engine_not_installed",
-      "text/csv": "not_available_yet|not_applicable|engine_not_installed",
+      "text/plain": "available|not_applicable|engine_not_installed",
+      "text/csv": "available|not_applicable|engine_not_installed",
       "text/html": "not_available_yet|not_applicable|engine_not_installed",
-      "text/markdown": "not_available_yet|not_applicable|engine_not_installed",
+      "text/markdown": "available|not_applicable|engine_not_installed",
+      "text/x-markdown": "available|not_applicable|not_available_yet",
+      "application/json": "available|not_applicable|not_available_yet",
     });
   });
 
   it("opens the local route only when the Bridge says the engine is installed", () => {
-    expect(brief(routeTable(undefined, undefined, installed))["text/csv"]).toBe("not_available_yet|not_applicable|available");
+    expect(brief(routeTable(undefined, undefined, installed))["text/csv"]).toBe("available|not_applicable|available");
   });
 
   it("follows a changed manifest rather than a cached copy (an entry that stops being accepted loses its cloud route)", () => {
@@ -100,8 +110,16 @@ describe("default route per item", () => {
     expect(defaultRoute({ mime: PNG, textLayer: "absent" }, "cloud_allowed").route).toBe("cloud_ocr");
   });
 
-  it("md, txt and csv have no cloud route yet and offer the local one; without the engine the person decides", () => {
-    for (const mime of ["text/markdown", "text/plain", "text/csv"]) {
+  it("md, txt, csv and json take the cloud native route without OCR", () => {
+    for (const mime of ["text/markdown", "text/x-markdown", "text/plain", "text/csv", "application/json"]) {
+      expect(defaultRoute({ mime, textLayer: "present" }, "cloud_allowed").route).toBe("cloud_native");
+      expect(routeIsOpen(mime, "cloud_ocr")).toBe(false);
+      expect(cloudNotAvailableYet(routesForMime(mime)!)).toBe(false);
+    }
+  });
+
+  it("html has no cloud route yet and offers the local one; without the engine the person decides", () => {
+    for (const mime of ["text/html"]) {
       expect(defaultRoute({ mime, textLayer: "present" }, "cloud_allowed", installed).route).toBe("local_native");
       expect(defaultRoute({ mime, textLayer: "present" }, "cloud_allowed").route).toBe("needs_decision");
       expect(cloudNotAvailableYet(routesForMime(mime)!)).toBe(true);
@@ -126,7 +144,8 @@ describe("default route per item", () => {
   it("answers whether a route is open for the approval check", () => {
     expect(routeIsOpen(DOCX, "cloud_native")).toBe(true);
     expect(routeIsOpen(DOCX, "cloud_ocr")).toBe(false);
-    expect(routeIsOpen("text/csv", "cloud_native")).toBe(false);
+    expect(routeIsOpen("text/csv", "cloud_native")).toBe(true);
+    expect(routeIsOpen("text/html", "cloud_native")).toBe(false);
     expect(routeIsOpen("text/csv", "local_native", installed)).toBe(true);
     expect(routeIsOpen("text/csv", "local_native")).toBe(false);
   });

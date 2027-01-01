@@ -49,9 +49,10 @@ describe("native text compile input", () => {
     expect(await prepare(bytes, format)).toEqual({ ok: false, code });
   });
 
-  it("prepares nothing with the gate as shipped", async () => {
-    expect(await prepareNativeTextCompileInput(source(encode("text\n"), "txt")))
+  it("prepares nothing with the gate off, and prepares with the gate as shipped", async () => {
+    expect(await prepareNativeTextCompileInput(source(encode("text\n"), "txt"), { nativeTextLive: false }))
       .toEqual({ ok: false, code: "NATIVE_TEXT_INPUTS_DISABLED" });
+    expect(await prepareNativeTextCompileInput(source(encode("text\n"), "txt"))).toMatchObject({ ok: true });
   });
 });
 
