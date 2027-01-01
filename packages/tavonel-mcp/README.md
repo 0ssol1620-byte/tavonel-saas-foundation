@@ -39,6 +39,38 @@ Tools (9, all read-only): `list_sources`, `list_worlds`, `get_world`,
 `search_world`, `ask_world`, `get_object`, `get_relation`, `get_evidence`,
 `download_package`.
 
+This package adds one more, `discover_local_sources`, which the hosted server
+does not have.
+
+## Counting local documents
+
+`discover_local_sources` counts what is in folders on your computer: file types,
+numbers, sizes, a rough page estimate, exact duplicates, files over the 25 MiB
+upload limit, and skipped entries. It uploads, compiles and changes nothing.
+
+It reads nothing until you name the folders:
+
+```json
+"env": { "TAVONEL_LOCAL_ROOTS": "/home/me/contracts" }
+```
+
+Separate several folders with `:` (macOS, Linux) or `;` (Windows). A whole
+drive, your home folder or anything above it, system folders, network (UNC)
+paths, and sensitive or hidden folders are refused. A `path` argument can only
+narrow the scope you set. No API key is needed for this tool.
+
+- The result has no file name, folder name, path or content. It does go to the
+  AI host that called the tool, so that host learns the counts.
+- Symbolic links and junctions are not followed.
+- Sensitive names (keys, `.env`, cookies, password and credential files),
+  hidden entries, dependency and system folders are skipped without being
+  opened. The rules look at names only, not at what is inside a file.
+- Files of equal size are read and hashed on your computer to count duplicates.
+  Pass `detect_duplicates: false` to open no file at all. A mapped network drive
+  or a cloud-synced folder may fetch a file when it is read.
+- Depth (8 by default, 16 at most), entries (10,000; 50,000), time (20 s) and
+  hashed bytes (512 MiB) are bounded. `complete: false` means a bound was hit.
+
 ## Errors and the C1 reader
 
 A failed tool call returns `isError: true` with the API's own status and code in

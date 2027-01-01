@@ -4118,6 +4118,11 @@ export const CITATION_CHECKER_S56_AFFECTED_PATHS = Object.freeze([
 ]);
 export const CITATION_CHECKER_S56_AFFECTED_UNIT_FILES = Object.freeze(['lib/citation-match.test.ts', 'lib/page-metadata.test.ts', 'lib/seo-surface.test.ts', 'lib/seo-title-lengths.test.ts']);
 export const AFFECTED_GROUPS = Object.freeze([
+  // s58 MCP PR7: discover_local_sources, the files it adds to the npm stdio package (mcp-npm-package owns the package as a whole) and the
+  // suite that runs its path, link and cap guards and holds its upload list and size ceiling equal to shared/. It reads a person's disk,
+  // so never nativeReuse.
+  affectedGroup('mcp-local-discovery-s58', /^(?:packages\/tavonel-mcp\/(?:local-(?:discovery|server)\.mjs|scripts\/local-discovery\.test\.mjs)|nextjs\/lib\/mcp-local-discovery\.test\.ts)$/,
+    { unitFiles: ['lib/mcp-local-discovery.test.ts'] }),
   affectedGroup('pdf-rotation-tool-s56', new RegExp(`^nextjs/(?:${exactPathAlternation(PDF_ROTATION_TOOL_AFFECTED_PATHS)})$`),
     { unitFiles: PDF_ROTATION_TOOL_AFFECTED_UNIT_FILES }),
   // 2026-12-08, the `/` LCP lane after #299: `app/tavonel.css` was split into one sheet per surface.

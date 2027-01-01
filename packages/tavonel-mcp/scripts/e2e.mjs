@@ -78,7 +78,8 @@ async function handshake(client) {
   client.send(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }));
   assert.deepEqual((await client.request('ping')).result, {});
   const listed = (await client.request('tools/list')).result.tools;
-  assert.deepEqual(listed.map((tool) => tool.name), TOOLS);
+  // The nine API tools, then the package's own local count (scripts/local-discovery.test.mjs).
+  assert.deepEqual(listed.map((tool) => tool.name), [...TOOLS, 'discover_local_sources']);
   assert.ok(listed.every((tool) => tool.annotations?.readOnlyHint === true && tool.annotations?.destructiveHint === false));
 }
 
