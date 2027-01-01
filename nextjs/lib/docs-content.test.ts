@@ -865,6 +865,7 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     const served = [
       ...Object.keys(remote.REMOTE_MCP_TOOL_SCOPES), ...Object.keys(remote.REMOTE_MCP_CANONICAL_TOOL_SCOPES),
       ...Object.keys(remote.REMOTE_MCP_STAGE2_TOOL_SCOPES), ...Object.keys(remote.REMOTE_MCP_STAGE3_TOOL_SCOPES),
+      ...Object.keys((await import("./remote-mcp-limits")).REMOTE_MCP_V2_TOOL_LIMITS), "discover_sources", "get_review", "propose_worlds",
     ];
     for (const name of served) expect(see, name).toContain(name);
     expect(see).toContain("depends on which groups the operator has switched on and on the scopes the token holds");
