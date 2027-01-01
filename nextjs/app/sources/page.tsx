@@ -16,6 +16,7 @@ import { PublicSitePage } from "@/components/public-site-chrome";
 import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import SourceCapabilityTable from "@/components/source-capability-table";
 import { ACCESS_CTA } from "@/lib/site-navigation";
+import { NATIVE_TEXT_READ_SENTENCE, OCR_READ_SENTENCE } from "../../../shared/nativeTextInputs";
 import {
   capabilityCensus,
   publicCapabilityRows,
@@ -31,8 +32,8 @@ import {
   `shared/capabilityManifest.ts`, and so do the other five, so a format cannot be advertised
   here and refused at upload.
 
-  It is precise rather than flattering. Every accepted row is read the same way -- sanitize to
-  PDF, read with OCR, carry the page, the paragraph text and the exact region -- and says so.
+  It is precise rather than flattering. It states the two read paths -- sanitize to PDF and OCR,
+  or the file's own text -- and what each row carries through.
   A support matrix whose only job is to look strong is a marketing page with a table in it.
 
   What the 2026-09-11 brand audit changed here, and why:
@@ -130,10 +131,8 @@ export default function SourcesPage() {
                 table uses, so a change to the deployed processors rewrites this sentence.
               */}
               <p className="src-para">
-                <b>Every accepted format is read the same way.</b> It is sanitized to PDF and read
-                by the OCR reader, so every row below preserves the page, the paragraph text and
-                the exact region that binds a result back to its source. What that path does not
-                do, it does not do for any of them: {shared.join(" · ")}.
+                <b>There are two read paths.</b> {OCR_READ_SENTENCE} {NATIVE_TEXT_READ_SENTENCE}{" "}
+                What neither path does: {shared.join(" · ")}.
               </p>
 
               <dl className="src-census">
@@ -143,7 +142,7 @@ export default function SourcesPage() {
                 </div>
                 <div>
                   <dt>Preserved</dt>
-                  <dd><b>{census.preserved}</b>fields cross into the compile request, the same three for every accepted format.</dd>
+                  <dd><b>{census.preserved}</b>fields cross into the compile request across both read paths; each row lists its own.</dd>
                 </div>
                 <div>
                   <dt>Converted</dt>

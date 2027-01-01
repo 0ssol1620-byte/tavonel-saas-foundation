@@ -84,6 +84,18 @@
     ],
     "image/gif": [
       ".gif"
+    ],
+    "text/markdown": [
+      ".md"
+    ],
+    "text/plain": [
+      ".txt"
+    ],
+    "text/csv": [
+      ".csv"
+    ],
+    "application/json": [
+      ".json"
     ]
   }
 }

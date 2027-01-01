@@ -44,6 +44,7 @@ import { formatUsd } from "@/lib/usage-pricing";
   `/sources` and in the changelog and nowhere near the page where the money decision is made.
 */
 import { PROCESSING_CEILING, PROCESSING_CEILING_MIB } from "../../shared/intakeCeiling";
+import { NATIVE_TEXT_READ_SENTENCE, OCR_READ_SENTENCE } from "../../shared/nativeTextInputs";
 import { COMPLEX_PAGE_MAX_STANDARD_PAGES, corpusFit, LIMIT_STATE_GLYPH, LIMIT_STATE_LABEL, normalizeCount, planCover, plural, type CorpusFit } from "@/lib/plan-limit-fit";
 
 /*
@@ -697,7 +698,7 @@ const PURCHASE_FAQ: Array<[string, string, Route, string, string]> = [
   ["How does this relate to RAG?", "RAG retrieves chunks at question time. Here the chunks are one file in the package, produced from a reviewed World, so they carry the page and region they came from and change only when the World does.", "/journal/compiler" as Route, "Compared with RAG", "What it is"],
   ["Can I verify an answer?", "Every object carries the regions that support it, and an export carries a manifest with a digest for each file, signed on the way out. The public key is published, so a recipient can check a package without asking us.", "/evidence" as Route, "How evidence is bound", "What a review will find"],
   ["What happens when a source document changes?", "The new bytes are a new version, and compiling produces a new candidate rather than editing the World in place. The active revision moves only when a person activates it, and the previous one stays readable.", "/journal/compiler" as Route, "Questions people ask", "What it is"],
-  ["Can it read Office files, images and tables?", "It accepts them. Every accepted source is sanitized to PDF and read by OCR, and what survives is the page, the paragraph text and the bounding box — a spreadsheet's cells and formulas do not.", "/sources" as Route, "What TAVONEL reads", "What a review will find"],
+  ["Can it read Office files, images and tables?", `It accepts them. ${OCR_READ_SENTENCE} A spreadsheet's cells and formulas do not survive that path. ${NATIVE_TEXT_READ_SENTENCE}`, "/sources" as Route, "What TAVONEL reads", "What a review will find"],
   ["Can my agent use it?", `A read-only MCP server and an HTTP API are published, with ${MCP_TOOL_COUNT_WORD} core tools over sources, Worlds, one World, search, Ask, objects, relations, evidence and package, and ${MCP_LIVE_TOOL_COUNT_WORD} read-only tools on the remote connector. The public MCP read connectors have no write tool, and activating a World requires a signed-in person. Connecting to your own workspace needs a paid plan or the free evaluation, which includes one read-only API key and one remote MCP connection.`, "/developers" as Route, "API and MCP", "What a review will find"],
   ["What does it do when it is uncertain?", ASK_DECLINE_CLAIM, "/journal/compiler" as Route, "Questions people ask", "What it is"],
   ["Is my data safe?", `Your sources go to a tenant-scoped quarantine and are sanitized before anything reads them. A reader receives the sanitized document, never the upload. ${RETENTION_SCOPE_CLAIM}`, "/security" as Route, "Where your documents go", "What happens to my data"],

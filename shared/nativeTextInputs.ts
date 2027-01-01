@@ -11,11 +11,18 @@ export const textSourceInputs = {
 } as const;
 
 /**
- * Off: the upload whitelist is the capability manifest alone. The CDR worker sends these formats to
- * `/v1/sanitize-text` only with TAVONEL_CDR_NATIVE_TEXT="1". Do not turn this on until the live
- * rollout checklist in the ADR is done: nothing compiles a `sanitized.utf8` or shows it in the UI yet.
+ * On: intake takes these formats. The CDR worker sends them to `/v1/sanitize-text` only with
+ * TAVONEL_CDR_NATIVE_TEXT="1", so a site deployed before that rollout accepts files nothing reads
+ * (docs/NATIVE_TEXT_ENABLE_CHECKLIST.md). The public copy that names the two read paths assumes
+ * this is on: roll back by reverting the switch commit, not by flipping this alone.
  */
-export const NATIVE_TEXT_INPUTS_LIVE = false;
+export const NATIVE_TEXT_INPUTS_LIVE = true;
+
+/** How the two read paths are told apart wherever the site says how a file is read. */
+export const OCR_READ_SENTENCE =
+  "PDF, Office, OpenDocument and image files are sanitized to PDF and read by OCR, so a passage keeps its page and region.";
+export const NATIVE_TEXT_READ_SENTENCE =
+  "MD, TXT, CSV and JSON files are read from their own text without OCR, and are cited by line, row or JSON path.";
 
 /** The native text ceiling: intake, the CDR sanitizer and the site's reader all stop here. */
 export const MAX_NATIVE_TEXT_SOURCE_BYTES = 5 * 1024 * 1024;

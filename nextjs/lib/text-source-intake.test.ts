@@ -45,11 +45,11 @@ describe("classifyTextSource", () => {
     expect(classifyTextSource({ originalFilename, declaredMimeType })).toEqual({ valid: false, code });
   });
 
-  it("does not open the upload whitelist: the live intake still refuses every native format", () => {
-    for (const { extension, mimeTypes } of Object.values(textSourceInputs)) {
+  it("opens the upload whitelist for the four intake formats and keeps .jsonl refused", () => {
+    for (const [format, { extension, mimeTypes }] of Object.entries(textSourceInputs)) {
       for (const declaredMimeType of mimeTypes) {
         expect(validateQualifiedDocumentInput({ originalFilename: `a${extension}`, declaredMimeType }))
-          .toEqual({ valid: false, code: "UNQUALIFIED_MIME" });
+          .toMatchObject(format === "jsonl" ? { valid: false, code: "UNQUALIFIED_MIME" } : { valid: true });
       }
     }
   });

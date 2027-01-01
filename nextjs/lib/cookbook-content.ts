@@ -2,6 +2,7 @@ import { BILLING_OFFERS } from "./billing-catalog";
 import { DOCS_SECTIONS } from "./docs-content";
 import { CAPABILITY_MANIFEST, describeAcceptedFormats } from "../../shared/capabilityManifest";
 import { PROCESSING_CEILING_SENTENCE } from "../../shared/intakeCeiling";
+import { NATIVE_TEXT_READ_SENTENCE, OCR_READ_SENTENCE } from "../../shared/nativeTextInputs";
 
 /*
   The cookbooks, as data -- and as six drafts rather than six published cases.
@@ -211,7 +212,7 @@ const PARAGRAPH = "\n\n";
 
 function prerequisites(extra: string): string {
   return [
-    `Sources: ${ACCEPTED_FORMATS}. Every one of them is sanitized to PDF and read by OCR before anything else happens.`,
+    `Sources: ${ACCEPTED_FORMATS}. ${OCR_READ_SENTENCE} ${NATIVE_TEXT_READ_SENTENCE}`,
     READING_LIMIT_SENTENCE,
     ACTIVATION_SENTENCE,
     extra,

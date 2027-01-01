@@ -101,7 +101,19 @@ describe("production posture @ 4c80bb30", () => {
     const rows = Object.fromEntries(
       CAPABILITY_MANIFEST.entries.map(({ mime, status, knownLimitations }) => [mime, { status, knownLimitations }]),
     );
+    // The native text rows are read from source text, so they carry their own limits and ceiling.
+    const nativeText = (first: string) => ({
+      status: "BEST_EFFORT",
+      knownLimitations: [
+        first, "read_from_source_text_without_ocr", "utf8_encoding_required", "at_most_5_mib_per_text_source",
+        "no_table_or_formula_extraction", "no_visual_native_reconciliation",
+      ],
+    });
     expect(rows).toEqual({
+      "application/json": nativeText("duplicate_json_keys_refused"),
+      "text/markdown": nativeText("markdown_is_read_as_text_not_rendered"),
+      "text/plain": nativeText("no_document_structure_in_plain_text"),
+      "text/csv": nativeText("comma_delimiter_and_utf8_encoding_assumed"),
       "application/pdf": { status: "BEST_EFFORT", knownLimitations: ["read_through_cdr_sanitized_pdf_and_ocr", ...live] },
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document": converted,
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": spreadsheet,

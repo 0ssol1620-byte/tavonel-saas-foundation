@@ -1,6 +1,7 @@
 # Native text 개방 상태 (2027-01-02, 기준 `5b9abbd1a`)
 
 설계는 [ADR-native-text-source-anchors](adr/ADR-native-text-source-anchors.md). `NATIVE_TEXT_INPUTS_LIVE`는 `false`다.
+아래는 스위치 PR 이전의 기록이다. 현재 상태와 배포 순서는 [NATIVE_TEXT_ENABLE_CHECKLIST](NATIVE_TEXT_ENABLE_CHECKLIST.md)를 본다.
 **지금은 스위치 1줄 PR로 켤 수 없다.** 켜면 `tsc`가 실패하고, 업로드 confirm이 네 형식을 모두 거절한다.
 
 ## 이 PR에서 한 것

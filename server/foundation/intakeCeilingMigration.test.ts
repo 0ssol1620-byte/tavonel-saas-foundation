@@ -79,6 +79,11 @@ describe("intake ceiling", () => {
     // Every tier that is accepted at upload meets the same processors, so every one says so.
     for (const entry of CAPABILITY_MANIFEST.entries) {
       if (entry.status === "UNSUPPORTED") continue;
+      // A native text row never reaches those processors: it states its own, lower ceiling.
+      if ((entry.readerPlan as readonly string[]).includes("cdr_text_sanitizer_v1")) {
+        expect(entry.knownLimitations, `${entry.mime} hides the text ceiling`).toContain("at_most_5_mib_per_text_source");
+        continue;
+      }
       for (const limitation of PROCESSING_CEILING_LIMITATIONS) {
         expect(entry.knownLimitations, `${entry.mime} hides the processing ceiling`).toContain(limitation);
       }

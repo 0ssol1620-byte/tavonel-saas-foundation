@@ -752,6 +752,76 @@
                   "type": "string"
                 }
               },
+              "anchors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "evidence_id": {
+                      "type": "string"
+                    },
+                    "source_version_id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "text_lines",
+                        "table_rows",
+                        "json_pointer"
+                      ]
+                    },
+                    "lineStart": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "lineEnd": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "charStart": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "charEnd": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "headingPath": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "sheetOrFile": {
+                      "type": "string"
+                    },
+                    "rowStart": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "rowEnd": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "headers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "pointer": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "evidence_id",
+                    "source_version_id",
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "known_at": {
                 "type": [
                   "string",

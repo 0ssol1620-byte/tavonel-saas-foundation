@@ -1,7 +1,11 @@
 # Native text 실전 개방 체크리스트 (`NATIVE_TEXT_INPUTS_LIVE` → `true`)
 
 2027-01-02, 기준 `5b9abbd1a`. 설계는 [ADR-native-text-source-anchors](adr/ADR-native-text-source-anchors.md).
-`NATIVE_TEXT_INPUTS_LIVE`는 `false`다. 아래 "배포" 항목이 끝나기 전에는 켜지 않는다.
+스위치 PR이 `NATIVE_TEXT_INPUTS_LIVE`를 `true`로 바꿨다. **아래 "배포" 항목이 끝나기 전에는 그 PR을 머지하지 않는다.**
+배포 전에 사이트만 나가면 네 형식의 업로드를 받아 놓고 읽지 못한다(`.txt/.csv`는 LibreOffice 경로로 빠지고 `.md/.json`은 거절된다 — 코드에서 추론, 실측 아님).
+공개 문구가 켜짐을 전제하므로 되돌릴 때는 게이트만 끄지 말고 스위치 커밋을 revert한다.
+
+아래 "스위치 PR" 표는 전환 전에 예측한 기록이다.
 
 ## 켜면 동작하는 것 (게이트 뒤에 배선됨)
 
@@ -54,4 +58,4 @@
 
 - [ ] 형식별 live fixture 1건씩: 업로드 → confirm → CDR → compile → ledger 행 확인.
 - 계속 거절: 전역 컬렉션의 text, `.jsonl`, UTF-8이 아닌 파일(CP949 포함).
-- 되돌리기: 게이트를 `false`로 배포. 추가된 컬럼은 남는다.
+- 되돌리기: 스위치 커밋을 revert해 배포. 추가된 컬럼은 남는다.

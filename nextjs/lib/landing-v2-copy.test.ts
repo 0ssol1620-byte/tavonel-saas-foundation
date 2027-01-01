@@ -175,8 +175,8 @@ describe("the Landing V2 copy", () => {
     for (const locale of ["en", "ko"] as const) {
       const formats = LANDING_V2_COPY[locale].hero.microProofFormats;
       expect(formats).toMatch(/^PDF, /);
-      // The three the upload route refuses, and the one that is an archive rather than a format.
-      for (const absent of [".csv", ".txt", ".html", "CSV", "TXT", "HTML"]) {
+      // What the upload route refuses.
+      for (const absent of [".html", "HTML", "HWP"]) {
         expect(formats.includes(absent), `the intake line offers ${absent}`).toBe(false);
       }
       expect(LANDING_V2_COPY[locale].hero.microProofConnected.length).toBeGreaterThan(0);
