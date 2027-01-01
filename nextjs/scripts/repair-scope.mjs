@@ -5162,6 +5162,12 @@ export const AFFECTED_GROUPS = Object.freeze([
     /^(?:nextjs\/lib\/source-replacement(?:-notice|\.test)?\.ts|supabase\/(?:migrations\/20270101080000_source_replacements|drafts\/rollback-20270101080000-source-replacements)\.sql)$/,
     { unitFiles: ['lib/source-replacement.test.ts', 'lib/tenant-key-contract.test.ts'],
       database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql'] }),
+  // s59 P1-3b (2027-01-02): the optional upload file name and its MCP display. The draft migration, its rollback, the
+  // store, the facade and their suite; the confirm and MCP routes are endpoints owned elsewhere. Never nativeReuse.
+  affectedGroup('source-display-name-s59',
+    /^(?:nextjs\/lib\/(?:source-display-name(?:\.test)?|remote-mcp-source-names)\.ts|supabase\/(?:migrations\/20270101100000_source_display_names|drafts\/rollback-20270101100000-source-display-names)\.sql)$/,
+    { unitFiles: ['lib/source-display-name.test.ts', 'lib/remote-mcp.test.ts', 'lib/tenant-key-contract.test.ts'],
+      database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql'] }),
   // s59 (2027-01-01): the /api/mcp timeout watchdog, armed by the limiter check. No route, browser or database lane. Never nativeReuse.
   affectedGroup('s59-mcp-call-watchdog', /^nextjs\/lib\/remote-mcp-call-watchdog(?:\.test)?\.ts$/,
     { unitFiles: ['lib/remote-mcp-audit-store.test.ts', 'lib/remote-mcp-call-watchdog.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp-observability.test.ts'] }),

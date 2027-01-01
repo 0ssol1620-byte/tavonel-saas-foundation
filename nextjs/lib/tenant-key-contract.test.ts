@@ -62,6 +62,7 @@ const keys = [...fixed, ...Array.from({ length: 10_000 }, () => randomUUID())].m
 
 // Intake-side tables and the e2e timing probe accept the wider {1,32} key. Anything else at 32 is new and must be listed.
 const WIDE_ALLOWED = new Map<string, string>([
+  ["supabase/migrations/20270101100000_source_display_names.sql", "keyed to the intake admission it names (foreign key), {1,32} since the intake admission contract"],
   ["nextjs/lib/operations-e2e-timing.ts", "timing probe accepts intake-width keys"],
   ...[
     "0008_foundation_intake_admission", "0026_foundation_intake_replay", "0030_foundation_intake_pilot_quota",

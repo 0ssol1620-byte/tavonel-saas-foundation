@@ -50,6 +50,7 @@ import { REMOTE_MCP_V2_TOOL_LIMITS, checkAuthenticatedLimit } from "@/lib/remote
 import { persistRemoteMcpAudit } from "@/lib/remote-mcp-audit-store";
 import { guardWorldDispatch, readWorldGrant, remoteMcpWorldGrantsEnabled, worldGrantGateScopes } from "@/lib/remote-mcp-world-grants";
 import { collectionSourceGroups } from "@/lib/member-source-scope";
+import { createSourceNamesFacade } from "@/lib/remote-mcp-source-names";
 import { recordMcpToolCall } from "@/lib/operations-alert-triggers";
 import { recordFirstMcpAnswerTiming } from "@/lib/operations-e2e-timing";
 import { withinRemoteMcpDispatch } from "@/lib/remote-mcp-dispatch";
@@ -409,7 +410,9 @@ async function answer(request: Request, seen: Seen) {
   // WO-E2E-1: the page layout on search_world and ask_world, only while TAVONEL_REMOTE_MCP_TABLE_LAYOUT is exactly "true".
   // Page links and the abstention next step, for every host; inside the layout and card layers, which keep their own blocks last.
   const linked = createPageLinksFacade({ handle: schemed, call, origin, findWorlds: v2.findWorlds });
-  const handle = remoteMcpTableLayoutEnabled() ? createTableLayoutFacade({ handle: linked, call }) : linked;
+  const laidOut = remoteMcpTableLayoutEnabled() ? createTableLayoutFacade({ handle: linked, call }) : linked;
+  // s59 P1-3b: file names beside list_sources, get_evidence and ask_world, only where the uploader sent one.
+  const handle = createSourceNamesFacade({ handle: laidOut, call, workspaceKey: principal?.workspaceKey ?? null });
   const resources = resourcesOn ? createResourcesHandler({ call, principal, key: remoteMcpSealingKey() }) : null;
   const combined = async (input: unknown) => (resources ? await resources(input) : null) ?? await handle(input);
   // MCP Apps: outermost, so it sees every tool's final result. Off, `combined` is called as it was.
