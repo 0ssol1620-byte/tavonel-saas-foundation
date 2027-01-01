@@ -259,6 +259,62 @@ class PageDecisionTest(unittest.TestCase):
         self.assertEqual(receipt["rules"]["unseenGlyphTolerance"], 0)  # type: ignore[index]
 
 
+def put(x: float, y: float, text: bytes, size: int = 14, matrix: bytes = b"1 0 0 1") -> bytes:
+    return b"BT /F1 %d Tf %s %.2f %.2f Tm (%s) Tj ET " % (size, matrix, x, y, text)
+
+
+class ReadingOrderTest(unittest.TestCase):
+    """Columns left to right and raised footnote numbers kept apart from the value."""
+
+    def text_of(self, content: bytes) -> str:
+        (page,) = pages_of(read(pdf([content])))
+        self.assertEqual(page["path"], "textlayer", page["flags"])
+        text = str(page["text"])
+        self.assertEqual(
+            "".join("".join(str(line["text"]) for line in page["lines"]).split()),  # type: ignore[attr-defined]
+            "".join(text.split()),
+            "lines and page text must read the same",
+        )
+        return text.strip()
+
+    def test_a_row_drawn_out_of_column_order_reads_left_to_right(self) -> None:
+        # Census NRC: the second column is drawn before the first.
+        content = put(72, 700, b"December") + put(300, 700, b"892") + put(200, 700, b"1,482") + put(400, 700, b"-53.5%")
+        self.assertEqual(self.text_of(content), "December 1,482 892 -53.5%")
+
+    def test_a_footnote_number_before_a_value_is_marked(self) -> None:
+        content = put(72, 700, b"Argentina") + put(200, 704, b"5", 9) + put(205.5, 700, b"13,800")
+        self.assertEqual(self.text_of(content), "Argentina ^{5} 13,800")
+
+    def test_a_footnote_number_after_a_value_or_currency_is_marked(self) -> None:
+        cases = {
+            "after a value": (put(72, 700, b"13,800") + put(115.5, 704, b"5", 9), "13,800^{5}"),
+            "after a year": (put(72, 700, b"2026") + put(103.5, 704, b"1", 9), "2026^{1}"),
+            "before a currency sign": (put(72, 704, b"12", 9) + put(82.5, 700, b"$1,200"), "^{12} $1,200"),
+            "two marks": (put(72, 700, b"7.5%") + put(105, 704, b"1,2", 9), "7.5%^{1,2}"),
+        }
+        for name, (content, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.text_of(content), expected)
+
+    def test_numbers_and_words_that_are_not_superscripts_are_unchanged(self) -> None:
+        cases = {
+            "signs, commas, decimals and units": (put(72, 700, b"-1,234.5 kg $9.99 \\(3.2%\\)"), "-1,234.5 kg $9.99 (3.2%)"),
+            "a unit exponent": (put(72, 700, b"km") + put(91, 704, b"2", 9), "km2"),
+            "a footnote after a word": (put(72, 700, b"reserves") + put(126, 704, b"4", 9), "reserves4"),
+            "a subscript": (put(72, 700, b"10") + put(88, 697, b"2", 9), "102"),
+            "small digits on the baseline": (put(72, 700, b"13") + put(88, 700, b"800", 9), "13800"),
+        }
+        for name, (content, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.text_of(content), expected)
+
+    def test_lines_that_geometry_cannot_order_keep_the_layer_order(self) -> None:
+        # PDFium joins these into one line; they sit on two baselines, so x order says nothing.
+        content = put(300, 700, b"second") + put(200, 695, b"first")
+        self.assertEqual(self.text_of(content), "second first")
+
+
 class WitnessRuleTest(unittest.TestCase):
     """PROTOCOL-v4.md §5 rules 3-4, kept for a consumer that holds an OCR reading of the page."""
 

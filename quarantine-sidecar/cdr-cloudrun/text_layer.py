@@ -42,6 +42,14 @@ the decoded text, a page beyond the character ceiling -- is not a page decision.
 to OCR, exactly as before this module existed, and the receipt says why. Nothing from a layer that
 failed this way is ever returned.
 
+The text of a `textlayer` page is put in reading order before it is returned (`_reading_order`).
+PDFium gives a line in content-stream order, so a table that draws its second column first reads
+as its first, and a raised footnote number runs into the value next to it ("5" + "13,800" reads
+513,800). Tokens of one horizontal, single-baseline line are ordered left to right, and a raised
+smaller number that touches a number or currency sign is written `^{n}`. Right-to-left, rotated,
+overlapping and multi-baseline lines keep PDFium's order. Page decisions are made on the
+unchanged characters.
+
 No threshold here is calibrated. INK_DELTA, IMAGE_AREA_SHARE, MIN_GLYPH_PX, MIN_INK_COVERAGE,
 SAME_OBJECT_OVERLAP_SHARE and the zero tolerance are chosen, recorded in every receipt, and are
 what the canary measures.
@@ -79,6 +87,7 @@ import re
 import unicodedata
 from collections.abc import Mapping
 from importlib.metadata import version
+from itertools import pairwise
 from typing import Final
 
 import pypdfium2 as pdfium  # type: ignore[import-untyped, unused-ignore]
@@ -114,6 +123,11 @@ _OVERLAP_CELL_PT: Final = 16.0  # grid for the glyph-overlap search
 # comparing every pair; normal type above MIN_GLYPH_PX puts well under 64 glyphs in a 16 pt cell.
 _OVERLAP_CELL_CAP: Final = 64
 MAX_PAGE_CHARS: Final = 200_000
+# A superscript is set at most this share of its neighbour's em size and raised by at least this
+# share of it. ponytail: uncalibrated; the observed USGS footnote is 0.64 and 0.48.
+SUPERSCRIPT_MAX_EM_SHARE: Final = 0.8
+SUPERSCRIPT_MIN_RISE: Final = 0.2
+BASELINE_TOLERANCE: Final = 0.3  # of the line's largest em: further apart is another baseline
 # PROTOCOL-v4.md §5 rule 3 and rule 4, for a consumer that holds an OCR reading of the page.
 WITNESS_MIN_TOKENS: Final = 20
 WITNESS_UNSEEN_SHARE: Final = 0.5
@@ -129,6 +143,8 @@ LAYER_REFUSED: Final = "ocr:text-layer-refused"
 _INVISIBLE_RENDER_MODES: Final = {3, 7}  # PDF Tr 3 = invisible, 7 = clip only
 _ALNUM = re.compile(r"[^\W_]", re.UNICODE)
 _TOKEN = re.compile(r"[a-z0-9]{3,}")
+_SUPERSCRIPT_CHARS: Final = frozenset("0123456789,+-\u2212")
+_RTL: Final = frozenset(("R", "AL", "AN"))
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
@@ -229,6 +245,13 @@ def _grey(page: pdfium.PdfPage, scale: float) -> Image.Image:
         bitmap.close()
 
 
+def _matrix(textpage: pdfium.PdfTextPage, index: int) -> pdfium_c.FS_MATRIX:
+    m = pdfium_c.FS_MATRIX()
+    if not pdfium_c.FPDFText_GetMatrix(textpage.raw, index, ctypes.byref(m)):
+        raise TextLayerCorrupt("a glyph has no text matrix")
+    return m
+
+
 def _em_height(textpage: pdfium.PdfTextPage, index: int) -> float:
     """The glyph's em size in page points along its narrowest axis.
 
@@ -236,9 +259,7 @@ def _em_height(textpage: pdfium.PdfTextPage, index: int) -> float:
     its smallest singular value times the font size is how tall, or how narrow, the glyph is drawn,
     whatever its rotation. The page box alone misses a 1 pt glyph turned 90 degrees and stretched.
     """
-    m = pdfium_c.FS_MATRIX()
-    if not pdfium_c.FPDFText_GetMatrix(textpage.raw, index, ctypes.byref(m)):
-        raise TextLayerCorrupt("a glyph has no text matrix")
+    m = _matrix(textpage, index)
     size = float(pdfium_c.FPDFText_GetFontSize(textpage.raw, index))
     squares = m.a * m.a + m.b * m.b + m.c * m.c + m.d * m.d
     det = abs(m.a * m.d - m.b * m.c)
@@ -357,8 +378,145 @@ def _overlapping(glyphs: list[tuple[float, float, float, float, int]], candidate
     return hit
 
 
+def _baseline(textpage: pdfium.PdfTextPage, index: int) -> float:
+    x, y = ctypes.c_double(), ctypes.c_double()
+    if not pdfium_c.FPDFText_GetCharOrigin(textpage.raw, index, ctypes.byref(x), ctypes.byref(y)):
+        raise TextLayerCorrupt("a glyph has no origin")
+    return y.value
+
+
+def _upright(textpage: pdfium.PdfTextPage, index: int) -> bool:
+    """Drawn left to right on a horizontal baseline (a slant for italics is fine)."""
+    m = _matrix(textpage, index)
+    return bool(m.a > 0 and m.d > 0 and abs(m.b) <= 0.01 * m.a)
+
+
+def _superscripts(textpage: pdfium.PdfTextPage, chars: list[str], token: list[int]) -> list[tuple[int, int]]:
+    """(start, end) positions in `token` of raised, smaller numbers that touch a number or currency.
+
+    The neighbour before or after the run is the base it is measured against: a footnote mark is
+    drawn before a value as often as after it. Words, units (m2) and subscripts are left alone.
+    """
+    runs: list[tuple[int, int]] = []
+
+    def raised(index: int, base: int) -> bool:
+        char = chars[base]
+        if not char or not (char.isdigit() or unicodedata.category(char) == "Sc" or char in "%)"):
+            return False
+        if not (_upright(textpage, index) and _upright(textpage, base)):
+            return False
+        em = _em_height(textpage, base)
+        return (
+            _em_height(textpage, index) <= SUPERSCRIPT_MAX_EM_SHARE * em
+            and _baseline(textpage, index) - _baseline(textpage, base) >= SUPERSCRIPT_MIN_RISE * em
+        )
+
+    def set_alike(first: int, second: int) -> bool:
+        em = _em_height(textpage, first)
+        return (
+            abs(_em_height(textpage, second) - em) <= 0.05 * em
+            and abs(_baseline(textpage, second) - _baseline(textpage, first)) <= 0.05 * em
+        )
+
+    # One pass: a hostile page can put MAX_PAGE_CHARS digits in one token.
+    start = 0
+    while start < len(token):
+        if chars[token[start]] not in _SUPERSCRIPT_CHARS:
+            start += 1
+            continue
+        end = start + 1
+        while end < len(token) and chars[token[end]] in _SUPERSCRIPT_CHARS and set_alike(token[start], token[end]):
+            end += 1
+        if any(chars[token[n]].isdigit() for n in range(start, end)) and (
+            (end < len(token) and raised(token[start], token[end]))
+            or (start > 0 and raised(token[start], token[start - 1]))
+        ):
+            runs.append((start, end))
+        start = end
+    return runs
+
+
+def _left_to_right(
+    textpage: pdfium.PdfTextPage, chars: list[str], tokens: list[list[int]], raised: set[int]
+) -> list[list[int]]:
+    """The line's tokens from left to right, or as they are when geometry cannot order them."""
+    boxes = [[textpage.get_charbox(n) for n in token if chars[n]] for token in tokens]
+    lefts = [min(box[0] for box in token) for token in boxes]
+    order = sorted(range(len(tokens)), key=lambda n: lefts[n])
+    if order == list(range(len(tokens))):
+        return tokens
+    glyphs = [n for token in tokens for n in token if chars[n]]
+    if any(unicodedata.bidirectional(chars[n]) in _RTL or not _upright(textpage, n) for n in glyphs):
+        return tokens
+    # One baseline: a line PDFium joins across a hyphen spans two, and sorting would interleave them.
+    level = [n for n in glyphs if n not in raised]
+    if not level:
+        return tokens
+    ems = {n: _em_height(textpage, n) for n in level}
+    largest = max(ems.values())
+    baselines = [_baseline(textpage, n) for n in level]
+    if max(baselines) - min(baselines) > BASELINE_TOLERANCE * largest:
+        return tokens
+    # Tokens that sit on top of each other have no left-to-right order.
+    for first, second in pairwise(order):
+        if max(box[2] for box in boxes[first]) - lefts[second] > 0.1 * largest:
+            return tokens
+    return [tokens[n] for n in order]
+
+
+def _reading_order(textpage: pdfium.PdfTextPage, chars: list[str]) -> list[tuple[str, int | None]]:
+    """The page's characters as (piece, glyph index) in the order a reader reads them.
+
+    Whitespace and line breaks stay where PDFium put them; only tokens trade places within a line.
+    The "^{", "}" and space of a marked superscript carry no glyph index.
+    """
+    pieces: list[tuple[str, int | None]] = []
+
+    def emit(start: int, end: int) -> None:
+        tokens: list[list[int]] = []
+        gaps: list[list[int]] = [[]]
+        for index in range(start, end):
+            if chars[index].isspace():
+                gaps[-1].append(index)
+                continue
+            if not tokens or gaps[-1]:
+                tokens.append([])
+                gaps.append([])
+            tokens[-1].append(index)
+        runs = {token[0]: _superscripts(textpage, chars, token) for token in tokens if token}
+        raised = {token[n] for token in tokens for a, b in runs[token[0]] for n in range(a, b)}
+        if len(tokens) > 1:
+            tokens = _left_to_right(textpage, chars, tokens, raised)
+        # gaps[n] is what stands before tokens[n]; the last one trails the line.
+        for gap, token in zip(gaps, tokens):
+            pieces.extend((chars[n], n) for n in gap)
+            marks = runs[token[0]]
+            opens, closes = {a for a, _ in marks}, {b - 1 for _, b in marks}
+            for position, n in enumerate(token):
+                if position in opens:
+                    pieces.append(("^{", None))
+                pieces.append((chars[n], n))
+                if position in closes:
+                    pieces.append(("}", None))
+                    if position + 1 < len(token) and (
+                        chars[token[position + 1]].isdigit()
+                        or unicodedata.category(chars[token[position + 1]] or " ") == "Sc"
+                    ):
+                        pieces.append((" ", None))
+        pieces.extend((chars[n], n) for n in gaps[-1])
+
+    start = 0
+    for index, char in enumerate(chars):
+        if char in ("\r", "\n"):
+            emit(start, index)
+            pieces.append((char, index))
+            start = index + 1
+    emit(start, len(chars))
+    return pieces
+
+
 def _lines(
-    textpage: pdfium.PdfTextPage, chars: list[str], width: float, height: float
+    textpage: pdfium.PdfTextPage, pieces: list[tuple[str, int | None]], width: float, height: float
 ) -> list[dict[str, object]]:
     """The layer's own lines with the union box of their glyphs, as bbox1000 (top-left origin).
 
@@ -386,12 +544,12 @@ def _lines(
             })
         text, box = [], None
 
-    for index, char in enumerate(chars):
+    for char, index in pieces:
         if char in ("\r", "\n"):
             flush()
             continue
         text.append(char)
-        if char and not char.isspace():
+        if index is not None and char and not char.isspace():
             left, bottom, right, top = textpage.get_charbox(index)
             box = [left, bottom, right, top] if box is None else [
                 min(box[0], left), min(box[1], bottom), max(box[2], right), max(box[3], top),
@@ -495,12 +653,15 @@ def read_page(page: pdfium.PdfPage, scale: float) -> dict[str, object]:
             return {**record, "path": HIDDEN_TEXT}
         if share >= IMAGE_AREA_SHARE:
             return {**record, "path": IMAGE_CONTENT}
+        # _unseen_glyphs removed the text objects from the page; the text page still reads them.
+        pieces = _reading_order(textpage, chars)
+        text = _page_text([piece for piece, _ in pieces])
         return {
             **record,
             "path": TEXTLAYER,
             "text": text,
             "textSha256": _sha256(text),
-            "lines": _lines(textpage, chars, width, height),
+            "lines": _lines(textpage, pieces, width, height),
         }
     except pdfium.PdfiumError as exc:
         raise TextLayerCorrupt("PDFium could not read the text layer") from exc
