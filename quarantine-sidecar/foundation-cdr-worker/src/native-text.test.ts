@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import { RetryableError } from "./errors";
@@ -171,6 +172,12 @@ describe("native text route (TAVONEL_CDR_NATIVE_TEXT=1)", () => {
 });
 
 describe("native text route off (default)", () => {
+  it("is pinned off in wrangler.jsonc", () => {
+    const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+    const values = [...config.matchAll(/^\s*"TAVONEL_CDR_NATIVE_TEXT":\s*"([^"]*)"/gmu)].map((match) => match[1]);
+    assert.deepEqual(values, ["0"]);
+  });
+
   for (const flag of [undefined, "", "0", "true"]) {
     it(`keeps a text source on /v1/disarm when the flag is ${JSON.stringify(flag)}`, async () => {
       const r2 = new FakeR2(encode("a"), "text/plain");

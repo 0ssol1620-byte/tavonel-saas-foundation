@@ -1425,6 +1425,14 @@ describe("native text sources (s56 source anchors PR5)", () => {
     expect(dispatched.mock.calls[0]![2].map((item) => item.documentId)).toEqual([pdf, DOCUMENT]);
   });
 
+  it("has no text to refuse in a global collection with the gate off", async () => {
+    vi.stubEnv("TAVONEL_GLOBAL_COLLECTION_COMPILE", "1");
+    vi.stubEnv("TAVONEL_GLOBAL_COLLECTION_CORE_RELEASE_SHA256", `sha256:${"a".repeat(64)}`);
+    expect(await runCollectionCompile(WS, [DOCUMENT], `global-corpus/corpus-${"a".repeat(32)}`, JOB_ID))
+      .toMatchObject({ ok: false, status: 409, code: "OCR_NOT_READY" });
+    expect(sanitizedText).not.toHaveBeenCalled();
+  });
+
   it("does not take a text into a global collection", async () => {
     nativeGate.live = true;
     vi.stubEnv("TAVONEL_GLOBAL_COLLECTION_COMPILE", "1");
