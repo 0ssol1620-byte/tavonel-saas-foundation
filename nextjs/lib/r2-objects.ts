@@ -215,7 +215,9 @@ export async function getWorkspaceSanitizedText(env: R2SignerEnv, workspaceId: s
   const digest = `sha256:${parts.versionKey}`;
   if (manifest.schema !== "tavonel.sanitized_text.v1" || manifest.sha256 !== digest
     || manifest.byteLength !== text.bytes.byteLength
-    || receipt.schemaVersion !== "tavonel.cdr_receipt.v1" || receipt.status !== "clean"
+    || receipt.schemaVersion !== "tavonel.cdr_receipt.v2" || receipt.status !== "clean"
+    || typeof receipt.provider !== "string" || !receipt.provider
+    || typeof receipt.targetSha256 !== "string" || !/^sha256:[a-f0-9]{64}$/.test(receipt.targetSha256)
     || receipt.immutableKey !== key || receipt.outputSha256 !== digest
     || receipt.sourceKey !== `quarantine/${workspaceId}/${parts.documentId}/source`
     || typeof receipt.inputSha256 !== "string" || receipt.inputSha256 !== manifest.sourceSha256) return mismatch;

@@ -7,6 +7,7 @@ import {
   assertFoundationSyntheticKey,
   authorizeSyntheticCanary,
   foundationQuarantineRejectKey,
+  headFoundationQuarantineObject,
   listFoundationQuarantineRejects,
   readR2SignerEnv,
   validateCdrRejectReceipt,
@@ -253,4 +254,37 @@ describe("CDR refusal receipt", () => {
     expect(validateCdrRejectReceipt({ ...receipt, observedBytes: -1 }, workspaceKey, documentId)).toBeNull();
     expect(validateCdrRejectReceipt({ ...receipt, observedBytes: "6291456" }, workspaceKey, documentId)).toBeNull();
   });
+});
+
+function stubHead(headers: Record<string, string>) {
+  const fetched = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 200, headers }));
+  vi.stubGlobal("fetch", fetched);
+  return fetched;
+}
+
+describe("quarantine HEAD length", () => {
+  const env = { accountId: "account", bucket: FOUNDATION_R2_BUCKET, accessKeyId: "key", secretAccessKey: "secret" };
+  const workspaceId = "pilot-969dc192daa24119";
+  const documentId = "doc-text-1";
+
+  it("asks R2 for the stored bytes and leaves accept-encoding unsigned", async () => {
+    const fetched = stubHead({ "content-length": "12", "content-type": "text/plain" });
+    await headFoundationQuarantineObject(env, workspaceId, documentId);
+    const sent = fetched.mock.calls[0]![1].headers as Record<string, string>;
+    expect(sent["accept-encoding"]).toBe("identity");
+    expect(sent.authorization).toContain("SignedHeaders=host;x-amz-content-sha256;x-amz-date,");
+  });
+
+  it.each(["text/markdown", "text/plain", "application/json"])("reports the size of a %s object", async (mime) => {
+    stubHead({ "content-length": "12", "content-type": mime });
+    await expect(headFoundationQuarantineObject(env, workspaceId, documentId))
+      .resolves.toMatchObject({ ok: true, exists: true, sizeBytes: 12, contentType: mime });
+  });
+
+  it.each([undefined, "", "abc", "-1", "1.5", "0x10", "12, 12", "99999999999999999999"])(
+    "fails closed on content-length %j", async (length) => {
+      stubHead({ "content-type": "text/plain", ...(length === undefined ? {} : { "content-length": length }) });
+      await expect(headFoundationQuarantineObject(env, workspaceId, documentId))
+        .resolves.toEqual({ ok: false, code: "HEAD_CONTENT_LENGTH_UNAVAILABLE", status: 200 });
+    });
 });

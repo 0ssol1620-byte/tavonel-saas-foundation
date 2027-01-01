@@ -158,9 +158,12 @@ describe("reading a sanitized.utf8", () => {
   const env = { accountId: "account", bucket: FOUNDATION_R2_BUCKET, accessKeyId: "key", secretAccessKey: "secret" };
   const inputSha256 = `sha256:${"c".repeat(64)}`;
   const manifest = { schema: "tavonel.sanitized_text.v1", sha256: `sha256:${version}`, byteLength: bytes.byteLength, sourceSha256: inputSha256 };
+  // Every field the CDR worker's storeSanitizedText writes (foundation-cdr-worker/src/sanitize.ts).
   const receipt = {
-    schemaVersion: "tavonel.cdr_receipt.v1", status: "clean", immutableKey: textKey, outputSha256: `sha256:${version}`,
-    inputSha256, sourceKey: `quarantine/${workspaceId}/${documentId}/source`,
+    schemaVersion: "tavonel.cdr_receipt.v2", status: "clean", sourceKey: `quarantine/${workspaceId}/${documentId}/source`,
+    immutableKey: textKey, inputSha256, outputSha256: `sha256:${version}`, provider: "cloud-run-cdr",
+    targetSha256: `sha256:${"e".repeat(64)}`, requestId: "request-0000000000000001",
+    occurredAt: "2026-12-30T00:00:00.000Z", candidatePromotion: false,
   };
 
   async function read(overrides: { text?: Uint8Array; manifest?: unknown; receipt?: unknown } = {}, key = textKey) {
@@ -189,6 +192,10 @@ describe("reading a sanitized.utf8", () => {
     ["a receipt that is not clean", { receipt: { ...receipt, status: "rejected" } }, "TEXT_EVIDENCE_MISMATCH"],
     ["another document's receipt", { receipt: { ...receipt, sourceKey: `quarantine/${workspaceId}/other/source` } }, "TEXT_EVIDENCE_MISMATCH"],
     ["another source digest", { receipt: { ...receipt, inputSha256: `sha256:${"d".repeat(64)}` } }, "TEXT_EVIDENCE_MISMATCH"],
+    ["a v1 receipt", { receipt: { ...receipt, schemaVersion: "tavonel.cdr_receipt.v1" } }, "TEXT_EVIDENCE_MISMATCH"],
+    ["an unknown receipt version", { receipt: { ...receipt, schemaVersion: "tavonel.cdr_receipt.v3" } }, "TEXT_EVIDENCE_MISMATCH"],
+    ...["schemaVersion", "status", "sourceKey", "immutableKey", "inputSha256", "outputSha256", "provider", "targetSha256"]
+      .map((field) => [`a receipt without ${field}`, { receipt: { ...receipt, [field]: undefined } as unknown }, "TEXT_EVIDENCE_MISMATCH"] as [string, { receipt: unknown }, string]),
   ])("refuses %s", async (_name, overrides, code) => {
     const { result } = await read(overrides);
     expect(result).toEqual({ ok: false, code });
