@@ -12,6 +12,7 @@ import {
   remoteMcpToolLabel,
   toolFailureCode,
   remoteMcpCanonicalToolsEnabled,
+  remoteMcpDiscoverEnabled,
   recordRemoteMcpAudit,
   remoteMcpAuditOutcome,
   remoteMcpAuditTableEnabled,
@@ -33,6 +34,7 @@ import { createCanonicalFacade, createWorldReadFacade } from "@/lib/remote-mcp-f
 import { createStage2Facade, withBridgeOutputSchemas } from "@/lib/remote-mcp-stages";
 import { createStage3Facade } from "@/lib/remote-mcp-stage3";
 import { createV2ToolsFacade } from "@/lib/remote-mcp-v2-tools";
+import { DISCOVERY_REQUEST, DISCOVER_TOOL_NAME, createDiscoverFacade } from "@/lib/remote-mcp-discover";
 import { createTableLayoutFacade } from "@/lib/remote-mcp-table-layout";
 import { createResourcesHandler, isResourceMethod, remoteMcpResourceScope, withResourcesCapability } from "@/lib/remote-mcp-resources";
 import { pageImagesResponse } from "@/lib/remote-mcp-page-image";
@@ -46,6 +48,7 @@ import { recordMcpToolCall } from "@/lib/operations-alert-triggers";
 import { recordFirstMcpAnswerTiming } from "@/lib/operations-e2e-timing";
 import { withinRemoteMcpDispatch } from "@/lib/remote-mcp-dispatch";
 import { GET as listSources } from "../v1/documents/route";
+import { GET as getDiscovery } from "../v1/discovery/route";
 import { GET as listWorlds } from "../v1/collections/route";
 import { GET as getWorld } from "../v1/world/[id]/route";
 import { GET as getLens } from "../v1/world/[id]/[lens]/route";
@@ -66,6 +69,8 @@ export const maxDuration = 60;
   bridge refuses to start with a write tool in its table, and so does this route.
 */
 assertReadOnly(TOOLS);
+// discover_sources is not in the bridge's table, so its one request passes the same gate on its own.
+assertReadOnly([{ name: DISCOVER_TOOL_NAME, request: () => DISCOVERY_REQUEST }] as unknown as typeof TOOLS);
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const MAX_BODY = 65_536;
@@ -99,7 +104,8 @@ const INSTRUCTIONS = [
  *
  * Closed set: the seven requests the bridge's table makes, plus the one read of a compile job that
  * get_compile_status (TAVONEL_REMOTE_MCP_STAGE3_TOOLS) makes, the page images of an evidence card
- * (TAVONEL_REMOTE_MCP_UI_PAGE_IMAGES) and the compile job list of list_compile_jobs (TAVONEL_REMOTE_MCP_COMPILE_JOB_LIST). Anything else is refused, so
+ * (TAVONEL_REMOTE_MCP_UI_PAGE_IMAGES), the compile job list of list_compile_jobs (TAVONEL_REMOTE_MCP_COMPILE_JOB_LIST) and the
+ * source counts of discover_sources (TAVONEL_REMOTE_MCP_DISCOVER). Anything else is refused, so
  * the dispatcher is a second read-only gate behind `assertReadOnly`.
  *
  * Runs inside the remote MCP dispatch context, the only place a `tvnl_mcp_` token authenticates
@@ -140,6 +146,7 @@ async function route(url: string, init: RequestInit): Promise<Response> {
   let match: RegExpExecArray | null;
   if (method === "GET" && pathname === "/api/v1/documents") return publicSourceList(await listSources(request));
   if (method === "GET" && pathname === "/api/v1/collections") return listWorlds(request);
+  if (method === "GET" && pathname === "/api/v1/discovery" && remoteMcpDiscoverEnabled()) return getDiscovery(request);
   if (method === "GET" && (match = /^\/api\/v1\/world\/([^/]+)$/.exec(pathname))) return getWorld(request, params({ id: match[1]! }));
   if (method === "GET" && (match = /^\/api\/v1\/world\/([^/]+)\/(objects|relations|evidence)$/.exec(pathname))) {
     return getLens(request, params({ id: match[1]!, lens: match[2]! }));
@@ -374,7 +381,10 @@ async function answer(request: Request, seen: Seen) {
   // The v2 tools: built only while one of their flags is on.
   const v2 = remoteMcpV2ToolFlags();
   const withV2 = v2.findWorlds || v2.askAcrossWorlds || v2.listCompileJobs ? createV2ToolsFacade({ handle: staged3, call, principal, flags: v2 }) : staged3;
-  const schemed = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(withV2) : withV2;
+  const withDiscover = remoteMcpDiscoverEnabled()
+    ? createDiscoverFacade({ handle: withV2, call, principal: principal && bearer.kind === "principal" ? { ...principal, userId: bearer.userId } : null, key: remoteMcpSealingKey() })
+    : withV2;
+  const schemed = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(withDiscover) : withDiscover;
   // WO-E2E-1: the page layout on search_world and ask_world, only while TAVONEL_REMOTE_MCP_TABLE_LAYOUT is exactly "true".
   const handle = remoteMcpTableLayoutEnabled() ? createTableLayoutFacade({ handle: schemed, call }) : schemed;
   const resources = resourcesOn ? createResourcesHandler({ call, principal, key: remoteMcpSealingKey() }) : null;

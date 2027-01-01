@@ -1208,6 +1208,7 @@
       "app/api/v1/collections/[id]/world/route.ts": "delegates:../../../../collections/[id]/world/route",
       "app/api/v1/collections/compile/route.ts": "delegates:../../../collections/compile/route",
       "app/api/v1/collections/route.ts": "world-gate: a member's page keeps only Worlds whose every source is in scope (memberCollectionScopeRefusal); the cursor is always a returned id",
+      "app/api/v1/discovery/route.ts": "delegates:../../documents/route",
       "app/api/v1/documents/route.ts": "delegates:../../documents/route",
       "app/api/v1/compile-plans/route.ts": "sources-gate: the documents the plan covers (memberSourcesRefusal)",
       "app/api/v1/compile-plans/[digest]/route.ts": "sources-gate: the plan's documents before its scope, cost or expiry is shown (memberSourcesRefusal)",

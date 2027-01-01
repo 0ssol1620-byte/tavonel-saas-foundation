@@ -92,7 +92,7 @@ const PINNED_TOOL_LIMITS = {
   search_world: 60, ask_world: 20, download_package: 6, search: 60, fetch: 120,
   get_world_context: 60, get_revision_diff: 20, compare_vintages: 20, explore_graph: 60, query_facts: 60,
   get_changes: 20, trace_relationship: 30, get_source_span: 120, get_compile_status: 60, list_recent_changes: 20,
-  get_knowledge_freshness: 60, explain_answer: 60, "resources/read": 60, "resources/list": 30, "resources/templates/list": 30,
+  get_knowledge_freshness: 60, explain_answer: 60, discover_sources: 30, "resources/read": 60, "resources/list": 30, "resources/templates/list": 30,
 };
 // A frozen clock one second into an epoch-aligned minute: a run of calls can never straddle a window boundary.
 const freezeInsideAMinute = () => {
