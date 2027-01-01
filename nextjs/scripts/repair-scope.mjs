@@ -5144,6 +5144,9 @@ export const AFFECTED_GROUPS = Object.freeze([
     /^(?:nextjs\/lib\/v2-corpus-reduce-activate(?:\.test)?\.ts|supabase\/(?:migrations\/20261230030000_v2_corpus_reduce_activate_rpc|drafts\/rollback-20261230030000-v2-corpus-reduce-activate-rpc)\.sql)$/,
     { unitFiles: ['lib/remote-mcp-audit-migration.test.ts', 'lib/tenant-key-contract.test.ts', 'lib/v2-corpus-reduce-activate.test.ts', 'lib/v2-corpus-reduce-ports.test.ts'],
       database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql'] }),
+  // s59 (2027-01-01): the /api/mcp timeout watchdog, armed by the limiter check. No route, browser or database lane. Never nativeReuse.
+  affectedGroup('s59-mcp-call-watchdog', /^nextjs\/lib\/remote-mcp-call-watchdog(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/remote-mcp-audit-store.test.ts', 'lib/remote-mcp-call-watchdog.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp-observability.test.ts'] }),
   // s57 PR3 (2027-01-01): the deterministic World proposal library, imported by no route yet; usage-pricing prices its cost range.
   // No browser or database lane. Never nativeReuse.
   affectedGroup('mcp-world-proposal', /^nextjs\/lib\/world-proposal(?:\.test)?\.ts$/,

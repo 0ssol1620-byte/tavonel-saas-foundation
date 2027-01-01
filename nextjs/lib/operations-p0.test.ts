@@ -466,4 +466,12 @@ describe("production smoke failure routing", () => {
     expect(workflow).toContain("steps.probe.outputs.failed");
     expect(workflow).toContain("ALERT_RECEIVER_UNCONFIGURED");
   });
+
+  it("says on every run, green ones too, that nobody can be paged", async () => {
+    const workflow = await readFile(path.join(import.meta.dirname, "..", "..", ".github", "workflows", "operations-smoke.yml"), "utf8");
+    const step = workflow.slice(workflow.indexOf("- name: Report the alert receiver"), workflow.indexOf("- name: Page the on-call destination"));
+    expect(step).toContain("if: always()");
+    expect(step).toContain("::warning title=Alert receiver unconfigured::");
+    expect(step).toContain('>> "$GITHUB_STEP_SUMMARY"');
+  });
 });
