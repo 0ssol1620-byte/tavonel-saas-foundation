@@ -11,6 +11,10 @@ Each flag is on only when its value is exactly `true`; unset, empty or any other
 reviewed change recorded in the campaign ledger (flag name, deployment ID, rollback), never a secret value. The rollback of
 every flag is the same: unset it and redeploy.
 
+The Default column is what the code does with the variable unset, not what production runs. Observed on tavonel.com on
+2027-01-01 from unauthenticated calls: `tools/list` answers 29 tools, including `discover_sources`, `get_review` and
+`propose_worlds` (their three flags are on), and the three `ui://tavonel/*` views are readable (`TAVONEL_REMOTE_MCP_UI` is on).
+
 | Flag | Turns on | Default |
 |---|---|---|
 | `TAVONEL_REMOTE_MCP_DISCOVER` | `discover_sources` (`documents:read`, read-only): counts of the sources the caller may list, and a 15-minute `discovery_id`. Needs `TAVONEL_REMOTE_MCP_SIGNING_SECRET`. Listed in `server-card.json`, `/connect` and `/developers`, so turning it off leaves those naming a tool the endpoint no longer serves. | off |
@@ -75,7 +79,8 @@ it in `_meta["tavonel/error"].retry_after_seconds` and the HTTP response in `Ret
 | `resources/list` | 30 |
 | `resources/templates/list` | 30 |
 
-A name outside this table is counted under one shared bucket of 30 a minute.
+A name outside this table is counted under one shared bucket of 30 a minute. `get_review` is one. The three v2 reads have
+their own limits: find_worlds 30, ask_across_worlds 3, list_compile_jobs 30.
 
 Unauthenticated surfaces (durable limiter on), per client address and for all callers together, per minute:
 

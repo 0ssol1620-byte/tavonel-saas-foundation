@@ -81,6 +81,21 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    date: "2027-01-01",
+    releasedAt: "2027-01-01T05:24:33Z",
+    id: "2027-01-01-remote-mcp-29-tools",
+    title: "Your AI client can propose Worlds for you to approve, over 29 read-only tools",
+    surfaces: ["Developer tools", "Workspace"],
+    added: [
+      "discover_sources on the remote MCP endpoint counts the sources you may list, by status, size and OCR signal, without names or text.",
+      "propose_worlds drafts which sources go into which Worlds and returns a 15-minute approval link. It uploads and compiles nothing.",
+      "An owner or admin on a paid plan can open that link, sign in, check each line and approve it. Approval queues one compile per World.",
+      "get_review reads a candidate's review and activation gate and links to the review screen, where the decisions stay with a person.",
+      "The remote MCP endpoint lists 29 tools, all read-only, and also includes find_worlds, ask_across_worlds and list_compile_jobs.",
+      "A compile progress view (ui://tavonel/compile-progress) joins the evidence and diff views in clients that draw MCP Apps.",
+    ],
+  },
+  {
     date: "2026-12-27",
     releasedAt: "2026-12-27T00:07:25Z",
     id: "2026-12-27-explore-docs-connect-plain-language",
