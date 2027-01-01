@@ -58,7 +58,7 @@ export const REGIONS = {
     label: "Reading today",
     format: READING_TODAY[0],
     locator: READING_TODAY[1],
-    text: "Every accepted format is read through this one, so each result names the page and the region it came from.",
+    text: "PDF, Office, OpenDocument and image files are read through this one, so each result names the page and the region it came from. Text files are cited by line, row or JSON path instead.",
     link: { href: SOURCES_PAGE, label: "See the formats TAVONEL reads" },
   },
 } as const;

@@ -545,7 +545,7 @@
         }
       }
     ],
-    "acceptedFormats": "PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, JPG, PNG, TIF or GIF"
+    "acceptedFormats": "PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, JPG, PNG, TIF, GIF, MD, TXT, CSV or JSON"
   },
   "sourcesCopy": {
     "en": {

@@ -1,14 +1,12 @@
 import type { Route } from "next";
 import { clause } from "@/lib/compiler-contract";
+import { NATIVE_TEXT_READ_SENTENCE, OCR_READ_SENTENCE } from "../../../../../shared/nativeTextInputs";
 import { DEVELOPER_FILES } from "@/lib/mcp-tools";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
 import {
-  CAPABILITY_MANIFEST,
   CAPABILITY_TIER_LABEL,
   capabilityCensus,
-  capabilityTokenLabel,
-  isAcceptedAtUpload,
   publicCapabilityRows,
   sharedAcceptedLimitationLabels,
 } from "../../../../../shared/capabilityManifest";
@@ -53,15 +51,10 @@ const rows = publicCapabilityRows().filter((row) => row.tier !== CAPABILITY_TIER
 const census = capabilityCensus();
 const family = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
-/** What every accepted row preserves, written: the manifest's own tokens, one label each. */
-const kept = [...new Set(CAPABILITY_MANIFEST.entries.filter((entry) => isAcceptedAtUpload(entry.status)).flatMap((entry) => entry.preserved))]
-  .map((token) => `the ${capabilityTokenLabel(token).toLowerCase()}`);
-const keptList = `${kept.slice(0, -1).join(", ")} and ${kept.at(-1)}`;
-
 export const FORMATS = {
   eyebrow: "What it reads",
   title: "Every accepted format, in one table.",
-  lead: `Each accepted file is sanitized to PDF and read with OCR. What the compile receives is ${keptList}.`,
+  lead: `${OCR_READ_SENTENCE} ${NATIVE_TEXT_READ_SENTENCE}`,
   label: "Formats the compiler reads",
   caption: `${census.accepted.toLocaleString("en-US")} accepted formats. Limits every one of them shares: ${sharedAcceptedLimitationLabels().join("; ")}.`,
   columns: ["Format", "Source type", "Support", "How it is read"],
@@ -82,11 +75,11 @@ export const STAGES = {
   items: [
     {
       title: "Sanitize",
-      text: "Every accepted file is sanitized to PDF before anything reads it.",
+      text: "Every accepted file is sanitized before anything reads it.",
     },
     {
       title: "Read",
-      text: "OCR reads each page into paragraphs. Each paragraph keeps its page number and the box it sat in.",
+      text: "OCR reads each page into paragraphs that keep their page number and box. A text file is read from its own text, by line, row or JSON path.",
     },
     {
       title: "Compile",

@@ -24,6 +24,7 @@ import {
   PROCESSING_CEILING_SENTENCE,
 } from "../../shared/intakeCeiling";
 import { CAPABILITY_MANIFEST, describeAcceptedFormats } from "../../shared/capabilityManifest";
+import { NATIVE_TEXT_READ_SENTENCE, OCR_READ_SENTENCE } from "../../shared/nativeTextInputs";
 import {
   BILLING_OFFERS,
   REFUND_MAX_CONSUMED_FRACTION,
@@ -802,10 +803,9 @@ console.log("compile job:", accepted.jobId);` },
 
         `shared/capabilityManifest.ts` is what the upload route validates against and what
         /sources publishes; printing it here keeps the documentation from being the one copy
-        that fell behind. The tier and the preserved list are deliberately unglamorous -- every
-        source is sanitized to PDF and read by OCR today, so every row says the same three
-        things, and a reader planning an integration needs to know that before they send us a
-        spreadsheet expecting cells.
+        that fell behind. The tier and the preserved list are deliberately unglamorous, and a
+        reader planning an integration needs to know what each read path carries before they
+        send us a spreadsheet expecting cells.
       */
       { kind: "heading", text: "What each format preserves" },
       {
@@ -817,7 +817,7 @@ console.log("compile job:", accepted.jobId);` },
           entry.preserved.length > 0 ? entry.preserved.join(", ") : "nothing — not compiled",
         ]),
       },
-      { kind: "note", text: "Every format above is read through the same sanitize-to-PDF and OCR path, and the table states exactly what each one preserves. A format moves above its tier only with a published qualification result and the date it was produced. The Sources page prints the same manifest with every limitation attached." },
+      { kind: "note", text: `${OCR_READ_SENTENCE} ${NATIVE_TEXT_READ_SENTENCE} The table states exactly what each one preserves. A format moves above its tier only with a published qualification result and the date it was produced. The Sources page prints the same manifest with every limitation attached.` },
       /*
         G3-002, the P0 on this page.
 
@@ -830,7 +830,7 @@ console.log("compile job:", accepted.jobId);` },
         CHECK constraint all read.
       */
       { kind: "heading", text: "What is not extracted" },
-      { kind: "note", text: "**Tables and formulas are not extracted.** Every format in the table above is read through the same sanitize-to-PDF and OCR path, so a price table arrives as the paragraphs it was printed as and the grid that arranged them is not recovered. A spreadsheet's cells and formulas survive nothing today. The capability manifest carries no_table_or_formula_extraction on every entry; this is that token in a sentence, on the page a developer reads to decide whether their documents will work." },
+      { kind: "note", text: "**Tables and formulas are not extracted.** On the OCR path a price table arrives as the paragraphs it was printed as and the grid that arranged them is not recovered, and a spreadsheet's cells and formulas do not survive it. A CSV file is read as rows of its own text, without formulas. The capability manifest carries no_table_or_formula_extraction on every entry; this is that token in a sentence, on the page a developer reads to decide whether their documents will work." },
       { kind: "heading", text: "The ceilings, and why they are those numbers" },
       {
         kind: "table",

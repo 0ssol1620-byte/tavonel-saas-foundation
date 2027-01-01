@@ -125,6 +125,12 @@ const EXPECTED_CHIPS = TEXT_INPUTS_LIVE
   ? ["PDF / DOCX / ODT / TXT", "XLSX / ODS / CSV", "PPTX / ODP", "JPG / PNG / TIF / GIF", "ZIP", "HTML"]
   : ["PDF / DOCX / ODT", "XLSX / ODS", "PPTX / ODP", "JPG / PNG / TIF / GIF", "ZIP"];
 
+// What the native text gate adds on top of the 4c18e86 contract.
+const SHIPPED_WHITELIST = { ...EXPECTED_WHITELIST, "text/markdown": [".md"], "text/plain": [".txt"], "text/csv": [".csv"], "application/json": [".json"] };
+const SHIPPED_ACCEPT = `${EXPECTED_ACCEPT},.md,.txt,.csv,.json`;
+const SHIPPED_SENTENCE = "PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, JPG, PNG, TIF, GIF, MD, TXT, CSV or JSON";
+const SHIPPED_CHIPS = ["PDF / DOCX / ODT / MD / TXT", "XLSX / ODS / CSV", "PPTX / ODP", "JPG / PNG / TIF / GIF", "ZIP", "JSON"];
+
 type JsonObject = Record<string, unknown>;
 
 const schema = JSON.parse(readFileSync(schemaPath, "utf8")) as JsonObject;
@@ -311,25 +317,25 @@ describe("the capability manifest", () => {
 
 describe("the derivations that replaced the hard-coded lists", () => {
   it("reproduces the intake whitelist exactly as it was written at 4c18e86", () => {
-    expect(deriveUploadWhitelist(CAPABILITY_MANIFEST)).toEqual(EXPECTED_WHITELIST);
-    expect(qualifiedDocumentInputs).toEqual(EXPECTED_WHITELIST);
+    expect(deriveUploadWhitelist(CAPABILITY_MANIFEST)).toEqual(SHIPPED_WHITELIST);
+    expect(qualifiedDocumentInputs).toEqual(SHIPPED_WHITELIST);
     expect(deriveUploadWhitelist(DECLARED_INPUT_MANIFEST)).toEqual(WHITELIST_WITH_TEXT_INPUTS);
   });
 
   it("offers the same set of extensions in the file picker as the hand-written attribute did", () => {
     // The order changed with the manifest's ordering; `accept` is an unordered hint, so the set
     // is the contract and the string is not.
-    expect([...deriveUploadAccept(CAPABILITY_MANIFEST)].sort()).toEqual(EXPECTED_ACCEPT.split(",").sort());
+    expect([...deriveUploadAccept(CAPABILITY_MANIFEST)].sort()).toEqual(SHIPPED_ACCEPT.split(",").sort());
   });
 
   it("names the accepted formats in the rejection sentence", () => {
-    expect(describeAcceptedFormats(CAPABILITY_MANIFEST)).toBe(EXPECTED_SENTENCE);
+    expect(describeAcceptedFormats(CAPABILITY_MANIFEST)).toBe(SHIPPED_SENTENCE);
     expect(describeAcceptedFormats(DECLARED_INPUT_MANIFEST))
       .toBe("PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, JPG, PNG, TIF, GIF, TXT, CSV or HTML");
   });
 
   it("groups the landing page chips by source family, primary extension only", () => {
-    expect(deriveSourceFamilyChips(CAPABILITY_MANIFEST)).toEqual(EXPECTED_CHIPS);
+    expect(deriveSourceFamilyChips(CAPABILITY_MANIFEST)).toEqual(SHIPPED_CHIPS);
   });
 
   it("still accepts and refuses exactly what the intake contract accepted and refused", () => {
@@ -492,11 +498,11 @@ describe("no surface restates the format list", () => {
 });
 
 describe("the native text rows", () => {
-  it("are declared and withheld: the shipped manifest is the PDF route alone", () => {
-    expect(NATIVE_TEXT_INPUTS_LIVE).toBe(false);
-    expect(CAPABILITY_MANIFEST.entries).toEqual(shippedEntries(false));
-    for (const item of CAPABILITY_MANIFEST.entries) expect(item.readerPlan).not.toContain("cdr_text_sanitizer_v1");
-    expect(CAPABILITY_MANIFEST.entries.map((item) => item.mime)).not.toContain("text/markdown");
+  it("are shipped, and with the gate off the manifest is the PDF route alone", () => {
+    expect(NATIVE_TEXT_INPUTS_LIVE).toBe(true);
+    expect(CAPABILITY_MANIFEST.entries).toEqual(shippedEntries(true));
+    for (const item of shippedEntries(false)) expect(item.readerPlan).not.toContain("cdr_text_sanitizer_v1");
+    expect(shippedEntries(false).map((item) => item.mime)).not.toContain("text/markdown");
   });
 
   it("with the gate on, add one schema-valid row per intake format and replace no PDF-route format", () => {

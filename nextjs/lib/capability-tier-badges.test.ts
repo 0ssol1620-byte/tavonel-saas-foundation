@@ -126,9 +126,9 @@ describe("/sources prints the denominators its badges are counted over", () => {
   });
 
   it("counts preserved fields as a set, not once per row", () => {
-    // Three fields cross into the compile request, and every accepted format carries the same
-    // three. Summing them would print 36 and mean nothing.
-    expect(census.preserved).toBe(3);
+    // Three fields on the OCR path; the native text rows add a line range, a row range, a JSON
+    // pointer and the source text. A set, so a field shared by many rows counts once.
+    expect(census.preserved).toBe(7);
     expect(census.preserved).toBeLessThanOrEqual(census.total);
   });
 

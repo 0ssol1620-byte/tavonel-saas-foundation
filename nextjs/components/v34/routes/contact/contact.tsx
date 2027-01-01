@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import type { ReactNode } from "react";
 import { CAPABILITY_MANIFEST, describeAcceptedFormats } from "../../../../../shared/capabilityManifest";
+import { NATIVE_TEXT_READ_SENTENCE, OCR_READ_SENTENCE } from "../../../../../shared/nativeTextInputs";
 import ContactForm from "@/components/contact-form";
 import { customerDataState } from "@/lib/activation-policy";
 import { primaryCallToAction } from "@/lib/commercial-state";
@@ -44,7 +45,7 @@ function FirstQuestions() {
     },
     {
       question: "What can I bring?",
-      answer: <>{formats}, as files, folders or a ZIP. A paid plan adds source connections. Every accepted format is sanitized to PDF and read the same way, so each passage keeps its page and region. <Link className={s.inline} href={retained(RETAINED.sources)} prefetch={false}>Supported sources</Link></>,
+      answer: <>{formats}, as files, folders or a ZIP. A paid plan adds source connections. {OCR_READ_SENTENCE} {NATIVE_TEXT_READ_SENTENCE} <Link className={s.inline} href={retained(RETAINED.sources)} prefetch={false}>Supported sources</Link></>,
     },
     {
       question: "Can I compile my own files today?",

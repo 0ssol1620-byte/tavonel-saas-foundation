@@ -84,13 +84,14 @@ function Row({ row }: { row: PublicCapabilityRow }) {
   A family absent from the manifest simply never renders a button; the list is derived, so
   adding a format to the manifest adds its family here without a second edit.
 */
-const FAMILY_ORDER: readonly SourceFamily[] = ["document", "image", "spreadsheet", "presentation", "archive"];
+const FAMILY_ORDER: readonly SourceFamily[] = ["document", "image", "spreadsheet", "presentation", "structured_data", "archive"];
 
 const FAMILY_LABEL: Partial<Record<SourceFamily, string>> = {
   document: "Documents and PDFs",
   image: "Scans and images",
   spreadsheet: "Spreadsheets",
   presentation: "Presentations",
+  structured_data: "Structured data",
   archive: "Archives",
 };
 

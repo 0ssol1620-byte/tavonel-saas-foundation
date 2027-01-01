@@ -555,14 +555,15 @@ describe("a cookbook promises no file the download route does not write", () => 
   inside `graph/relationships.csv` is a package member and is B6's business, not this one.
 */
 describe("no cookbook offers an input the manifest withholds", () => {
-  it("holds while the text gate is closed", () => {
+  it("holds while the LibreOffice text gate is closed", () => {
+    // TXT and CSV are shipped by the native text gate; HTML is still withheld.
     expect(TEXT_INPUTS_LIVE, "the gate opened: these sentences are now a copy task, not a guard").toBe(false);
     // The formats the gate withholds, read from the manifest rather than listed here.
     const shipped = CAPABILITY_MANIFEST.entries.flatMap((entry) => entry.extensions);
-    for (const withheld of ["txt", "csv", "html", "htm"]) expect(shipped).not.toContain(withheld);
+    for (const withheld of ["html", "htm"]) expect(shipped).not.toContain(withheld);
   });
 
-  it.each(["TXT", "CSV", "HTML"])("names %s in no body", (format) => {
+  it.each(["HTML"])("names %s in no body", (format) => {
     for (const record of COOKBOOKS) {
       for (const section of orderedSections(record)) {
         expect(

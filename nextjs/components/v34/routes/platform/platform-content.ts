@@ -1,4 +1,5 @@
 import type { Route } from "next";
+import { NATIVE_TEXT_READ_SENTENCE, OCR_READ_SENTENCE } from "../../../../../shared/nativeTextInputs";
 import { customerDataState } from "@/lib/activation-policy";
 import { clause, PACKAGE_FORMATS } from "@/lib/compiler-contract";
 import { DEVELOPER_FILES, MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
@@ -68,7 +69,7 @@ export const LIFECYCLE = {
     {
       phase: "Compile",
       title: "Read page by page",
-      text: "Each file is sanitized to PDF and read with OCR. Every paragraph keeps its page and the box it sat in.",
+      text: `${OCR_READ_SENTENCE} ${NATIVE_TEXT_READ_SENTENCE}`,
     },
     {
       phase: "Compile",

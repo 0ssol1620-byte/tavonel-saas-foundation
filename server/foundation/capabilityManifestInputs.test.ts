@@ -11,6 +11,7 @@ import {
   serializeCanonicalInputs,
   TEXT_INPUTS_LIVE,
 } from "../../shared/capabilityManifest";
+import { NATIVE_TEXT_INPUTS_LIVE } from "../../shared/nativeTextInputs";
 import { qualifiedDocumentInputs } from "../../shared/qualifiedDocumentInputs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -79,18 +80,21 @@ describe("the canonical input artifact", () => {
 });
 
 describe("the text-input gate", () => {
-  it("withholds the text formats from every site surface while it is off, and admits them when it is on", () => {
+  it("keeps the LibreOffice text route off the site; only the native text rows admit plain text and CSV", () => {
     const shipped = deriveUploadWhitelist(CAPABILITY_MANIFEST);
     const declared = deriveUploadWhitelist(DECLARED_INPUT_MANIFEST);
     for (const mime of TEXT_MIMES) {
       expect(Object.hasOwn(declared, mime), `${mime} is not declared`).toBe(true);
-      // Both values of the gate are asserted here: whichever it holds, the whitelist, the type
-      // projection in qualifiedDocumentInputs and the manifest rows must agree with it.
-      expect(Object.hasOwn(shipped, mime)).toBe(TEXT_INPUTS_LIVE);
-      expect(Object.hasOwn(qualifiedDocumentInputs, mime)).toBe(TEXT_INPUTS_LIVE);
-      expect(CAPABILITY_MANIFEST.entries.some((entry) => entry.mime === mime)).toBe(TEXT_INPUTS_LIVE);
+      // The whitelist, the type projection in qualifiedDocumentInputs and the manifest rows must
+      // agree. text/plain and text/csv are shipped by the native text gate, html by neither.
+      const live = TEXT_INPUTS_LIVE || (NATIVE_TEXT_INPUTS_LIVE && mime !== "text/html");
+      expect(Object.hasOwn(shipped, mime)).toBe(live);
+      expect(Object.hasOwn(qualifiedDocumentInputs, mime)).toBe(live);
+      const row = CAPABILITY_MANIFEST.entries.find((entry) => entry.mime === mime);
+      expect(row !== undefined).toBe(live);
+      if (row && !TEXT_INPUTS_LIVE) expect(row.readerPlan).toEqual(["cdr_text_sanitizer_v1"]);
     }
-    expect(Object.keys(shipped)).toHaveLength(TEXT_INPUTS_LIVE ? 14 : 11);
+    expect(Object.keys(shipped)).toHaveLength(15);
     expect(Object.keys(declared)).toHaveLength(14);
   });
 
