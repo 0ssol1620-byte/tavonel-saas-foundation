@@ -24,8 +24,9 @@ vi.mock("./compile-job-authority", async (original) => ({
 const refusals = new Map<string, unknown>();
 vi.mock("./r2-objects", async (original) => ({
   ...(await original<typeof import("./r2-objects")>()), listImmutableWorkspaceObjects, getWorkspaceOcrJson,
-  getCorpusRefusalJson: async (_env: unknown, ws: string, corpus: string) => refusals.has(`${ws}/${corpus}`)
-    ? { ok: true, json: refusals.get(`${ws}/${corpus}`) } : { ok: false, code: "NOT_FOUND" },
+  getCorpusRefusalJson: async (_env: unknown, ws: string, corpus: string) => refusals.has("unreadable")
+    ? { ok: false, code: "GET_FAILED" } : refusals.has(`${ws}/${corpus}`)
+      ? { ok: true, json: refusals.get(`${ws}/${corpus}`) } : { ok: false, code: "NOT_FOUND" },
   putCorpusRefusalJson: async (_env: unknown, ws: string, corpus: string, value: unknown) => {
     refusals.set(`${ws}/${corpus}`, value);
     return { ok: true };
@@ -421,6 +422,16 @@ describe("corpus_reduce refusal loop", () => {
     readCompileAuthorization.mockResolvedValue({ ok: false, code: "SCOPED_RELEASE_NOT_FOUND" });
     await ticks(12 + 73, 1);
     expect(stored()).toMatchObject({ count: 1 });
+  });
+
+  it("never writes over a count it could not read", async () => {
+    readCompileAuthorization.mockResolvedValue({ ok: false, code: "SCOPED_RELEASE_NOT_FOUND" });
+    await ticks(0, 12);
+    const blocked = stored();
+    refusals.set("unreadable", true);
+    await ticks(12, 2);
+    expect(stored()).toEqual(blocked);
+    expect(alertCorpusReduceBlocked).toHaveBeenCalledTimes(1);
   });
 
   it("reads a blocked corpus the operator names", async () => {

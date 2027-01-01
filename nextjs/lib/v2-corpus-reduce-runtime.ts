@@ -142,7 +142,9 @@ type Counted = Set<string>;
 const countedKey = (candidate: CorpusCandidate) => `${candidate.workspaceKey}/${candidate.corpusId}`;
 
 /** One refusal: logged until the corpus is blocked, counted once a tick, and quiet while the block holds. */
-async function refused(candidate: CorpusCandidate, refusal: CorpusRefusal | null, code: string, counted: Counted) {
+async function refused(
+  candidate: CorpusCandidate, refusal: CorpusRefusal | null | undefined, code: string, counted: Counted,
+) {
   if (counted.has(countedKey(candidate))) return;
   if (!refusal?.blockedAt) skipped(candidate, code);
   if (refusalHeld(refusal, Date.now())) return;
@@ -154,7 +156,7 @@ async function refused(candidate: CorpusCandidate, refusal: CorpusRefusal | null
 /** readCorpusDocuments for a tick: its answer moves the corpus's refusal count. */
 async function readTrackedDocuments(
   candidate: CorpusCandidate,
-  refusal: CorpusRefusal | null,
+  refusal: CorpusRefusal | null | undefined,
   deadline: number | undefined,
   counted: Counted,
 ): Promise<V2Result<CorpusDocument[]>> {
@@ -330,9 +332,9 @@ async function autoSyncCorpus(found: AutoSyncCandidate, deadline: number, counte
 
 export function createCorpusReduceJobPorts(
   input: { mode?: CorpusTickMode; only?: CorpusCandidate; deadline?: number } = {},
+  counted: Counted = new Set(),
 ): CorpusJobPorts {
   const { mode = "build", only, deadline } = input;
-  const counted: Counted = new Set();
   return {
     listCandidates: async () => only
       ? { ok: true, value: [only] }
@@ -394,7 +396,7 @@ export async function runCorpusReduceTick(
   }
   // A plan written just now is left to the next tick.
   const fresh = corpora[0]?.sync === "planned" ? corpora[0] : undefined;
-  const ports = createCorpusReduceJobPorts(input);
+  const ports = createCorpusReduceJobPorts(input, counted);
   const result = await runCorpusReduceJob({
     ...ports,
     async listCandidates() {

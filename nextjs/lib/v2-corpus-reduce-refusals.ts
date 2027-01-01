@@ -46,14 +46,17 @@ export function nextRefusal(previous: CorpusRefusal | null, code: string, now: n
 }
 
 /** Blocked and not yet due for its re-check. */
-export const refusalHeld = (refusal: CorpusRefusal | null, now: number): boolean =>
+export const refusalHeld = (refusal: CorpusRefusal | null | undefined, now: number): boolean =>
   !!refusal?.blockedAt && now < Date.parse(refusal.nextCheckAt ?? "");
 
-export async function readCorpusRefusal({ workspaceKey, corpusId }: CorpusCandidate): Promise<CorpusRefusal | null> {
+/** `null`: no refusal is recorded. `undefined`: the store could not say, so nothing may be written over it. */
+export async function readCorpusRefusal(
+  { workspaceKey, corpusId }: CorpusCandidate,
+): Promise<CorpusRefusal | null | undefined> {
   const signer = readR2SignerEnv();
-  if (!signer) return null;
+  if (!signer) return undefined;
   const found = await getCorpusRefusalJson(signer, workspaceKey, corpusId);
-  if (!found.ok) return null;
+  if (!found.ok) return found.code === "NOT_FOUND" || found.code === "NOT_JSON" ? null : undefined;
   const value = found.json as Partial<CorpusRefusal> | null;
   return typeof value?.code === "string" && Number.isSafeInteger(value.count) && value.count! > 0
     ? value as CorpusRefusal : null;
@@ -76,11 +79,11 @@ export async function clearCorpusRefusal(candidate: CorpusCandidate): Promise<vo
 /** Counts one refusal. The log line and the alert of a block go out only with the write that first records it. */
 export async function noteCorpusRefusal(
   candidate: CorpusCandidate,
-  previous: CorpusRefusal | null,
+  previous: CorpusRefusal | null | undefined,
   code: string,
   now = Date.now(),
 ): Promise<void> {
-  if (UNCOUNTED_CODES.includes(code)) return;
+  if (previous === undefined || UNCOUNTED_CODES.includes(code)) return;
   const next = nextRefusal(previous, code, now);
   if (!await write(candidate, next) || previous?.blockedAt || !next.blockedAt) return;
   const { workspaceKey, corpusId } = candidate;
