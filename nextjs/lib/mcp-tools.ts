@@ -30,7 +30,7 @@ export const MCP_TOOLS: ReadonlyArray<readonly [string, string]> = [
 export const MCP_TOOL_NAMES: readonly string[] = MCP_TOOLS.map(([name]) => name);
 
 /** Spelled out, because "9 read-only tools" reads like a version number in running prose. */
-const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "twenty-one", "twenty-two", "twenty-three"];
+const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "twenty-one", "twenty-two", "twenty-three", "twenty-four", "twenty-five", "twenty-six"];
 
 export function spellNumber(value: number): string {
   const word = NUMBERS[value];
@@ -41,13 +41,13 @@ export function spellNumber(value: number): string {
 export const MCP_TOOL_COUNT_WORD = spellNumber(MCP_TOOLS.length);
 
 /*
-  Launch audit (2026-12-13): the live remote endpoint serves the nine core reads plus fourteen
-  extension reads (canonical search/fetch, the five stage-2 reads and the seven stage-3 reads), so
+  Launch audit (2026-12-13): the live remote endpoint serves the nine core reads plus seventeen
+  extension reads (canonical search/fetch, the five stage-2, seven stage-3 and three v2 reads), so
   copy that said only "nine" understated the live surface. The extension count cannot be read
   from lib/remote-mcp.ts here -- that module carries node:crypto and the developer store into
   every page that prints a count -- so it is named once here and pinned against the enforced
   scope tables by lib/mcp-server-card.test.ts, the same shape as the tool list above.
-  /connect lists the fourteen by name, so the count is the length of that list.
+  /connect lists the seventeen by name, so the count is the length of that list.
 */
 export const MCP_LIVE_EXTENSION_TOOLS: ReadonlyArray<readonly [string, string]> = [
   ["search", "Matching source regions across active Worlds, each with an id to fetch."],
@@ -64,6 +64,9 @@ export const MCP_LIVE_EXTENSION_TOOLS: ReadonlyArray<readonly [string, string]> 
   ["list_recent_changes", "The latest activations of a World, with change counts."],
   ["get_knowledge_freshness", "When a World was observed, processed, reviewed and activated."],
   ["explain_answer", "The source regions and objects behind an answer's evidence ids."],
+  ["find_worlds", "The Worlds whose names fit a query, an entity and a period, best first."],
+  ["ask_across_worlds", "One question to several Worlds, with each one's cited regions side by side."],
+  ["list_compile_jobs", "Recent compile jobs, with each one's state and counts."],
 ];
 export const MCP_LIVE_EXTENSION_TOOL_COUNT = MCP_LIVE_EXTENSION_TOOLS.length;
 export const MCP_LIVE_EXTENSION_COUNT_WORD = spellNumber(MCP_LIVE_EXTENSION_TOOL_COUNT);

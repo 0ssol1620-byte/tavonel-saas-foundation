@@ -38,6 +38,7 @@ import {
   REMOTE_MCP_STAGE3_TOOL_SCOPES,
   remoteMcpEnabled,
 } from "./remote-mcp";
+import { REMOTE_MCP_V2_TOOL_LIMITS } from "./remote-mcp-limits";
 import {
   WORKFLOW_COHORT_MAX,
   WORKFLOW_ONTOLOGY_SCOPES,
@@ -48,8 +49,8 @@ import {
 import { REMOTE_MCP_ERROR_CODES, RETRY_AFTER_MAX_SECONDS, type RemoteMcpErrorCode } from "./remote-mcp-errors";
 
 /*
-  The remote read-only connector serves the nine stdio tools, plus three groups the operator turns on one by one
-  (search and fetch, the stage-2 reads, the stage-3 reads). The most it can serve is therefore a sum over the tables
+  The remote read-only connector serves the nine stdio tools, plus groups the operator turns on
+  (search and fetch, the stage-2 reads, the stage-3 reads, and the v2 reads, each v2 tool behind its own flag). The most it can serve is therefore a sum over the tables
   lib/remote-mcp.ts enforces, never a number typed here; what a given deployment serves depends on which groups are on,
   and no page here claims a live count that a test cannot hold.
 */
@@ -57,8 +58,9 @@ const REMOTE_MCP_GROUP_SIZES = {
   canonical: Object.keys(REMOTE_MCP_CANONICAL_TOOL_SCOPES).length,
   stage2: Object.keys(REMOTE_MCP_STAGE2_TOOL_SCOPES).length,
   stage3: Object.keys(REMOTE_MCP_STAGE3_TOOL_SCOPES).length,
+  v2: Object.keys(REMOTE_MCP_V2_TOOL_LIMITS).length,
 } as const;
-export const REMOTE_MCP_MOST_TOOLS = MCP_TOOLS.length + REMOTE_MCP_GROUP_SIZES.canonical + REMOTE_MCP_GROUP_SIZES.stage2 + REMOTE_MCP_GROUP_SIZES.stage3;
+export const REMOTE_MCP_MOST_TOOLS = MCP_TOOLS.length + REMOTE_MCP_GROUP_SIZES.canonical + REMOTE_MCP_GROUP_SIZES.stage2 + REMOTE_MCP_GROUP_SIZES.stage3 + REMOTE_MCP_GROUP_SIZES.v2;
 
 /*
   The canonical tool-failure codes of the remote MCP (lib/remote-mcp-errors.ts), with the words the
@@ -1568,7 +1570,7 @@ console.log("compile job:", accepted.jobId);` },
         head: ["Surface", "Where", "Tools", "Sign-in"],
         rows: [
           ["stdio server (npm `tavonel-mcp` 0.1.5, or the downloaded file)", "A process your client launches: `npx -y tavonel-mcp`, or `node tavonel-mcp.mjs`", `The ${MCP_TOOL_COUNT_WORD} in the table above, all read-only.`, "An API key with the five read scopes, in the client's env block."],
-          ["Remote read-only connector", "https://tavonel.com/api/mcp", `The same ${MCP_TOOL_COUNT_WORD}, plus up to ${REMOTE_MCP_GROUP_SIZES.canonical} (search and fetch), ${REMOTE_MCP_GROUP_SIZES.stage2} and ${REMOTE_MCP_GROUP_SIZES.stage3} (two further groups of read tools), each group only where the operator has enabled it: up to ${REMOTE_MCP_MOST_TOOLS} in all. All read-only. On tavonel.com all ${MCP_LIVE_TOOL_COUNT_WORD} are on, with interactive cards on six.`, "OAuth with PKCE, or an API key that holds only the five read scopes."],
+          ["Remote read-only connector", "https://tavonel.com/api/mcp", `The same ${MCP_TOOL_COUNT_WORD}, plus up to ${REMOTE_MCP_GROUP_SIZES.canonical} (search and fetch), ${REMOTE_MCP_GROUP_SIZES.stage2} and ${REMOTE_MCP_GROUP_SIZES.stage3} (two further groups of read tools) and ${REMOTE_MCP_GROUP_SIZES.v2} more (find_worlds, ask_across_worlds, list_compile_jobs), each group only where the operator has enabled it: up to ${REMOTE_MCP_MOST_TOOLS} in all. All read-only. On tavonel.com all ${MCP_LIVE_TOOL_COUNT_WORD} are on, with interactive cards on six.`, "OAuth with PKCE, or an API key that holds only the five read scopes."],
           ["Workflow connector", "https://tavonel.com/api/agent-mcp", "No count is published. It reads workflow state and prepares proposals for a person to confirm; it uploads, approves, activates and resolves nothing.", "A separate OAuth connection for workspace owners and admins, served only where the operator has turned it on for the workspace."],
           ["Workflow control endpoint (pilot)", "https://tavonel.com/api/mcp-workflow", "No count is published. It plans a setup, starts or cancels a compile a person approved, and saves ontology drafts for a person to review.", "Its own OAuth connection, for a pilot cohort of workspaces."],
         ],

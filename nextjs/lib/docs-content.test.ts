@@ -752,7 +752,7 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
 
   it("derives how many tools the remote read-only connector can serve from the tables it enforces, and prints no live count", async () => {
     const remote = await import("./remote-mcp");
-    const most = MCP_TOOLS.length + Object.keys(remote.REMOTE_MCP_CANONICAL_TOOL_SCOPES).length + Object.keys(remote.REMOTE_MCP_STAGE2_TOOL_SCOPES).length + Object.keys(remote.REMOTE_MCP_STAGE3_TOOL_SCOPES).length;
+    const most = MCP_TOOLS.length + Object.keys(remote.REMOTE_MCP_CANONICAL_TOOL_SCOPES).length + Object.keys(remote.REMOTE_MCP_STAGE2_TOOL_SCOPES).length + Object.keys(remote.REMOTE_MCP_STAGE3_TOOL_SCOPES).length + Object.keys((await import("./remote-mcp-limits")).REMOTE_MCP_V2_TOOL_LIMITS).length;
     const text = await sectionText("mcp");
     expect(text).toContain(`up to ${most} in all`);
     expect(text).toContain(`plus up to ${Object.keys(remote.REMOTE_MCP_CANONICAL_TOOL_SCOPES).length} (search and fetch)`);
