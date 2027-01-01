@@ -245,7 +245,7 @@ describe("a selection of a PDF and a native text", () => {
   });
 
   it.each([
-    ["a unit that quotes something else", (r: ReturnType<typeof coreResponse>) => { r.units[1]!.text = "gamma"; }],
+    ["a unit that quotes something else", (r) => { r.units[1]!.text = "gamma"; }],
     ["a unit with a page on a native source", (r) => { Object.assign(r.units[1]!, { pageNumber1: 1 }); }],
     ["a native unit with no anchor", (r) => { delete (r.units[1] as { sourceAnchor?: unknown }).sourceAnchor; }],
     ["an anchor on a PDF unit", (r) => { Object.assign(r.units[0]!, { sourceAnchor: { kind: "text_lines", lineStart: 1, lineEnd: 1 } }); }],
@@ -254,10 +254,10 @@ describe("a selection of a PDF and a native text", () => {
     ["a chunk whose ref names another anchor", (r) => {
       (r.chunks[1]!.evidenceRefs as Array<Record<string, unknown>>)[0] = { sourceAnchor: { kind: "text_lines", lineStart: 5, lineEnd: 5 } };
     }],
-  ] as const)("refuses %s", async (_name, tamper) => {
+  ] as Array<[string, (r: ReturnType<typeof coreResponse>) => void]>)("refuses %s", async (_name, tamper) => {
     const { documents, response } = await mixed();
     const broken = structuredClone(response);
-    (tamper as (value: typeof broken) => void)(broken);
+    tamper(broken);
     expect(projected(documents, broken)).toBeNull();
   });
 
