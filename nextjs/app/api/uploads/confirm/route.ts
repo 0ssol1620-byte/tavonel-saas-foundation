@@ -17,6 +17,7 @@ import { readFoundationIntakeApproval } from "@/lib/compute-reservation";
 import { readReadyUploadTriage } from "@/lib/intake-triage-server";
 import { ATTEMPT_KEY_PATTERN, FILE_KEY_PATTERN, SHA256_DIGEST_PATTERN } from "@/lib/intake-approval";
 import { intakePricingFingerprint } from "@/lib/usage-pricing";
+import { recordSourceDisplayName } from "@/lib/source-display-name";
 import { INTAKE_TRIAGE_ROLLOUT_ENABLED } from "@/lib/intake-triage-rollout";
 import { INTAKE_APPROVAL_ROLLOUT_ENABLED } from "@/lib/intake-approval-rollout";
 
@@ -25,6 +26,8 @@ export const runtime = "nodejs";
 
 const headers = { "Cache-Control": "no-store" };
 const SOURCE_SHA256 = /^sha256:[a-f0-9]{64}$/;
+// Identifiers and digests, plus the optional file name at up to 6 bytes a character when JSON-escaped.
+const MAX_BODY = 4_096;
 
 /*
  * Confirmation, as a check rather than an acknowledgement.
@@ -147,13 +150,13 @@ async function confirmAdmission(value: {
 
 export async function POST(request: Request) {
   const declaredLength = Number(request.headers.get("content-length") ?? "0");
-  if (!Number.isFinite(declaredLength) || declaredLength > 1_024) {
+  if (!Number.isFinite(declaredLength) || declaredLength > MAX_BODY) {
     return NextResponse.json({ code: "UPLOAD_CONFIRM_REQUEST_TOO_LARGE" }, { status: 413, headers });
   }
   const auth = await authorizeFoundationRequest(request, "documents:intake", "observer");
   if (!auth.ok) return NextResponse.json({ code: auth.code }, { status: auth.status, headers });
 
-  const parsed = await readBoundedJson(request, 1_024);
+  const parsed = await readBoundedJson(request, MAX_BODY);
   if (!parsed.ok) return NextResponse.json(
     { code: parsed.code === "REQUEST_TOO_LARGE" ? "UPLOAD_CONFIRM_REQUEST_TOO_LARGE" : "UPLOAD_CONFIRM_BODY_INVALID" },
     { status: parsed.status, headers },
@@ -161,6 +164,12 @@ export async function POST(request: Request) {
   const body = parsed.value as {
     documentId?: unknown; sourceSha256?: unknown; attemptKey?: unknown; scopeDigest?: unknown; fileKey?: unknown;
     connectionId?: unknown;
+    /*
+      Optional, s59 P1-3b: the file's name, recorded after confirmation so a citation can name it.
+      A file name is customer content and may be personal data: /privacy and /subprocessors must say
+      so before a Tavonel client sends it (none does). A bad value is ignored, never a refusal.
+    */
+    displayFilename?: unknown;
   };
   const documentId = typeof body.documentId === "string" ? body.documentId : "";
   if (!DOCUMENT_ID_PATTERN.test(documentId)) {
@@ -176,7 +185,7 @@ export async function POST(request: Request) {
   // Same rule as the capability: a revoked or paused connection confirms nothing more.
   const connection = await uploadConnectionRefusal(auth.principal.workspaceKey, body.connectionId);
   if (connection) return NextResponse.json({ code: connection.code }, { status: connection.status, headers });
-  if (!INTAKE_APPROVAL_ROLLOUT_ENABLED) return confirmLegacy(auth.principal, documentId, sourceSha256);
+  if (!INTAKE_APPROVAL_ROLLOUT_ENABLED) return confirmLegacy(auth.principal, documentId, sourceSha256, body.displayFilename);
   const attemptKey = typeof body.attemptKey === "string" ? body.attemptKey : "";
   const scopeDigest = typeof body.scopeDigest === "string" ? body.scopeDigest : "";
   const fileKey = typeof body.fileKey === "string" ? body.fileKey : "";
@@ -318,6 +327,7 @@ export async function POST(request: Request) {
     observedMime: object.contentType, attemptKey, scopeDigest, fileKey,
   });
   if (!confirmed.ok) return NextResponse.json({ code: confirmed.code }, { status: confirmed.status, headers });
+  await recordSourceDisplayName(auth.principal.workspaceKey, documentId, body.displayFilename);
 
   return NextResponse.json({ code: "UPLOAD_CONFIRMED", result: confirmed.result, approvedFile: confirmed.approvedFile }, { headers });
 }
@@ -327,7 +337,9 @@ export async function POST(request: Request) {
   off: the digest may be absent (a page without a secure context cannot compute one) and is
   recorded as absent, and nothing is checked against an approval that does not exist.
 */
-async function confirmLegacy(principal: { workspaceKey: string; userId: string }, documentId: string, sourceSha256: string | null) {
+async function confirmLegacy(
+  principal: { workspaceKey: string; userId: string }, documentId: string, sourceSha256: string | null, displayFilename: unknown,
+) {
   // Approval may be revoked after a short-lived capability was issued.
   if (!await canAdmitCustomerSource(principal.workspaceKey, "direct_upload")) {
     return NextResponse.json({ code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" }, { status: 403, headers });
@@ -384,6 +396,7 @@ async function confirmLegacy(principal: { workspaceKey: string; userId: string }
     observedMime: object.contentType,
   });
   if (!confirmed.ok) return NextResponse.json({ code: confirmed.code }, { status: confirmed.status, headers });
+  await recordSourceDisplayName(principal.workspaceKey, documentId, displayFilename);
 
   return NextResponse.json({ code: "UPLOAD_CONFIRMED", result: confirmed.result }, { headers });
 }
