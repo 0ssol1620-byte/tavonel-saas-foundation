@@ -149,8 +149,14 @@ export function remoteMcpCorsHeaders(kind: "metadata" | "oauth", env: Env = proc
  * name counts only while its flag is on). Own-property lookups only: a client-chosen name such as
  * "constructor" or "__proto__" is inherited from Object.prototype and is not a tool.
  */
+/**
+ * get_review (lib/remote-mcp-review.ts): one candidate's review and activation gate, served only while TAVONEL_REMOTE_MCP_REVIEW_STATUS
+ * is exactly "true". A read under worlds:read; clearing a reason and activating stay a person's acts.
+ */
+export const remoteMcpReviewToolEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_REVIEW_STATUS === "true";
+
 export const remoteMcpToolScope = (name: string, canonical: boolean, stage2 = false, stage3 = false, env: Env = process.env): DeveloperScope | undefined =>
-  remoteMcpV2ToolScope(name, env) ?? (Object.hasOwn(REMOTE_MCP_TOOL_SCOPES, name) ? REMOTE_MCP_TOOL_SCOPES[name]
+  remoteMcpV2ToolScope(name, env) ?? (name === "get_review" && remoteMcpReviewToolEnabled(env) ? "worlds:read" : Object.hasOwn(REMOTE_MCP_TOOL_SCOPES, name) ? REMOTE_MCP_TOOL_SCOPES[name]
     : canonical && Object.hasOwn(REMOTE_MCP_CANONICAL_TOOL_SCOPES, name) ? REMOTE_MCP_CANONICAL_TOOL_SCOPES[name]
     : stage2 && Object.hasOwn(REMOTE_MCP_STAGE2_TOOL_SCOPES, name) ? REMOTE_MCP_STAGE2_TOOL_SCOPES[name]
     : stage3 && Object.hasOwn(REMOTE_MCP_STAGE3_TOOL_SCOPES, name) ? REMOTE_MCP_STAGE3_TOOL_SCOPES[name]

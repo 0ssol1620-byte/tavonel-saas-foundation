@@ -136,16 +136,18 @@ export async function deciding<T>(read: () => Promise<T>): Promise<T | null> {
   try { return await read(); } catch { return null; }
 }
 
+/** What a source-access check needs of a caller: an agent principal, or the developer principal of a remote MCP read. */
+type Viewer = Pick<AgentPrincipal, "workspaceKey" | "userId">;
 export type Access = "readable" | "denied" | "unavailable";
 /** One access call for a set of documents, as the grant's person. A checker that throws cannot answer. */
-export async function access(principal: AgentPrincipal, documentIds: readonly string[]): Promise<Access> {
+export async function access(principal: Viewer, documentIds: readonly string[]): Promise<Access> {
   if (documentIds.length === 0) return "denied";
   const checked = await deciding(() => checkConnectorSourceAccessForViewer(principal.workspaceKey, [...documentIds], principal.userId));
   return checked?.ok ? "readable" : checked?.code === "CONNECTOR_SOURCE_ACCESS_DENIED" ? "denied" : "unavailable";
 }
 
 /** Access per document set, one call per distinct sorted set. */
-export function accessCache(principal: AgentPrincipal) {
+export function accessCache(principal: Viewer) {
   const cache = new Map<string, Promise<Access>>();
   return (documentIds: readonly string[]) => {
     const key = [...new Set(documentIds)].sort().join("\n");
@@ -267,7 +269,7 @@ function asCandidates(body: unknown): Candidate[] | null {
  * another tenant's, unreadable) is NOT_FOUND; so is a listing or an access check that fails in any way. Nothing
  * else is read here: a caller reads the active pointer only after it has decided its own id exists.
  */
-export async function readableCandidates(principal: AgentPrincipal, collectionId: string): Promise<{ ok: true; candidates: Candidate[] } | Refusal> {
+export async function readableCandidates(principal: Viewer, collectionId: string): Promise<{ ok: true; candidates: Candidate[] } | Refusal> {
   const listed = await deciding(async () => {
     const config = readSupabaseAdminConfig();
     if (!config) return null;
