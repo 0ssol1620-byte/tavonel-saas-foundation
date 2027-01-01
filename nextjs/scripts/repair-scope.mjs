@@ -5000,6 +5000,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('v2-mcp-tools',
     /^nextjs\/lib\/(?:remote-mcp-v2-tools|v2-evidence-metadata)(?:\.test)?\.ts$/,
     { unitFiles: ['app/api/compile-jobs/route.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp-v2-tools.test.ts', 'lib/v2-compile-jobs-ux.test.ts', 'lib/v2-cross-world-verdict.test.ts', 'lib/v2-evidence-metadata.test.ts', 'lib/v2-world-router.test.ts'] }),
+// Discovery counts (s57): GET /api/v1/discovery and the read-only MCP tool discover_sources (flag, default off), with the
+  // suite that drives both through the real source list route and the limits pin. No browser or DB lane. Never nativeReuse.
+  affectedGroup('s57-discovery',
+    /^nextjs\/(?:app\/api\/v1\/discovery\/route\.ts|lib\/discovery-summary\.ts|lib\/remote-mcp-discover(?:\.test)?\.ts)$/,
+    { unitFiles: ['lib/remote-mcp-discover.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp.test.ts', 'lib/route-classification.test.ts', 'lib/tenant-isolation-negative.test.ts'] }),
   // get_review (remote MCP, default off): the read shared with the agent MCP's get_review_status, the remote facade and its suite.
   // The agent suite pins the shared verdict. No DB or browser lane. Never nativeReuse.
   affectedGroup('remote-mcp-review',

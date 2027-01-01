@@ -156,11 +156,15 @@ export function remoteMcpCorsHeaders(kind: "metadata" | "oauth", env: Env = proc
 export const remoteMcpReviewToolEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_REVIEW_STATUS === "true";
 
 export const remoteMcpToolScope = (name: string, canonical: boolean, stage2 = false, stage3 = false, env: Env = process.env): DeveloperScope | undefined =>
+  (name === "discover_sources" && remoteMcpDiscoverEnabled(env) ? "documents:read" : undefined) ??
   remoteMcpV2ToolScope(name, env) ?? (name === "get_review" && remoteMcpReviewToolEnabled(env) ? "worlds:read" : Object.hasOwn(REMOTE_MCP_TOOL_SCOPES, name) ? REMOTE_MCP_TOOL_SCOPES[name]
     : canonical && Object.hasOwn(REMOTE_MCP_CANONICAL_TOOL_SCOPES, name) ? REMOTE_MCP_CANONICAL_TOOL_SCOPES[name]
     : stage2 && Object.hasOwn(REMOTE_MCP_STAGE2_TOOL_SCOPES, name) ? REMOTE_MCP_STAGE2_TOOL_SCOPES[name]
     : stage3 && Object.hasOwn(REMOTE_MCP_STAGE3_TOOL_SCOPES, name) ? REMOTE_MCP_STAGE3_TOOL_SCOPES[name]
     : undefined);
+
+/** discover_sources (lib/remote-mcp-discover.ts): listed and callable only while TAVONEL_REMOTE_MCP_DISCOVER is exactly "true". */
+export const remoteMcpDiscoverEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_DISCOVER === "true";
 
 /** Which of the v2 tools (lib/remote-mcp-v2-tools.ts) this deployment serves: each only while its own flag is exactly "true". */
 export const remoteMcpV2ToolFlags = (env: Env = process.env) => ({
@@ -773,7 +777,7 @@ export const codeIdMarker = (codeId: string) => ` #${codeId}`;
 
 export type BearerCheck =
   | { kind: "anonymous" }
-  | { kind: "principal"; token: string; scopes: readonly DeveloperScope[]; workspaceKey: string; authorizationRevision: number; keyId: string; worldLimited: boolean }
+  | { kind: "principal"; token: string; scopes: readonly DeveloperScope[]; workspaceKey: string; userId: string; authorizationRevision: number; keyId: string; worldLimited: boolean }
   | { kind: "rejected"; description: string };
 
 /**
@@ -796,7 +800,7 @@ export async function checkBearer(authorization: string | null): Promise<BearerC
   if (scopes.some((scope) => !(REMOTE_MCP_SCOPES as readonly string[]).includes(scope))) {
     return { kind: "rejected", description: "The access token holds a scope outside the read-only MCP scopes, and the remote MCP endpoint accepts only those." };
   }
-  return { kind: "principal", token, scopes, workspaceKey: authenticated.principal.workspaceKey, authorizationRevision: authenticated.principal.authorizationRevision, keyId: authenticated.principal.keyId, worldLimited: "worldLimited" in authenticated.principal && authenticated.principal.worldLimited === true };
+  return { kind: "principal", token, scopes, workspaceKey: authenticated.principal.workspaceKey, userId: authenticated.principal.userId, authorizationRevision: authenticated.principal.authorizationRevision, keyId: authenticated.principal.keyId, worldLimited: "worldLimited" in authenticated.principal && authenticated.principal.worldLimited === true };
 }
 
 /* ------------------------------------------------------------------- telemetry */

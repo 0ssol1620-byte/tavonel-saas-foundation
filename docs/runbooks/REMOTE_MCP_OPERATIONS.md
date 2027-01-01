@@ -67,6 +67,7 @@ it in `_meta["tavonel/error"].retry_after_seconds` and the HTTP response in `Ret
 | `list_recent_changes` | 20 |
 | `get_knowledge_freshness` | 60 |
 | `explain_answer` | 60 |
+| `discover_sources` | 30 |
 | `resources/read` | 60 |
 | `resources/list` | 30 |
 | `resources/templates/list` | 30 |

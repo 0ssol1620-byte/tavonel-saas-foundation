@@ -11513,6 +11513,14 @@ test('affected native-source-anchor-s56 owner: the intake gate and text billing 
   assert.ok(validator.unitFiles.includes('lib/native-text-intake-billing.test.ts'));
 });
 
+test('affected s57-discovery owner: the route, the summary, the tool and its suite select the suite and no browser or DB lane', () => {
+  const paths = ['nextjs/app/api/v1/discovery/route.ts', 'nextjs/lib/discovery-summary.ts', 'nextjs/lib/remote-mcp-discover.ts', 'nextjs/lib/remote-mcp-discover.test.ts'];
+  const map = affectedMap(paths.map(path => affectedRecord('A', [path], '000000', '100644')));
+  assert.deepEqual([map.failures, map.unmappedPaths, map.browserFiles, map.databaseTests], [[], [], [], []]);
+  assert.ok(map.unitFiles.includes('lib/remote-mcp-discover.test.ts'));
+  assert.ok(!AFFECTED_GROUPS.find(owner => owner.group === 's57-discovery').match.test('nextjs/lib/remote-mcp-discovery.ts'));
+});
+
 test('affected v2-mcp-tools owner: the facade and its suite select their suites and no browser or DB lane', () => {
   const paths = ['nextjs/lib/remote-mcp-v2-tools.ts', 'nextjs/lib/remote-mcp-v2-tools.test.ts'];
   for (const path of paths) {
