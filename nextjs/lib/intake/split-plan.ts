@@ -1,5 +1,6 @@
 import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
-import { normalizeDocumentMimeType, qualifiedDocumentInputs } from "../../../shared/qualifiedDocumentInputs";
+import { NATIVE_TEXT_INPUTS_LIVE, nativeTextExtension } from "../../../shared/nativeTextInputs";
+import { NATIVE_TEXT_CEILING_REFUSAL, exceedsNativeTextCeiling, normalizeDocumentMimeType, qualifiedDocumentInputs } from "../../../shared/qualifiedDocumentInputs";
 
 /*
   What will happen to each selected file, decided before a byte moves.
@@ -201,11 +202,14 @@ function planOne(input: IntakeFileInput, allowSplit: boolean): FileVerdict {
     return refuse("unsupported", input, "MIME_UNKNOWN", `${input.name} has no file type, so we cannot say what would happen to it.`);
   }
   const mime = normalizeDocumentMimeType(input.mime);
-  if (!Object.hasOwn(qualifiedDocumentInputs, mime)) {
+  if (!Object.hasOwn(qualifiedDocumentInputs, mime) && !(NATIVE_TEXT_INPUTS_LIVE && nativeTextExtension(mime) !== null)) {
     return refuse("unsupported", input, "UNQUALIFIED_MIME", `${input.name} is a format we do not read.`);
   }
   if (input.encrypted === true) {
     return refuse("unsupported", input, "ENCRYPTED_SOURCE", `${input.name} is password-protected. Remove the password and add it again.`);
+  }
+  if (exceedsNativeTextCeiling(mime, bytes)) {
+    return refuse("too_large", input, "SOURCE_TOO_LARGE", `${input.name} is ${size(bytes)}. ${NATIVE_TEXT_CEILING_REFUSAL.limit}`);
   }
   if (bytes > SPLIT_POLICY.splitSourceMaxBytes) {
     return refuse("too_large", input, "SOURCE_TOO_LARGE", `${input.name} is ${size(bytes)}; the largest file we can split is ${size(SPLIT_POLICY.splitSourceMaxBytes)}.`);

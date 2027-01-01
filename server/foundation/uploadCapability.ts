@@ -1,5 +1,5 @@
 import { activationPolicy } from "../../shared/activationPolicy";
-import type { QualifiedDocumentMime } from "../../shared/qualifiedDocumentInputs";
+import type { QualifiedInputDecision } from "../../shared/qualifiedDocumentInputs";
 import type { WorkspaceEntitlement, WorkspaceMembership } from "../../shared/tenantDomain";
 import { validateQualifiedDocumentInput } from "../../shared/qualifiedDocumentInputs";
 import { canAccessWorkspace, entitlementAllowsUpload } from "./tenantAuthorization";
@@ -23,7 +23,7 @@ export type UploadCapabilityDecision =
       maxBytes: number;
       expiresInSeconds: number;
       originalFilename: string;
-      normalizedMimeType: QualifiedDocumentMime;
+      normalizedMimeType: Extract<QualifiedInputDecision, { valid: true }>["normalizedMimeType"];
       storageBoundary: "browser-direct-quarantine";
     };
 

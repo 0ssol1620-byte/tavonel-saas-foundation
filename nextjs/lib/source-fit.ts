@@ -1,4 +1,5 @@
 import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
+import { exceedsNativeTextCeiling } from "../../shared/qualifiedDocumentInputs";
 import { buildIntakeInventory, resolveUploadMime, type Inventory, type InventoryFileInput } from "./intake/inventory";
 import type { PageCountResult } from "./page-count";
 
@@ -66,7 +67,7 @@ export type SourceFitReading = {
 export function refusalOf(file: SourceFitFile): SourceFitRefusal {
   const mime = resolveUploadMime(file.name, file.mime);
   const pages = file.measured && file.measured.pages !== null ? file.measured.pages : null;
-  if (file.bytes > PROCESSING_CEILING.maxSourceBytes) return "size";
+  if (file.bytes > PROCESSING_CEILING.maxSourceBytes || (mime !== null && exceedsNativeTextCeiling(mime, file.bytes))) return "size";
   if (mime === null) return "format";
   if (pages !== null && pages > PROCESSING_CEILING.maxSourcePages) return "pages";
   return "other";

@@ -18,6 +18,7 @@ import {
   isAcceptedAtUpload,
   type CapabilityManifest,
 } from "../../../shared/capabilityManifest";
+import { NATIVE_TEXT_INPUTS_LIVE, nativeTextExtension, nativeTextIntakeFormats, textSourceInputs } from "../../../shared/nativeTextInputs";
 import type { RouteKind, RoutePolicy, SkipReason } from "./contracts";
 
 /** The reader the manifest names for text recognition on scans and images. A rename fails the route-table test. */
@@ -64,18 +65,24 @@ export function routeTable(
   declared: CapabilityManifest = DECLARED_INPUT_MANIFEST,
   local: LocalEngine = { installed: false },
 ): readonly TypeRoutes[] {
-  const mimes = new Set<string>([...declared.entries.map((e) => e.mime), ...LOCAL_ENGINE_CAPABILITY.nativeTextMimes]);
+  // With the native text gate on, intake takes these types and the cloud reads them without OCR.
+  const nativeMimes: readonly string[] = NATIVE_TEXT_INPUTS_LIVE
+    ? nativeTextIntakeFormats.flatMap((format) => textSourceInputs[format].mimeTypes)
+    : [];
+  const mimes = new Set<string>([...declared.entries.map((e) => e.mime), ...LOCAL_ENGINE_CAPABILITY.nativeTextMimes, ...nativeMimes]);
   const localMimes = new Set<string>(LOCAL_ENGINE_CAPABILITY.nativeTextMimes);
   return [...mimes].map((mime) => {
     const known = declared.entries.find((e) => e.mime === mime) ?? live.entries.find((e) => e.mime === mime);
     const liveEntry = live.entries.find((e) => e.mime === mime);
     const imageOnly = known?.sourceFamily === "image";
     const candidate = imageOnly || mime === "application/pdf";
-    const accepted = !!liveEntry && isAcceptedAtUpload(liveEntry.status) && liveEntry.readerPlan.length > 0;
-    const reads = accepted && liveEntry.readerPlan.includes(OCR_READER_ID);
+    const nativeText = nativeMimes.includes(mime);
+    const accepted = nativeText || (!!liveEntry && isAcceptedAtUpload(liveEntry.status) && liveEntry.readerPlan.length > 0);
+    const reads = !nativeText && accepted && !!liveEntry && liveEntry.readerPlan.includes(OCR_READER_ID);
     return {
       mime,
-      extensions: known?.extensions ?? (mime === "text/markdown" ? ["md"] : []),
+      extensions: known?.extensions
+        ?? (nativeText ? [nativeTextExtension(mime)!.slice(1)] : mime === "text/markdown" ? ["md"] : []),
       textRecognitionCandidate: candidate,
       imageOnly,
       cloud_native: !accepted ? "not_available_yet" : imageOnly ? "not_applicable" : "available",

@@ -6,7 +6,8 @@ import {
   safeRelativePath,
 } from "./archive-expand";
 import type { ArchiveExpander } from "./archive-client";
-import { qualifiedDocumentInputs } from "./qualified-input";
+import { nativeTextExtension } from "../../shared/nativeTextInputs";
+import { nativeTextUploadMimes, qualifiedDocumentInputs } from "./qualified-input";
 
 /*
   Staging a selection: what the customer chose, expanded and checked, before anything moves.
@@ -21,11 +22,12 @@ import { qualifiedDocumentInputs } from "./qualified-input";
 
 export { ARCHIVE_LIMITS };
 
-const mimeByExtension = new Map(
-  Object.entries(qualifiedDocumentInputs).flatMap(([mime, extensions]) =>
+const mimeByExtension = new Map<string, string>([
+  ...Object.entries(qualifiedDocumentInputs).flatMap(([mime, extensions]) =>
     extensions.map((extension) => [extension, mime] as const),
   ),
-);
+  ...nativeTextUploadMimes().map((mime) => [nativeTextExtension(mime)!, mime] as const),
+]);
 
 export type PreparedWorkspaceFile = { file: File; relativePath: string };
 export type WorkspaceUploadFile = File & { tavonelRelativePath?: string };

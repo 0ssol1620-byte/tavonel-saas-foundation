@@ -14,6 +14,7 @@ import { readBoundedJson } from "./enterprise-http";
 import { readIngestPlan, parseConsents, type IngestFailure, type StoredPlan } from "./ingest-plans";
 import { releaseFoundationIntake, reserveFoundationIntake } from "./intake-admission";
 import { verifySourceSignature } from "./magic-bytes";
+import { nativeTextExtension } from "../../shared/nativeTextInputs";
 import { qualifiedDocumentInputs, validateQualifiedDocumentInput } from "./qualified-input";
 import { presignFoundationQuarantinePut } from "./r2-presign";
 import { headFoundationQuarantineObject, headFoundationQuarantineSignature, readR2SignerEnv } from "./r2-synthetic-canary";
@@ -161,7 +162,9 @@ async function gate(principal: BridgePrincipal, planId: string, itemId: string):
   const problem = envelopeProblem(stored, approvedItems);
   if (problem !== null) return refuse("ENVELOPE_EXCEEDED", 409, problem);
   // The stored name is a placeholder of the plan's own type: the Bridge sent no name and none is invented.
-  const extension = Object.hasOwn(qualifiedDocumentInputs, item.mime) ? (qualifiedDocumentInputs as Record<string, readonly string[]>)[item.mime]?.[0] : undefined;
+  // A native text type is in no manifest row; the validator below still refuses it while its gate is off.
+  const extension = nativeTextExtension(item.mime)
+    ?? (Object.hasOwn(qualifiedDocumentInputs, item.mime) ? (qualifiedDocumentInputs as Record<string, readonly string[]>)[item.mime]?.[0] : undefined);
   const qualified = extension ? validateQualifiedDocumentInput({ originalFilename: `source${extension}`, declaredMimeType: item.mime }) : null;
   if (!qualified || !qualified.valid) return refuse("UNQUALIFIED_MIME", 400);
   return { ok: true, stored, item, approvedItems, mime: qualified.normalizedMimeType };

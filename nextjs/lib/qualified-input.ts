@@ -5,6 +5,8 @@ import {
   deriveUploadAccept,
   offeredAtUpload,
 } from "../../shared/capabilityManifest";
+import { nativeTextExtension } from "../../shared/nativeTextInputs";
+import { nativeTextUploadMimes, validateQualifiedDocumentInput } from "../../shared/qualifiedDocumentInputs";
 
 /*
   This file used to be a hand-typed copy of `shared/qualifiedDocumentInputs.ts`.
@@ -22,6 +24,7 @@ export {
   qualifiedDocumentInputs,
   validateQualifiedDocumentInput,
   normalizeDocumentMimeType,
+  nativeTextUploadMimes,
 } from "../../shared/qualifiedDocumentInputs";
 export type {
   QualifiedDocumentMime,
@@ -34,7 +37,22 @@ export type {
  * A ZIP is expanded in the browser and its members are validated individually, so hiding `.zip`
  * from the picker would break a working path. Enforcement stays on the server.
  */
-export const uploadAcceptAttribute = deriveUploadAccept(CAPABILITY_MANIFEST).join(",");
+export const uploadAcceptList: string[] = Array.from(new Set([
+  ...deriveUploadAccept(CAPABILITY_MANIFEST),
+  ...nativeTextUploadMimes().map((mime) => nativeTextExtension(mime)!),
+]));
+export const uploadAcceptAttribute = uploadAcceptList.join(",");
+
+/**
+ * The type a single picked file is declared as. A browser sends `.md` with no type and Windows sends
+ * `.csv` as a spreadsheet type, so a native text name decides for itself; anything else keeps the
+ * browser's word, or PDF when it gave none.
+ */
+export function uploadDeclaredType(name: string, type: string): string {
+  const native = nativeTextUploadMimes().find((mime) => validateQualifiedDocumentInput({ originalFilename: name, declaredMimeType: mime }).valid);
+  if (native === undefined) return type || "application/pdf";
+  return validateQualifiedDocumentInput({ originalFilename: name, declaredMimeType: type }).valid ? type : native;
+}
 
 /** The list inside the UNQUALIFIED_MIME rejection sentence. */
 export const acceptedFormatSentence = describeAcceptedFormats(CAPABILITY_MANIFEST);
