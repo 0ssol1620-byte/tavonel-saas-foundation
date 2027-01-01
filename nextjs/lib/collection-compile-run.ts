@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { CORPUS_MAX_DOCUMENTS } from "./compile-limits";
 import { globalCollectionCompileEnabled, GLOBAL_COLLECTION_KEY_PREFIX, GLOBAL_COLLECTION_MAX_BYTES, GLOBAL_COLLECTION_MAX_REGIONS, judgeGlobalCollectionInput } from "./global-collection-compile";
 import { CORE_MAX_LATENCY_MS, WORKER_SETTLEMENT_RESERVE_MS } from "./execution-budget";
+import { NATIVE_TEXT_INPUTS_LIVE } from "../../shared/nativeTextInputs";
 import { OCR_REGIONS_REQUIRED, documentsWithoutRegions } from "../../shared/compiledWorldValidation";
 import { authorizationStage, type CustomerDataAuthorization } from "../../shared/customerDataAuthorization";
 import type { ReleaseStage } from "../../shared/scopedCustomerDataGate";
@@ -387,8 +388,11 @@ async function compileOnce(
   }
   const documents = current.documents;
   shadow.listed = documents;
-  // Listed only with the native text gate on. Never waits for OCR: no result is ever written for text.
-  const nativeTexts = documentIds.flatMap((id) => documents.filter((item) => item.documentId === id && item.nativeText));
+  // Native texts exist for a compile only with the gate on; off, neither the global refusal below nor
+  // the text read can happen. A text never waits for OCR: no result is ever written for it.
+  const nativeTexts = NATIVE_TEXT_INPUTS_LIVE
+    ? documentIds.flatMap((id) => documents.filter((item) => item.documentId === id && item.nativeText))
+    : [];
   const nativeIds = new Set(nativeTexts.map((item) => item.documentId));
   if (nativeTexts.length > 0 && globalCollection) {
     // The global collection's budgets and release binding are qualified on OCR input only.

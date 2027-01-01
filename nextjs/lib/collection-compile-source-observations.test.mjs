@@ -70,6 +70,8 @@ function compileFixture(options = {}) {
       getWorkspaceOcrJson: async () => { activity.push("ocr-read"); return { ok: true, json: { schemaVersion: "tavonel.ocr_result.v2", text: "DO_NOT_RECORD_BODY", inputSha256: INPUT, regions: [] } }; },
       serializeCollectionCandidate: value => ({ ok: true, body: Buffer.from(JSON.stringify(value)) }),
       putSerializedCollectionCandidate: async () => { activity.push("persist"); return { ok: true, status: "written", bytes: 10 }; } },
+    // The shipped gate. These sources are PDFs.
+    "../../shared/nativeTextInputs": { NATIVE_TEXT_INPUTS_LIVE: false },
     // Loaded by the compile, never reached here: these sources are PDFs.
     "./native-text-compile-input": {},
     "./native-text-segmentation": {},

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import dataclasses
 import hashlib
 import json
 import os
@@ -174,6 +175,45 @@ class EnabledRouteTest(unittest.TestCase):
                 response = self.post(data, filename, mime)
                 self.assertEqual(response.status_code, 422)
                 self.assertEqual(response.json()["detail"], text_source.REFUSAL_DETAIL[code])
+
+    def assert_refused(self, response, status: int, detail: str) -> None:
+        self.assertEqual(response.status_code, status, response.text[:200])
+        self.assertEqual(response.json()["detail"], detail)
+        for header in ("x-tavonel-cdr-status", "x-tavonel-cdr-output-sha256", "x-tavonel-text-manifest"):
+            self.assertNotIn(header, response.headers)
+
+    def test_bytes_that_are_not_utf8_text_are_refused(self) -> None:
+        for name, data, code in (
+            ("utf-16 le with a BOM", "\ufeff한글".encode("utf-16-le"), "ENCODING_UNSUPPORTED"),
+            ("utf-16 be with a BOM", "\ufeff한글".encode("utf-16-be"), "ENCODING_UNSUPPORTED"),
+            ("utf-16 without a BOM", "abc".encode("utf-16-le"), "CONTROL_CHARACTER"),
+            ("cp949", "한글".encode("cp949"), "ENCODING_UNSUPPORTED"),
+            ("overlong slash", b"a\xc0\xaf", "ENCODING_UNSUPPORTED"),
+            ("encoded surrogate", b"a\xed\xa0\x80", "ENCODING_UNSUPPORTED"),
+            ("truncated sequence", "한".encode("utf-8")[:2], "ENCODING_UNSUPPORTED"),
+            ("binary under a text name", b"PK\x03\x04\x00\x00", "CONTROL_CHARACTER"),
+        ):
+            with self.subTest(name):
+                self.assert_refused(self.post(data, "a.txt", "text/plain"), 422, text_source.REFUSAL_DETAIL[code])
+
+    def test_the_size_limit_is_inclusive(self) -> None:
+        response = self.post(b"a" * text_source.MAX_BYTES, "a.txt", "text/plain")
+        self.assertEqual(response.status_code, 200, response.text[:200])
+        self.assertEqual(len(response.content), text_source.MAX_BYTES)
+
+    def test_one_byte_over_is_refused_at_either_intake_stage(self) -> None:
+        data = b"a" * (text_source.MAX_BYTES + 1)
+        # Stage "0": the service input ceiling is also 5 MiB and answers before the scanner.
+        stage0 = dataclasses.replace(app_module.LIMITS, input_bytes=text_source.MAX_BYTES)
+        with patch.object(app_module, "LIMITS", stage0), \
+                patch.object(app_module, "scan_or_refuse", side_effect=AssertionError("scanned")):
+            self.assert_refused(self.post(data, "a.txt", "text/plain"), 413,
+                                "CDR source exceeds the controlled-beta size limit")
+        # Stage "1" admits 25 MiB for a PDF. A text source still stops at 5 MiB.
+        stage1 = dataclasses.replace(app_module.LIMITS, input_bytes=25 * 1024 * 1024)
+        with patch.object(app_module, "LIMITS", stage1):
+            self.assert_refused(self.post(data, "a.txt", "text/plain"), 422,
+                                text_source.REFUSAL_DETAIL["SOURCE_TOO_LARGE"])
 
     def test_authentication_and_digest_come_first(self) -> None:
         self.assertEqual(self.post(b"a", "a.txt", "text/plain", signed=False).status_code, 401)

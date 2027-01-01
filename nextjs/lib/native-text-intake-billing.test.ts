@@ -1,9 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TEXT_INPUTS_LIVE } from "../../shared/capabilityManifest";
 import { NATIVE_TEXT_INPUTS_LIVE, textSourceInputs } from "../../shared/nativeTextInputs";
-import { validateQualifiedDocumentInput } from "../../shared/qualifiedDocumentInputs";
+import { exceedsNativeTextCeiling, validateQualifiedDocumentInput } from "../../shared/qualifiedDocumentInputs";
 import { countCodePoints, TEXT_CODE_POINTS_PER_PAGE, textBillingPages } from "../../shared/textBilling";
 import { parseTextSource } from "../../shared/textSourceIntake";
+
+// Null reads the real constant, so the "ships off" pin below still pins the source file. A case sets
+// true to run the validators' default argument as a deployment with the gate on would.
+const gate = vi.hoisted(() => ({ live: null as boolean | null }));
+vi.mock("../../shared/nativeTextInputs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../shared/nativeTextInputs")>();
+  return { ...actual, get NATIVE_TEXT_INPUTS_LIVE() { return gate.live ?? actual.NATIVE_TEXT_INPUTS_LIVE; } };
+});
 
 describe("textBillingPages", () => {
   it.each([
@@ -58,5 +66,26 @@ describe("native text intake gate", () => {
     expect(check("../a.md", "text/markdown")).toEqual({ valid: false, code: "INVALID_FILENAME" });
     expect(check("a.md", "constructor")).toEqual({ valid: false, code: "UNQUALIFIED_MIME" });
     expect(check("a.pdf", "application/pdf")).toMatchObject({ valid: true });
+  });
+});
+
+describe("NATIVE_TEXT_INPUTS_LIVE = true, as the intake routes call it (no option)", () => {
+  afterEach(() => { gate.live = null; });
+
+  it.each(accepted)("accepts %s (%s)", (originalFilename, declaredMimeType) => {
+    gate.live = true;
+    expect(validateQualifiedDocumentInput({ originalFilename, declaredMimeType }))
+      .toEqual({ valid: true, normalizedMimeType: declaredMimeType, originalFilename });
+  });
+
+  it("normalizes the declared MIME and the extension case, and holds the 5 MiB ceiling", () => {
+    gate.live = true;
+    expect(validateQualifiedDocumentInput({ originalFilename: "NOTES.MD", declaredMimeType: "Text/Markdown; charset=utf-8" }))
+      .toMatchObject({ valid: true, normalizedMimeType: "text/markdown" });
+    expect(validateQualifiedDocumentInput({ originalFilename: "a.jsonl", declaredMimeType: "application/jsonl" }))
+      .toEqual({ valid: false, code: "UNQUALIFIED_MIME" });
+    expect(exceedsNativeTextCeiling("text/csv", 5 * 1024 * 1024)).toBe(false);
+    expect(exceedsNativeTextCeiling("text/csv", 5 * 1024 * 1024 + 1)).toBe(true);
+    expect(exceedsNativeTextCeiling("application/pdf", 5 * 1024 * 1024 + 1)).toBe(false);
   });
 });

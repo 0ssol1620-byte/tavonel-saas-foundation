@@ -56,7 +56,13 @@
     // at its 85 s timeout inside the 15-minute wall) does not hold; the fitted typical time does
     // (25 x 25.5 s = 638 s). The R2 bucket, the queues and every secret are unchanged by the stage.
     "TAVONEL_INTAKE_CEILING_STAGE": "1",
-    "FOUNDATION_OCR_PAGE_RANGE_SIZE": "8"
+    "FOUNDATION_OCR_PAGE_RANGE_SIZE": "8",
+    // Native text sources (docs/adr/ADR-native-text-source-anchors.md). "0": .md, .txt, .csv and .json
+    // are not sent to /v1/sanitize-text; "1" alone turns it on (src/sanitize.ts). Pinned so a deploy
+    // does not inherit a dashboard value. Set "1" only after the CDR revision that serves the route is
+    // live (cdr-cloudrun/service.yaml): a worker ahead of it retries and then dead-letters. Order:
+    // docs/NATIVE_TEXT_GO_LIVE.md.
+    "TAVONEL_CDR_NATIVE_TEXT": "0"
   },
   "queues": {
     // A segmented source (ADR-0006) continues as a new message on its own queue, so each range

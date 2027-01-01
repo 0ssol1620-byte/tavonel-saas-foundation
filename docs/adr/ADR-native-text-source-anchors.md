@@ -242,6 +242,7 @@ behind `NATIVE_TEXT_INPUTS_LIVE` (still `false`):
   `record_foundation_compiled_claim_with_anchor`. No application code calls either claim function.
 
 Still missing before the gate may be turned on:
+(Newer status and the blockers this list misses: `docs/NATIVE_TEXT_GO_LIVE.md`.)
 
 - [ ] Apply migration `20270101090000`. It has only static tests: it has not run on a Postgres.
 - [ ] Read `source_anchor` back: retrieval store selects, `ContextPacketItem`, citations, `contentDigest`
