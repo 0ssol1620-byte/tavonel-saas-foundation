@@ -93,6 +93,7 @@ import {
   aiLastRequestSentence,
   isAiConnectionVerified,
   judgeTrialSelection,
+  noSupportedFilesSentence,
   lastAiRequest,
   trialAllowanceLine,
   type AiLastRequest,
@@ -293,6 +294,9 @@ export default function WorkspacePage() {
   const folderRef = useRef<HTMLInputElement>(null);
   /** Distinguishes two uploads of the same file in one session (the per-file path below). */
   const uploadSeq = useRef(0);
+  // "Upload new version": the picker, and which source the picked file replaces.
+  const replaceRef = useRef<HTMLInputElement | null>(null);
+  const replaceTargetRef = useRef<string | null>(null);
   /*
     Journey A9 (D-08). One notice slot, two live regions: a plain string is progress and is read
     in `role="status"`; `{ alert }` is a refusal and is read in `role="alert"`. The setter stays
@@ -311,9 +315,11 @@ export default function WorkspacePage() {
   const [trialLimits, setTrialLimits] = useState<TrialLimits | null>(null);
   /* WO-FIRST5-P1 (#9): the sentence for the code a refused bootstrap answered with; null for a network failure or an expired session. */
   const [accessFailure, setAccessFailure] = useState<string | null>(null);
+  /* Why bootstrap started no free evaluation, as a sentence; null for every other access. */
+  const [trialRefusal, setTrialRefusal] = useState<string | null>(null);
   const intakeOpen = customerDataAccess === "open";
   const intakeClosedCopy = customerDataAccess === "closed"
-    ? "Source processing is not active for this workspace yet. Your files stay on your device."
+    ? trialRefusal ?? "Source processing is not active for this workspace yet. Your files stay on your device."
     : customerDataAccess === "checking"
       ? "Checking source access before choosing files."
       : accessFailure ?? "Source access could not be verified. Refresh before choosing files.";
@@ -1000,6 +1006,7 @@ export default function WorkspacePage() {
   const applyAccess = (source: typeof accessSource, enabled: boolean | null, reason: SourcePendingReason | null, resume: ResumeAccess | null, detail?: AccessDetail) => {
     setAccessSource(source);
     setTrialLimits(source === "trial" ? detail?.limits ?? null : null);
+    setTrialRefusal(detail?.trialRefusal ? failureSentence(detail.trialRefusal, 403) : null);
     const failure = detail?.failure;
     setAccessFailure(failure?.code && failure.status !== 401 ? failureSentence(failure.code, failure.status) : null);
     setCustomerDataAccess(enabled === null ? "unavailable" : enabled ? "open" : "closed");
@@ -1608,6 +1615,7 @@ export default function WorkspacePage() {
   */
   const uploadLegacyDocument = async (
     file: File, manageBusy = true, onRefusal?: (reason: string, retried?: boolean) => void, measured?: PageCountResult | null,
+    replacesDocumentId?: string,
   ): Promise<string | null> => {
     if (!intakeOpen) { setNotice(intakeClosedCopy); onRefusal?.(intakeClosedCopy); return null; }
     const sourceLabel = (file as WorkspaceUploadFile).tavonelRelativePath || file.name;
@@ -1713,6 +1721,8 @@ export default function WorkspacePage() {
         setNotice(`${reason}. The file never entered the app server.`);
         return null;
       }
+      // Appended to the "reached quarantine storage" notice below, which would otherwise overwrite it.
+      let replacementNote = "";
       if (json.documentId) {
         /*
          * The digest travels with the confirmation, taken by SubtleCrypto over the very bytes the
@@ -1731,8 +1741,15 @@ export default function WorkspacePage() {
           body: JSON.stringify({
             documentId: json.documentId,
             ...(result.sourceSha256 ? { sourceSha256: result.sourceSha256 } : {}),
+            ...(replacesDocumentId ? { replacesDocumentId } : {}),
           }),
         });
+        if (replacesDocumentId && confirmed.ok) {
+          const receipt = await confirmed.json().catch(() => null) as { replacement?: { recorded?: boolean } } | null;
+          replacementNote = receipt?.replacement?.recorded
+            ? " Recorded as a new version: Worlds built from the older file will say so."
+            : " It was uploaded, but could not be recorded as a new version of the older file.";
+        }
         if (!confirmed.ok) {
           // "Needs review" was the wrong word for every one of these: confirmation refuses with a
           // typed code, and calling that a review invented a queue nobody is working. Say the
@@ -1760,9 +1777,9 @@ export default function WorkspacePage() {
        * The board is now the place an outcome appears, because it is the only place that reads
        * one, so this points there instead of guessing.
        */
-      setNotice(activationPolicy.cdr.enabled && activationPolicy.ocrGpu.enabled
+      setNotice((activationPolicy.cdr.enabled && activationPolicy.ocrGpu.enabled
         ? `${file.name} reached quarantine storage. Preparation has started; the source pipeline shows whether it is accepted or refused.`
-        : `${file.name} reached quarantine storage. This source needs operator review before reading can continue.`);
+        : `${file.name} reached quarantine storage. This source needs operator review before reading can continue.`) + replacementNote);
       await loadDocuments();
       return json.documentId ?? null;
     } finally {
@@ -2614,6 +2631,8 @@ export default function WorkspacePage() {
   const stageWorkspaceFiles = async (files: File[]) => {
     if (files.length === 0 || busy) return;
     if (!intakeOpen) { setNotice(intakeClosedCopy); return; }
+    // Pages spent since the workspace opened are read again before this selection is judged.
+    if (accessSource === "trial") refreshAccess();
     // Invalidate triage state as soon as a new selection starts preparing.
     setStagedSelection(null);
     setSkippedFiles([]);
@@ -2637,9 +2656,9 @@ export default function WorkspacePage() {
       if (prepared.files.length === 0) {
         setStagedSelection(prepared);
         setStagedSelectionRevision(crypto.randomUUID());
-        setNotice(INTAKE_APPROVAL_ROLLOUT_ENABLED
-          ? "No supported files were found in this selection. File selection does not upload bytes or authorize processing."
-          : "No supported files were found. Nothing was uploaded or processed.");
+        setNotice(`${noSupportedFilesSentence(prepared.unsupported)} ${INTAKE_APPROVAL_ROLLOUT_ENABLED
+          ? "File selection does not upload bytes or authorize processing."
+          : "Nothing was uploaded or processed."}`);
         return;
       }
       setStagedSelection(prepared);
@@ -2911,6 +2930,7 @@ export default function WorkspacePage() {
 
   const startTriageCompile = async (quote: TriageProcessingQuote): Promise<"completed" | "stale" | "uncertain" | "blocked"> => {
     if (!stagedSelection?.files.length || quote.triageReceiptId === "") return "blocked";
+    if (selectionRefusal) { setNotice(selectionRefusal); return "blocked"; }
     if (uploadHold) { setNotice(uploadHold); return "blocked"; }
     const files = stagedSelection.files.map((entry) => entry.file);
     const completed = await uploadDocuments(files, null, { quote });
@@ -3518,7 +3538,9 @@ export default function WorkspacePage() {
       ? { sentence: "Your processing terms are accepted and file access is awaiting release.", action: null }
       : sourcePending === "workspace_refused"
         ? { sentence: "File processing is not available for this workspace.", action: <Link className="btn" href="/contact">Contact support</Link> }
-        : { sentence: "This workspace has no active plan. Choose a plan to open it.", action: <Link className="btn" href="/pricing">See plans</Link> };
+        : trialRefusal
+          ? { sentence: trialRefusal, action: <><Link className="btn" href="/pricing">See plans</Link><Link className="btn ghost" href="/contact">Contact us</Link></> }
+          : { sentence: "This workspace has no active plan. Choose a plan to open it.", action: <Link className="btn" href="/pricing">See plans</Link> };
 
   return (
     <WorkspaceUltimateShell
@@ -3551,6 +3573,13 @@ export default function WorkspacePage() {
       }
     >
           {confirmRequest ? <ConfirmDialog key={confirmRequest.id} request={confirmRequest} /> : null}
+          <input ref={replaceRef} type="file" hidden accept={uploadAcceptAttribute} onChange={(event) => {
+            const file = event.target.files?.[0];
+            const target = replaceTargetRef.current;
+            event.target.value = "";
+            if (!file || !target) return;
+            void uploadLegacyDocument(file, true, undefined, null, target).then((id) => (id ? startDurableCompile([id]) : undefined));
+          }} />
           <input ref={fileRef} type="file" multiple hidden accept={uploadAcceptAttribute} onChange={(event) => { const files = [...(event.target.files ?? [])]; if (files.length > 0) void stageWorkspaceFiles(files); }} />
           <input ref={(node) => { folderRef.current = node; node?.setAttribute("webkitdirectory", ""); }} type="file" multiple hidden onChange={(event) => { const files = [...(event.target.files ?? [])]; if (files.length > 0) void stageWorkspaceFiles(files); }} />
           {/*
@@ -3632,9 +3661,10 @@ export default function WorkspacePage() {
                   {surface === "home"
                     ? <h1 id="workspace-intake-title">{workspaceState.stateTitle}</h1>
                     : <h2 id="workspace-intake-title">{workspaceState.stateTitle}</h2>}
-                  <p role="status">{workspaceState.stateDescription}</p>
+                  <p role="status">{trialRefusal ?? workspaceState.stateDescription}</p>
                   <div className="workspace-intake-gated-actions">
                     <Link className="btn" href="/pricing">See plans</Link>
+                    {trialRefusal ? <Link className="btn ghost" href="/contact">Contact us</Link> : null}
                     <Link className="btn ghost" href="/explore">Explore a compiled World</Link>
                   </div>
                 </div>
@@ -3659,6 +3689,7 @@ export default function WorkspacePage() {
                           ? "Your processing terms are accepted. File access for this workspace is awaiting release; the file drop opens here once it is."
                           : sourcePending === "workspace_refused"
                             ? "File processing is not available for this workspace. Accepting terms does not change this."
+                            : trialRefusal ? trialRefusal
                             : accessSource === "unentitled"
                               ? "Your account is ready. File processing is not active for this workspace yet. Start with a finished public example."
                               : "Your workspace is ready. File processing is not active for this workspace yet."
@@ -3695,6 +3726,11 @@ export default function WorkspacePage() {
                           </>
                         ) : sourcePending === "workspace_refused" ? (
                           <Link className="btn ghost" href="/contact">Contact support</Link>
+                        ) : trialRefusal ? (
+                          <>
+                            <Link className="btn ghost" href="/pricing">See plans</Link>
+                            <Link className="btn ghost" href="/contact">Contact us</Link>
+                          </>
                         ) : null}
                       </div>
                     )
@@ -4181,6 +4217,8 @@ export default function WorkspacePage() {
               blockedResolution={compileJob?.blockedResolution ?? null}
               sourceAction={intakeOpen ? { token: sessionToken, onStarted: onSourceRunStarted } : undefined}
               deleteAction={roleMayDelete(actingRole) ? { ids: (documents ?? []).map((item) => item.documentId).filter(isDeletableUploadId), token: sessionToken, onDeleted: onSourceDeleted } : undefined}
+              replaceAction={intakeOpen && !INTAKE_APPROVAL_ROLLOUT_ENABLED ? { ids: (documents ?? []).map((item) => item.documentId).filter(isDeletableUploadId), busy,
+                onReplace: (documentId) => { replaceTargetRef.current = documentId; replaceRef.current?.click(); } } : undefined}
               focusId={focusSourceId}
               noComputeAccess={accessSource === "unentitled"}
               selectableIds={intakeOpen ? compilableDocumentIds : []}

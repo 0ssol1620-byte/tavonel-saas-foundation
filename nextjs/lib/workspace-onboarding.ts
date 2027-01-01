@@ -1,15 +1,16 @@
 import type { TrialLimits, WorkspaceSurface } from "@/components/workspace-ultimate-shell";
-import { PER_FILE_LIMIT_SENTENCE, TRIAL_COMPILE_SENTENCE } from "./compile-limits";
+import { COMPILE_MAX_DOCUMENTS, PER_FILE_LIMIT_SENTENCE, TRIAL_COMPILE_SENTENCE } from "./compile-limits";
 import type { CompileState } from "./compile-job-store";
 import type { DocumentListPartial } from "./pipeline";
+import { acceptedFormatSentence } from "./qualified-input";
 import { failureSentence } from "./workspace-failure-copy";
 
 /*
   WO-FIRST5-P1 (#6, #4). A free evaluation was shown "Up to 128 sources per run" under the drop and
   could stage any number of files; the upload then refused the ones past its allowance, file by file.
-  Bootstrap sends the allowance as totals for the evaluation (not what is left), so the drop states
-  those totals and the preflight refuses a selection that alone is past them -- which the server would
-  refuse too. What is already spent is not sent to the page, so nothing here claims to know it.
+  Bootstrap sends the evaluation's totals and, when it could read them, the pages still left. The
+  preflight refuses what the server would refuse: more files than the evaluation or one compile
+  carries, or more pages than are left. With no `pagesLeft` only the totals are judged.
 */
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -50,17 +51,40 @@ export function aiLastRequestSentence(read: AiLastRequest, format: (iso: string)
   return read.lastUsedAt ? `Last request from your AI: ${format(read.lastUsedAt)}.` : "Your AI is connected and has not made a request yet.";
 }
 
+function pagesLeftSentence(limits: TrialLimits): string {
+  const left = limits.pagesLeft;
+  return left === undefined || left >= limits.pages ? "" : `${plural(left, "page")} ${left === 1 ? "is" : "are"} left. `;
+}
+
 /** The drop-zone line for a free evaluation, in place of the corpus and archive line. */
 export function trialAllowanceLine(limits: TrialLimits): string {
   // INTAKE-1: the allowance leads. The per-file ceiling used to come first, so an 80-page file read as welcome and was then
   // refused by the page total; and a ZIP, which the evaluation does not include, was only refused after it was chosen.
-  return `Your free evaluation covers ${plural(limits.files, "file")} and ${plural(limits.pages, "page")} in total and activates ${plural(limits.worlds, "World")}. ${TRIAL_COMPILE_SENTENCE} ${PER_FILE_LIMIT_SENTENCE} A ZIP archive is not part of the evaluation.`;
+  return `Your free evaluation covers ${plural(limits.files, "file")} and ${plural(limits.pages, "page")} in total and activates ${plural(limits.worlds, "World")}. ${pagesLeftSentence(limits)}${TRIAL_COMPILE_SENTENCE} ${PER_FILE_LIMIT_SENTENCE} A ZIP is unpacked in your browser, and the files inside it count toward these totals.`;
+}
+
+/** A selection with nothing this workspace accepts: which formats it takes, and a word on plain text. */
+export function noSupportedFilesSentence(unsupported: readonly string[]): string {
+  const text = unsupported.some((path) => /\.(md|txt|csv|json)$/i.test(path))
+    ? " Text files (.md, .txt, .csv, .json) are not accepted here yet."
+    : "";
+  return `No supported files were found.${text} Choose ${acceptedFormatSentence} files.`;
 }
 
 /** Why a staged selection is past the free evaluation's allowance, or null when it is not. `countedPages` holds counted files only. */
 export function judgeTrialSelection(limits: TrialLimits, files: number, countedPages: number): string | null {
   if (files > limits.files) {
     return `You chose ${plural(files, "file")}, and your free evaluation covers ${plural(limits.files, "file")} in total. Remove ${files - limits.files}, then upload.`;
+  }
+  // One compile of an evaluation carries this many, and the evaluation does not split a selection.
+  if (files > COMPILE_MAX_DOCUMENTS) {
+    return `You chose ${plural(files, "file")}, and your free evaluation compiles up to ${COMPILE_MAX_DOCUMENTS} files at a time. Remove ${files - COMPILE_MAX_DOCUMENTS}, then upload.`;
+  }
+  const left = limits.pagesLeft;
+  if (left !== undefined && left < limits.pages && files > 0 && (left === 0 || countedPages > left)) {
+    return left === 0
+      ? `Your free evaluation has used all of its ${plural(limits.pages, "page")}, so these files cannot be uploaded.`
+      : `These files have ${plural(countedPages, "page")}, and your free evaluation has ${plural(left, "page")} left. Remove a file, then upload.`;
   }
   if (countedPages > limits.pages) {
     return `These files have ${plural(countedPages, "page")}, and your free evaluation covers ${plural(limits.pages, "page")} in total. Remove a file, then upload.`;

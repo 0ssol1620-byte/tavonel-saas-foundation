@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin";
+import { watchRemoteMcpCall } from "./remote-mcp-call-watchdog";
 
 /*
   WO-MCP-3H (R15, R16): the remote MCP's limits, in one place, and the limiter that enforces them.
@@ -182,6 +183,8 @@ export async function checkAuthenticatedLimit(
   input: { workspaceKey: string; tool: string; now?: number; limits?: Readonly<Record<string, number>> },
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<LimitVerdict> {
+  // s59 P2-14: every authenticated tool call and resource read passes here with its closed-table name, so the timeout watchdog is armed here, limits on or off.
+  watchRemoteMcpCall(input.tool);
   if (!remoteMcpToolLimitsEnabled(env)) return { allowed: true };
   const at = input.now ?? Date.now();
   // `limits` lets another surface (the agent connect tools) name its own tools; omitted, it is the remote MCP's table, unchanged.

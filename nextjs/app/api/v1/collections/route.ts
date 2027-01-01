@@ -11,6 +11,7 @@ import { looksLikeInstructionContent } from "@/lib/document-content-trust";
 import { memberCollectionScopeRefusal } from "@/lib/member-source-scope";
 import { tokens } from "@/lib/lexical-tokens";
 import { loadWorldHeads, wordsHeldByRun } from "@/lib/retrieval-store";
+import { supersessionNotices } from "@/lib/source-replacement-notice";
 import { subjectTerms } from "@/lib/v2-world-router";
 import { authorizeFoundationRequest, type FoundationPrincipal } from "@/lib/developer-auth";
 import { COLLECTION_ID_PATTERN } from "@/lib/immutable-keys";
@@ -185,8 +186,11 @@ export async function GET(request: Request) {
       served: snapshotOf(world),
     });
     if (!released.ok) return NextResponse.json({ code: released.code }, { status: released.status, headers: NO_STORE });
+    // Bound: the warning without another collection's id.
+    const notices = await supersessionNotices(auth.principal, collections, { nameSuccessor: false });
     return NextResponse.json(
-      { code: "COLLECTIONS_LISTED", collections, page: { limit, cursor: cursor ?? null, nextCursor: null } },
+      { code: "COLLECTIONS_LISTED", collections: collections.map((row) => ({ ...row, ...notices.get(row.collectionId) })),
+        page: { limit, cursor: cursor ?? null, nextCursor: null } },
       { headers: { ...released.headers } },
     );
   }
@@ -201,11 +205,14 @@ export async function GET(request: Request) {
       { status: "status" in listed && typeof listed.status === "number" ? listed.status : storeStatus(listed.code), headers: NO_STORE },
     );
   }
+  const labelled = await withLabels(auth.principal, listed.worlds, params.get("keywords") === "true",
+    subjectTerms((params.get("match") ?? "").slice(0, 500)).slice(0, MATCH_WORDS_MAX));
+  // supersededBy / freshnessWarning, only on the rows that have something to say.
+  const notices = await supersessionNotices(auth.principal, listed.worlds, { nameSuccessor: true });
   return NextResponse.json(
     {
       code: "COLLECTIONS_LISTED",
-      collections: await withLabels(auth.principal, listed.worlds, params.get("keywords") === "true",
-        subjectTerms((params.get("match") ?? "").slice(0, 500)).slice(0, MATCH_WORDS_MAX)),
+      collections: labelled.map((row) => ({ ...row, ...notices.get(row.collectionId) })),
       // `null` means this was the last page. A cursor is the last collection id on this page,
       // passed straight back as `?cursor=` -- no opaque offset, nothing to decode.
       page: { limit, cursor: cursor ?? null, nextCursor: listed.nextCursor },

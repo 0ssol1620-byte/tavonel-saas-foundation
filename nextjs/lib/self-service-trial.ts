@@ -13,6 +13,7 @@ import { readAccessMode } from "./foundation-pilot";
 import { collectionCandidateKey } from "./immutable-keys";
 import { readR2SignerEnv } from "./r2-synthetic-canary";
 import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin";
+import { STANDARD_UNITS_PER_PAGE } from "./usage-pricing";
 import { ACTIVE_WORLD_PAGE_MAX, listFoundationActiveWorlds } from "./world-store";
 
 const DEVICE_COOKIE = "tvnl_device";
@@ -240,12 +241,52 @@ export async function bootstrapFoundationSelfServiceTrial(
     || typeof body.fileLimit !== "number" || typeof body.pageLimit !== "number" || typeof body.worldLimit !== "number") {
     return { ok: false, code: "TRIAL_BOOTSTRAP_RECEIPT_INVALID", status: 503, setCookie };
   }
+  const pagesLeft = await readTrialPagesLeft(config, user.id, body.pageLimit);
   return {
     ok: true,
     access: { source: "trial", accessPlan: "observer_access", billingExempt: true, expiresAt: body.expiresAt },
     setCookie,
-    limits: { files: body.fileLimit, pages: body.pageLimit, worlds: body.worldLimit },
+    limits: { files: body.fileLimit, pages: body.pageLimit, worlds: body.worldLimit, ...(pagesLeft === null ? {} : { pagesLeft }) },
   };
+}
+
+/**
+ * The evaluation pages still open, for the upload preflight to state. A read only: the database
+ * guard (`guard_foundation_trial_compute_lifetime`, migration 0046) decides, and this sums what it
+ * sums -- released holds give pages back, settled ones cost what they settled, the rest what they
+ * reserved. Null -- the preflight then judges the totals alone -- when the read fails or a hold is
+ * still in flight, because that hold may return most of what it took.
+ */
+async function readTrialPagesLeft(
+  config: NonNullable<ReturnType<typeof readSupabaseAdminConfig>>,
+  userId: string,
+  pageLimit: number,
+): Promise<number | null> {
+  const query = new URLSearchParams({
+    select: "state,expires_at,reserved_credits,settled_credits",
+    user_id: `eq.${userId}`,
+    billing_source: "eq.trial",
+  });
+  try {
+    const response = await supabaseAdminRequest(config, `/rest/v1/foundation_compute_reservations?${query}`, {
+      signal: AbortSignal.timeout(5_000),
+    });
+    const rows: unknown = response.ok ? await response.json() : null;
+    if (!Array.isArray(rows)) return null;
+    let used = 0;
+    for (const row of rows as Array<Record<string, unknown>>) {
+      if (row.state === "released") continue;
+      if (row.state === "reserved" && !(Date.parse(String(row.expires_at)) <= Date.now())) return null;
+      const units = row.state === "settled" || row.state === "operator_review"
+        ? row.settled_credits ?? row.reserved_credits
+        : row.reserved_credits;
+      if (!Number.isSafeInteger(units) || (units as number) < 0) return null;
+      used += units as number;
+    }
+    return Math.max(0, Math.floor((pageLimit * STANDARD_UNITS_PER_PAGE - used) / STANDARD_UNITS_PER_PAGE));
+  } catch {
+    return null;
+  }
 }
 
 export function trialFeatureBlocked(scope: string) {

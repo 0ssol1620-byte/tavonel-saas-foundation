@@ -6,7 +6,7 @@ import { SegmentContinuation, asSourceRefusal, sanitizeObject, writeCdrRejectRec
 import { prewarmServices } from "./prewarm";
 import { dispatchComputeSettlement } from "./settlement";
 import { COMPLETED_READ_SCHEMA, parseCompletedReadFacts } from "../../../shared/completedReadReceipt";
-import { RetryableError } from "./errors";
+import { RETRY_AFTER_MAX_S, RetryableError } from "./errors";
 
 export interface Env {
   FOUNDATION_QUARANTINE: R2Bucket;
@@ -221,6 +221,22 @@ export function coldStartRetryDelay(attempts: unknown): number | undefined {
   return OCR_COLD_START_RETRY_DELAYS_S[attempt - 1];
 }
 
+/**
+ * A 429 is not a cold start: the provider is up and asking for room, for longer than 165 s. Its own ladder is
+ * 30, 60, 120, 240 s and never waits less than the answer's `Retry-After` (capped at RETRY_AFTER_MAX_S). The four rungs
+ * add up to 450 s on purpose: the compute hold lives 10 minutes (reserve_foundation_compute_v3), and a settlement after
+ * it was swept is refused. A provider that names long waits can still outlast it. Attempt 5 records the failure.
+ */
+export const OCR_RATE_LIMIT_BASE_DELAY_S = 30;
+export const OCR_RATE_LIMIT_MAX_DEFERRALS = 4;
+
+export function rateLimitRetryDelay(attempts: unknown, retryAfterSeconds = 0): number | undefined {
+  const attempt = Number.isInteger(attempts) && (attempts as number) > 0 ? (attempts as number) : 1;
+  if (attempt > OCR_RATE_LIMIT_MAX_DEFERRALS) return undefined;
+  const backoff = OCR_RATE_LIMIT_BASE_DELAY_S * 2 ** (attempt - 1);
+  return Math.max(backoff, Math.min(retryAfterSeconds, RETRY_AFTER_MAX_S));
+}
+
 export const RETRY_BACKOFF_BASE_S = 30;
 export const RETRY_BACKOFF_MAX_S = 600;
 
@@ -284,12 +300,15 @@ export async function handleQueue(
       const retryDelaySeconds = coldStartRetryDelay(message.attempts);
       const result = await sanitizeObject(env, objectKey, fetcher, undefined, undefined, {
         onTransportFailure: retryDelaySeconds === undefined ? "record" : "defer",
+        deferRateLimited: rateLimitRetryDelay(message.attempts) !== undefined,
       });
-      if (retryDelaySeconds !== undefined && result.ocr.status === "failed"
+      const delaySeconds = result.ocr.rateLimited
+        ? rateLimitRetryDelay(message.attempts, result.ocr.retryAfterSeconds) : retryDelaySeconds;
+      if (delaySeconds !== undefined && result.ocr.status === "failed"
         && ocrFailureKind(result.ocr.reasonCode) === "transport") {
         // Nothing written and nothing settled: the reservation stays open for the next attempt,
         // which is what keeps a credit from being charged for a boot that produced no OCR.
-        message.retry({ delaySeconds: retryDelaySeconds });
+        message.retry({ delaySeconds });
         continue;
       }
       // Captured before settlement and ACK: a fresh champion write only (a redelivery that finds

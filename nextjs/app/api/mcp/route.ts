@@ -4,6 +4,7 @@ import { recordServerFunnel } from "@/lib/funnel-events";
 import { TOOLS, assertReadOnly, createClient, createServer } from "@/public/developer/tavonel-mcp.mjs";
 import {
   REMOTE_MCP_PROTOCOL_VERSIONS,
+  REMOTE_MCP_SERVER_VERSION,
   bearerChallenge,
   checkBearer,
   cohortRefusalStatus,
@@ -458,13 +459,15 @@ function listedFor(answered: unknown, scopes: readonly string[], canonical: bool
 /**
  * initialize: echo the client's requested revision when this server supports it, else answer the
  * newest supported one (the client then decides whether to continue). The bridge's constant is
- * only its own newest; the stdio bridge file is untouched. The instructions are this server's own.
+ * only its own newest; the stdio bridge file is untouched. The instructions and the version are this server's own.
  */
 function initialized(answered: unknown, rpcParams: unknown) {
   const asked = (rpcParams as { protocolVersion?: unknown } | undefined)?.protocolVersion;
   const protocolVersion = typeof asked === "string" && REMOTE_MCP_PROTOCOL_VERSIONS.includes(asked) ? asked : REMOTE_MCP_PROTOCOL_VERSIONS[0];
-  const reply = answered as { result?: object } | null;
-  return reply?.result ? { ...reply, result: { ...reply.result, protocolVersion, instructions: INSTRUCTIONS } } : answered;
+  const reply = answered as { result?: { serverInfo?: object } } | null;
+  return reply?.result
+    ? { ...reply, result: { ...reply.result, protocolVersion, serverInfo: { ...reply.result.serverInfo, version: REMOTE_MCP_SERVER_VERSION }, instructions: INSTRUCTIONS } }
+    : answered;
 }
 
 /**

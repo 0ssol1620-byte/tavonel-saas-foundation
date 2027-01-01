@@ -44,7 +44,7 @@ export function billingActions(live: boolean, charges: boolean): BillingAction[]
       href: "/refunds",
       label: "Read the refund terms",
       title: "Cancellation and refunds",
-      body: "When a charge can be refunded, how to cancel, and what happens to your data afterwards.",
+      body: "When a charge can be refunded, and how to cancel a plan.",
       status: charges ? "These terms apply to live charges." : "No live charges are taken yet, so these are the terms that will apply.",
     },
     {
