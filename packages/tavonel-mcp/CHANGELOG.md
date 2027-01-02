@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.6 - not yet published
+## 0.1.6 - 2027-01-02
 
 ### Added
 

@@ -80,6 +80,29 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  /*
+    releasedAt is the READY time of dpl_5uHR1HJhgHx3jwUjYmYWyBkwXKPU (#841), read with Vercel get_deployment.
+    npm: tavonel-mcp 0.1.6 published 2027-01-02T02:20:33Z. channel.json did not move, so no `version`.
+  */
+  {
+    date: "2027-01-02",
+    releasedAt: "2027-01-02T00:52:37Z",
+    id: "2027-01-02-text-uploads-mcp-0-1-6",
+    title: "Upload text files, replace a source with a new version, and open cited pages from MCP",
+    surfaces: ["Workspace", "Developer tools", "API"],
+    added: [
+      "The workspace accepts .md, .txt, .csv and .json files, up to 5 MiB each. They are read as text, and their evidence points to lines, rows or JSON paths rather than to a page.",
+      "“Upload new version” on the Sources board records that a file replaces an earlier one. MCP and API reads of a World built from the earlier file then warn that a newer version exists.",
+      "MCP answers, search results and evidence from the remote connector carry a link to the cited page in the workspace, for clients that draw no evidence card.",
+      "When a free evaluation does not start, the workspace says why and links to Contact.",
+      "tavonel-mcp 0.1.6 is on npm. It adds discover_local_sources, which counts the files in folders you name and uploads nothing.",
+    ],
+    improved: [
+      "The source agent leaves out service-account JSON, and cookie, login, wallet, seed-phrase and API-token exports saved as .txt, .csv or .json.",
+    ],
+    breaking: "propose_worlds on the remote MCP endpoint returns its estimate in pages and credits. The low_usd and high_usd fields are removed from its result.",
+    migration: "A client that reads low_usd or high_usd should read low_credits and high_credits. The estimate is not a price or a charge.",
+  },
   {
     date: "2027-01-01",
     releasedAt: "2027-01-01T05:24:33Z",

@@ -311,8 +311,8 @@ describe("one-paste client setup", () => {
 
   it("leads with the pinned npm release and puts a copy button on every code block", () => {
     const shown = textOf(render(true));
-    expect(shown).toContain('"args": ["-y", "tavonel-mcp@0.1.5"]');
-    expect(shown).toContain("npx -y tavonel-mcp@0.1.5 --doctor");
+    expect(shown).toContain('"args": ["-y", "tavonel-mcp@0.1.6"]');
+    expect(shown).toContain("npx -y tavonel-mcp@0.1.6 --doctor");
     expect(shown).not.toContain("/absolute/path/to");
     expect(shown).not.toContain("known text fault");
     for (const html of [open, closed]) {
