@@ -1287,3 +1287,43 @@ describe("q-d02 multi-aspect sub-query and list-continuation stitching", () => {
     if (lead && bullets) expect(lead.text).toBe(LEAD_TEXT);
   });
 });
+
+describe("max-passage RRF fusion (carried by the reranker adapter, default off)", () => {
+  // All three units come from one document: a per-session cut would keep only one of them.
+  const firstPassInput = () => ({ ...baseInput(), question: "notice period appendix" });
+  const ids = async (reranker: RerankerAdapter | null, contextLimit = 10) => {
+    const result = await runRetrievalPipeline({ ...firstPassInput(), reranker, contextLimit });
+    expect(result.ok).toBe(true);
+    return result.ok ? result.packet.items.map((item) => item.unitId) : [];
+  };
+  // Ranks the first-pass order backwards and, unlike stubReranker, records the topK it was asked for.
+  const backwards = (maxPassageRrf: boolean, seen: Array<number | undefined> = []): RerankerAdapter => ({
+    ...stubReranker("ok"),
+    ...(maxPassageRrf ? { maxPassageRrf: true } : {}),
+    rerank: async (query, candidates, options) => {
+      seen.push(options?.topK);
+      return stubReranker("ok").rerank(query, candidates, options);
+    },
+  });
+
+  it("flag off keeps the reranker order and the topK of contextLimit", async () => {
+    const seen: Array<number | undefined> = [];
+    const firstPass = await ids(null);
+    expect(await ids(backwards(false, seen))).toEqual([...firstPass].reverse());
+    expect(seen).toEqual([10]);
+  });
+
+  it("flag on reranks every candidate and fuses the two ranks without dropping same-document units", async () => {
+    const seen: Array<number | undefined> = [];
+    const firstPass = await ids(null);
+    expect(firstPass).toHaveLength(3);
+    const fused = await ids(backwards(true, seen), 2);
+    expect(seen).toEqual([3]);
+    // 1/61+1/63 for both ends beats 2/62 for the middle; the tie breaks on first-pass order.
+    expect(fused).toEqual([firstPass[0], firstPass[2]]);
+  });
+
+  it("flag on with an unavailable reranker leaves the first-pass order", async () => {
+    expect(await ids({ ...stubReranker("error"), maxPassageRrf: true })).toEqual(await ids(null));
+  });
+});

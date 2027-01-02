@@ -47,6 +47,11 @@ export type RerankerInvokeOptions = {
 
 export type RerankerAdapter = {
   identity(): RerankerModelIdentity;
+  /**
+   * TAVONEL_RETRIEVAL_MAX_PASSAGE_RRF (default off): this adapter scores a long text as the best of its
+   * overlapping windows, and the pipeline then fuses the reranker rank with the first-pass rank.
+   */
+  maxPassageRrf?: boolean;
   rerank(query: string, candidates: RerankerCandidate[], options?: RerankerInvokeOptions): Promise<RerankerResult>;
 };
 
