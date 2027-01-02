@@ -400,5 +400,9 @@ export function compileRetrievalUnits(
     }
     units.push(...compiled);
   }
-  return { units, skippedViews };
+  // unit_id is part of the primary key, so one repeat fails the whole index write. Packages compiled before
+  // the compiler deduplicated its chunk ids (and other engines' packages) can still repeat one; first wins.
+  const unique = new Map<string, RetrievalUnit>();
+  for (const unit of units) if (!unique.has(unit.unitId)) unique.set(unit.unitId, unit);
+  return { units: [...unique.values()], skippedViews };
 }

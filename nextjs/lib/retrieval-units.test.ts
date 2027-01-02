@@ -317,3 +317,52 @@ describe("compileSectionViewUnits OCR table label normalization", () => {
     expect(sectionText(ordinary)).toBe(ordinary);
   });
 });
+
+describe("duplicate unit ids (case-differing entity names in one region)", () => {
+  const text = "Part one of the filing reports revenue. PART two of the filing reports revenue. Revenue grew strongly this fiscal year. Revenue grew strongly this fiscal year.";
+  const compile = () => compileCollectionCandidate([{
+    ...baseInput("doc-case-dupes", "f".repeat(64), text),
+    regions: [{
+      regionId: "native-p0001", pageIndex0: 0, pageNumber1: 1, order: 0, blockType: "paragraph",
+      text, bbox1000: [100, 100, 900, 300], confidence: 1, authority: "official",
+    }],
+  }]);
+  const chunkRows = (candidate: CollectionCandidateArtifact) =>
+    candidate.package.files.find((file) => file.path === "rag/chunks.jsonl")!.content
+      .trim().split("\n").map((line) => JSON.parse(line) as GroundedChunk);
+  const expectUniqueIds = (ids: string[]) => expect(new Set(ids).size).toBe(ids.length);
+
+  it("a region naming `Part` and `PART` compiles to one entity unit per id", () => {
+    const candidate = compile();
+    const [chunk] = chunkRows(candidate);
+    // The package itself still repeats the id (its bytes are pinned by frozen digests); the units must not.
+    expect(new Set(chunk.entityIds).size).toBeLessThan(chunk.entityIds.length);
+    const units = compileRetrievalUnits(candidate, ["section", "claim", "entity"]).units;
+    expectUniqueIds(units.map((unit) => unit.unitId));
+    expect(units.filter((unit) => unit.unitType === "entity")).toHaveLength(new Set(chunk.entityIds).size);
+  });
+
+  it("a package that already repeats ids compiles to unique unit ids, first occurrence kept", () => {
+    const candidate = compile();
+    const clean = compileRetrievalUnits(candidate, ["section", "claim", "entity"]).units;
+    const legacy: CollectionCandidateArtifact = {
+      ...candidate,
+      package: {
+        ...candidate.package,
+        files: candidate.package.files.map((file) => file.path !== "rag/chunks.jsonl" ? file : {
+          ...file,
+          content: chunkRows(candidate).map((row) => JSON.stringify({
+            ...row,
+            entityIds: [...row.entityIds, ...row.entityIds],
+            claimIds: [...row.claimIds, ...row.claimIds],
+          })).join("\n") + "\n",
+        }),
+      },
+    };
+    const units = compileRetrievalUnits(legacy, ["section", "claim", "entity"]).units;
+    expect(units.filter((unit) => unit.unitType === "entity").length).toBeGreaterThan(0);
+    expectUniqueIds(units.map((unit) => unit.unitId));
+    expect(units.map((unit) => unit.unitId)).toEqual(clean.map((unit) => unit.unitId));
+    expect(compileRetrievalUnits(legacy, ["section", "claim", "entity"]).units).toEqual(units);
+  });
+});
