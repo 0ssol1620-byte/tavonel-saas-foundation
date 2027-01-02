@@ -1222,7 +1222,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     rerankerApplied = outcome.rerankerApplied;
     if (!outcome.rerankerApplied && outcome.reason) degradations.push(`reranker not applied: ${outcome.reason}`);
     orderedIds = outcome.ranked.map((item) => item.id);
-    // Bounded multiplicative temporal boost (Patch 2A): sigmoid(logit) * factor in [0.81, 1.21].
+    // Bounded multiplicative temporal boost (Patch 2A): relevance * factor in [0.81, 1.21].
     // Runs on the reranker ranking so the boosted order feeds the World Gate, anchor
     // selection and post-rerank RRF. Skipped when the provider degraded (null scores).
     if (rerankerApplied && hasTemporalMetadata && outcome.ranked.every((item) => item.rerankerScore !== null)) {
@@ -1233,7 +1233,11 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
           validFrom: unitById.get(item.id)?.validFrom ?? null,
           validTo: unitById.get(item.id)?.validTo ?? null,
         })),
-        { now: input.now ?? new Date(), queryTimeRange: questionTimeRange },
+        {
+          now: input.now ?? new Date(),
+          queryTimeRange: questionTimeRange,
+          probabilityScores: input.reranker.temporalProbabilityScores === true,
+        },
       );
       temporalBoostApplied = true;
       temporalBoostedUnitCount = boosted.length;

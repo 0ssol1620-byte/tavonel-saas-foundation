@@ -81,6 +81,11 @@ export type RetrievalRuntimeEnv = {
    * rank is fused with the first-pass rank (RRF). Absent or anything else: off.
    */
   maxPassageRrf?: boolean;
+  /**
+   * TAVONEL_RETRIEVAL_TEMPORAL_PROBABILITY_SCORES=on|true: the temporal boost stops applying a
+   * second sigmoid to reranker probabilities (temporal-rerank.ts). Absent or anything else: off.
+   */
+  temporalProbabilityScores?: boolean;
 };
 
 function parseAllowedHosts(value: string | undefined): string[] | null {
@@ -117,6 +122,9 @@ export function readRetrievalRuntimeEnv(
     providerGovernance: (env.TAVONEL_RETRIEVAL_PROVIDER_GOVERNANCE ?? "").trim().toLowerCase() === "on",
     ...(["on", "true"].includes((env.TAVONEL_RETRIEVAL_MAX_PASSAGE_RRF ?? "").trim().toLowerCase())
       ? { maxPassageRrf: true }
+      : {}),
+    ...(["on", "true"].includes((env.TAVONEL_RETRIEVAL_TEMPORAL_PROBABILITY_SCORES ?? "").trim().toLowerCase())
+      ? { temporalProbabilityScores: true }
       : {}),
   };
 }
@@ -212,7 +220,7 @@ export function createProductionRerankerAdapter(
     config,
     env.allowedHosts,
     fetch,
-    { maxPassage: env.maxPassageRrf === true },
+    { maxPassage: env.maxPassageRrf === true, temporalProbabilityScores: env.temporalProbabilityScores === true },
   );
   return env.providerGovernance
     ? governRerankerAdapter(adapter, {

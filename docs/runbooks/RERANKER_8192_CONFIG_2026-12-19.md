@@ -108,6 +108,23 @@ Measurement diagnostics (`diagnostics.sota`, internal; also surfaced as integer
 `packingAnchorsSelected`, `packingUsedTokens`, `packingDroppedByTauMin`,
 `packingDroppedByDuplicate`, `packingDroppedByBudget`.
 
+## Score thresholds and recalibration (s63 PR-4)
+
+Every bar below was set for `bge-reranker-base` probabilities. None has been calibrated for another
+serving reranker (`TAVONEL_RETRIEVAL_SERVING_RERANKER`), and none was re-measured for max-passage
+scores (`TAVONEL_RETRIEVAL_MAX_PASSAGE_RRF`), which take a unit's best window and so can clear a
+bar more often. Measure before switching either on.
+
+| Bar | Value | Where | How to override |
+|---|---|---|---|
+| strong / cross-script Ask floor | 0.01 / 0.5 | `ask-relevance-gate.ts` (`BGE_RERANKER_BASE_THRESHOLDS`), also `v2-cross-world-verdict.ts` | `thresholds` argument; no request-path caller passes one yet |
+| packing `tauMin` | 0.25 | `anchor-packing.ts` | `SotaWiringConfig.packing.tauMin` |
+| reader escalation top-1 | 0.35 | `sota-reader.ts` | `escalationTop1Threshold` |
+
+The temporal boost (`temporal-rerank.ts`) applies a sigmoid to the score by default, although the
+hosted reranker already returns a probability. `TAVONEL_RETRIEVAL_TEMPORAL_PROBABILITY_SCORES=on`
+(default off) uses the probability as it is. It changes ordering only for units with validity dates.
+
 ## 3. Verification
 
 ```bash

@@ -40,6 +40,21 @@ export const MIN_TERM_COVERAGE = 0.5;
 // ponytail: uncalibrated on cross-language pairs; measure Korean-over-English scores before lowering.
 export const CROSS_SCRIPT_RERANKER_SCORE = 0.5;
 
+/*
+  Both bars are read against bge-reranker-base probabilities. Another serving reranker scores on its
+  own distribution: measure it and pass its own thresholds instead of editing these.
+*/
+export type RerankerScoreThresholds = Readonly<{
+  /** Admits same-script evidence on the score alone. */
+  strong: number;
+  /** Admits on the score alone across scripts, for guidance or launch dates, and across Worlds. */
+  crossScript: number;
+}>;
+export const BGE_RERANKER_BASE_THRESHOLDS: RerankerScoreThresholds = Object.freeze({
+  strong: STRONG_RERANKER_SCORE,
+  crossScript: CROSS_SCRIPT_RERANKER_SCORE,
+});
+
 /* Words that ask for something without naming what: they match or miss regardless of the subject. */
 export const ASKING_WORDS: ReadonlySet<string> = new Set([
   "answer", "best", "current", "describe", "explain", "find", "give", "good", "know", "list", "make",
@@ -145,16 +160,17 @@ function askedAttributePresent(question: string, texts: readonly string[]): bool
 export function questionSupportedByEvidence(
   question: string,
   evidence: ReadonlyArray<{ text: string; rerankerScore?: number | null }>,
+  thresholds: RerankerScoreThresholds = BGE_RERANKER_BASE_THRESHOLDS,
 ): boolean {
   if (!askedAttributePresent(question, evidence.map((item) => item.text))) return false;
   const text = evidence.map((item) => item.text).join("\n");
-  if (!evidence.some((item) => (item.rerankerScore ?? 0) >= CROSS_SCRIPT_RERANKER_SCORE)
+  if (!evidence.some((item) => (item.rerankerScore ?? 0) >= thresholds.crossScript)
     && !askedPredicatePresent(question, evidence.map((item) => item.text))) return false;
   // "Apple의" is two words: left glued, its first two letters alone would count as a match.
   const spaced = question.normalize("NFKC")
     .replace(/(\p{Script=Latin})(?=\p{Script=Hangul})|(\p{Script=Hangul})(?=\p{Script=Latin})/gu, "$& ");
   const crossScript = HANGUL.test(spaced) && !HANGUL.test(text);
-  const strong = crossScript ? CROSS_SCRIPT_RERANKER_SCORE : STRONG_RERANKER_SCORE;
+  const strong = crossScript ? thresholds.crossScript : thresholds.strong;
   if (evidence.some((item) => (item.rerankerScore ?? 0) >= strong)) return true;
   if (expandFinancialConcepts(question).matches.length > 0) return true;
   if (crossScript) {

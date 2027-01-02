@@ -112,7 +112,7 @@ export function createHostedRerankerAdapter(
   config: HostedRetrievalConnection,
   allowedHosts: readonly string[],
   fetcher: typeof fetch = fetch,
-  behavior: { maxPassage?: boolean } = {},
+  behavior: { maxPassage?: boolean; temporalProbabilityScores?: boolean } = {},
 ): RerankerAdapter {
   const maxPassage = behavior.maxPassage === true;
   const endpoint = config.url.trim().replace(/\/$/, "");
@@ -121,6 +121,7 @@ export function createHostedRerankerAdapter(
   return {
     identity: () => identity,
     ...(maxPassage ? { maxPassageRrf: true } : {}),
+    ...(behavior.temporalProbabilityScores === true ? { temporalProbabilityScores: true } : {}),
     rerank: async (
       query: string,
       candidates: RerankerCandidate[],

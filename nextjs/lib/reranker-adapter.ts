@@ -52,6 +52,11 @@ export type RerankerAdapter = {
    * overlapping windows, and the pipeline then fuses the reranker rank with the first-pass rank.
    */
   maxPassageRrf?: boolean;
+  /**
+   * TAVONEL_RETRIEVAL_TEMPORAL_PROBABILITY_SCORES (default off): the temporal boost reads this
+   * adapter's scores as probabilities instead of applying a sigmoid to them.
+   */
+  temporalProbabilityScores?: boolean;
   rerank(query: string, candidates: RerankerCandidate[], options?: RerankerInvokeOptions): Promise<RerankerResult>;
 };
 
