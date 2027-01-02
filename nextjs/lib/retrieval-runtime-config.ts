@@ -17,6 +17,7 @@ import {
 import {
   readRetrievalModelRegistry,
   selectRegisteredRetrievalModel,
+  type RetrievalModelRequest,
   type RetrievalModelSelection,
 } from "./retrieval-model-registry";
 import {
@@ -40,6 +41,14 @@ export const RETRIEVAL_MODEL_PROVIDER = "cloudflare";
 /** Registry ids of the hosted deployment (the registry file the production env is given). */
 export const HOSTED_EMBEDDER_REGISTRY_ID = "retrieval-cf-bge-m3";
 export const HOSTED_RERANKER_REGISTRY_ID = "retrieval-cf-bge-reranker-base";
+/**
+ * The reranker that answers queries, named by the id the gateway is asked to serve. Deliberately not
+ * part of the retrieval profile: reranking happens at query time, so changing it must not change
+ * `profileDigest` and orphan the compiled indexes. Unset means the hosted default.
+ */
+export const SERVING_RERANKER_ENV = "TAVONEL_RETRIEVAL_SERVING_RERANKER";
+// Whitespace can never appear in a registry id, so no registry row can admit this placeholder.
+const UNREGISTERED_SERVING_RERANKER_ID = "unregistered serving reranker";
 export type RetrievalRuntimeEnv = {
   embedderUrl: string;
   rerankerUrl: string;
@@ -65,6 +74,8 @@ export type RetrievalRuntimeEnv = {
    * every retrieval attempt either way.
    */
   providerGovernance?: boolean;
+  /** Gateway id of a non-default serving reranker (SERVING_RERANKER_ENV); absent means the default. */
+  servingReranker?: string;
 };
 
 function parseAllowedHosts(value: string | undefined): string[] | null {
@@ -91,11 +102,13 @@ export function readRetrievalRuntimeEnv(
   if (apiKey.length === 0 || !allowedHosts) return null;
   if (!looksLikeHostedRetrievalUrl(embedderUrl, allowedHosts)) return null;
   if (!looksLikeHostedRetrievalUrl(rerankerUrl, allowedHosts)) return null;
+  const servingReranker = env[SERVING_RERANKER_ENV]?.trim();
   return {
     embedderUrl,
     rerankerUrl,
     apiKey,
     allowedHosts,
+    ...(servingReranker && servingReranker !== CLOUDFLARE_GATEWAY_RERANK_MODEL ? { servingReranker } : {}),
     providerGovernance: (env.TAVONEL_RETRIEVAL_PROVIDER_GOVERNANCE ?? "").trim().toLowerCase() === "on",
   };
 }
@@ -137,12 +150,54 @@ export function createProductionEmbedderAdapter(env: RetrievalRuntimeEnv, worksp
     : adapter;
 }
 
-export function createProductionRerankerAdapter(env: RetrievalRuntimeEnv, workspaceKey: string): RerankerAdapter {
-  const reranker = buildProductionRetrievalProfile(workspaceKey).reranker!;
+/**
+ * The registry identity of the serving reranker. The default is the profile's own reranker under its
+ * hosted registry row. Any other id takes its identity from the one reranker row whose `model` is that
+ * id; with no such row (or more than one) the request matches nothing and is not admitted.
+ */
+function resolveServingReranker(
+  env: RetrievalRuntimeEnv | null,
+  profile: RetrievalProfile,
+  registry: unknown,
+): { servedModelId: string; request: RetrievalModelRequest & { role: "reranker" } } {
+  const servedModelId = env?.servingReranker ?? CLOUDFLARE_GATEWAY_RERANK_MODEL;
+  if (servedModelId === CLOUDFLARE_GATEWAY_RERANK_MODEL) {
+    const { provider, model, revision } = profile.reranker!;
+    return {
+      servedModelId,
+      request: { registryId: HOSTED_RERANKER_REGISTRY_ID, role: "reranker", provider, model, revision },
+    };
+  }
+  const rows = (Array.isArray(registry) ? registry as Array<Record<string, unknown> | null> : [])
+    .filter((row) => row?.role === "reranker" && row.model === servedModelId);
+  const row = rows.length === 1 ? rows[0]! : null;
+  return {
+    servedModelId,
+    request: {
+      registryId: typeof row?.registryId === "string" ? row.registryId : UNREGISTERED_SERVING_RERANKER_ID,
+      role: "reranker",
+      provider: typeof row?.provider === "string" ? row.provider : RETRIEVAL_MODEL_PROVIDER,
+      model: servedModelId,
+      revision: typeof row?.revision === "string" ? row.revision : "unregistered",
+    },
+  };
+}
+
+export function createProductionRerankerAdapter(
+  env: RetrievalRuntimeEnv,
+  workspaceKey: string,
+  registry: unknown = readRetrievalModelRegistry(),
+): RerankerAdapter {
+  const { servedModelId, request: reranker } =
+    resolveServingReranker(env, buildProductionRetrievalProfile(workspaceKey), registry);
+  // The default needs no lookup; another model has no identity to declare without its registry row.
+  if (reranker.registryId === UNREGISTERED_SERVING_RERANKER_ID) {
+    throw new Error("RETRIEVAL_SERVING_RERANKER_UNREGISTERED");
+  }
   const config: HostedRetrievalConnection = {
     url: env.rerankerUrl,
     apiKey: env.apiKey,
-    providerModelId: CLOUDFLARE_GATEWAY_RERANK_MODEL,
+    providerModelId: servedModelId,
   };
   const adapter = createHostedRerankerAdapter(
     { provider: reranker.provider, model: reranker.model, revision: reranker.revision },
@@ -176,6 +231,20 @@ export type ProductionRetrievalRuntime = {
     registrySource: "TAVONEL_RETRIEVAL_MODEL_REGISTRY_JSON";
     selections: RetrievalModelSelection[];
     fallbacks: RetrievalRuntimeFallback[];
+    /**
+     * The reranker built for this request, persisted in receipts. `profile*` is what the index profile
+     * names; the two differ when SERVING_RERANKER_ENV selects another model. Absent when no reranker
+     * was built. Whether the call then succeeded is the receipt's `degradations`, not this field.
+     */
+    servingReranker?: {
+      servedModelId: string;
+      provider: string;
+      model: string;
+      revision: string;
+      profileModel: string;
+      profileRevision: string;
+      matchesProfile: boolean;
+    };
     /** Internal adaptive lineage. It is persisted in receipts, never returned in public DTOs. */
     router?: AdaptiveRouterDecision;
   };
@@ -425,6 +494,7 @@ export function selectProductionRetrievalRuntime(
   const env = options.env === undefined ? readRetrievalRuntimeEnv() : options.env;
   const registry = options.registry === undefined ? readRetrievalModelRegistry() : options.registry;
   const profile = buildProductionRetrievalProfile(workspaceKey);
+  const serving = resolveServingReranker(env, profile, registry);
   const requests = [
     {
       registryId: HOSTED_EMBEDDER_REGISTRY_ID,
@@ -433,13 +503,7 @@ export function selectProductionRetrievalRuntime(
       model: profile.embedding.model,
       revision: profile.embedding.revision,
     },
-    {
-      registryId: HOSTED_RERANKER_REGISTRY_ID,
-      role: "reranker" as const,
-      provider: profile.reranker!.provider,
-      model: profile.reranker!.model,
-      revision: profile.reranker!.revision,
-    },
+    serving.request,
   ];
   const selections = requests.map((request) => selectRegisteredRetrievalModel(registry, request, now));
   const [embedding, reranker] = selections;
@@ -458,16 +522,34 @@ export function selectProductionRetrievalRuntime(
       reason: env ? reranker.reason : "RUNTIME_NOT_CONFIGURED",
     });
   }
+  const rerankerAdapter = env && reranker.selected
+    ? createProductionRerankerAdapter(env, workspaceKey, registry)
+    : null;
+  const { provider, model, revision } = serving.request;
+  const profileReranker = profile.reranker!;
   return {
     profile,
     embedder: env && embedding.selected ? createProductionEmbedderAdapter(env, workspaceKey) : null,
-    reranker: env && reranker.selected ? createProductionRerankerAdapter(env, workspaceKey) : null,
+    reranker: rerankerAdapter,
     decision: {
       schemaVersion: "retrieval-model-route/v1",
       evaluatedAt: now.toISOString(),
       registrySource: "TAVONEL_RETRIEVAL_MODEL_REGISTRY_JSON",
       selections,
       fallbacks,
+      ...(rerankerAdapter ? {
+        servingReranker: {
+          servedModelId: serving.servedModelId,
+          provider,
+          model,
+          revision,
+          profileModel: profileReranker.model,
+          profileRevision: profileReranker.revision,
+          matchesProfile: provider === profileReranker.provider
+            && model === profileReranker.model
+            && revision === profileReranker.revision,
+        },
+      } : {}),
     },
     routerDecision: null,
     controlPlaneLineage: null,
@@ -506,7 +588,8 @@ export function selectAdaptiveProductionRetrievalRuntime(
   const embedderIdentity = selected.runtime.embedder?.identity();
   const adapterEndpointId = selected.runtime.embedder?.endpointId?.();
   const rerankerIdentity = selected.runtime.reranker?.identity();
-  const expectedReranker = selected.runtime.profile.reranker;
+  // The adapter is checked against the model this runtime chose to serve, which may not be the profile's.
+  const expectedReranker = selected.runtime.decision.servingReranker ?? selected.runtime.profile.reranker;
   if (
     selected.endpointId !== decision.execution.identity.endpointId ||
     adapterEndpointId !== decision.execution.identity.endpointId ||

@@ -21,6 +21,15 @@ import {
   type AdaptiveRouterPolicySnapshot,
 } from "./adaptive-router";
 import { contentAddressedRetrievalProfileIdentity } from "./retrieval-profile-identity";
+import { readRetrievalIndexState } from "./retrieval-index-status";
+import { persistRetrievalModelAttempt } from "./model-attempt-receipt";
+import { findLatestRun } from "./retrieval-store";
+import registryFile from "../docs/runbooks/retrieval-registry-2026-12-12.json";
+
+vi.mock("./retrieval-store", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./retrieval-store")>(),
+  findLatestRun: vi.fn(),
+}));
 
 const ENV_KEYS = [
   "TAVONEL_RETRIEVAL_EMBEDDER_URL",
@@ -291,5 +300,130 @@ describe("selectAdaptiveProductionRetrievalRuntime", () => {
       ],
     }, now);
     expect(selected).toEqual({ ok: false, code: "CONTROL_INTEGRITY_MISMATCH" });
+  });
+});
+
+describe("TAVONEL_RETRIEVAL_SERVING_RERANKER", () => {
+  const workspaceKey = "pilot-proof";
+  const now = new Date("2027-01-02T00:00:00.000Z");
+  const challenger = "Qwen/Qwen3-Reranker-4B";
+  const registry = [...registryFile, {
+    ...registryFile[1]!,
+    registryId: "retrieval-test-challenger-reranker",
+    model: challenger,
+    revision: "test-revision",
+  }];
+  const gatewayEnv = {
+    TAVONEL_RETRIEVAL_EMBEDDER_URL: "https://tavonel-retrieval.example.workers.dev",
+    TAVONEL_RETRIEVAL_RERANKER_URL: "https://tavonel-retrieval.example.workers.dev",
+    TAVONEL_RETRIEVAL_API_KEY: "gateway-token",
+    TAVONEL_RETRIEVAL_ALLOWED_HOSTS: ".workers.dev",
+  };
+  const select = (servingReranker?: string, rows: unknown = registry) => selectProductionRetrievalRuntime(workspaceKey, {
+    env: readRetrievalRuntimeEnv({ ...gatewayEnv, TAVONEL_RETRIEVAL_SERVING_RERANKER: servingReranker }),
+    registry: rows,
+    now,
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("serves the profile\u0027s reranker when unset or naming the default", () => {
+    for (const value of [undefined, "", "@cf/baai/bge-reranker-base"]) {
+      const runtime = select(value);
+      expect(runtime.reranker?.identity().model).toBe(CLOUDFLARE_BGE_RERANKER_BASE_MODEL);
+      expect(runtime.decision.servingReranker).toMatchObject({
+        servedModelId: "@cf/baai/bge-reranker-base", matchesProfile: true,
+      });
+    }
+  });
+
+  it("changes the serving model without changing the profile the index was compiled under", () => {
+    const before = select();
+    const after = select(challenger);
+    expect(after.profile).toEqual(before.profile);
+    expect(after.reranker?.identity()).toEqual({ provider: "cloudflare", model: challenger, revision: "test-revision" });
+    expect(after.decision.servingReranker).toEqual({
+      servedModelId: challenger, provider: "cloudflare", model: challenger, revision: "test-revision",
+      profileModel: CLOUDFLARE_BGE_RERANKER_BASE_MODEL, profileRevision: CLOUDFLARE_MODEL_REVISION,
+      matchesProfile: false,
+    });
+  });
+
+  it("keeps an existing world\u0027s index compiled", async () => {
+    const compiledDigest = buildProductionRetrievalProfile(workspaceKey).profileDigest;
+    vi.mocked(findLatestRun).mockImplementation(async (scope) => (scope.retrievalProfileDigest === compiledDigest
+      ? { ok: true, value: { runId: "retrieval-run-existing", status: "completed" } }
+      : { ok: false, code: "RETRIEVAL_RUN_NOT_FOUND" }) as Awaited<ReturnType<typeof findLatestRun>>);
+    vi.stubEnv("TAVONEL_RETRIEVAL_SERVING_RERANKER", challenger);
+    await expect(readRetrievalIndexState({
+      workspaceKey, collectionId: "collection-a", worldManifestDigest: `sha256:${"a".repeat(64)}`,
+    })).resolves.toMatchObject({ status: "compiled", runId: "retrieval-run-existing" });
+  });
+
+  it("asks the gateway for the configured model and persists it in the receipt", async () => {
+    const sent: Array<{ p_receipt: { modelRoute: { servingReranker?: unknown } } }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({ receiptId: "33333333-3333-4333-8333-333333333333" }), { status: 200 });
+    }));
+    const runtime = select(challenger);
+    const persisted = await persistRetrievalModelAttempt({
+      endpoint: "search", workspaceKey, collectionId: "collection-a",
+      worldManifestDigest: `sha256:${"a".repeat(64)}`, query: "q",
+      modelRoute: runtime.decision, attemptedRoles: ["reranker"], degradations: [],
+      env: { NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "k".repeat(32) },
+    });
+    expect(persisted).toMatchObject({ ok: true });
+    expect(sent[0]!.p_receipt.modelRoute.servingReranker).toMatchObject({
+      model: challenger, profileModel: CLOUDFLARE_BGE_RERANKER_BASE_MODEL, matchesProfile: false,
+    });
+  });
+
+  it("refuses a gateway that served a different model than the configured one", async () => {
+    const adapter = select(challenger).reranker!;
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      schemaVersion: "tavonel.retrieval_gateway.rerank.v1", provider: "cloudflare",
+      model: "@cf/baai/bge-reranker-base", scores: [{ index: 0, score: 1 }],
+    }), { status: 200 })));
+    const result = await adapter.rerank("q", [{ id: "a", text: "t" }], undefined);
+    expect(result).toMatchObject({ status: "error", receipt: { model: challenger } });
+  });
+
+  it("builds no reranker for a model without exactly one registry row", () => {
+    for (const rows of [registryFile, [...registry, { ...registry[2]!, registryId: "second-row" }], null]) {
+      const runtime = select(challenger, rows);
+      expect(runtime.reranker).toBeNull();
+      expect(runtime.decision.servingReranker).toBeUndefined();
+      expect(runtime.decision.fallbacks).toContainEqual(expect.objectContaining({ component: "reranker" }));
+    }
+  });
+
+  it("passes the adaptive router integrity check with a non-default serving model", () => {
+    const fixed = select(challenger);
+    const identity = fixed.embedder!.identity();
+    const control = {
+      provider: identity.provider, model: identity.model, revision: identity.revision,
+      endpointId: fixed.embedder!.endpointId!(),
+    };
+    const retrievalProfile = contentAddressedRetrievalProfileIdentity(fixed.profile);
+    const candidate: AdaptiveRouteCandidate = {
+      identity: control, capabilities: ["retrieval"], region: "us", retentionDays: 0,
+      price: { observedAt: now.toISOString(), estimatedCostUsdMicros: 10 },
+      estimatedLatencyMs: 100, circuit: "closed", index: { status: "ready", retrievalProfile },
+    };
+    const selected = selectAdaptiveProductionRetrievalRuntime(workspaceKey, {
+      requestId: "request-serving",
+      control: { candidate: control, requirements: {
+        capabilities: ["retrieval"], allowedRegions: ["us"], maxRetentionDays: 0,
+        maxPriceAgeMs: 60_000, budgetUsdMicros: 100, deadlineMs: 1_000, retrievalProfile,
+      } },
+      controlPlaneLineage: {} as never,
+      policy: { available: false } as AdaptiveRouterPolicySnapshot,
+      candidates: [{ candidate, endpointId: control.endpointId, runtime: fixed }],
+    }, now);
+    expect(selected).toMatchObject({ ok: true });
   });
 });
