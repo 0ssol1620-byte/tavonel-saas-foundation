@@ -84,7 +84,7 @@ function literalsByFile(limit: RegExp): Map<string, string[]> {
  */
 const PINNED: Record<string, { literals: string[]; why: string }> = {
   "lib/changelog.ts": {
-    literals: ["5 MB", "80 pages", "128 documents"],
+    literals: ["5 MB", "5 MiB", "80 pages", "128 documents"],
     why: "Dated release notes record what was true on the day they were written; rewriting them from today's constants would falsify the record.",
   },
 };
