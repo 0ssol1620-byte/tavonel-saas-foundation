@@ -4951,6 +4951,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-user-turn-dense',
     /^nextjs\/lib\/retrieval-(?:text-projection|profile-user-turn|compile-user-turn|pipeline-user-turn)(?:\.test)?\.ts$/,
     { unitFiles: ['lib/retrieval-compile-user-turn.test.ts', 'lib/retrieval-pipeline-user-turn.test.ts', 'lib/retrieval-profile-user-turn.test.ts', 'lib/retrieval-text-projection.test.ts'] }),
+  // s62 plan PR-5 (2027-01-03): the off and unwired profile-vector backfill and its suite, which also holds the
+  // unit_id collision reproduction and drives the real compiler and store. No route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-vector-backfill',
+    /^nextjs\/lib\/retrieval-vector-backfill(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/retrieval-vector-backfill.test.ts'] }),
   // C1 compile late-filtering (2026-12-19, Top 4 P1 of the deep research): pure compile-stage
   // contract for dual-role narrative preservation, retrieval key expansion and defensive JSON
   // unwrap. No route, DB, browser or worker lane; its own suite only. Never nativeReuse.
