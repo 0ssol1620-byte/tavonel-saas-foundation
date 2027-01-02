@@ -1,8 +1,10 @@
 # Native text 실전 개방 체크리스트 (`NATIVE_TEXT_INPUTS_LIVE` → `true`)
 
 2027-01-02, 기준 `5b9abbd1a`. 설계는 [ADR-native-text-source-anchors](adr/ADR-native-text-source-anchors.md).
-스위치 PR이 `NATIVE_TEXT_INPUTS_LIVE`를 `true`로 바꿨다. **아래 "배포" 항목이 끝나기 전에는 그 PR을 머지하지 않는다.**
-배포 전에 사이트만 나가면 네 형식의 업로드를 받아 놓고 읽지 못한다(`.txt/.csv`는 LibreOffice 경로로 빠지고 `.md/.json`은 거절된다 — 코드에서 추론, 실측 아님).
+**현재 상태: 개방 완료.** `NATIVE_TEXT_INPUTS_LIVE=true`, CDR·워커 `TAVONEL_CDR_NATIVE_TEXT="1"`, `.md/.txt/.csv/.json` 실전 E2E 4/4 PASS (2027-01-02 운영자 확인. 실행 기록은 이 저장소에 없음).
+아래 본문은 전환 준비 때의 기록이다. 체크하지 않은 항목은 이 문서에서 따로 확인하지 않았다.
+
+전환 전 주의였던 것: 배포 전에 사이트만 나가면 네 형식의 업로드를 받아 놓고 읽지 못한다(`.txt/.csv`는 LibreOffice 경로로 빠지고 `.md/.json`은 거절된다 — 코드에서 추론, 실측 아님).
 공개 문구가 켜짐을 전제하므로 되돌릴 때는 게이트만 끄지 말고 스위치 커밋을 revert한다.
 
 아래 "스위치 PR" 표는 전환 전에 예측한 기록이다.
@@ -20,14 +22,14 @@
 
 - [ ] Core `ai-knowledge-compiler` `17c6bb06`(#216) 이상이 실제 배포됐는지 커밋 확인. 머지는 배포가 아니다.
 - [ ] `source_anchor` 컬럼·RPC가 프로덕션에 있는지 조회(#834는 migration 이력 `20270101174524`를 보고했다).
-- [ ] CDR 이미지 빌드·검증 후 `TAVONEL_CDR_NATIVE_TEXT="1"` 배포. `tests/test_text_source.py`의 `"0"` 핀도 갱신.
-- [ ] 그다음 CDR 워커 `"1"` 배포(워커가 먼저면 404 재시도 후 dead-letter). `native-text.test.ts`의 `"0"` 핀도 갱신(#834).
+- [x] CDR 이미지 빌드·검증 후 `TAVONEL_CDR_NATIVE_TEXT="1"` 배포. `service.yaml`과 `tests/test_text_source.py`의 핀도 `"1"`.
+- [x] 그다음 CDR 워커 `"1"` 배포(워커가 먼저면 404 재시도 후 dead-letter). `wrangler.jsonc`와 `native-text.test.ts`의 핀도 `"1"`.
 - [ ] `TAVONEL_PAGE_METER_COHORT` 결정. hold 200 page라 600,000 code point 초과분은 과소 청구.
 - [ ] #835(읽기·viewer·Ask·MCP, manifest의 native 행) 머지, 두 repo의 locator kind `text`/`delimited`.
 
 ## 스위치 PR
 
-- [ ] `shared/nativeTextInputs.ts`의 `true`.
+- [x] `shared/nativeTextInputs.ts`의 `true`.
 - [ ] "꺼짐"을 고정한 테스트 갱신. 이 브랜치에서 `true`로 바꿔 `nextjs` 전체를 돌린 결과다(루트 240개는 통과).
 
 | 파일 (`nextjs/lib/`) | 깨지는 것 |
@@ -56,6 +58,6 @@
 
 ## 켠 뒤
 
-- [ ] 형식별 live fixture 1건씩: 업로드 → confirm → CDR → compile → ledger 행 확인.
+- [x] 형식별 live E2E 4/4 PASS (2027-01-02). ledger 행 확인 여부는 기록 없음.
 - 계속 거절: 전역 컬렉션의 text, `.jsonl`, UTF-8이 아닌 파일(CP949 포함).
-- 되돌리기: 스위치 커밋을 revert해 배포. 추가된 컬럼은 남는다.
+- 되돌리기: 스위치 커밋을 revert해 사이트를 먼저 배포한 뒤, 필요하면 워커, CDR 순으로 `"0"`을 배포한다(핀과 시험도 함께). 추가된 컬럼은 남는다.
