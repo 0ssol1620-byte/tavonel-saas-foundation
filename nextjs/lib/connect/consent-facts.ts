@@ -95,11 +95,11 @@ export const CONSENT_FACTS: Readonly<Record<string, readonly ConsentFactBinding[
     { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 68, contains: "\"Seoul (asia-northeast3), set in the service configuration\"" },
   ],
   "ROUTE_CONSENT.cloud.search": [
-    { kind: "built", file: "nextjs/lib/retrieval-runtime-config.ts", line: 39, contains: "RETRIEVAL_MODEL_PROVIDER = \"cloudflare\"" },
+    { kind: "built", file: "nextjs/lib/retrieval-runtime-config.ts", line: 40, contains: "RETRIEVAL_MODEL_PROVIDER = \"cloudflare\"" },
     { kind: "built", file: "nextjs/lib/embedder-adapter-cloudflare.ts", line: 7, contains: "Cloudflare Workers AI" },
   ],
   "ROUTE_CONSENT.cloud.region": [
-    { kind: "built", file: "nextjs/lib/retrieval-runtime-config.ts", line: 39, contains: "RETRIEVAL_MODEL_PROVIDER = \"cloudflare\"" },
+    { kind: "built", file: "nextjs/lib/retrieval-runtime-config.ts", line: 40, contains: "RETRIEVAL_MODEL_PROVIDER = \"cloudflare\"" },
     { kind: "built", file: "nextjs/public/policy/TAVONEL_PROCESSING_ADDENDUM_2026-09-30.md", line: 19, contains: "The service does not guarantee that all document processing remains in Korea." },
   ],
   "ROUTE_CONSENT.cloud.kept": [

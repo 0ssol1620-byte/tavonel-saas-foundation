@@ -76,6 +76,11 @@ export type RetrievalRuntimeEnv = {
   providerGovernance?: boolean;
   /** Gateway id of a non-default serving reranker (SERVING_RERANKER_ENV); absent means the default. */
   servingReranker?: string;
+  /**
+   * TAVONEL_RETRIEVAL_MAX_PASSAGE_RRF=on|true: the reranker reads long units window by window and its
+   * rank is fused with the first-pass rank (RRF). Absent or anything else: off.
+   */
+  maxPassageRrf?: boolean;
 };
 
 function parseAllowedHosts(value: string | undefined): string[] | null {
@@ -110,6 +115,9 @@ export function readRetrievalRuntimeEnv(
     allowedHosts,
     ...(servingReranker && servingReranker !== CLOUDFLARE_GATEWAY_RERANK_MODEL ? { servingReranker } : {}),
     providerGovernance: (env.TAVONEL_RETRIEVAL_PROVIDER_GOVERNANCE ?? "").trim().toLowerCase() === "on",
+    ...(["on", "true"].includes((env.TAVONEL_RETRIEVAL_MAX_PASSAGE_RRF ?? "").trim().toLowerCase())
+      ? { maxPassageRrf: true }
+      : {}),
   };
 }
 
@@ -203,6 +211,8 @@ export function createProductionRerankerAdapter(
     { provider: reranker.provider, model: reranker.model, revision: reranker.revision },
     config,
     env.allowedHosts,
+    fetch,
+    { maxPassage: env.maxPassageRrf === true },
   );
   return env.providerGovernance
     ? governRerankerAdapter(adapter, {

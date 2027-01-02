@@ -102,6 +102,7 @@ export function governEmbedderAdapter(adapter: EmbedderAdapter, config: Governan
 export function governRerankerAdapter(adapter: RerankerAdapter, config: GovernanceConfig): RerankerAdapter {
   return {
     identity: () => adapter.identity(),
+    ...(adapter.maxPassageRrf ? { maxPassageRrf: true } : {}),
     async rerank(query, candidates, options) {
       const inputDigest = digest({ query, candidates, topK: options?.topK ?? null });
       const startedAt = Date.now();

@@ -1188,6 +1188,10 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const firstPassIds = fusedTop.map((item) => item.id).filter((id) => unitById.has(id));
   const rerankedHead = rerankerFusion ? new Set(firstPassIds.slice(0, rerankerFusion.depth)) : null;
 
+  // TAVONEL_RETRIEVAL_MAX_PASSAGE_RRF (carried by the adapter): every fused candidate keeps its reranker
+  // rank, which is then RRF-fused with the first-pass rank. No per-session cut. An explicit rrf1 arm wins.
+  const passageFusion = !rerankerFusion && input.reranker?.maxPassageRrf === true;
+
   if (input.reranker) {
     const outcome = await rerankWithFallback(
       input.reranker,
@@ -1211,7 +1215,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       // A temporally annotated corpus needs the same full list so the bounded temporal boost
       // can reorder across the old contextLimit boundary.
       {
-        topK: facetOn || sota !== null || hasTemporalMetadata ? fusedTop.length : contextLimit,
+        topK: passageFusion || facetOn || sota !== null || hasTemporalMetadata ? fusedTop.length : contextLimit,
         attemptLifecycle: lifecycle("reranker", concept.retrievalQuery),
       },
     );
@@ -1242,7 +1246,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     // channels so strong multi-signal evidence from BM25/Exact/Chunk/Claim/Entity/Date/Multihop
     // genuinely lifts new top-K candidates instead of being overwritten by cross-encoder order alone.
     // Not under rrf1: that policy fuses the single first-pass rank with the reranker rank itself (below), which is the measured arm.
-    if (sota && rerankerApplied && hasSotaSignal && !rerankerFusion) {
+    if (sota && rerankerApplied && hasSotaSignal && !rerankerFusion && !passageFusion) {
       const rerankerList = toRankedList(orderedIds);
       const postRerankFused = fuseMultiSignalChannels(
         { ...fusionInput, reranker: rerankerList },
@@ -1279,6 +1283,12 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     semanticAnchorIds = pickSemanticAnchors(orderedIds);
     sotaDiagnostics!.rerankerFusionApplied = rerankerApplied;
     sotaDiagnostics!.rerankerFusionDepth = Math.min(rerankerFusion.depth, firstPassIds.length);
+  }
+
+  // A reranker that did not run already left the first-pass order.
+  if (passageFusion && rerankerApplied) {
+    orderedIds = fuseRerankerRrf1(firstPassIds, orderedIds, firstPassIds.length);
+    semanticAnchorIds = pickSemanticAnchors(orderedIds);
   }
 
   // A provider call can take time. Recheck before releasing context after reranking.

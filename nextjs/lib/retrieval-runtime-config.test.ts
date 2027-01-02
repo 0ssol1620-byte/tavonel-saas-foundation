@@ -40,6 +40,7 @@ const ENV_KEYS = [
 
 function clearEnv() {
   for (const key of ENV_KEYS) delete process.env[key];
+  delete process.env.TAVONEL_RETRIEVAL_MAX_PASSAGE_RRF;
 }
 
 afterEach(clearEnv);
@@ -67,6 +68,22 @@ describe("readRetrievalRuntimeEnv", () => {
     setGateway();
     delete process.env[key];
     expect(readRetrievalRuntimeEnv()).toBeNull();
+  });
+
+  it("turns max-passage RRF on only when asked, and the reranker adapter carries it", () => {
+    setGateway();
+    for (const value of [undefined, "", "off", "false", "0", "yes"]) {
+      if (value !== undefined) process.env.TAVONEL_RETRIEVAL_MAX_PASSAGE_RRF = value;
+      const env = readRetrievalRuntimeEnv()!;
+      expect("maxPassageRrf" in env).toBe(false);
+      expect(createProductionRerankerAdapter(env, "pilot-proof").maxPassageRrf).toBeUndefined();
+    }
+    for (const value of ["on", " TRUE "]) {
+      process.env.TAVONEL_RETRIEVAL_MAX_PASSAGE_RRF = value;
+      const env = readRetrievalRuntimeEnv()!;
+      expect(createProductionRerankerAdapter(env, "pilot-proof").maxPassageRrf).toBe(true);
+      expect(createProductionRerankerAdapter({ ...env, providerGovernance: true }, "pilot-proof").maxPassageRrf).toBe(true);
+    }
   });
 
   it("rejects a non-URL value and a host outside the allowlist", () => {
