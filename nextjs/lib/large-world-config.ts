@@ -1,8 +1,7 @@
 /*
   Flag and bounds for the large-World build path (docs/adr/ADR-incremental-multi-doc-world-compile.md).
 
-  The product reads the flag in one place: retrieval-store.ts orders the structure candidates when it is
-  on. It changes no limit: COMPILE_MAX_DOCUMENTS stays in compile-limits.ts, and the retrieval index is
+  Structure candidates are ordered whether or not it is on (retrieval-store.ts). It changes no limit: COMPILE_MAX_DOCUMENTS stays in compile-limits.ts, and the retrieval index is
   still built inline by retrieval-compile.ts.
 */
 

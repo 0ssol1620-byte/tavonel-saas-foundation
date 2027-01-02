@@ -1445,10 +1445,11 @@ export async function loadStructureCandidates(
     select: withDocumentId ? "unit_id,claim_ids,entity_ids,document_id" : "unit_id,claim_ids,entity_ids",
     workspace_key: `eq.${workspaceKey}`,
     compile_run_id: `eq.${compileRunId}`,
+    // Without an order the 2,000 are an arbitrary subset of a larger run, so two identical questions can rank
+    // differently. Repeatable, not relevant: units past the limit are still never candidates.
+    order: "unit_id.asc",
     limit: String(Math.min(Math.max(limit, 1), 2000)),
   });
-  // Without an order the 2,000 are an arbitrary subset of a larger run. Gated with the large-World path.
-  if (largeWorldCompileEnabled()) query.set("order", "unit_id.asc");
 
   let response: Response;
   try {
