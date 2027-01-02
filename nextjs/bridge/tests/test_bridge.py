@@ -249,6 +249,23 @@ class InspectTests(unittest.TestCase):
         self.assertFalse(bridge.inspect(".txt", b"\x00\x01\x02binary")["typeOk"])
         self.assertFalse(bridge.inspect(".docx", zip_bytes({"a.txt": "x"}))["typeOk"])
 
+    def test_json_is_read_and_validated(self):
+        body = '{"name": "example", "count": 2, "big": ' + "9" * 5000 + '}'  # a long integer is still valid JSON
+        for data in (body.encode(), body.encode("utf-8-sig"), body.encode("utf-16")):
+            got = bridge.inspect(".JSON", data)
+            self.assertEqual((got["kind"], got["typeOk"], got["limit"], got["textLayer"]), ("text", True, None, "present"))
+        for bad in (b"{nope", b'{"a": 1} trailing', b"\x00\x01\x02binary", '{"city": "\uc11c\uc6b8"}'.encode("cp949")):
+            self.assertFalse(bridge.inspect(".json", bad)["typeOk"], bad)
+        self.assertEqual(bridge.inspect(".json", b"[" * 100_000 + b"]" * 100_000)["limit"], "parse_failed")
+        self.assertEqual(bridge.inspect(".json", b'"' + b"a" * bridge.MAX_TEXT_CHARS + b'"')["limit"], "expansion_limit")
+
+    def test_json_escapes_and_duplicate_keys_do_not_hide_findings(self):
+        escaped = "".join(f"\\u{ord(c):04x}" for c in EMAIL)
+        for body in ('{"to": "%s"}' % escaped, '{"to": "%s", "to": "nobody"}' % EMAIL):
+            self.assertIn("email", bridge.inspect(".json", body.encode())["findings"], body)
+        self.assertEqual(bridge.inspect(".json", b'{"pass\\u0077ord": "x"}')["findings"].get("credential_structure"), 1)
+        self.assertIsNone(bridge.inspect(".json", b'{"a": "\\ud800"}')["limit"])  # a lone surrogate does not crash the pass
+
     def test_zip_bombs_and_hostile_archives(self):
         many = zip_bytes({f"w/p{i}.xml": "x" for i in range(bridge.MAX_ZIP_ENTRIES + 10)} | {"word/document.xml": "x"})
         self.assertEqual(bridge.inspect(".docx", many)["limit"], "expansion_limit")
@@ -1124,6 +1141,18 @@ class DetectorGapTests(unittest.TestCase):
     def test_lookalike_table_is_aligned(self):
         self.assertEqual(len(bridge._LOOKALIKE), 43)
         self.assertEqual(bridge.fold("ＡＢＣ１２３ ‐ А"), "ABC123 - A")
+
+
+class JsonPlanTests(Base):
+    def test_a_normal_json_file_is_a_local_plain_text_item(self):
+        self.put("catalog.json", '[{"name": "chair", "price": 3}]')
+        self.put("broken.json", "{nope")
+        self.settings(shareWithAgent="names")
+        plan_id = self.plan()
+        by = {bridge._suffix_of(i["path"]) + ":" + i["path"]: i for i in bridge.load_plan(plan_id)["items"]}
+        good, broken = by[".json:catalog.json"], by[".json:broken.json"]
+        self.assertEqual((good["class"], bridge.effective_route(good, "cloud_allowed")[0]), ("plain_text", "local_native"))
+        self.assertEqual((broken["class"], bridge.effective_route(broken, "cloud_allowed")[0]), ("type_mismatch", "skipped"))
 
 
 class CredentialNameGateTests(Base):

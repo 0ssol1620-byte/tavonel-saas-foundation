@@ -123,15 +123,14 @@ PREVIEW_PER_MINUTE = 20
 UNDO_DEPTH = 20
 
 # The agent's MIME table includes md/txt/csv/json, and the agent uploads them. This bridge still has no
-# cloud route for md/txt/csv, so here they are local-only items. CN-04 replaces this with the generated route table.
-LOCAL_TEXT_SUFFIXES = (".md", ".txt", ".csv")
-NAME_GATED_SUFFIXES = LOCAL_TEXT_SUFFIXES + (".json",)  # every native text type: the ones the name gate below covers
+# cloud route for them, so here they are local-only items. CN-04 replaces this with the generated route table.
+LOCAL_TEXT_SUFFIXES = (".md", ".txt", ".csv", ".json")  # every native text type; the name gate below covers all of them
 SENSITIVITY_HOLD = ("possible_secret", "credential_structure", "national_id", "possible_national_id", "us_ssn", "payment_card", "iban")
 MAX_FRAME_BYTES = 1 << 20  # one JSON-RPC line
 CLASSIFY_BUDGET_SECONDS = 120.0  # start value, uncalibrated: a whole content pass is cut here and reported incomplete
 EXCERPT_MAX_SOURCE_CHARS = 2_000_000
 DETECTOR_NOTICE = ("Detectors are uncalibrated heuristics. A count of zero does not mean none exist, and a held-back label is advice, not a guarantee. "
-                   "md, txt and csv files are read locally and this bridge has no cloud route for them; "
+                   "md, txt, csv and json files are read locally and this bridge has no cloud route for them; "
                    "md, txt, csv and json files with credential-like names are not read.")
 # For native text types a credential-like name is a second gate, on top of the source agent's exclusions (never opened).
 TEXT_NAME_GATE = ("*cookie*", "*token*", "*pwd*", "*bitwarden*", "*lastpass*", "*keepass*", "*1password*", "*id_rsa*", "*ssh*", "*shadow*", "pin.*", "pass.*", "*wifi*", "*bitcoin*", "*seed*", "*mnemonic*", "*wallet*", "*login*", "*keys*", "*key.*", "*keyfile*", "*config*", "*private*", "*recovery*",
@@ -1026,6 +1025,30 @@ def _decode_text(data: bytes) -> str | None:
     return data.decode("latin-1")
 
 
+def _decode_json(data: bytes) -> str | None:
+    """The text of a well-formed JSON file (UTF-8, or UTF-16 with a BOM), or None. The parsed value is never used: the
+    detectors read the file's own text, so a duplicate key cannot hide a value. \\uXXXX and \\/ escapes are spelled out
+    for them. Raises Limit past MAX_TEXT_CHARS: a longer file would only be judged in part."""
+    try:
+        text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
+        if len(text) > MAX_TEXT_CHARS:
+            raise Limit("expansion_limit")
+        json.loads(text, parse_int=str, parse_float=str, object_pairs_hook=lambda pairs: None)
+    except ValueError:  # UnicodeDecodeError and JSONDecodeError; nesting too deep is a RecursionError (parse_failed)
+        return None
+    return _JSON_ESCAPE.sub(_unescape_json, text)
+
+
+def _unescape_json(match: re.Match[str]) -> str:
+    if match.group(1) is None:
+        return "/" if match.group() == "\\/" else match.group()  # an escaped backslash stays as it is
+    code = int(match.group(1), 16)
+    return match.group() if 0xD800 <= code <= 0xDFFF else chr(code)  # a lone surrogate cannot be encoded later
+
+
+_JSON_ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|.)")
+
+
 def inspect(suffix: str, data: bytes, want_text: bool = False) -> dict[str, Any]:
     """Facts about one file's bytes. Pure, bounded, never returns a matched value.
 
@@ -1041,7 +1064,7 @@ def inspect(suffix: str, data: bytes, want_text: bool = False) -> dict[str, Any]
         if len(data) > MAX_FILE_BYTES:
             raise Limit("expansion_limit")
         if suffix in LOCAL_TEXT_SUFFIXES:
-            decoded = _decode_text(data)
+            decoded = _decode_json(data) if suffix == ".json" else _decode_text(data)
             out["kind"] = "text"
             if decoded is None:
                 out["typeOk"] = False
@@ -1594,7 +1617,7 @@ def default_route(item: dict[str, Any], policy: str) -> tuple[str, str | None]:
     if cls in DENY_CLASSES:
         return "skipped", {"secret": "secret_detected", "encrypted": "encrypted"}.get(cls, cls)
     if cls == "plain_text":
-        return "local_native", None  # the only route today: this bridge has no cloud route for md/txt/csv
+        return "local_native", None  # the only route today: this bridge has no cloud route for md/txt/csv/json
     if cls in ("scan_image", "scan_pdf"):
         return ("cloud_ocr", None) if policy == "cloud_allowed" else ("skipped", "needs_ocr_no_local_engine")
     return ("cloud_native", None) if policy == "cloud_allowed" else ("local_native", None)
@@ -1650,7 +1673,7 @@ def build_items(plan_json: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[s
             continue
         suffix = _suffix_of(relative)
         base = {"path": relative, "suffix": suffix, "bytes": int(entry.get("sizeBytes", 0))}
-        if status in ("eligible", "oversized") and suffix in NAME_GATED_SUFFIXES and credential_like_name(relative):
+        if status in ("eligible", "oversized") and suffix in LOCAL_TEXT_SUFFIXES and credential_like_name(relative):
             exclusions["excluded_credential_like_name_local_text"] += 1  # never opened
         elif status == "eligible":
             items.append({**base, "state": "metadata"})
@@ -1745,7 +1768,7 @@ def classify_content(plan: dict[str, Any], root: dict[str, Any]) -> None:
                     continue
                 # The exclusion policy (and the local-text name gate) is applied again, by name, before the file is opened.
                 if agent.out_of_scope(item["path"], ignore) not in (None, "unsupported_file_type") or (
-                        item["suffix"] in NAME_GATED_SUFFIXES and credential_like_name(item["path"])):
+                        item["suffix"] in LOCAL_TEXT_SUFFIXES and credential_like_name(item["path"])):
                     final(item, "excluded_after_scan")
                     continue
                 try:
@@ -2095,7 +2118,7 @@ def tool_preview_redaction(args: dict[str, Any]) -> dict[str, Any]:
         with agent._anchored_root(Path(root["path"])) as held:
             ignore = agent._root_ignore(held)
             if agent.out_of_scope(item["path"], ignore) not in (None, "unsupported_file_type") or (
-                    item["suffix"] in NAME_GATED_SUFFIXES and credential_like_name(item["path"])):
+                    item["suffix"] in LOCAL_TEXT_SUFFIXES and credential_like_name(item["path"])):
                 raise BridgeError("ITEM_NOT_FOUND")
             with os.fdopen(held(item["path"]), "rb") as handle:
                 data = handle.read(MAX_FILE_BYTES + 1)
