@@ -103,6 +103,7 @@ export function governRerankerAdapter(adapter: RerankerAdapter, config: Governan
   return {
     identity: () => adapter.identity(),
     ...(adapter.maxPassageRrf ? { maxPassageRrf: true } : {}),
+    ...(adapter.temporalProbabilityScores ? { temporalProbabilityScores: true } : {}),
     async rerank(query, candidates, options) {
       const inputDigest = digest({ query, candidates, topK: options?.topK ?? null });
       const startedAt = Date.now();

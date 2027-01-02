@@ -41,6 +41,7 @@ const ENV_KEYS = [
 function clearEnv() {
   for (const key of ENV_KEYS) delete process.env[key];
   delete process.env.TAVONEL_RETRIEVAL_MAX_PASSAGE_RRF;
+  delete process.env.TAVONEL_RETRIEVAL_TEMPORAL_PROBABILITY_SCORES;
 }
 
 afterEach(clearEnv);
@@ -83,6 +84,22 @@ describe("readRetrievalRuntimeEnv", () => {
       const env = readRetrievalRuntimeEnv()!;
       expect(createProductionRerankerAdapter(env, "pilot-proof").maxPassageRrf).toBe(true);
       expect(createProductionRerankerAdapter({ ...env, providerGovernance: true }, "pilot-proof").maxPassageRrf).toBe(true);
+    }
+  });
+
+  it("turns probability-space temporal scores on only when asked, and the reranker adapter carries it", () => {
+    setGateway();
+    for (const value of [undefined, "", "off", "false", "0", "yes"]) {
+      if (value !== undefined) process.env.TAVONEL_RETRIEVAL_TEMPORAL_PROBABILITY_SCORES = value;
+      const env = readRetrievalRuntimeEnv()!;
+      expect("temporalProbabilityScores" in env).toBe(false);
+      expect(createProductionRerankerAdapter(env, "pilot-proof").temporalProbabilityScores).toBeUndefined();
+    }
+    for (const value of ["on", " TRUE "]) {
+      process.env.TAVONEL_RETRIEVAL_TEMPORAL_PROBABILITY_SCORES = value;
+      const env = readRetrievalRuntimeEnv()!;
+      expect(createProductionRerankerAdapter(env, "pilot-proof").temporalProbabilityScores).toBe(true);
+      expect(createProductionRerankerAdapter({ ...env, providerGovernance: true }, "pilot-proof").temporalProbabilityScores).toBe(true);
     }
   });
 

@@ -64,6 +64,7 @@ Production environment (Vercel, Production scope):
 | `TAVONEL_RETRIEVAL_ALLOWED_HOSTS` | `tavonel-foundation-retrieval-gateway.tavonel-controlplane.workers.dev` |
 | `TAVONEL_RETRIEVAL_MODEL_REGISTRY_JSON` | `docs/runbooks/retrieval-registry-2026-12-12.json`, minified |
 | `TAVONEL_RETRIEVAL_PROVIDER_GOVERNANCE` | unset (off). See below. |
+| `TAVONEL_RETRIEVAL_TEMPORAL_PROBABILITY_SCORES` | unset (off). `on` stops the temporal boost applying a second sigmoid to reranker probabilities; reorders dated units only. |
 | `TAVONEL_RETRIEVAL_SERVING_RERANKER` | unset (`@cf/baai/bge-reranker-base`). Query-time only, so no reindex. Another value needs one approved registry row whose `model` equals it, and a gateway that serves it; the deployed gateway serves only the default, so any other value degrades to the fused order today. |
 
 ### Why the hosted provider is not inside the `gpu_second` gate

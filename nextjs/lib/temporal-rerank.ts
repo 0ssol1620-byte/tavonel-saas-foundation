@@ -7,7 +7,9 @@
 //   1. buildRerankText      Prepend "[Date: <Month DD, YYYY> (<YYYY-MM-DD>)] " (with
 //                           " | SUPERSEDED_AT:<YYYY-MM-DD>" when closed) to the text sent
 //                           to the cross-encoder, never to the stored text or packet text.
-//   2. applyTemporalBoost   Multiply sigmoid(rerankerScore) by a bounded temporal factor:
+//   2. applyTemporalBoost   Multiply the relevance by a bounded temporal factor. Relevance is
+//                           sigmoid(rerankerScore) by default, or the score itself when the
+//                           caller says it is already a probability (probabilityScores):
 //                           recency in [0.9, 1.1] x range proximity in [0.9, 1.1] x a 0.85
 //                           superseded penalty (only when the question has no time range),
 //                           clamped to [0.81, 1.21]. Because the factor is multiplicative
@@ -23,6 +25,7 @@
 // (temporal-validity.ts); query time ranges come from relative-date.ts and are half-open
 // too, so an absolute-date question and a resolved relative question share one shape.
 
+import { rerankProbability } from "./anchor-packing";
 import { DAY_MS, formatIsoDay, isIsoDay, parseIsoDay } from "./iso-day";
 import { extractAbsoluteDates, resolveRelativeDates } from "./relative-date";
 import { normalizeAnchorDate } from "./temporal-anchor";
@@ -49,7 +52,7 @@ export type QueryTimeRange = {
 
 export type TemporalCandidate = {
   id: string;
-  /** Cross-encoder raw score, treated as a logit (sigmoid maps it to [0, 1]). */
+  /** Cross-encoder score. Read as a logit unless TemporalBoostOptions.probabilityScores is set. */
   rerankerScore: number;
   validFrom?: string | null;
   validTo?: string | null;
@@ -66,6 +69,13 @@ export type TemporalBoostOptions = {
   recencyAlpha?: number;
   proximityAlpha?: number;
   supersededFactor?: number;
+  /**
+   * The hosted reranker already returns probabilities. A second sigmoid squeezes [0, 1] into
+   * [0.5, 0.73], a narrower ratio (1.46) than the multiplier's own (1.49), so validity dates could
+   * outrank far more relevant evidence. On: a score in [0, 1] is used as it is (rerankProbability,
+   * anchor-packing.ts). Default off keeps the earlier ordering.
+   */
+  probabilityScores?: boolean;
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -172,7 +182,9 @@ export function applyTemporalBoost<T extends TemporalCandidate>(
       TEMPORAL_BOOST_MIN,
       TEMPORAL_BOOST_MAX,
     );
-    const relevance = 1 / (1 + Math.exp(-candidate.rerankerScore));
+    const relevance = options.probabilityScores === true
+      ? rerankProbability(candidate.rerankerScore)
+      : 1 / (1 + Math.exp(-candidate.rerankerScore));
     return {
       candidate,
       index,
