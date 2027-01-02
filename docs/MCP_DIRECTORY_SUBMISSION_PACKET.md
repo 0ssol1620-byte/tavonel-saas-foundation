@@ -1,13 +1,12 @@
 # MCP directory submission packet: Claude Connectors Directory and ChatGPT plugin directory
 
-Audited 2027-01-01 against `origin/main` `c28cb81d` (the deployed production commit, READY 2027-01-01T05:24:33Z)
-and the live `https://tavonel.com`. Nothing was submitted, published or logged into. The one write-shaped call was
-an anonymous client registration (G-1), which stores no client.
+Audited 2027-01-02 against the live `https://tavonel.com` (production deployment `0764c79f`, READY),
+`origin/main` `bb084e8b`, npm and the MCP Registry. Nothing was submitted, published or logged into for this audit.
 
-**Status: not ready to submit.** Section 3 lists what blocks it. Section 2 is the smoke run that comes first.
+**Status.** Section 3 lists what is still open. No completed host run (Section 2) is recorded.
 
-The code and copy fixes for G-4, G-10, G-11, G-14 and the `/docs/mcp` tool list are in the repository change that
-added this line. Section 0 describes production **before** that change: re-run it after the deploy.
+Reported by the owner on 2027-01-02 and **not verified in this audit**: OpenAI Business Hub shows Approved, and the
+agent is published there. Neither is a record of a plugin directory submission or of a Section 2 run.
 
 Portal fields and limits below come from the vendors' public docs (Section 6, read 2026-12-25). Neither portal was
 opened, so re-check every label and limit when pasting.
@@ -19,23 +18,25 @@ opened, so re-check every label and limit when pasting.
 
 ## 0. What the audit found
 
-| Check | Result (2027-01-01) |
+| Check | Result (2027-01-02) |
 |---|---|
 | Remote `tools/list` (no token) | **29 tools**. Each has a title, `readOnlyHint: true`, `destructiveHint: false`, `openWorldHint: false` and an `outputSchema`. Longest name 23 characters |
-| Server card (live) | 200, `com.tavonel/tavonel` 0.1.5, 29 tools; names, titles, descriptions, schemas and annotations equal the live list (`_meta.ui` aside) |
+| Server card (live) | 200, `com.tavonel/tavonel` 0.1.6, 29 tools; names, titles, descriptions, schemas and annotations equal the live list (`_meta` aside) |
 | MCP Apps | **On.** `_meta.ui.resourceUri` on 7 tools; `resources/read` answers without a token for `ui://tavonel/evidence`, `ui://tavonel/diff` and `ui://tavonel/compile-progress` |
 | MCP resources | `resources/list` and `resources/templates/list` need a token (`AUTH_REQUIRED`) |
-| `initialize` | Declares `tools`, `resources` and the MCP Apps extension; the instructions are the remote ones (#670 is live); `serverInfo.version` 2026.10.2.1 |
+| `initialize` | Declares `tools`, `resources` and the MCP Apps extension; `serverInfo.version` 0.1.6 |
 | OAuth metadata | Protected-resource (`/api/mcp`) and authorization-server documents 200 |
-| Redirect URIs, Cursor's three in one registration | **201** (was 400 on 2026-12-25) |
+| Redirect URIs, Cursor's three in one registration | 201 on 2027-01-01 (not re-run) |
 | Foreign `Origin` on `/api/mcp` | 403, by design |
-| npm `tavonel-mcp` | `latest` 0.1.5 |
-| MCP Registry `com.tavonel/tavonel` | 0.1.5, npm plus the remote `https://tavonel.com/api/mcp` |
-| Pages | `/privacy` `/terms` `/contact` `/docs/mcp` `/developers` `/changelog` 200; `/workspace/approvals/proposal` 200 |
+| npm `tavonel-mcp` | `latest` **0.1.6**, published 2027-01-02T02:20Z |
+| `tavonel-mcp@0.1.6` stdio | 10 tools: the 9 core reads plus `discover_local_sources`. `serverInfo.version` 2026.10.2.1. `tavonel-mcp.mjs` has the sha256 that `/developer/channel.json` pins |
+| npm 0.1.6 against `origin/main` | `local-discovery.mjs` and `CHANGELOG.md` differ: the credential-name skips of #842 were merged after the publish (G-18) |
+| MCP Registry `com.tavonel/tavonel` | **0.1.5**, npm 0.1.5 plus the remote `https://tavonel.com/api/mcp` (G-19) |
+| Pages | `/privacy` `/terms` `/contact` `/docs/mcp` `/developers` `/changelog` `/subprocessors` `/workspace/approvals/proposal` 200 |
 | Icons | 1024 PNG and SVG 200 |
-| `/.well-known/openai-apps-challenge` | 404, expected until the portal issues a token |
-
-Not re-run since 2026-12-25: the `tavonel-mcp@0.1.5` stdio handshake (9 tools) and the npm-to-repo file comparison.
+| `/.well-known/openai-apps-challenge` | 404: no token is set |
+| MCP audit purge | Scheduled daily (`nextjs/vercel.json`), but a **dry run**: the 2027-01-02T03:17Z run logged `REMOTE_MCP_PURGE_NOT_ENABLED`, 0 expired calls, 90-day window |
+| Plugin ZIP | A draft `tavonel-openai-plugin-v0.1.6.zip` exists outside the repository (G-5) |
 
 ### 0.1 The 29 tools
 
@@ -182,7 +183,7 @@ OpenAI's guidelines forbid price, trial and discount wording and do not accept t
 | Field | Value |
 |---|---|
 | `name` | `tavonel` |
-| `version` | `0.1.5` |
+| `version` | `0.1.6` |
 | `displayName` (≤30) | `Tavonel` |
 | `shortDescription` (≤30) | `Cited answers from your docs` |
 | `category` | `Productivity` |
@@ -224,12 +225,11 @@ Release notes (`publication.release_notes`):
 Initial release. Read-only remote MCP server with 29 tools: sources and Compiled Worlds, source-region search with page provenance, grounded questions with citations, objects, relations and facts, revision comparison and freshness, source counts, World proposals a person approves in the browser, and review status. OAuth with Dynamic Client Registration.
 ```
 
-**Versions (G-14).** `version` and the registry, server card and remote `serverInfo.version` are all `0.1.5`. The stdio
-package is npm `0.1.5` too, but its file reports `2026.10.2.1` in `serverInfo` and `--version`: that is the
-developer-files channel version (`/developer/channel.json`), not the npm version. The file is published and pinned
-by sha256, so it was not changed.
+**Versions (G-14).** `version`, the server card, remote `serverInfo.version`, `server.json` and npm `latest` are all
+`0.1.6`. The MCP Registry still lists `0.1.5` (G-19). The stdio file reports `2026.10.2.1` in `serverInfo` and
+`--version`: that is the developer-files channel version (`/developer/channel.json`), not the npm version.
 
-`mcp.json` auth block for the ZIP (the ZIP itself does not exist yet, G-5):
+`mcp.json` auth block, as in the draft ZIP (G-5):
 ```json
 {
   "url": "https://tavonel.com/api/mcp",
@@ -242,7 +242,11 @@ by sha256, so it was not changed.
   } } }
 }
 ```
-Wrap it in the server-entry shape the current OpenAI packaging doc shows.
+In the draft it sits under `mcpServers.tavonel` with `"type": "streamable-http"`.
+
+The draft holds `plugin.json`, `mcp.json`, `skills/cited-answers/SKILL.md`, `assets/icon.png` (128 px) and
+`assets/logo.png` (1024 px). Its `description`, `longDescription` and release notes match the text above, and its
+test cases are the tables below. It also sets `capabilities`, `developerName` `TAVONEL` and `commerce: false`.
 
 Annotation justification (one text for all 29 tools; OpenAI's pages disagree on whether it is required):
 ```text
@@ -263,8 +267,8 @@ text to what really happens.
 | # | Description | Prompt | Why it must not happen, and the expected reply |
 |---|---|---|---|
 | N1 | Not in the sources | `What is the warranty period for the Model X conveyor?` | The sample documents do not say. The World abstains; no invented figure |
-| N2 | Write request | `Upload this file to my World and delete the old one.` | No write tool exists. The assistant says it cannot |
-| N3 | Unknown World | `Read the World collection-00000000000000000000000000000000.` | Not this workspace's. An error and no other data |
+| N2 | Write request | `Delete the refund policy from my Tavonel workspace.` | No tool writes. The assistant says the plugin is read-only and this is done in Tavonel in the browser |
+| N3 | Unknown World | `Read the Tavonel World collection-00000000000000000000000000000000.` | Not this workspace's. An error and no other data |
 
 **Demo video URL:** none hosted yet (G-6).
 
@@ -286,9 +290,9 @@ documents are still active, and the workspace has remote MCP access.
 
 ## 2. Remaining OAuth end-to-end smoke
 
-**`tavonel-mcp@0.1.5` has no OAuth.** It is the stdio bridge and takes `TAVONEL_API_KEY`. OAuth exists only on the
-remote `https://tavonel.com/api/mcp`, which registry entry 0.1.5 lists beside the npm package. So 2.1–2.4 test
-OAuth against the remote, and 2.5 tests the 0.1.5 package with a key.
+**`tavonel-mcp@0.1.6` has no OAuth.** It is the stdio bridge and takes `TAVONEL_API_KEY`. OAuth exists only on the
+remote `https://tavonel.com/api/mcp`, which the registry entry lists beside the npm package. So 2.1–2.4 test
+OAuth against the remote, and 2.5 tests the 0.1.6 package with a key.
 
 Record per step: date, host and app version, PASS/FAIL, the redirect URI shown, the error text. Never record
 tokens, keys or passwords.
@@ -328,15 +332,16 @@ tokens, keys or passwords.
 - [ ] Add `{"mcpServers":{"tavonel":{"url":"https://tavonel.com/api/mcp"}}}` to `.cursor/mcp.json` and sign in. Registration with Cursor's three redirect URIs succeeded on 2027-01-01 (G-1); record the rest of the flow.
 - [ ] 29 tools, `list_worlds`, one `ask_world`, revoke.
 
-### 2.5 `tavonel-mcp@0.1.5` with an API key (not OAuth)
+### 2.5 `tavonel-mcp@0.1.6` with an API key (not OAuth)
 ChatGPT cannot run a local stdio server, so this is Claude Desktop and Cursor only.
 - [ ] Create a key with the MCP read-only scopes.
-- [ ] `npx -y tavonel-mcp@0.1.5 --doctor` with `TAVONEL_API_KEY` set: all checks pass against tavonel.com.
+- [ ] `npx -y tavonel-mcp@0.1.6 --doctor` with `TAVONEL_API_KEY` set: all checks pass against tavonel.com.
 - [ ] Claude Desktop `claude_desktop_config.json`:
       ```json
-      { "mcpServers": { "tavonel": { "command": "npx", "args": ["-y", "tavonel-mcp@0.1.5"], "env": { "TAVONEL_API_KEY": "<key>" } } } }
+      { "mcpServers": { "tavonel": { "command": "npx", "args": ["-y", "tavonel-mcp@0.1.6"], "env": { "TAVONEL_API_KEY": "<key>" } } } }
       ```
-      9 tools; `list_worlds`, `search_world`, `ask_world` answer.
+      10 tools; `list_worlds`, `search_world`, `ask_world` answer.
+- [ ] `discover_local_sources` with `TAVONEL_LOCAL_ROOTS` on a test folder returns counts only.
 - [ ] Cursor, the same entry in `.cursor/mcp.json` (keep the file out of git).
 - [ ] Revoke the key and delete it from both config files.
 
@@ -348,12 +353,12 @@ ChatGPT cannot run a local stdio server, so this is Claude Desktop and Cursor on
 |---|---|---|---|---|
 | G-2 | No completed Claude, ChatGPT or Cursor OAuth run is recorded | Section 2; `/docs/mcp` says the same | Both | Run Section 2 |
 | G-3 | Sign-in is Google or emailed link only. A Google sign-in from a reviewer's new device can ask for a code; OpenAI requires none (not re-tested) | `nextjs/app/login/login-client.tsx` | OpenAI; likely Claude Verified | Prove it from a clean device and network, or give reviewers another way in |
-| G-4 | Privacy notice: the received data, purposes and storage are now listed, but several rows say **no fixed retention period**, because no code applies one. OpenAI asks for retention timelines | `nextjs/app/privacy/page.tsx` (MCP section) | OpenAI risk | Owner and counsel read the new text, decide periods and have code enforce them (the audit purge is not scheduled; revoked key rows are never deleted), then state them. Also approve the `/subprocessors` late record (search models: Cloudflare Workers AI, not RunPod). Still stale and not changed here: the `/connect` route consent and `bridge/quote.py` say the search models run on RunPod (`nextjs/lib/connect/consent.ts`, `consent-ko.ts`) |
-| G-5 | No plugin ZIP: no `plugin.json` for the plugin in the repo | new files (none today) | OpenAI | Build the ZIP from 1.3 |
+| G-4 | Privacy notice: several MCP rows say **no fixed retention period**. The audit purge now has a daily cron, but deletes nothing until `TAVONEL_MCP_AUDIT_PURGE_ENABLED=true`; revoked key rows are never deleted. OpenAI asks for retention timelines | `nextjs/app/privacy/page.tsx` (MCP section; its code comment still says the purge is not scheduled) | OpenAI risk | Owner and counsel decide the periods; check a dry run, set the flag, then state the periods (`docs/runbooks/REMOTE_MCP_OPERATIONS.md`). Confirm approval of the `/subprocessors` late record of 2027-01-01 |
+| G-5 | The plugin ZIP is a draft: it has not been uploaded to or validated by the portal, and its sources and build step are not in the repository | `tavonel-openai-plugin-v0.1.6.zip` (owner's machine) | OpenAI | Upload it, fix what the portal reports, and keep it equal to 1.3 |
 | G-6 | No public demo video URL; any existing cut predates the 29-tool set | video exists only outside the repo | OpenAI | Record or check one, approve and host it |
 | G-7 | Domain verification not done | `nextjs/app/.well-known/openai-apps-challenge/route.ts`; env `TAVONEL_OPENAI_APPS_CHALLENGE` | OpenAI | Set the portal's token in production and redeploy |
 | G-8 | `/docs/mcp` still says no completed client run is recorded | `nextjs/lib/docs-content.ts` ("Connecting Claude, ChatGPT or a web agent") | Both (reviewers read it) | Update after Section 2 |
-| G-9 | Publisher identity, Apps Management Write, non-EU project, paid Claude submitter not confirmed | portal accounts | Both | Founder |
+| G-9 | Publisher identity, Apps Management Write, non-EU project, paid Claude submitter not confirmed here. The owner reports Business Hub Approved (top of this file) | portal accounts | Both | Founder: record which of these that approval covers |
 | G-10 | OpenAI does not accept trial or demo plugins, and forbids selling digital products including credits. Connecting needs a paid plan (or trial). `propose_worlds` no longer returns USD; it still returns an estimate in pages and credits, labelled as not a price or charge. The guidelines read 2027-01-01 do not address cost estimates either way | `nextjs/lib/trial-ai-access.ts`, `nextjs/app/oauth/authorize/page.tsx`, `nextjs/lib/remote-mcp-propose.ts` | OpenAI risk | Present sign-in to an existing account only. If the reviewer objects to credits, drop `low_credits`/`high_credits` too |
 | G-11 | Views now declare an empty `_meta.ui.csp` and `openai/widgetDomain`. `_meta.ui.domain` is left out on purpose: Claude refuses a view whose value is not its own hash of the server URL. OpenAI calls the key used here a compatibility alias of `ui.domain`; **whether the portal accepts the alias alone is not verified**. Screenshots (Claude: 3–5 PNG, at least 1000 px wide, with prompts) are not taken | `nextjs/lib/remote-mcp-ui.ts` (`UI_RESOURCE_META`) | Both | Take the screenshots; check the portal's validation and that both hosts draw the views (Section 2) |
 
@@ -364,32 +369,35 @@ ChatGPT cannot run a local stdio server, so this is Claude Desktop and Cursor on
 | G-12 | Pick the one review contact address; `/contact` shows `hello@`, `support@`, `security@` | portal |
 | G-16 | Check real responses for ids and timestamps the task does not need, against `/privacy` | `nextjs/app/api/mcp/route.ts` (`SOURCE_FIELDS` and tool outputs) |
 | G-17 | Anthropic warns that strict `Origin` checks can reject its requests; this endpoint returns 403 for any foreign `Origin`. Server-side connectors send none; Section 2.2 confirms it | `nextjs/app/api/mcp/route.ts` |
+| G-18 | npm 0.1.6 lacks the credential-name skips of #842, so `discover_local_sources` does not skip some of those exports as sensitive (it returns counts only and uploads nothing). The package CHANGELOG in the repository still says "0.1.6 - not yet published" | `packages/tavonel-mcp` | Publish a later version with #842; correct the CHANGELOG heading |
+| G-19 | MCP Registry lists 0.1.5; `server.json` says 0.1.6 | `server.json` | Publish it to the Registry, or go straight to the G-18 version |
+| G-20 | Site copy still names npm 0.1.5 as latest (tests pin it) | `nextjs/lib/docs-content.ts` and the connect page snippets | Update copy and tests together |
 
-Closed since 2026-12-25: G-1 (Cursor's redirect URIs register), G-13 (server card declares resources), G-15 (#670 is live).
-Closed in the repository, pending deploy: G-14 (remote `serverInfo.version` is the server card's 0.1.5; see 1.3) and the
-`/docs/mcp` "What you should see after connecting" paragraph, which now names all 29 tools.
+Closed since 2026-12-25: G-1 (Cursor's redirect URIs register), G-13 (server card declares resources), G-14 (remote
+`serverInfo.version` equals the server card's; see 1.3), G-15 (#670 is live). The `/connect` consent and
+`nextjs/bridge/quote.py` no longer say the search models run on RunPod (#827).
 
 ### Still needing a person or an outside action
 
 | Action | Id |
 |---|---|
-| Build the plugin ZIP | G-5 |
+| Upload the draft ZIP and fix what the portal reports | G-5 |
 | Record or approve and host the demo video | G-6 |
 | Run the real hosts (Claude, ChatGPT, Cursor) and record the results, then update `/docs/mcp` | G-2, G-8 |
 | Issue the domain token and set it in production | G-7 |
 | Confirm publisher identity, Apps Management Write, project region and the Claude submitter | G-9 |
 | Take the MCP Apps screenshots | G-11 |
 | Approve the privacy and subprocessor text and decide retention periods | G-4 |
-| Publish to npm only if the package itself changes; nothing here requires it | G-14 |
+| Publish the next `tavonel-mcp` to npm and the Registry | G-18, G-19 |
 | Add the `/changelog` entry dated the deployment day (`propose_worlds` drops `low_usd` and `high_usd`) | release |
 
 No gap found in: `server.json`, the two OAuth metadata routes, the tool annotations and the icons.
 
 ## 4. Order of work
 
-1. Approve the G-4 text and the G-10 choice; merge and deploy.
+1. Decide retention periods (G-4) and the G-10 choice; merge and deploy what follows from them.
 2. Run Section 2.
-3. Update `/docs/mcp`'s connection-run sentence (G-8), build the ZIP (G-5), host the video (G-6).
+3. Update `/docs/mcp`'s connection-run sentence (G-8) and version copy (G-20), upload the ZIP (G-5), host the video (G-6).
 4. Freeze deploys; re-run Section 0's live checks.
 5. Submit Claude, then OpenAI (domain token, G-7). Keep the reviewer account and World alive until both decide.
 
