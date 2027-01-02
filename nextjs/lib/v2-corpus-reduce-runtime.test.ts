@@ -445,7 +445,7 @@ describe("corpus_reduce refusal loop", () => {
     expect(stored()).toEqual({ count: 0 });
   });
 
-  it("counts a corpus once a tick, and never for running out of time", async () => {
+  it("counts a corpus once a tick, running out of time included", async () => {
     getWorkspaceOcrJson.mockResolvedValue({ ok: false, code: "GET_FAILED" });
     await ticks(0, 1);
     expect(stored()).toMatchObject({ code: "OCR_READ_FAILED", count: 1 });
@@ -460,6 +460,24 @@ describe("corpus_reduce refusal loop", () => {
       return { ok: true, value: [{ documentIds: DOCS }] };
     });
     await runCorpusReduceTick({ deadline: Date.now() + 30_000 });
-    expect(stored()).toBeUndefined();
+    expect(stored()).toMatchObject({ code: "CORPUS_READ_DEADLINE", count: 1 });
+  });
+
+  it("stops asking about a corpus whose read never fits a tick", async () => {
+    readCorpusParts.mockImplementation(async () => {
+      vi.setSystemTime(Date.now() + 60_000);
+      return { ok: true, value: [{ documentIds: DOCS }] };
+    });
+    const slowTick = async (index: number) => {
+      vi.setSystemTime(start + index * TICK);
+      await runCorpusReduceTick({ deadline: Date.now() + 30_000 });
+    };
+    for (let i = 0; i < 12; i += 1) await slowTick(i);
+    expect(stored()).toMatchObject({ code: "CORPUS_READ_DEADLINE", count: 12, blockedAt: expect.any(String) });
+    expect(alertCorpusReduceBlocked).toHaveBeenCalledTimes(1);
+
+    readCorpusParts.mockClear();
+    await slowTick(12);
+    expect(readCorpusParts).not.toHaveBeenCalled();
   });
 });

@@ -19,6 +19,14 @@ describe("corpus_reduce refusal count", () => {
     expect(refuse(codes)).toMatchObject({ count: CORPUS_REFUSAL_LIMIT, blockedAt: expect.any(String) });
   });
 
+  it("blocks a corpus whose read keeps running out of time, also between other codes", () => {
+    expect(refuse(Array(CORPUS_REFUSAL_LIMIT - 1).fill("CORPUS_READ_DEADLINE")).blockedAt).toBeUndefined();
+    expect(refuse(Array(CORPUS_REFUSAL_LIMIT).fill("CORPUS_READ_DEADLINE"))).toMatchObject(
+      { code: "CORPUS_READ_DEADLINE", count: CORPUS_REFUSAL_LIMIT, blockedAt: expect.any(String) });
+    const codes = Array.from({ length: CORPUS_REFUSAL_LIMIT }, (_, i) => (i % 2 ? "OCR_NOT_READY" : "CORPUS_READ_DEADLINE"));
+    expect(refuse(codes).blockedAt).toBeDefined();
+  });
+
   it("holds a block until its re-check, and keeps the first block time", () => {
     const blocked = refuse(Array(CORPUS_REFUSAL_LIMIT).fill("OCR_NOT_READY"));
     expect(refusalHeld(blocked, BLOCKED_RECHECK_MS - 1)).toBe(true);
