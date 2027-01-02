@@ -74,8 +74,11 @@ export const LEGAL_EFFECTIVE_DATE = "2026-08-30";
 
   2027-01-01: /privacy's MCP section lists what is received from the AI host, why and for how long, and
   names Cloudflare Workers AI, not RunPod, for the search models (the move was 2026-12-12).
+
+  2027-01-02: /privacy and /subprocessors separate the rasterized PDF route from the MD, TXT, CSV and
+  JSON text route, and say what happens to an optional source display name (#830).
 */
-export const LEGAL_LAST_UPDATED = "2027-01-01";
+export const LEGAL_LAST_UPDATED = "2027-01-02";
 
 /*
   SD-07. One draft label, on every legal document, until counsel signs it off.
