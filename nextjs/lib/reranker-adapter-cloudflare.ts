@@ -34,6 +34,37 @@ export const HOSTED_RERANKER_MAX_CANDIDATES = 32;
  */
 export const HOSTED_RERANKER_MAX_TEXT_CHARS = 3_500;
 export const HOSTED_RERANKER_SCHEMA = "tavonel.retrieval_gateway.rerank.v1";
+/* Max-passage reading (off unless asked): window size and overlap as measured offline (ViDoRe V3 HR/CS). */
+export const MAX_PASSAGE_WINDOW_CHARS = 1_400;
+export const MAX_PASSAGE_OVERLAP_CHARS = 200;
+/** Gateway calls in flight per rerank under max-passage; without it the calls stay sequential. */
+export const MAX_PASSAGE_CONCURRENCY = 4;
+
+/** The "[Date: ...]" line buildRerankText (temporal-rerank.ts) puts in front of a dated unit. */
+const DATE_PREFIX = /^\[Date: [^\]\n]*\] /;
+
+/**
+ * Overlapping windows over a long text, cut at the last newline in a window's second half when there is
+ * one. A dated text keeps its date on every window. A text that fits one window is returned unchanged.
+ */
+export function passageWindows(text: string): string[] {
+  const prefix = DATE_PREFIX.exec(text)?.[0] ?? "";
+  const body = text.slice(prefix.length);
+  if (body.length <= MAX_PASSAGE_WINDOW_CHARS) return [text];
+  const windows: string[] = [];
+  for (let start = 0; ;) {
+    let end = Math.min(body.length, start + MAX_PASSAGE_WINDOW_CHARS);
+    if (end < body.length) {
+      const newline = body.lastIndexOf("\n", end - 1);
+      if (newline >= start + MAX_PASSAGE_WINDOW_CHARS / 2) end = newline;
+    }
+    const window = body.slice(start, end);
+    if (window.trim().length > 0) windows.push(prefix + window);
+    if (end >= body.length) break;
+    start = end - MAX_PASSAGE_OVERLAP_CHARS;
+  }
+  return windows.length > 0 ? windows : [text.slice(0, MAX_PASSAGE_WINDOW_CHARS)];
+}
 
 type GatewayRerankResponse = {
   schemaVersion?: unknown;
@@ -81,12 +112,15 @@ export function createHostedRerankerAdapter(
   config: HostedRetrievalConnection,
   allowedHosts: readonly string[],
   fetcher: typeof fetch = fetch,
+  behavior: { maxPassage?: boolean } = {},
 ): RerankerAdapter {
+  const maxPassage = behavior.maxPassage === true;
   const endpoint = config.url.trim().replace(/\/$/, "");
   const timeoutMs = config.timeoutMs ?? HOSTED_RERANKER_REQUEST_TIMEOUT_MS;
 
   return {
     identity: () => identity,
+    ...(maxPassage ? { maxPassageRrf: true } : {}),
     rerank: async (
       query: string,
       candidates: RerankerCandidate[],
@@ -124,24 +158,43 @@ export function createHostedRerankerAdapter(
       const windowedQuery = query.length > HOSTED_RERANKER_MAX_TEXT_CHARS
         ? query.slice(0, HOSTED_RERANKER_MAX_TEXT_CHARS)
         : query;
+      // Under max-passage each candidate becomes one entry per window, all under its own id.
+      const passages = maxPassage
+        ? candidates.flatMap((candidate) => passageWindows(candidate.text).map((text) => ({ id: candidate.id, text })))
+        : candidates;
       const chunks: RerankerCandidate[][] = [];
-      for (let start = 0; start < candidates.length; start += HOSTED_RERANKER_MAX_CANDIDATES) {
-        chunks.push(candidates.slice(start, start + HOSTED_RERANKER_MAX_CANDIDATES));
+      for (let start = 0; start < passages.length; start += HOSTED_RERANKER_MAX_CANDIDATES) {
+        chunks.push(passages.slice(start, start + HOSTED_RERANKER_MAX_CANDIDATES));
       }
 
       let totalAttempts = 0;
-      const rankedAll: Array<{ id: string; score: number }> = [];
-      for (const chunk of chunks) {
-        const outcome = await rerankChunk(chunk);
-        totalAttempts += outcome.attempts;
-        if (!outcome.ok) {
-          return {
-            status: "error",
-            reason: outcome.reason,
-            receipt: errorReceipt(Date.now() - startedAt, outcome.timedOut, totalAttempts),
-          };
+      let next = 0;
+      const scored: Array<Array<{ id: string; score: number }>> = [];
+      const failures: Array<{ reason: string; timedOut: boolean }> = [];
+      // One worker is the sequential loop; after a failure no further chunk is sent.
+      const worker = async () => {
+        while (failures.length === 0 && next < chunks.length) {
+          const index = next++;
+          const outcome = await rerankChunk(chunks[index]!);
+          totalAttempts += outcome.attempts;
+          if (outcome.ok) scored[index] = outcome.ranked;
+          else failures.push(outcome);
         }
-        rankedAll.push(...outcome.ranked);
+      };
+      await Promise.all(Array.from({ length: Math.min(maxPassage ? MAX_PASSAGE_CONCURRENCY : 1, chunks.length) }, worker));
+      const failure = failures[0];
+      if (failure) {
+        return {
+          status: "error",
+          reason: failure.reason,
+          receipt: errorReceipt(Date.now() - startedAt, failure.timedOut, totalAttempts),
+        };
+      }
+      let rankedAll = scored.flat();
+      if (maxPassage) {
+        const best = new Map<string, number>();
+        for (const entry of rankedAll) best.set(entry.id, Math.max(entry.score, best.get(entry.id) ?? -Infinity));
+        rankedAll = candidates.map((candidate) => ({ id: candidate.id, score: best.get(candidate.id)! }));
       }
       const outputDigest = `sha256:${await sha256Hex(JSON.stringify(rankedAll))}`;
       return {
