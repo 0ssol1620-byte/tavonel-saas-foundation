@@ -186,7 +186,7 @@ export async function POST(request: Request) {
     /*
       Optional, s59 P1-3b: the file's name, recorded after confirmation so a citation can name it.
       A file name is customer content and may be personal data: /privacy and /subprocessors must say
-      so before a Tavonel client sends it (none does). A bad value is ignored, never a refusal.
+      so before a Tavonel client sends it (the web switch is off). A bad value is ignored, never a refusal.
     */
     displayFilename?: unknown;
   };

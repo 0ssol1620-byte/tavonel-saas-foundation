@@ -60,6 +60,7 @@ import {
   compilableDocumentIds as approvedCompilableDocumentIds,
   type IntakeAttemptRecord,
 } from "@/lib/intake-approval";
+import { displayFilenameField } from "@/lib/display-filename-rollout";
 import type { TriageProcessingQuote } from "@/lib/intake-triage-client";
 import { INTAKE_APPROVAL_ROLLOUT_ENABLED } from "@/lib/intake-approval-rollout";
 import { collectDroppedWorkspaceFiles, prepareWorkspaceSelection, type WorkspaceSelection, type WorkspaceUploadFile } from "@/lib/workspace-intake";
@@ -1748,6 +1749,8 @@ export default function WorkspacePage() {
             documentId: json.documentId,
             ...(result.sourceSha256 ? { sourceSha256: result.sourceSha256 } : {}),
             ...(replacesDocumentId ? { replacesDocumentId } : {}),
+            // Nothing while the switch is off. The base name, not the folder path it was picked from.
+            ...displayFilenameField(file.name),
           }),
         });
         if (replacesDocumentId && confirmed.ok) {
