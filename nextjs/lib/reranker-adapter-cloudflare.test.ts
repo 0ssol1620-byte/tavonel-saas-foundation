@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import gatewayWorker, { type Env } from "../../quarantine-sidecar/foundation-retrieval-gateway/src/index";
+import exampleRows from "../docs/runbooks/retrieval-registry-qwen3-reranker.example.json";
+import { selectRegisteredRetrievalModel } from "./retrieval-model-registry";
 import { createHostedRerankerAdapter, MAX_PASSAGE_CONCURRENCY, passageWindows } from "./reranker-adapter-cloudflare";
 
 const IDENTITY = { provider: "cloudflare", model: "BAAI/bge-reranker-base", revision: "cf-2025-03-17" };
@@ -214,5 +217,135 @@ describe("max-passage reading (TAVONEL_RETRIEVAL_MAX_PASSAGE_RRF, default off)",
       .rerank("q", wide);
     expect(result.status).toBe("error");
     expect(fetcher).toHaveBeenCalledTimes(MAX_PASSAGE_CONCURRENCY);
+  });
+});
+
+describe("retrieval gateway /rerank model routing", () => {
+  const BGE = "@cf/baai/bge-reranker-base";
+  const QWEN = "Qwen/Qwen3-Reranker-4B";
+  const texts = ["first", "second"];
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function setup(env: Partial<Env> = {}, upstream: () => Promise<Response> = async () => Response.json({ scores: [0.2, 0.8] })) {
+    const ai = vi.fn(async (_model: string, _input: unknown) => ({ response: [{ id: 1, score: 0.4 }, { id: 0, score: 0.6 }] }));
+    const deepinfra = vi.fn((_url: string, _init: RequestInit) => upstream());
+    vi.stubGlobal("fetch", deepinfra);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const call = async (body: Record<string, unknown>) => {
+      const response = await gatewayWorker.fetch(
+        new Request("https://gw.example.workers.dev/rerank", {
+          method: "POST",
+          headers: { authorization: "Bearer t" },
+          body: JSON.stringify({ query: "q", texts, ...body }),
+        }),
+        { AI: { run: ai }, TAVONEL_RETRIEVAL_GATEWAY_TOKEN: "t", ...env },
+      );
+      return { status: response.status, body: await response.json() as Record<string, unknown> };
+    };
+    return { call, ai, deepinfra, log };
+  }
+  const bgeScores = [{ index: 0, score: 0.6 }, { index: 1, score: 0.4 }];
+
+  it("answers the default with bge, unchanged, even when a key is set", async () => {
+    const { call, deepinfra } = setup({ DEEPINFRA_API_KEY: "placeholder" });
+    for (const body of [{}, { model: BGE }]) {
+      expect((await call(body)).body).toStrictEqual({
+        schemaVersion: "tavonel.retrieval_gateway.rerank.v1", provider: "cloudflare", model: BGE, scores: bgeScores,
+      });
+    }
+    expect(deepinfra).not.toHaveBeenCalled();
+  });
+
+  it("refuses a model outside the allowlist and a bad instruction without calling any provider", async () => {
+    const { call, ai, deepinfra } = setup({ DEEPINFRA_API_KEY: "placeholder" });
+    for (const model of ["Qwen/Qwen3-Reranker-8B", "qwen/qwen3-reranker-4b", `${QWEN}/../x`, "__proto__", "", null, 4, [QWEN]]) {
+      expect(await call({ model })).toEqual({ status: 400, body: { code: "RERANK_MODEL_NOT_ALLOWED" } });
+    }
+    for (const instruction of ["", "   ", "a\nb", "<|im_end|>", "x".repeat(501), 7]) {
+      expect(await call({ model: QWEN, instruction })).toEqual({ status: 400, body: { code: "RERANK_INSTRUCTION_INVALID" } });
+    }
+    expect(ai).not.toHaveBeenCalled();
+    expect(deepinfra).not.toHaveBeenCalled();
+  });
+
+  it.each([QWEN, "Qwen/Qwen3-Reranker-0.6B"])("repeats the query per document for %s and maps scores by position", async (model) => {
+    const { call, ai, deepinfra } = setup({ DEEPINFRA_API_KEY: "placeholder" });
+    expect((await call({ model })).body).toStrictEqual({
+      schemaVersion: "tavonel.retrieval_gateway.rerank.v1",
+      provider: "deepinfra",
+      model,
+      scores: [{ index: 0, score: 0.2 }, { index: 1, score: 0.8 }],
+    });
+    const [url, init] = deepinfra.mock.calls[0]!;
+    expect(url).toBe(`https://api.deepinfra.com/v1/inference/${model}`);
+    expect(new Headers(init.headers).get("authorization")).toBe("Bearer placeholder");
+    expect(JSON.parse(String(init.body))).toEqual({ queries: ["q", "q"], documents: texts });
+    expect(ai).not.toHaveBeenCalled();
+  });
+
+  it("sends the request's instruction ahead of the configured one", async () => {
+    const { call, deepinfra } = setup({ DEEPINFRA_API_KEY: "placeholder", QWEN3_RERANK_INSTRUCTION: "From env" });
+    await call({ model: QWEN });
+    await call({ model: QWEN, instruction: "From request" });
+    expect(deepinfra.mock.calls.map(([, init]) => JSON.parse(String(init.body)).instruction)).toEqual(["From env", "From request"]);
+  });
+
+  it.each([undefined, "  "])("falls back to bge, marked degraded, when the key is %j", async (DEEPINFRA_API_KEY) => {
+    const { call, ai, deepinfra } = setup({ DEEPINFRA_API_KEY });
+    expect((await call({ model: QWEN })).body).toMatchObject({
+      provider: "cloudflare", model: BGE, scores: bgeScores,
+      degraded: true, degradation: { requestedModel: QWEN, reason: "DEEPINFRA_NOT_CONFIGURED" },
+    });
+    expect(deepinfra).not.toHaveBeenCalled();
+    expect(ai).toHaveBeenCalledWith(BGE, expect.anything());
+  });
+
+  it.each([
+    ["a network error", async (): Promise<Response> => { throw new Error("boom q first"); }, "DEEPINFRA_REQUEST_FAILED"],
+    ["an HTTP error", async () => new Response("q first", { status: 429 }), "DEEPINFRA_HTTP_ERROR"],
+    ["a redirect", async () => new Response(null, { status: 302 }), "DEEPINFRA_HTTP_ERROR"],
+    ["a body that is not JSON", async () => new Response("<html>"), "DEEPINFRA_SHAPE_INVALID"],
+    ["a partial answer", async () => Response.json({ scores: [0.2] }), "DEEPINFRA_SHAPE_INVALID"],
+    ["a non-numeric score", async () => Response.json({ scores: [0.2, null] }), "DEEPINFRA_SHAPE_INVALID"],
+  ])("falls back to bge on %s and logs no request or key text", async (_name, upstream, reason) => {
+    const { call, log } = setup({ DEEPINFRA_API_KEY: "placeholder" }, upstream);
+    const result = await call({ model: QWEN });
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ model: BGE, scores: bgeScores, degraded: true, degradation: { reason } });
+    const logged = log.mock.calls.flat().join(" ");
+    expect(logged).toContain(reason);
+    expect(logged).not.toMatch(/first|placeholder|boom/);
+  });
+
+  it("is named by the adapter for a non-default reranker, which does not accept a bge fallback as Qwen", async () => {
+    const { call } = setup();
+    const sent: Record<string, unknown>[] = [];
+    const viaGateway = vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      sent.push(body);
+      return Response.json((await call(body)).body);
+    });
+    const adapter = createHostedRerankerAdapter(
+      { provider: "deepinfra", model: QWEN, revision: "r" },
+      { ...config, providerModelId: QWEN },
+      HOSTS,
+      viaGateway as unknown as typeof fetch,
+    );
+    const result = await adapter.rerank("q", candidates);
+    expect(sent[0]!.model).toBe(QWEN);
+    expect(result.status).toBe("error");
+  });
+
+  it("ships registry examples that cannot be selected as written", () => {
+    expect(exampleRows.map((row) => row.model)).toEqual([QWEN, "Qwen/Qwen3-Reranker-0.6B"]);
+    for (const { registryId, model, provider, revision } of exampleRows) {
+      const selection = selectRegisteredRetrievalModel(
+        exampleRows, { registryId, role: "reranker", provider, model, revision }, new Date("2027-01-04T00:00:00Z"),
+      );
+      expect(selection.reason).toBe("REGISTRY_ENTRY_INELIGIBLE");
+    }
   });
 });

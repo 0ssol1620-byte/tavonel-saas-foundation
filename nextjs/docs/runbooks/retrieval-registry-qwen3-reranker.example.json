@@ -1,0 +1,84 @@
+[
+  {
+    "registryId": "retrieval-deepinfra-qwen3-reranker-4b",
+    "role": "reranker",
+    "provider": "deepinfra",
+    "model": "Qwen/Qwen3-Reranker-4B",
+    "revision": "deepinfra-unpinned",
+    "eligible": false,
+    "approvalStatus": "pending",
+    "approvalId": "approval-pending-qwen3-reranker-4b",
+    "approvedAt": "2027-01-03T00:00:00Z",
+    "verifiedAt": "2027-01-03T00:00:00Z",
+    "validUntil": "2027-07-03T00:00:00Z",
+    "license": {
+      "status": "pending",
+      "approvalId": "license-qwen3-reranker-apache-2.0"
+    },
+    "providerDataPolicy": {
+      "status": "pending",
+      "approvalId": "policy-deepinfra-no-train-no-retain"
+    },
+    "capabilityReceiptIds": [],
+    "priceSnapshot": {
+      "snapshotId": "price-deepinfra-qwen3-reranker-4b-20270103",
+      "currency": "USD",
+      "unit": "million_tokens",
+      "unitPrice": 0.025,
+      "effectiveAt": "2027-01-03T00:00:00Z",
+      "validUntil": "2027-07-03T00:00:00Z"
+    },
+    "lifecycle": {
+      "status": "suspended",
+      "permittedUses": []
+    },
+    "notes": {
+      "licenseSpdx": "Apache-2.0",
+      "licenseSource": "https://huggingface.co/Qwen/Qwen3-Reranker-4B",
+      "dataPolicy": "DeepInfra data-privacy page (read 2027-01-03): no training on submitted data, inputs and outputs not stored, request content not logged. Not a signed DPA.",
+      "dataPolicySource": "https://docs.deepinfra.com/account/data-privacy",
+      "priceSource": "https://deepinfra.com/Qwen/Qwen3-Reranker-4B"
+    }
+  },
+  {
+    "registryId": "retrieval-deepinfra-qwen3-reranker-0-6b",
+    "role": "reranker",
+    "provider": "deepinfra",
+    "model": "Qwen/Qwen3-Reranker-0.6B",
+    "revision": "deepinfra-unpinned",
+    "eligible": false,
+    "approvalStatus": "pending",
+    "approvalId": "approval-pending-qwen3-reranker-0-6b",
+    "approvedAt": "2027-01-03T00:00:00Z",
+    "verifiedAt": "2027-01-03T00:00:00Z",
+    "validUntil": "2027-07-03T00:00:00Z",
+    "license": {
+      "status": "pending",
+      "approvalId": "license-qwen3-reranker-apache-2.0"
+    },
+    "providerDataPolicy": {
+      "status": "pending",
+      "approvalId": "policy-deepinfra-no-train-no-retain"
+    },
+    "capabilityReceiptIds": [],
+    "priceSnapshot": {
+      "snapshotId": "price-deepinfra-qwen3-reranker-0-6b-20270103",
+      "currency": "USD",
+      "unit": "million_tokens",
+      "unitPrice": 0.01,
+      "effectiveAt": "2027-01-03T00:00:00Z",
+      "validUntil": "2027-07-03T00:00:00Z"
+    },
+    "lifecycle": {
+      "status": "suspended",
+      "permittedUses": []
+    },
+    "notes": {
+      "licenseSpdx": "Apache-2.0",
+      "licenseSource": "https://huggingface.co/Qwen/Qwen3-Reranker-0.6B",
+      "dataPolicy": "DeepInfra data-privacy page (read 2027-01-03): no training on submitted data, inputs and outputs not stored, request content not logged. Not a signed DPA.",
+      "dataPolicySource": "https://docs.deepinfra.com/account/data-privacy",
+      "priceSource": "https://deepinfra.com/Qwen/Qwen3-Reranker-0.6B"
+    }
+  }
+]

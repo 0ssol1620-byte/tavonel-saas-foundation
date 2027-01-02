@@ -1,6 +1,6 @@
 /*
-  TAVONEL retrieval gateway -- a thin, authenticated front door to the two Workers AI models the
-  retrieval runtime needs, so the Next.js app never holds a Cloudflare account credential.
+  TAVONEL retrieval gateway -- a thin, authenticated front door to the models the retrieval
+  runtime needs (two on Workers AI, plus allowlisted Qwen3 rerankers on DeepInfra), so the Next.js app never holds a Cloudflare account credential.
 
   Why this exists at all: the retrieval runtime's adapters speak to a model endpoint over HTTPS
   with a bearer key (see nextjs/lib/embedder-adapter-cloudflare.ts). Cloudflare's Workers AI is
@@ -19,6 +19,12 @@
       -> {"schemaVersion":"tavonel.retrieval_gateway.rerank.v1","provider":"cloudflare",
           "model":"@cf/baai/bge-reranker-base","scores":[{"index":0,"score":0.99}]}
 
+      Optional: "model" (the default, or an id in DEEPINFRA_RERANK_MODELS; anything else is
+      refused) and "instruction" (Qwen3 only). A Qwen3 answer says "provider":"deepinfra". When
+      DeepInfra is unconfigured or fails, bge answers instead and says so:
+          "model":"@cf/baai/bge-reranker-base", "degraded":true,
+          "degradation":{"requestedModel":"...","reason":"DEEPINFRA_..."}
+
     GET /health
       -> {"ok":true,"embedModel":"...","rerankModel":"...","schemaVersion":"..."}
 
@@ -32,6 +38,8 @@
     - Nothing about a request's text is logged or stored. A provider failure is logged as counts
       plus the provider's error message, with the message withheld if it repeats any input.
 */
+
+import { DEEPINFRA_RERANK_MODELS, deepInfraRerank, validInstruction, type DeepInfraFailureReason } from "./deepinfra-rerank";
 
 const EMBED_MODEL = "@cf/baai/bge-m3";
 const RERANK_MODEL = "@cf/baai/bge-reranker-base";
@@ -47,6 +55,10 @@ const MAX_TEXT_CHARS = 4_000;
 export interface Env {
   AI: { run(model: string, input: unknown): Promise<unknown> };
   TAVONEL_RETRIEVAL_GATEWAY_TOKEN: string;
+  /** Worker secret. Absent means every Qwen3 request is answered by bge, marked degraded. */
+  DEEPINFRA_API_KEY?: string;
+  /** Optional Qwen3 task instruction used when a request names none. */
+  QWEN3_RERANK_INSTRUCTION?: string;
 }
 
 const json = (body: unknown, status = 200) =>
@@ -143,6 +155,25 @@ async function rerank(env: Env, body: Record<string, unknown>): Promise<Response
   if (query.length === 0 || query.length > MAX_QUERY_CHARS) return refuse("RERANK_QUERY_INVALID");
   const texts = textArray(body.texts, MAX_TEXTS, MAX_TEXT_CHARS);
   if (!texts) return refuse("RERANK_TEXTS_INVALID");
+  const model = body.model === undefined ? RERANK_MODEL : body.model;
+  if (typeof model !== "string" || (model !== RERANK_MODEL && !DEEPINFRA_RERANK_MODELS.includes(model))) {
+    return refuse("RERANK_MODEL_NOT_ALLOWED");
+  }
+  if (body.instruction !== undefined && !validInstruction(body.instruction)) return refuse("RERANK_INSTRUCTION_INVALID");
+
+  let degradation: { requestedModel: string; reason: DeepInfraFailureReason } | null = null;
+  if (model !== RERANK_MODEL) {
+    // A badly set env instruction is ignored rather than sent.
+    const instruction = [body.instruction, env.QWEN3_RERANK_INSTRUCTION].find(validInstruction);
+    const outcome = await deepInfraRerank(env.DEEPINFRA_API_KEY, model, query, texts, instruction);
+    if (outcome.ok) {
+      return json({ schemaVersion: RERANK_SCHEMA, provider: "deepinfra", model, scores: outcome.scores });
+    }
+    degradation = { requestedModel: model, reason: outcome.reason };
+    console.error(JSON.stringify({
+      event: "rerank_fallback", ...degradation, providerStatus: outcome.status, batchSize: texts.length,
+    }));
+  }
   let result: unknown;
   try {
     // No top_k: the caller scores every candidate it holds, and a truncated answer would be
@@ -167,7 +198,10 @@ async function rerank(env: Env, body: Record<string, unknown>): Promise<Response
     scores.push({ index: id as number, score });
   }
   scores.sort((a, b) => a.index - b.index);
-  return json({ schemaVersion: RERANK_SCHEMA, provider: "cloudflare", model: RERANK_MODEL, scores });
+  return json({
+    schemaVersion: RERANK_SCHEMA, provider: "cloudflare", model: RERANK_MODEL, scores,
+    ...(degradation ? { degraded: true, degradation } : {}),
+  });
 }
 
 export default {

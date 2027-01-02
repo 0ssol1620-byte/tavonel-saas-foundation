@@ -64,7 +64,7 @@ Production environment (Vercel, Production scope):
 | `TAVONEL_RETRIEVAL_ALLOWED_HOSTS` | `tavonel-foundation-retrieval-gateway.tavonel-controlplane.workers.dev` |
 | `TAVONEL_RETRIEVAL_MODEL_REGISTRY_JSON` | `docs/runbooks/retrieval-registry-2026-12-12.json`, minified |
 | `TAVONEL_RETRIEVAL_PROVIDER_GOVERNANCE` | unset (off). See below. |
-| `TAVONEL_RETRIEVAL_SERVING_RERANKER` | unset (`@cf/baai/bge-reranker-base`). Query-time only, so no reindex. Another value needs one approved registry row whose `model` equals it, and a gateway that serves it; the deployed gateway serves only the default, so any other value degrades to the fused order today. |
+| `TAVONEL_RETRIEVAL_SERVING_RERANKER` | unset (`@cf/baai/bge-reranker-base`). Query-time only, so no reindex. Another value needs one approved registry row whose `model` equals it, and a gateway that serves it; the deployed gateway serves only the default, so any other value degrades to the fused order today. The gateway source also allowlists `Qwen/Qwen3-Reranker-4B` and `-0.6B` (DeepInfra; not deployed, no key). Unapproved example rows: `docs/runbooks/retrieval-registry-qwen3-reranker.example.json`. If the gateway falls back to bge, the app rejects that answer and keeps the fused order. |
 
 ### Why the hosted provider is not inside the `gpu_second` gate
 
