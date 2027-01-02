@@ -5,6 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import TermsPage from "../app/terms/page";
 import SubprocessorsPage from "../app/subprocessors/page";
+import { nativeTextIntakeFormats } from "../../shared/nativeTextInputs";
+import { DISPLAY_FILENAME_MAX } from "./source-display-name";
+import { DISPLAY_FILENAME_SEND_ENABLED } from "./display-filename-rollout";
 import { REFUND_MAX_CONSUMED_FRACTION, REFUND_WINDOW_DAYS } from "./billing-catalog";
 
 vi.mock("next/navigation", () => ({
@@ -165,7 +168,8 @@ describe("the old drafts are archived everywhere they are reachable", () => {
     // The 2026-12-22 change adds the MCP and external AI host connectors section to /privacy, and the
     // 2026-12-23 change names the OpenGateway shadow evaluation leg under International processing.
     // 2027-01-01 adds what is received from the AI host and corrects who runs the search models.
-    expect(LEGAL_LAST_UPDATED).toBe("2027-01-01");
+    // 2027-01-02 separates the text route from the rasterized PDF route and names the display name.
+    expect(LEGAL_LAST_UPDATED).toBe("2027-01-02");
     expect(LEGAL_DRAFT_NOTICE).not.toContain("Draft v1");
     expect(LEGAL_DRAFT_NOTICE).toContain("versioned self-service terms and processing addendum");
   });
@@ -223,6 +227,27 @@ describe("/privacy, /trust and /refunds state the same terms", () => {
     expect(read("lib/retrieval-runtime-config.ts")).toContain('RETRIEVAL_MODEL_PROVIDER = "cloudflare"');
     expect(privacy).toContain("search models that TAVONEL runs on Cloudflare Workers AI");
     expect(privacy).not.toMatch(/RunPod also runs the search models/);
+  });
+
+  it("/privacy and /subprocessors do not say a native text source is rasterized or read by OCR", () => {
+    // The code fact: these formats go to /v1/sanitize-text, which renders no PDF.
+    expect(nativeTextIntakeFormats).toEqual(["md", "txt", "csv", "json"]);
+    for (const path of ["app/privacy/page.tsx", "app/subprocessors/page.tsx"]) {
+      const copy = withoutComments(read(path));
+      expect(copy, path).toContain("MD, TXT, CSV and JSON");
+      expect(copy, path).not.toMatch(/rasterizes and scans every source/);
+    }
+  });
+
+  it("/privacy states what happens to an optional source display name", () => {
+    const privacy = withoutComments(read("app/privacy/page.tsx"));
+    expect(privacy).toContain("<h2>Source file names</h2>");
+    expect(privacy).toContain(`limited to ${DISPLAY_FILENAME_MAX} characters`);
+    // Turning the web switch on makes "switched off today" false: change the notice in the same commit.
+    expect(DISPLAY_FILENAME_SEND_ENABLED).toBe(false);
+    expect(privacy).toContain("That is switched off today, and TAVONEL&apos;s other upload clients do not send it.");
+    expect(read("app/subprocessors/page.tsx")).toContain("Where a source has a stored display name, those results include it");
+    expect(privacy).toContain("A deletion request for the source removes the stored name at once");
   });
 
   it("/privacy lists only session-storage keys the code writes and never sends", () => {
