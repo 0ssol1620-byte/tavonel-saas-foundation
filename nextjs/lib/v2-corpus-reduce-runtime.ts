@@ -148,8 +148,7 @@ async function refused(
   if (counted.has(countedKey(candidate))) return;
   if (!refusal?.blockedAt) skipped(candidate, code);
   if (refusalHeld(refusal, Date.now())) return;
-  // The deadline code is not counted, so the tick's second try still may be.
-  if (code !== "CORPUS_READ_DEADLINE") counted.add(countedKey(candidate));
+  counted.add(countedKey(candidate));
   await noteCorpusRefusal(candidate, refusal, code);
 }
 
