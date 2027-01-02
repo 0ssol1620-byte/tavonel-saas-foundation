@@ -7,6 +7,9 @@
   The state is one small R2 object per corpus, holding ids, a code and counts. It is not a column of
   v2_corpus_reduce_plans because a corpus refused before its first plan has no row, and that table admits no row
   without a plan except an `invalidated` one. A store that cannot be read or written leaves the behaviour as it was.
+
+  CORPUS_READ_DEADLINE counts too: a corpus whose read never fits a tick would otherwise be asked for ever. Any answer
+  clears the count, so only refusals in a row add up.
 */
 import { alertCorpusReduceBlocked } from "./operations-alert-triggers";
 import { getCorpusRefusalJson, putCorpusRefusalJson } from "./r2-objects";
@@ -21,8 +24,6 @@ export const BLOCKED_RECHECK_MS = 6 * 60 * 60_000;
 const PERMANENT_CODES: readonly string[] = [
   "CORPUS_IDENTITY_UNSUPPORTED", "CORPUS_CONNECTOR_GATE_UNSUPPORTED", "OCR_BINDING_INVALID", "SOURCE_VERSION_AMBIGUOUS",
 ];
-/** The tick ran out of time: that says nothing about the corpus. */
-const UNCOUNTED_CODES: readonly string[] = ["CORPUS_READ_DEADLINE"];
 
 export type CorpusRefusal = {
   code: string;
@@ -83,7 +84,7 @@ export async function noteCorpusRefusal(
   code: string,
   now = Date.now(),
 ): Promise<void> {
-  if (previous === undefined || UNCOUNTED_CODES.includes(code)) return;
+  if (previous === undefined) return;
   const next = nextRefusal(previous, code, now);
   if (!await write(candidate, next) || previous?.blockedAt || !next.blockedAt) return;
   const { workspaceKey, corpusId } = candidate;
