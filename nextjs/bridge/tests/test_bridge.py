@@ -1140,7 +1140,7 @@ class CredentialNameGateTests(Base):
         summary = self.call("get_plan", planId=plan_id)
         self.assertEqual(summary["counts"]["items"], 1)
         self.assertIn("excluded_credential_like_name_local_text", {r["reason"] for r in summary["exclusions"]})
-        self.assertIn("md, txt and csv", summary["detectorNote"])
+        self.assertIn("md, txt, csv and json", summary["detectorNote"])
 
     def test_second_stage_rechecks_a_hand_edited_plan(self):
         self.put("meeting-notes.txt", "agenda")
