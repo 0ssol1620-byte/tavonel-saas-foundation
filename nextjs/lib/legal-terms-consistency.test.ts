@@ -169,7 +169,8 @@ describe("the old drafts are archived everywhere they are reachable", () => {
     // 2026-12-23 change names the OpenGateway shadow evaluation leg under International processing.
     // 2027-01-01 adds what is received from the AI host and corrects who runs the search models.
     // 2027-01-02 separates the text route from the rasterized PDF route and names the display name.
-    expect(LEGAL_LAST_UPDATED).toBe("2027-01-02");
+    // 2027-01-03 describes DeepInfra as planned and inactive.
+    expect(LEGAL_LAST_UPDATED).toBe("2027-01-03");
     expect(LEGAL_DRAFT_NOTICE).not.toContain("Draft v1");
     expect(LEGAL_DRAFT_NOTICE).toContain("versioned self-service terms and processing addendum");
   });
@@ -398,6 +399,15 @@ describe("/subprocessors names every provider the code can send customer data to
     expect(html).toContain("Off by default. No page image is sent today.");
     expect(html).toContain("page-image reading for Ask answers is off by default and sends nothing today");
     expect(html).toContain("the 30-day notice above applies before it is turned on for customer data");
+  });
+
+  // DeepInfra is described ahead of any code. Wiring it in must move it into PROCESSORS and drop this wording.
+  it("keeps DeepInfra marked as planned and out of the processor rows", () => {
+    expect(rows).not.toContain("DeepInfra");
+    expect(html).toContain("DeepInfra is not a subprocessor of TAVONEL today and receives no data.");
+    expect(html).toContain("switched off by default until TAVONEL approves a pilot and confirms a data processing agreement");
+    expect(withoutComments(read("app/privacy/page.tsx"))).toContain("It receives no data today.");
+    expect([...runtimeOrigins().keys()].filter((host) => host.includes("deepinfra"))).toEqual([]);
   });
 
   it("separates the services a customer connects from the ones TAVONEL chose", () => {
