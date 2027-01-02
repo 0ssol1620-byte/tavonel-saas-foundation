@@ -7,6 +7,7 @@ import TermsPage from "../app/terms/page";
 import SubprocessorsPage from "../app/subprocessors/page";
 import { nativeTextIntakeFormats } from "../../shared/nativeTextInputs";
 import { DISPLAY_FILENAME_MAX } from "./source-display-name";
+import { DISPLAY_FILENAME_SEND_ENABLED } from "./display-filename-rollout";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/terms",
@@ -223,7 +224,10 @@ describe("/privacy, /trust and /refunds state the same terms", () => {
     const privacy = withoutComments(read("app/privacy/page.tsx"));
     expect(privacy).toContain("<h2>Source file names</h2>");
     expect(privacy).toContain(`limited to ${DISPLAY_FILENAME_MAX} characters`);
-    expect(privacy).toContain("TAVONEL&apos;s own upload clients do not send it today");
+    // Turning the web switch on makes "switched off today" false: change the notice in the same commit.
+    expect(DISPLAY_FILENAME_SEND_ENABLED).toBe(false);
+    expect(privacy).toContain("That is switched off today, and TAVONEL&apos;s other upload clients do not send it.");
+    expect(read("app/subprocessors/page.tsx")).toContain("Where a source has a stored display name, those results include it");
     expect(privacy).toContain("A deletion request for the source removes the stored name at once");
   });
 
