@@ -60,6 +60,7 @@ import {
   compilableDocumentIds as approvedCompilableDocumentIds,
   type IntakeAttemptRecord,
 } from "@/lib/intake-approval";
+import { displayFilenameField } from "@/lib/display-filename-rollout";
 import type { TriageProcessingQuote } from "@/lib/intake-triage-client";
 import { INTAKE_APPROVAL_ROLLOUT_ENABLED } from "@/lib/intake-approval-rollout";
 import { collectDroppedWorkspaceFiles, prepareWorkspaceSelection, type WorkspaceSelection, type WorkspaceUploadFile } from "@/lib/workspace-intake";
@@ -133,6 +134,7 @@ import type { BlockerResolution, CompileBlocker } from "@/lib/compile-job-store"
 import ReviewQueue from "@/components/review-queue";
 import WorldFreshness from "@/components/world-freshness";
 import FounderTestResetPanel from "@/components/founder-test-reset-panel";
+import SourceSupersededBanner, { askSupersession, readSupersession, type WorldSupersession } from "@/components/workspace/source-superseded-banner";
 import { Screen } from "@/components/v34/ui/screen";
 import WorldPicture from "@/components/workspace/world-picture";
 import { homeWorldKey, pickHomeWorld, pictureScreenStatus, readHomeWorldModel, type HomeWorldRead } from "@/lib/workspace-world-picture";
@@ -587,6 +589,8 @@ export default function WorkspacePage() {
   const [worldReadState, setWorldReadState] = useState<WorldReadState>({ status: "idle" });
   const [worldReadEpoch, setWorldReadEpoch] = useState(0);
   const evidenceRead = worldEvidenceRead(worldReadState);
+  /* supersededBy / freshnessWarning of the World read above, kept with the World it was read for. */
+  const [worldSupersession, setWorldSupersession] = useState<WorldSupersession | null>(null);
   /*
     FUNNEL-SIGNED-IN #4: "Review and activate" on a finished compile lands here with #activate. The
     form renders once the candidate has loaded, and the evidence view above it grows once the read
@@ -607,13 +611,14 @@ export default function WorkspacePage() {
     const collectionId = collectionResult?.collectionId;
     const manifest = collectionResult?.manifestDigest;
     setWorldReadModel(null);
+    setWorldSupersession(null);
     if (!collectionId || !manifest) {
       setWorldReadState({ status: "idle" });
       return;
     }
     setWorldReadState({ status: "loading" });
     const controller = new AbortController();
-    type Answer = { kind: "model"; model: WorldReadModel | undefined } | { kind: "refused"; code: string | null; httpStatus: number | null };
+    type Answer = { kind: "model"; model: WorldReadModel | undefined; notice: ReturnType<typeof readSupersession> } | { kind: "refused"; code: string | null; httpStatus: number | null };
     void (async (): Promise<Answer> => {
       const client = getSupabaseBrowserClient();
       const { data } = client ? await client.auth.getSession() : { data: { session: null } };
@@ -626,7 +631,8 @@ export default function WorkspacePage() {
         signal: controller.signal,
       });
       if (!response.ok) return { kind: "refused", code: worldReadFailureCode(await response.json().catch(() => null)), httpStatus: response.status };
-      return { kind: "model", model: (await response.json() as { model?: WorldReadModel }).model };
+      const body = await response.json() as { model?: WorldReadModel };
+      return { kind: "model", model: body.model, notice: readSupersession(body) };
     })()
       .then((answer) => {
         if (controller.signal.aborted) return;
@@ -637,6 +643,7 @@ export default function WorkspacePage() {
         // A model for another collection or revision is not this compile's evidence: unavailable, never an empty World.
         const model = answer.model?.world.id === collectionId && answer.model.world.manifestDigest === manifest ? answer.model : null;
         setWorldReadModel(model);
+        setWorldSupersession(model && answer.notice ? { collectionId, manifestDigest: manifest, notice: answer.notice } : null);
         setWorldReadState(model ? { status: "ready" } : { status: "unavailable", code: "WORLD_READ_MODEL_MISMATCH", httpStatus: null });
       })
       .catch((error: unknown) => {
@@ -1748,6 +1755,8 @@ export default function WorkspacePage() {
             documentId: json.documentId,
             ...(result.sourceSha256 ? { sourceSha256: result.sourceSha256 } : {}),
             ...(replacesDocumentId ? { replacesDocumentId } : {}),
+            // Nothing while the switch is off. The base name, not the folder path it was picked from.
+            ...displayFilenameField(file.name),
           }),
         });
         if (replacesDocumentId && confirmed.ok) {
@@ -4305,6 +4314,8 @@ export default function WorkspacePage() {
                   The component renders nothing at all when the block is absent, so this line is
                   safe before that field ships and never invents a timestamp to fill the space.
                 */}
+                <SourceSupersededBanner surface="world" locale={pageLocale()}
+                  notice={worldReadModel && worldSupersession?.collectionId === worldReadModel.world.id && worldSupersession.manifestDigest === worldReadModel.world.manifestDigest ? worldSupersession.notice : null} />
                 <WorldFreshness freshness={(worldReadModel as { freshness?: unknown } | null)?.freshness} />
                 {/*
                   Rollback is offered from the Versions lens, where the diff sits directly
@@ -4732,6 +4743,8 @@ export default function WorkspacePage() {
                     {askBusy ? "Checking evidence…" : "Ask the active World"}
                   </button>
                 </form>
+                <SourceSupersededBanner surface="ask" locale={pageLocale()}
+                  notice={askSupersession(askResult, worldSupersession, { collectionId: collectionResult?.collectionId, manifestDigest: activeWorld?.manifestDigest })} />
                 {askResult ? (
                   <div className={`ask-result ${askResult.status}`} role="status">
                     <strong>{askResult.status === "grounded" ? "Grounded answer" : "Abstained"}</strong>

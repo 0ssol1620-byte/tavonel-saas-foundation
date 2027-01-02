@@ -39,7 +39,7 @@ function danglingEdges(svg: string): string[] {
 
 describe("the static World drawing", () => {
   it("draws every relationship from one drawn record to another, on the records' own centres", async () => {
-    const svg = await GET(new Request("http://localhost/v34/world-layers.svg")).text();
+    const svg = await GET().text();
     const edges = Number(/data-edge-count="(\d+)"/.exec(svg)![1]);
     expect(edges).toBeGreaterThan(0);
     expect([...svg.matchAll(/<line /g)]).toHaveLength(edges);
@@ -47,7 +47,7 @@ describe("the static World drawing", () => {
   });
 
   it("is able to fail: a record removed, and a line moved off its record, are each reported", async () => {
-    const svg = await GET(new Request("http://localhost/v34/world-layers.svg")).text();
+    const svg = await GET().text();
     const firstCircle = /<circle [^>]*data-id="([^"]*)"[^>]*\/>/.exec(svg)!;
     const withoutRecord = svg.replace(firstCircle[0], "");
     const reported = danglingEdges(withoutRecord);

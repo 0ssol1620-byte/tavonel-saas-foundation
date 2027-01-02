@@ -20,7 +20,7 @@
     },
     "sourceAgent": {
       "url": "https://tavonel.com/developer/tavonel-source-agent.py",
-      "sha256": "sha256:235ce23443cf8321787762a7dd87417d6578a70a471c511b1f5d23cc73ee79cf"
+      "sha256": "sha256:ccba14095cb9c1b95a7a373a47e2afab8374a014adeff83f280e75e144b860d9"
     },
     "sourceAgentService": {
       "url": "https://tavonel.com/developer/tavonel-source-agent.service",

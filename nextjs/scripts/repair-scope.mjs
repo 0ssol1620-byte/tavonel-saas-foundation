@@ -3157,9 +3157,11 @@ export const PUBLIC_MARKETING_AFFECTED_BROWSER_FILES = Object.freeze([
 // gains the SDK and its own dependencies; no existing version moves, no script or engine change.
 // s56 PR4b: tsconfig.json pinned after review of one compiler option, "allowImportingTsExtensions": true (noEmit project; lets
 // lib/immutable-keys.ts name shared/nativeTextInputs.ts so Node's native ESM loads it). Any later tsconfig edit needs a re-pin.
+// P1-12 (s62, 2027-01-02): both pins re-pinned for the next 15.5.28 → 15.5.29 security patch. package.json range ^15.5.29;
+// the lockfile moves only next, @next/env and the @next/swc-* binaries, held at 15.5.29. No other version, script or source change.
 export const MARKETING_TOOLING_POSTIMAGES = Object.freeze({
-  "nextjs/package.json": "0e14188df2bd9f4c5cf4a01872f56b934ef1a8699a6834d79913e442c3f7e9b8",
-  "nextjs/pnpm-lock.yaml": "070a620358cdac877406074a5ee714b38300ebe8f21482f955add73aed5adc7b",
+  "nextjs/package.json": "38c9d82719fb6f358325b0e97d501fbe719ddfe1b5606da5390b7cf2e2eb8296",
+  "nextjs/pnpm-lock.yaml": "a260b516bc2f14fc1a01385d3592afa7bc0f2f9cfa12067531878cda8697161c",
   "nextjs/tsconfig.json": "1ab3bfe917e060929e0c2466651439af055c5e582b21e8d0b2b7713976e2031e"
 });
 // Shared test discovery: the exact global Vitest config, edited by the product author. A change is admitted only when every
@@ -5174,11 +5176,15 @@ export const AFFECTED_GROUPS = Object.freeze([
     /^(?:nextjs\/lib\/source-replacement(?:-notice|\.test)?\.ts|supabase\/(?:migrations\/20270101080000_source_replacements|drafts\/rollback-20270101080000-source-replacements)\.sql)$/,
     { unitFiles: ['lib/source-replacement.test.ts', 'lib/tenant-key-contract.test.ts'],
       database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql'] }),
+  // s62 P0-2 (2027-01-02): the superseded-source banner on the workspace World and Ask screens, and its render suite.
+  affectedGroup('source-superseded-banner-s62',
+    /^nextjs\/(?:components\/workspace\/source-superseded-banner\.tsx|lib\/source-superseded-banner\.test\.ts)$/,
+    { unitFiles: ['lib/source-superseded-banner.test.ts', 'lib/source-replacement.test.ts'] }),
   // s59 P1-3b (2027-01-02): the optional upload file name and its MCP display. The draft migration, its rollback, the
-  // store, the facade and their suite; the confirm and MCP routes are endpoints owned elsewhere. Never nativeReuse.
+  // store, the facade and their suite; the confirm and MCP routes are endpoints owned elsewhere. s62: plus the web send switch. Never nativeReuse.
   affectedGroup('source-display-name-s59',
-    /^(?:nextjs\/lib\/(?:source-display-name(?:\.test)?|remote-mcp-source-names)\.ts|supabase\/(?:migrations\/20270101100000_source_display_names|drafts\/rollback-20270101100000-source-display-names)\.sql)$/,
-    { unitFiles: ['lib/source-display-name.test.ts', 'lib/remote-mcp.test.ts', 'lib/tenant-key-contract.test.ts'],
+    /^(?:nextjs\/lib\/(?:source-display-name(?:\.test)?|display-filename-rollout(?:\.test)?|remote-mcp-source-names)\.ts|supabase\/(?:migrations\/20270101100000_source_display_names|drafts\/rollback-20270101100000-source-display-names)\.sql)$/,
+    { unitFiles: ['lib/display-filename-rollout.test.ts', 'lib/source-display-name.test.ts', 'lib/remote-mcp.test.ts', 'lib/tenant-key-contract.test.ts'],
       database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql'] }),
   // s59 (2027-01-01): the /api/mcp timeout watchdog, armed by the limiter check. No route, browser or database lane. Never nativeReuse.
   affectedGroup('s59-mcp-call-watchdog', /^nextjs\/lib\/remote-mcp-call-watchdog(?:\.test)?\.ts$/,

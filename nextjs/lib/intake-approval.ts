@@ -12,6 +12,7 @@
  * files and hashing them again.
  */
 
+import { displayFilenameField } from "./display-filename-rollout";
 import type { PageEstimateBasis } from "./usage-pricing";
 
 export const ATTEMPT_KEY_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
@@ -713,6 +714,7 @@ export async function uploadApprovedMember(
         attemptKey: attempt.attemptKey,
         scopeDigest: attempt.scopeDigest,
         fileKey: member.fileKey,
+        ...displayFilenameField(member.originalFilename),
       },
     });
     if (reply.kind === "lost") {

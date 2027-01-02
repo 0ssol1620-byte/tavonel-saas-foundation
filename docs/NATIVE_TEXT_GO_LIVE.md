@@ -1,10 +1,22 @@
-# Native text 개방 상태 (2027-01-02, 기준 `5b9abbd1a`)
+# Native text 개방 상태 (2027-01-02)
 
-설계는 [ADR-native-text-source-anchors](adr/ADR-native-text-source-anchors.md). `NATIVE_TEXT_INPUTS_LIVE`는 `false`다.
-아래는 스위치 PR 이전의 기록이다. 현재 상태와 배포 순서는 [NATIVE_TEXT_ENABLE_CHECKLIST](NATIVE_TEXT_ENABLE_CHECKLIST.md)를 본다.
-**지금은 스위치 1줄 PR로 켤 수 없다.** 켜면 `tsc`가 실패하고, 업로드 confirm이 네 형식을 모두 거절한다.
+설계는 [ADR-native-text-source-anchors](adr/ADR-native-text-source-anchors.md).
 
-## 이 PR에서 한 것
+## 현재 라이브
+
+- `NATIVE_TEXT_INPUTS_LIVE`는 `true`다(`shared/nativeTextInputs.ts`, #839).
+- CDR과 워커 모두 `TAVONEL_CDR_NATIVE_TEXT="1"`이다. `service.yaml`과 `wrangler.jsonc`가 같은 값을 고정하고 시험이 확인한다.
+- `.md/.txt/.csv/.json` 실전 E2E 4/4 PASS (2027-01-02 운영자 확인. 실행 기록은 이 저장소에 없음).
+- 이 값을 `"0"`으로 배포하면 업로드는 받는데 네 형식을 읽지 못한다. 끄려면 [NATIVE_TEXT_ENABLE_CHECKLIST](NATIVE_TEXT_ENABLE_CHECKLIST.md)의 되돌리기를 따른다.
+
+계속 거절되는 것: 전역 컬렉션의 text(`NATIVE_TEXT_COMPILE_UNSUPPORTED`), `.jsonl`, UTF-8이 아닌 파일(CP949 포함).
+
+## 이전 기록 (기준 `5b9abbd1a`, 스위치 PR 이전)
+
+아래는 당시 상태이며 지금과 다르다.
+**당시에는 스위치 1줄 PR로 켤 수 없었다.** 켜면 `tsc`가 실패하고, 업로드 confirm이 네 형식을 모두 거절했다.
+
+### #834에서 한 것
 
 ADR "Still missing" 체크박스 6개 중 완료 항목은 **0개**다. Live rollout 3단계의 var 선언만 끝났다(값은 꺼짐).
 
@@ -13,7 +25,7 @@ ADR "Still missing" 체크박스 6개 중 완료 항목은 **0개**다. Live rol
 - 컬렉션 compile: 게이트가 꺼져 있으면 text를 읽지 않고, 전역 컬렉션의 text 거절도 일어나지 않는다(동작 변화 없음).
 - 게이트가 켜진 상태의 intake 검증 시험(`.md/.txt/.csv/.json`).
 
-## `true` 전에 남은 코드
+### `true` 전에 남은 코드
 
 스위치를 막는 것 (코드에서 확인):
 
@@ -30,7 +42,7 @@ ADR 체크리스트에 남은 것:
 8. projection이 `canonicalDocuments[].blocks[].sourceRefs`와 knowledge model ref를 재검증하지 않는다.
 9. 두 repo의 locator kind `text`, `delimited` 추가, 그다음 manifest row.
 
-## 배포와 확인 (순서대로)
+### 배포와 확인 (순서대로)
 
 | 항목 | 상태 |
 | --- | --- |
@@ -41,7 +53,7 @@ ADR 체크리스트에 남은 것:
 | `TAVONEL_PAGE_METER_COHORT` | 미결정. hold 200 page라 600,000 code point 초과분은 과소 청구 |
 | 형식별 live fixture 1건씩 compile, ledger 행 확인 | 미완 |
 
-## 스위치 PR에 들어갈 것
+### 스위치 PR에 들어갈 것
 
 - `shared/nativeTextInputs.ts`의 `true`.
 - "꺼짐"을 고정한 시험 갱신: `native-text-intake-billing.test.ts`, `native-text-compile-input.test.ts`, `text-source-intake.test.ts`, `format-census.test.ts`(판정 matrix 핀).

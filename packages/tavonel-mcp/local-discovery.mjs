@@ -76,6 +76,10 @@ const SENSITIVE_NAME = new RegExp(
     "^(wallet\\.dat|login data|web data|logins\\.json|key[34]\\.db)$",
     "^cookies", "password", "passwd", "passphrase", "credential", "secret", "private[ _.-]?key",
     "(api|access|auth|refresh)[ _.-]?(key|token)", "service[ _.-]?account", "recovery[ _.-]?(code|phrase|key)", "seed[ _.-]?phrase",
+    // Exports by name, kept in step with the source agent's exclusion policy (version 6).
+    "(cookies|logins|wallet|mnemonics?)\\.(txt|csv|json)$",
+    "^(keys|vault)\\.(txt|csv|json)$", "^tokens\\.(txt|csv)$",
+    "^mnemonics?\\.md$", "wallet[ _-]mnemonic.*\\.(md|txt|csv|json)$", "mnemonic[ _-]phrase.*\\.(md|txt|csv|json)$",
     "비밀번호", "패스워드", "암호", "인증서", "계정[ _]?정보", "주민[ _]?등록",
   ].join("|"),
   "i",

@@ -99,9 +99,9 @@ class FlagTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             text_source.native_text_enabled({text_source.ENABLED_ENV: "true"})
 
-    def test_the_service_definition_ships_it_off(self) -> None:
+    def test_the_service_definition_ships_it_on(self) -> None:
         definition = (SERVICE_ROOT / "service.yaml").read_text(encoding="utf-8")
-        self.assertRegex(definition, r'name: TAVONEL_CDR_NATIVE_TEXT\s+value: "0"')
+        self.assertRegex(definition, r'name: TAVONEL_CDR_NATIVE_TEXT\s+value: "1"')
 
     def test_the_image_copies_every_local_module_app_imports(self) -> None:
         source = (SERVICE_ROOT / "app.py").read_text(encoding="utf-8")

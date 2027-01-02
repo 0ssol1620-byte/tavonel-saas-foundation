@@ -99,18 +99,29 @@ MIME_BY_SUFFIX = {
     ".tiff": "image/tiff",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
-# Names of browser, wallet and token exports. Only as data files, so that a page or document about the
-# same subject (cookie-policy.md, seed-phrase-guide.pdf, tokenomics.csv) stays in scope.
+# Names of browser, wallet, token and key exports. Most are excluded only as data files, so that a page
+# or document about the same subject (cookie-policy.md, seed-phrase-guide.pdf, tokenomics.csv) stays in scope.
 _CREDENTIAL_DATA_STEMS = (
-    "*cookies", "*logins", "*wallet", "*seed[ _-]phrase*", "*seedphrase*", "*api[ _-]token*", "*apitoken*",
+    "*cookies", "*logins", "*wallet", "*mnemonic", "*mnemonics",
+    "*api[ _-]key*", "*apikey*", "*access[ _-]token*", "*auth[ _-]token*", "*refresh[ _-]token*",
+    # Whole names only: foreign-keys.csv and data-vault.csv are ordinary data.
+    "keys", "vault",
 )
 _CREDENTIAL_DATA_SUFFIXES = (".txt", ".csv", ".json")
+# Notes that hold the secret itself are often Markdown, so these names are excluded as .md too.
+_CREDENTIAL_NOTE_STEMS = (
+    "*seed[ _-]phrase*", "*seedphrase*", "*api[ _-]token*", "*apitoken*",
+    "mnemonic", "mnemonics", "*wallet[ _-]mnemonic*", "*mnemonic[ _-]phrase*",
+)
+_CREDENTIAL_NOTE_SUFFIXES = (".md", *_CREDENTIAL_DATA_SUFFIXES)
+# Not tokens.json or tokens.md: design-token files carry those names.
+_CREDENTIAL_EXACT_NAMES = ("tokens.txt", "tokens.csv")
 
 # The one exclusion policy: --dry-run-plan reports it and normal mounted sync applies it before
 # anything is opened, hashed or listed in a batch (policy_exclusion). No option lifts it; a root
 # .tavonelignore can only add exclusions. Version 3 widened the credential names (WO-LF-1).
 PLAN_POLICY = {
-    "version": 5,
+    "version": 6,
     "allowSuffixes": sorted(MIME_BY_SUFFIX),
     "excludeDirectoryNames": [
         ".aws", ".cache", ".git", ".gnupg", ".hg", ".mypy_cache", ".next", ".pytest_cache",
@@ -125,6 +136,8 @@ PLAN_POLICY = {
         # Cloud key files are JSON, which is a supported type since version 4.
         "*service-account*.json", "*service_account*.json", "*serviceaccount*.json",
         *(stem + suffix for stem in _CREDENTIAL_DATA_STEMS for suffix in _CREDENTIAL_DATA_SUFFIXES),
+        *(stem + suffix for stem in _CREDENTIAL_NOTE_STEMS for suffix in _CREDENTIAL_NOTE_SUFFIXES),
+        *_CREDENTIAL_EXACT_NAMES,
     ],
     "excludeSuffixes": [".cache", ".lock", ".log", ".pyc", ".pyo", ".tmp", ".swp", ".swo"],
     # Bounds on this planner's own work and output. These are not service admission

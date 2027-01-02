@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import TermsPage from "../app/terms/page";
 import SubprocessorsPage from "../app/subprocessors/page";
+import { REFUND_MAX_CONSUMED_FRACTION, REFUND_WINDOW_DAYS } from "./billing-catalog";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/terms",
@@ -70,6 +71,24 @@ describe("the published 2026-09-30 documents", () => {
     for (const document of [terms, addendum]) {
       expect(document).not.toMatch(/reviewed by (?:a )?(?:lawyer|counsel)|legally reviewed|certified compliant/i);
     }
+  });
+});
+
+describe("the refund amendment draft", () => {
+  const draft = read("../docs/policy/TERMS_REFUND_AMENDMENT_DRAFT_2027-01-02.md").replace(/\r\n/g, "\n");
+  const between = (name: string) => draft.split(`<!-- ${name}:start -->`)[1].split(`<!-- ${name}:end -->`)[0].trim();
+
+  it("states the window and consumption line the billing catalog holds", () => {
+    const proposed = between("proposed");
+    expect(proposed).toContain(`within ${REFUND_WINDOW_DAYS} calendar days of your latest subscription payment`);
+    expect(proposed).toContain(`fewer than ${Math.round(REFUND_MAX_CONSUMED_FRACTION * 100)}% of your plan's included pages`);
+    expect(proposed).toContain("This rule does not limit your mandatory rights.");
+  });
+
+  it("amends sentences the published terms still carry, and is marked not in force", () => {
+    expect(terms).toContain(between("current"));
+    expect(draft).toContain("DRAFT, not in force");
+    expect(manifest.terms.path).toBe("/policy/TAVONEL_SELF_SERVICE_TERMS_2026-09-30.md");
   });
 });
 
