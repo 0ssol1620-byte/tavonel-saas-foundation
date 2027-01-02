@@ -1,8 +1,9 @@
 /*
   s59 P1-3b: the file name an uploader chose to send, kept so a citation can say which file and page.
 
-  PRIVACY: a file name is customer content and may carry personal data. No first-party client sends
-  `displayFilename` today; only a caller that puts it on the confirmation does. /privacy and
+  PRIVACY: a file name is customer content and may carry personal data. The web upload sends
+  `displayFilename` only when lib/display-filename-rollout.ts is on (off today); otherwise only a caller
+  that puts it on the confirmation does. /privacy and
   /subprocessors must say that names are stored and returned to connected agents (which pass them to
   their model provider) BEFORE migration 20270101100000 is applied or any Tavonel client sends one.
   Neither page is edited here. Until the migration is applied, nothing is stored and nothing is read.
