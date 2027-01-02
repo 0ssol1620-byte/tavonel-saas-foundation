@@ -4,6 +4,7 @@ import {
   looksLikeHostedRetrievalUrl,
   type HostedRetrievalConnection,
 } from "./embedder-adapter-cloudflare";
+import { CLOUDFLARE_GATEWAY_RERANK_MODEL } from "./retrieval-profile";
 
 // Hosted backend for RerankerAdapter: the TAVONEL retrieval gateway in front of Cloudflare
 // Workers AI's `@cf/baai/bge-reranker-base`. See embedder-adapter-cloudflare.ts for why the
@@ -219,6 +220,10 @@ export function createHostedRerankerAdapter(
             method: "POST",
             headers,
             body: JSON.stringify({
+              // Named only for a non-default serving reranker, so the default request is unchanged.
+              ...(config.providerModelId && config.providerModelId !== CLOUDFLARE_GATEWAY_RERANK_MODEL
+                ? { model: config.providerModelId }
+                : {}),
               query: windowedQuery,
               texts: chunk.map((candidate) => (candidate.text.length > HOSTED_RERANKER_MAX_TEXT_CHARS
                 ? candidate.text.slice(0, HOSTED_RERANKER_MAX_TEXT_CHARS)

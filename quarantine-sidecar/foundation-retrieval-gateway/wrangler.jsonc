@@ -9,6 +9,8 @@
   "ai": {
     "binding": "AI"
   },
+  // Optional and unset by default: DEEPINFRA_API_KEY (`wrangler secret put`, owner approval first).
+  // Without it, a request for a Qwen3 reranker is answered by bge and marked degraded.
   // Keeps the Worker's console lines, so a provider refusal can be read after the fact.
   "observability": {
     "enabled": true
