@@ -109,7 +109,7 @@ The container suite verifies structured no-store health and disarm failure with 
 
 ## Native text sources (`/v1/sanitize-text`, 기본 꺼짐)
 
-`TAVONEL_CDR_NATIVE_TEXT=1`일 때만 등록된다. `.md`, `.txt`, `.csv`, `.json`, `.jsonl`을 PDF로 렌더하지 않고, 서명 요청 → digest 확인 → ClamAV 검사 → 파싱 순서로 정규화된 UTF-8 bytes(`text/plain; charset=utf-8`)와 `tavonel.sanitized_text.v1` manifest(`x-tavonel-text-manifest` 헤더)를 돌려준다. 규칙은 `shared/textSourceIntake.ts`와 같고 `shared/textSourceFixtures.json`을 두 시험이 함께 돌린다. CDR worker는 worker 쪽 `TAVONEL_CDR_NATIVE_TEXT=1`일 때만 이 경로를 부른다(기본 꺼짐). 시험은 `tests/test_text_source.py`. 설계: `docs/adr/ADR-native-text-source-anchors.md`.
+`TAVONEL_CDR_NATIVE_TEXT=1`일 때만 등록된다. `.md`, `.txt`, `.csv`, `.json`, `.jsonl`을 PDF로 렌더하지 않고, 서명 요청 → digest 확인 → ClamAV 검사 → 파싱 순서로 정규화된 UTF-8 bytes(`text/plain; charset=utf-8`)와 `tavonel.sanitized_text.v1` manifest(`x-tavonel-text-manifest` 헤더)를 돌려준다. 규칙은 `shared/textSourceIntake.ts`와 같고 `shared/textSourceFixtures.json`을 두 시험이 함께 돌린다. CDR worker는 worker 쪽 `TAVONEL_CDR_NATIVE_TEXT=1`일 때만 이 경로를 부른다(기본 꺼짐). 프로덕션 정의(`service.yaml`, worker `wrangler.jsonc`)는 둘 다 `"1"`로 배포한다. 시험은 `tests/test_text_source.py`. 설계: `docs/adr/ADR-native-text-source-anchors.md`.
 
 ## Native office cell reader (`/v1/native-read`, 기본 꺼짐)
 

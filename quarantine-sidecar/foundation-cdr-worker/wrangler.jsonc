@@ -57,12 +57,12 @@
     // (25 x 25.5 s = 638 s). The R2 bucket, the queues and every secret are unchanged by the stage.
     "TAVONEL_INTAKE_CEILING_STAGE": "1",
     "FOUNDATION_OCR_PAGE_RANGE_SIZE": "8",
-    // Native text sources (docs/adr/ADR-native-text-source-anchors.md). "0": .md, .txt, .csv and .json
-    // are not sent to /v1/sanitize-text; "1" alone turns it on (src/sanitize.ts). Pinned so a deploy
-    // does not inherit a dashboard value. Set "1" only after the CDR revision that serves the route is
-    // live (cdr-cloudrun/service.yaml): a worker ahead of it retries and then dead-letters. Order:
-    // docs/NATIVE_TEXT_GO_LIVE.md.
-    "TAVONEL_CDR_NATIVE_TEXT": "0"
+    // Native text sources (docs/adr/ADR-native-text-source-anchors.md). "1": .md, .txt, .csv and .json
+    // are sent to /v1/sanitize-text (src/sanitize.ts). On in production, and pinned so a deploy cannot
+    // turn it off while intake still accepts the four formats. The CDR revision must serve the route
+    // (cdr-cloudrun/service.yaml): a worker ahead of it retries and then dead-letters. State and
+    // rollback: docs/NATIVE_TEXT_GO_LIVE.md.
+    "TAVONEL_CDR_NATIVE_TEXT": "1"
   },
   "queues": {
     // A segmented source (ADR-0006) continues as a new message on its own queue, so each range
