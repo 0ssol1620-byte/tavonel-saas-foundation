@@ -5174,6 +5174,10 @@ export const AFFECTED_GROUPS = Object.freeze([
     /^(?:nextjs\/lib\/source-replacement(?:-notice|\.test)?\.ts|supabase\/(?:migrations\/20270101080000_source_replacements|drafts\/rollback-20270101080000-source-replacements)\.sql)$/,
     { unitFiles: ['lib/source-replacement.test.ts', 'lib/tenant-key-contract.test.ts'],
       database: true, databaseTests: ['supabase/tests/service_role_grant_matrix.sql'] }),
+  // s62 P0-2 (2027-01-02): the superseded-source banner on the workspace World and Ask screens, and its render suite.
+  affectedGroup('source-superseded-banner-s62',
+    /^nextjs\/(?:components\/workspace\/source-superseded-banner\.tsx|lib\/source-superseded-banner\.test\.ts)$/,
+    { unitFiles: ['lib/source-superseded-banner.test.ts', 'lib/source-replacement.test.ts'] }),
   // s59 P1-3b (2027-01-02): the optional upload file name and its MCP display. The draft migration, its rollback, the
   // store, the facade and their suite; the confirm and MCP routes are endpoints owned elsewhere. Never nativeReuse.
   affectedGroup('source-display-name-s59',
