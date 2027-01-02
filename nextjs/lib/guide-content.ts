@@ -178,7 +178,7 @@ const intakeKo = "내 원문 컴파일은 워크스페이스의 처리 승인 �
 */
 
 /** The published npm build the snippets pin. `lib/guide-content.test.ts` holds it to server.json. */
-export const QUICKSTART_MCP_PACKAGE = "tavonel-mcp@0.1.5";
+export const QUICKSTART_MCP_PACKAGE = "tavonel-mcp@0.1.6";
 
 export type QuickstartSnippet = { host: string; label: string; body: string };
 

@@ -69,7 +69,7 @@ for document in body["documents"]:
     )`;
 
 /** The npm release the connect steps pin; its tavonel-mcp.mjs is the file /developer/channel.json pins. */
-export const MCP_PACKAGE_SPEC = "tavonel-mcp@0.1.5";
+export const MCP_PACKAGE_SPEC = "tavonel-mcp@0.1.6";
 
 export const MCP_REMOTE_URL = "https://tavonel.com/api/mcp";
 
