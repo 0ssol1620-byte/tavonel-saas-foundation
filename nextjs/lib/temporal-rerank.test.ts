@@ -170,3 +170,32 @@ describe("orderForReader", () => {
     expect(orderForReader(input).map((item) => item.id)).toEqual(["a", "b", "c"]);
   });
 });
+
+describe("applyTemporalBoost with probability scores", () => {
+  // A clearly relevant but superseded unit against a barely relevant current one.
+  const candidates = [
+    { id: "relevant-old", rerankerScore: 0.6, validFrom: "2024-01-01", validTo: "2025-01-01" },
+    { id: "irrelevant-new", rerankerScore: 0.05, validFrom: "2026-12-01", validTo: null },
+  ];
+
+  it("does not apply a second sigmoid: finalScore is the probability times the multiplier", () => {
+    const boosted = applyTemporalBoost(candidates, { now: NOW, probabilityScores: true });
+    expect(boosted.map((item) => item.id)).toEqual(["relevant-old", "irrelevant-new"]);
+    for (const item of boosted) {
+      expect(item.finalScore).toBeCloseTo(item.rerankerScore * item.temporalMultiplier, 12);
+    }
+  });
+
+  it("keeps the earlier double-sigmoid ordering by default", () => {
+    const boosted = applyTemporalBoost(candidates, { now: NOW });
+    expect(boosted.map((item) => item.id)).toEqual(["irrelevant-new", "relevant-old"]);
+    for (const item of boosted) {
+      expect(item.finalScore).toBe(1 / (1 + Math.exp(-item.rerankerScore)) * item.temporalMultiplier);
+    }
+  });
+
+  it("still maps a raw logit outside [0, 1] through the sigmoid once", () => {
+    const [item] = applyTemporalBoost([{ id: "logit", rerankerScore: 3 }], { now: NOW, probabilityScores: true });
+    expect(item!.finalScore).toBeCloseTo(1 / (1 + Math.exp(-3)), 12);
+  });
+});

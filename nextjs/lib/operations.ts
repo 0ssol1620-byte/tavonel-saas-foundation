@@ -77,8 +77,11 @@ export const LEGAL_EFFECTIVE_DATE = "2026-08-30";
 
   2027-01-02: /privacy and /subprocessors separate the rasterized PDF route from the MD, TXT, CSV and
   JSON text route, and say what happens to an optional source display name (#830).
+
+  2027-01-03: /privacy and /subprocessors describe DeepInfra as a planned, inactive reranking
+  provider. No data flow changed.
 */
-export const LEGAL_LAST_UPDATED = "2027-01-02";
+export const LEGAL_LAST_UPDATED = "2027-01-03";
 
 /*
   SD-07. One draft label, on every legal document, until counsel signs it off.

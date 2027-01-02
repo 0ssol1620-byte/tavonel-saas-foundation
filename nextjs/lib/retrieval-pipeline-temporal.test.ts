@@ -297,6 +297,26 @@ describe("retrieval pipeline temporal reranking (Patch 2)", () => {
     });
   });
 
+  it("does not double-sigmoid reranker probabilities when the adapter says so; the default is unchanged", async () => {
+    scenario = {
+      units: [
+        unit({ unit_id: "retrieval-unit-1", text: "The fee is 10%.", claim_ids: ["claim-fee"], valid_from: "2024-01-01", valid_to: "2025-01-01" }),
+        unit({ unit_id: "retrieval-unit-2", text: "The fee is 12%.", claim_ids: ["claim-fee"], valid_from: "2026-12-01", valid_to: null }),
+      ],
+      lexicalIds: ["retrieval-unit-1", "retrieval-unit-2"],
+      denseIds: [],
+      scores: { "retrieval-unit-1": 0.6, "retrieval-unit-2": 0.05 },
+    };
+
+    const top = async (reranker: RerankerAdapter) => {
+      const result = await runRetrievalPipeline({ ...baseInput("What is the fee?", 1), reranker });
+      expect(result.ok).toBe(true);
+      return result.ok ? result.packet.items.map((item) => item.unitId) : [];
+    };
+    expect(await top(stubReranker())).toEqual(["retrieval-unit-2"]);
+    expect(await top({ ...stubReranker(), temporalProbabilityScores: true })).toEqual(["retrieval-unit-1"]);
+  });
+
   it("keeps the exact previous reranker input and order when no unit carries validity metadata", async () => {
     scenario = {
       units: [

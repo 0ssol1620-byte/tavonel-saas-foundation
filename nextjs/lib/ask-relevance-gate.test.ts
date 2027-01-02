@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { OFF_TOPIC_REASON, questionSupportedByEvidence } from "./ask-relevance-gate";
+import { BGE_RERANKER_BASE_THRESHOLDS, OFF_TOPIC_REASON, questionSupportedByEvidence } from "./ask-relevance-gate";
 import { buildContextPacket } from "./context-packet";
 import { answerFromContextPacket, EXCERPT_ONLY_NOTICE, OFF_TOPIC_NOTICE } from "./grounded-ask";
 
@@ -229,5 +229,15 @@ describe("Ask relevance floor", () => {
 
   it("trusts a confident reranker on a Korean wording the bridge does not list", () => {
     expect(apple("애플은 장사가 잘 되었나요?", 0.9).status).toBe("grounded");
+  });
+});
+
+describe("reranker score thresholds", () => {
+  const evidence = [{ text: "Total net sales increased.", rerankerScore: 0.2 }];
+
+  it("defaults to the bge-reranker-base bars and takes another reranker's", () => {
+    expect(BGE_RERANKER_BASE_THRESHOLDS).toEqual({ strong: 0.01, crossScript: 0.5 });
+    expect(questionSupportedByEvidence("Who chairs the audit committee?", evidence)).toBe(true);
+    expect(questionSupportedByEvidence("Who chairs the audit committee?", evidence, { strong: 0.3, crossScript: 0.5 })).toBe(false);
   });
 });

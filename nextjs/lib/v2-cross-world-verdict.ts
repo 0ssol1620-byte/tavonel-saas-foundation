@@ -16,7 +16,9 @@
   Called by the ask_across_worlds remote MCP tool (lib/remote-mcp-v2-tools.ts), behind TAVONEL_CROSS_WORLD_ASK.
 */
 
-import { ASKING_WORDS, CROSS_SCRIPT_RERANKER_SCORE, questionSupportedByEvidence } from "./ask-relevance-gate";
+import {
+  ASKING_WORDS, BGE_RERANKER_BASE_THRESHOLDS, questionSupportedByEvidence, type RerankerScoreThresholds,
+} from "./ask-relevance-gate";
 import { bm25Tokens } from "./lexical-tokens";
 
 /** Start value, uncalibrated. The fan_out_count CHECK in migration 20261229070000 holds the same number. */
@@ -200,7 +202,11 @@ function contentTerms(question: string): string[] {
  * evidence's own words still passes, as does another company's World sharing two words with a question about one; a
  * calibrated relevance model is the upgrade.
  */
-export function offTopicWorlds(question: string, worlds: readonly WorldTopic[]): Set<string> {
+export function offTopicWorlds(
+  question: string,
+  worlds: readonly WorldTopic[],
+  thresholds: RerankerScoreThresholds = BGE_RERANKER_BASE_THRESHOLDS,
+): Set<string> {
   const names = namedTerms(question);
   const terms = contentTerms(question);
   const texts = worlds.map((world) => [...world.labels, ...world.regions.map((region) => region.text)].join("\n"));
@@ -216,7 +222,7 @@ export function offTopicWorlds(question: string, worlds: readonly WorldTopic[]):
     one.some((name) => !other.includes(name)) && other.some((name) => !one.includes(name))));
   const unheld = names.length > 0 && (!anchors.some((held) => held.length > 0)
     || (!split && !names.every((name) => texts.some((text) => holds(text, name)))));
-  const trusted = (score: number | null | undefined) => ((score ?? 0) >= CROSS_SCRIPT_RERANKER_SCORE ? score : null);
+  const trusted = (score: number | null | undefined) => ((score ?? 0) >= thresholds.crossScript ? score : null);
   return new Set(worlds.filter((world, index) => {
     const text = texts[index]!;
     if (unheld || (ASKS_WINNER.test(question) && !STATES_WINNER.test(text))) return true;
@@ -226,7 +232,7 @@ export function offTopicWorlds(question: string, worlds: readonly WorldTopic[]):
     return !questionSupportedByEvidence(question, [
       ...world.regions.map((region) => ({ text: region.text, rerankerScore: trusted(region.rerankerScore) })),
       ...world.labels.map((label) => ({ text: label })),
-    ]);
+    ], thresholds);
   }).map((world) => world.worldId));
 }
 
