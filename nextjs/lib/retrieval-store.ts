@@ -245,7 +245,7 @@ export type PersistEmbeddingsInput = {
   retrievalProfileId: string;
   dimension: number;
   vectors: Array<{ unitId: string; embedding: number[] }>;
-  /** The chunked build only: a batch may be written again, and the stored vector is kept. */
+  /** The chunked build and the vector backfill: a batch may be written again, and the stored vector is kept. */
   keepExisting?: boolean;
 };
 
@@ -758,6 +758,54 @@ export async function loadStoredUnitDigests(
     }
   }
   return { ok: true as const, value: stored };
+}
+
+/** One page of a run's unit texts in unit_id order, starting after `afterUnitId`. For the vector backfill. */
+export async function loadRunUnitTexts(params: {
+  workspaceKey: string;
+  compileRunId: string;
+  afterUnitId: string | null;
+  limit: number;
+}): Promise<StoreResult<Array<{ unitId: string; text: string }>>> {
+  if (
+    !validScope(params.workspaceKey) || !RUN_ID.test(params.compileRunId)
+    || (params.afterUnitId !== null && !UNIT_ID.test(params.afterUnitId))
+  ) return fail("RETRIEVAL_SCOPE_INVALID");
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+  const rows = await readRows(config, `foundation_retrieval_units?workspace_key=eq.${params.workspaceKey}`
+    + `&compile_run_id=eq.${params.compileRunId}`
+    + (params.afterUnitId ? `&unit_id=gt.${params.afterUnitId}` : "")
+    + `&select=unit_id,text&order=unit_id.asc&limit=${params.limit}`);
+  return rows.ok
+    ? { ok: true as const, value: rows.value.map((row) => ({ unitId: String(row.unit_id), text: String(row.text ?? "") })) }
+    : rows;
+}
+
+/** Which of these units already have a vector under this profile. Reads ids only, not the vectors. */
+export async function loadVectorUnitIds(params: {
+  workspaceKey: string;
+  retrievalProfileId: string;
+  unitIds: readonly string[];
+}): Promise<StoreResult<Set<string>>> {
+  if (!validScope(params.workspaceKey) || !params.unitIds.every((id) => UNIT_ID.test(id))) {
+    return fail("RETRIEVAL_SCOPE_INVALID");
+  }
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+  const held = new Set<string>();
+  for (let start = 0; start < params.unitIds.length; start += 100) {
+    const query = new URLSearchParams({
+      select: "unit_id",
+      workspace_key: `eq.${params.workspaceKey}`,
+      retrieval_profile_id: `eq.${params.retrievalProfileId}`,
+      unit_id: `in.(${params.unitIds.slice(start, start + 100).join(",")})`,
+    });
+    const rows = await readRows(config, `foundation_retrieval_embeddings?${query}`);
+    if (!rows.ok) return rows;
+    for (const row of rows.value) held.add(String(row.unit_id));
+  }
+  return { ok: true as const, value: held };
 }
 
 /** Exact stored counts of one run; vectors of one profile only. */
