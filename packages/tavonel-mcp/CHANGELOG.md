@@ -12,3 +12,5 @@
 - `discover_local_sources` counts `.md`, `.txt`, `.csv` and `.json` as
   uploadable, up to 5 MiB each. `large_files` reports that ceiling as
   `native_text_threshold_bytes`.
+- `discover_local_sources` skips cookie, login, wallet, mnemonic, token, key
+  and vault export names as sensitive.

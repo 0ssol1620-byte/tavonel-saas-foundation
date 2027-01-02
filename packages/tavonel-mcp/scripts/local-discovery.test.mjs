@@ -98,6 +98,17 @@ test('sensitive, hidden and dependency names are counted and never listed or ope
   for (const name of ['tokenizer.pdf', 'Quarterly report.docx', 'environment.pdf']) assert.equal(nameExclusion(name, false), null, name);
 });
 
+test('credential exports are excluded by name, documents about them are not', () => {
+  for (const name of ['logins.csv', 'wallet.json', 'my-wallet.csv', 'chrome_cookies.txt', 'mnemonic.txt', 'mnemonic.md',
+    'wallet-mnemonic.md', 'tokens.txt', 'keys.txt', 'vault.csv', 'Vault.JSON', 'seed_phrase.md', 'api-token-notes.md']) {
+    assert.equal(nameExclusion(name, false), 'sensitive', name);
+  }
+  for (const name of ['cookie-policy.md', 'tokenomics.md', 'tokenizer.json', 'seed-funding.csv', 'tokens.json', 'foreign-keys.csv',
+    'data-vault.csv', 'wallet-share-report.csv', 'mnemonic-devices.md', 'login-page-copy.txt']) {
+    assert.equal(nameExclusion(name, false), null, name);
+  }
+});
+
 test('the result and its refusals carry no name, path or content', async () => {
   const dir = tree({ 'Acme-merger/Project-Falcon.pdf': 'CONTENT-CANARY', 'x.ClientZeta': 'y', 'passwords-Zeta.txt': 'z' });
   const response = await callLocalDiscovery({}, allow(dir));
